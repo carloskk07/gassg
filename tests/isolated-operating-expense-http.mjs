@@ -17,12 +17,11 @@ assert.ok(anon.length>25&&service.length>25);
 const psql=args=>execFileSync('psql',['--host=127.0.0.1','--port=54322','--username=postgres','--dbname=postgres','--no-psqlrc','--set=ON_ERROR_STOP=1','--tuples-only','--no-align','--quiet',...args],{encoding:'utf8',env:{...process.env,PGPASSWORD:'postgres'},timeout:45000}).trim();
 const sql=s=>psql(['--command='+s]);
 const q=s=>"'"+String(s).replaceAll("'","''")+"'";
-assert.equal(sql("select to_regnamespace('platform_operating_expense_private') is null"),'t');
+assert.equal(sql("select to_regnamespace('platform_operating_expense_private') is not null"),'t','canonical migration must have installed the expense schema');
+assert.equal(sql("select count(*) from platform_operating_expense_private.expenses"),'0');
 const financialCounts=()=>sql("select (select count(*) from public.wallet_entries)::text||':'||(select count(*) from public.merchant_billing_payment_events)::text||':'||(select count(*) from public.platform_receivables)::text||':'||(select count(*) from public.platform_campaign_marketing_costs_v1_255)::text");
 const before=financialCounts();
-// This file is intentionally not installed in the hosted migration chain.
-psql(['--single-transaction','--file=tests/fixtures/erp-operating-expense-candidate.sql']);
-sql("notify pgrst, 'reload schema'");
+// The schema now comes from the canonical migration chain, not a test-only install.
 for(const role of ['anon','authenticated']){
  for(const signature of ['admin_operating_expense_event_v1(uuid,uuid,jsonb)','admin_operating_expense_report_v1(uuid,date,integer,text)','admin_operating_expense_payments_v1(uuid,uuid,integer)']){
   assert.equal(sql("select has_function_privilege("+q(role)+","+q('public.'+signature)+",'EXECUTE')"),'f');
