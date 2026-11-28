@@ -20,7 +20,7 @@ do $$
 begin
  if has_schema_privilege('authenticated','platform_operating_expense_private','USAGE')
  or has_function_privilege('anon','public.admin_operating_expense_event_v1(uuid,uuid,jsonb)','EXECUTE')
- or has_function_privilege('authenticated','public.admin_operating_expense_report_v1(uuid,date)','EXECUTE')
+ or has_function_privilege('authenticated','public.admin_operating_expense_report_v1(uuid,date,integer)','EXECUTE')
  or has_table_privilege('service_role','platform_operating_expense_private.expenses','UPDATE')
  or has_table_privilege('service_role','platform_operating_expense_private.payments','INSERT')
  or has_table_privilege('service_role','platform_operating_expense_private.corrections','DELETE')
@@ -65,6 +65,13 @@ begin
   raise exception 'existing campaign receipt accepted';
  exception when unique_violation then null;end;
  perform public.admin_operating_expense_event_v1(owner_id,'44444444-4444-4444-8444-000000000002',payment_payload);
+ result:=public.admin_operating_expense_payments_v1(finance_id,expense_id,0);
+ if result->>'totalCount'<>'1' or result->'rows'->0->>'paymentId'<>payment_id::text
+ or result->'rows'->0->>'voided'<>'false' then raise exception 'payment history invalid';end if;
+ result:=public.admin_operating_expense_payments_v1(finance_id,expense_id,50);
+ if result->>'totalCount'<>'1' or jsonb_array_length(result->'rows')<>0 then raise exception 'history pagination invalid';end if;
+ result:=public.admin_operating_expense_report_v1(finance_id,month_start,100);
+ if result->>'committedCents'<>'10000' or jsonb_array_length(result->'rows')<>0 then raise exception 'report pagination invalid';end if;
  result:=public.admin_operating_expense_report_v1(finance_id,month_start);
  if result->>'committedCents'<>'10000' or result->>'declaredPaidCents'<>'4000' or result->>'openCents'<>'6000'
  or result->>'overdueCents'<>'6000' or result->>'bankVerified'<>'false' then raise exception 'partial report invalid: %',result;end if;
@@ -79,6 +86,8 @@ begin
  perform public.admin_operating_expense_event_v1(owner_id,'44444444-4444-4444-8444-000000000005',jsonb_build_object('kind','payment_voided','expenseId',expense_id,'paymentId',payment_id,'reason','Synthetic payment correction'));
  result:=public.admin_operating_expense_report_v1(finance_id,month_start);
  if result->>'declaredPaidCents'<>'0' or result->>'openCents'<>'10000' then raise exception 'payment correction invalid';end if;
+ result:=public.admin_operating_expense_payments_v1(finance_id,expense_id,0);
+ if result->'rows'->0->>'voided'<>'true' or result->'rows'->0->>'voidReason'<>'Synthetic payment correction' then raise exception 'correction history missing';end if;
  perform public.admin_operating_expense_event_v1(owner_id,'44444444-4444-4444-8444-000000000006',jsonb_build_object('kind','expense_voided','expenseId',expense_id,'reason','Synthetic expense correction'));
  result:=public.admin_operating_expense_report_v1(finance_id,month_start);
  if result->>'committedCents'<>'0' or result->>'openCents'<>'0' or result->>'totalCount'<>'1'
