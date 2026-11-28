@@ -413,6 +413,21 @@ jobs:
         env:
           TAMAO_DISPOSABLE_EXPENSE_CANDIDATE: '1'
         run: node tests/isolated-operating-expense-http.mjs
+      - name: Generate official migration candidate filename in disposable runner
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+          test -z "${SUPABASE_DB_PASSWORD:-}"
+          supabase migration new --help
+          supabase migration new erp_operating_expenses
+          mapfile -t candidates < <(find supabase/migrations -maxdepth 1 -type f -name '*_erp_operating_expenses.sql')
+          test "${#candidates[@]}" -eq 1
+          cp tests/fixtures/erp-operating-expense-candidate.sql "${candidates[0]}"
+          cmp tests/fixtures/erp-operating-expense-candidate.sql "${candidates[0]}"
+          echo "ERP_MIGRATION_CANDIDATE=${candidates[0]}"
+          sha256sum "${candidates[0]}"
+          rm "${candidates[0]}"
       - name: Destroy disposable local containers even on test failure
         if: always()
         run: supabase stop --no-backup || true
