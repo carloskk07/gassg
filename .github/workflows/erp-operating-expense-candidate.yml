@@ -1,0 +1,35 @@
+name: ERP operating expense candidate (disposable only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tests/fixtures/erp-operating-expense-candidate*.sql'
+      - '.github/workflows/erp-operating-expense-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  disposable-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: disposable-only
+          POSTGRES_DB: expense_candidate
+        options: >-
+          --health-cmd "pg_isready -U postgres -d expense_candidate"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+      - name: Run isolated SQL contract with synthetic fixtures and rollback
+        env:
+          CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$CONTAINER_ID"
+          docker cp tests/fixtures/erp-operating-expense-candidate.sql "$CONTAINER_ID:/tmp/erp-operating-expense-candidate.sql"
+          docker cp tests/fixtures/erp-operating-expense-candidate-test.sql "$CONTAINER_ID:/tmp/erp-operating-expense-candidate-test.sql"
+          docker exec "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d expense_candidate -f /tmp/erp-operating-expense-candidate-test.sql
