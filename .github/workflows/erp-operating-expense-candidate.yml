@@ -3,7 +3,8 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'tests/fixtures/erp-operating-expense-candidate*.sql'
+      - 'tests/fixtures/erp-operating-expense-candidate-test.sql'
+      - 'supabase/migrations/20261128185904_erp_operating_expenses.sql'
       - 'tests/admin-operating-expense-workspace.mjs'
       - 'supabase/functions/admin-ops/index.ts'
       - 'js/admin.js'
@@ -33,6 +34,6 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$CONTAINER_ID"
-          docker cp tests/fixtures/erp-operating-expense-candidate.sql "$CONTAINER_ID:/tmp/erp-operating-expense-candidate.sql"
+          docker cp supabase/migrations/20261128185904_erp_operating_expenses.sql "$CONTAINER_ID:/tmp/erp-operating-expense-candidate.sql"
           docker cp tests/fixtures/erp-operating-expense-candidate-test.sql "$CONTAINER_ID:/tmp/erp-operating-expense-candidate-test.sql"
           docker exec "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d expense_candidate -f /tmp/erp-operating-expense-candidate-test.sql
