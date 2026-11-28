@@ -146,6 +146,8 @@ function couponSellerTaxDocumentValid(value:unknown){
 const ADMIN_READ_ACTIONS=new Set(["governance-gates","ads-institutional-read","commercial-intake-read","ads-independent-read","ads-independent-psp-preflight","ads-independent-refunds-read","ads-sales-plans","ads-offers-read","ads-dossiers-read","ads-instruments-read","ads-receivables-read","ads-psp-read","ads-mp-inbox-read","ads-mp-triage-read","ads-psp-freshness-read","ads-psp-merchant-reviews","ads-launch-readiness","ads-leads-read","ads-assistance-read","ads-contact-reports-read","ads-contact-feedback-read","ads-feedback-returns-read","ads-return-execution-read","ads-return-closeout-read","summary","support-reports-page","support-cases-page","search","entity-detail","system-health","billing-provider-health","audit-search","incident-list","merchant-payment-preflight","prospect-intelligence","expansion-notifications","expansion-radar","merchant-enablement","sale-payment-history","finance-receipts-history","finance-merchant-performance","commercial-history-list","operational-alerts","ads-demand","clube-interest-queue","clube-campaign-queue","clube-terms-queue","owner-funding-read","owner-funding-pulse","clube-sponsor-status","owner-evidence-queue","owner-budget-queue","welcome-campaign-read","owner-finance-history","owner-campaign-signals","owner-campaign-orders","owner-campaign-fee-receipts","owner-campaign-batch-ledger","owner-campaign-financial-summary","owner-campaign-benefit-costs","owner-wallet-reconciliation","owner-cashback-source-lots","owner-referral-lifecycle","owner-benefit-payout-read","owner-benefit-proofs-read","owner-benefit-proof-view","owner-benefit-proof-verify","owner-payout-provider-read","owner-payout-provider-page","owner-payout-followup-read","owner-payout-global-followup-read","owner-payout-global-followup-page","owner-payout-archived-critical-read","owner-payout-review-read","owner-recipient-proof-readiness","owner-multi-psp-hub","owner-campaign-orphan-audit","owner-orphan-cleanup-candidates","owner-campaign-cost-read","owner-campaign-receipts-read","owner-campaign-receipt-view","ads-audience-readiness","ads-preview-summary","ads-placement-readiness","ads-pilot-preflight","commercial-activation","ads-campaign-queue","growth-referral-review-queue","clube-coupon-auto-status"]);
 ADMIN_READ_ACTIONS.add("finance-owned-billing-read");
 ADMIN_READ_ACTIONS.add("network-fee-package-status");
+ADMIN_READ_ACTIONS.add("operating-expense-report");
+ADMIN_READ_ACTIONS.add("operating-expense-payments");
 const ADMIN_ROLE_ACTIONS:Record<string,Set<string>>={
   superadmin:new Set(["*"]),
   operations:new Set([
@@ -7067,6 +7069,83 @@ Deno.serve(async(req:Request)=>{
          data.unexpectedPathObjects>data.bucketObjects)
         throw new DomainError("RECEIPT_ORPHAN_AUDIT_UNVERIFIED",
           "Auditoria privada não validada.",503);
+      return json(data,200,origin);
+    }
+    // ERP expense declarations: authenticated actor only, no PSP or money movement.
+    if(["operating-expense-report","operating-expense-payments","operating-expense-event"].includes(action)){
+      const role=String(adminAccess.admin_role);
+      const mutate=action==="operating-expense-event";
+      if(mutate?role!=="superadmin":!["superadmin","finance"].includes(role))
+        throw new DomainError("ADMIN_PERMISSION_DENIED","Acesso restrito à controladoria.",403);
+      const validDate=(v:unknown):v is string=>{
+        if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
+        const d=new Date(v+"T00:00:00Z");
+        return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;
+      };
+      const amount=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
+      const categories=["infrastructure","software","communications","professional_services","taxes","office","bank_fees","other"];
+      const methods=["pix","bank_transfer","card","cash","other"];
+      const fail=()=>new DomainError("OPERATING_EXPENSE_INVALID","Revise os dados do lançamento.",400);
+      const unverified=()=>new DomainError("OPERATING_EXPENSE_UNVERIFIED","O banco não confirmou a operação. Consulte novamente.",503);
+      if(mutate){
+        const p=body.payload;
+        const requestId=String(body.requestId??"");
+        if(!p||typeof p!=="object"||Array.isArray(p)||!UUID_RE.test(requestId)||
+           typeof p.expenseId!=="string"||!UUID_RE.test(p.expenseId))throw fail();
+        const allowed:Record<string,string[]>={
+          record:["kind","expenseId","amountCents","category","competenceOn","dueOn","description"],
+          payment_declared:["kind","expenseId","paymentId","amountCents","paidOn","method","proofReference"],
+          payment_voided:["kind","expenseId","paymentId","reason"],
+          expense_voided:["kind","expenseId","reason"]
+        };
+        const fields=Object.hasOwn(allowed,p.kind)?allowed[p.kind]:null;
+        if(!fields||Object.keys(p).length!==fields.length||!fields.every(k=>Object.hasOwn(p,k)))throw fail();
+        const textOk=(v:unknown,min:number,max:number)=>typeof v==="string"&&v===v.trim()&&v.length>=min&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v);
+        if(p.kind==="record"){
+          if(!amount(p.amountCents)||p.amountCents<1||p.amountCents>100000000||
+             !categories.includes(p.category)||!validDate(p.competenceOn)||!validDate(p.dueOn)||
+             !textOk(p.description,3,240))throw fail();
+        }else if(p.kind==="payment_declared"){
+          if(!amount(p.amountCents)||p.amountCents<1||p.amountCents>100000000||
+            !UUID_RE.test(String(p.paymentId??""))||!validDate(p.paidOn)||!methods.includes(p.method)||
+            typeof p.proofReference!=="string"||!/^[A-Za-z0-9 .:/_-]{12,120}$/.test(p.proofReference)||p.proofReference!==p.proofReference.trim())throw fail();
+        }else if(!textOk(p.reason,12,240)||(p.kind==="payment_voided"&&!UUID_RE.test(String(p.paymentId??""))))throw fail();
+        const {data,error}=await admin.rpc("admin_operating_expense_event_v1",{p_actor:user.id,p_request:requestId,p_payload:p});
+        if(error)throw error;
+        if(data?.source!=="operating_expense_event_v1"||data.recorded!==true||typeof data.replayed!=="boolean"||
+           data.bankVerified!==false||data.cashMoved!==false)throw unverified();
+        return json(data,200,origin);
+      }
+      const offset=body.offset??0;
+      if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw fail();
+      const report=action==="operating-expense-report";
+      const month=String(body.month??"");
+      const expenseId=String(body.expenseId??"");
+      if(report?(!validDate(month)||!month.endsWith("-01")):!UUID_RE.test(expenseId))throw fail();
+      const {data,error}=report?
+        await admin.rpc("admin_operating_expense_report_v1",{p_actor:user.id,p_month:month,p_offset:offset}):
+        await admin.rpc("admin_operating_expense_payments_v1",{p_actor:user.id,p_expense:expenseId,p_offset:offset});
+      if(error)throw error;
+      const rowLimit=report?100:50;
+      if(data?.source!==(report?"operating_expense_report_v1":"operating_expense_payment_history_v1")||
+         data.readOnly!==true||data.bankVerified!==false||data.cashMoved!==false||
+         data.offset!==offset||data.rowLimit!==rowLimit||!amount(data.totalCount)||
+         data.truncated!==(data.totalCount>offset+rowLimit)||!Array.isArray(data.rows)||
+         data.rows.length!==Math.min(rowLimit,Math.max(0,data.totalCount-offset)))throw unverified();
+      if(report){
+        if(data.month!==month||!validDate(data.asOf)||
+          !["committedCents","declaredPaidCents","openCents","overdueCents"].every(k=>amount(data[k]))||
+          data.committedCents-data.declaredPaidCents!==data.openCents||data.overdueCents>data.openCents||
+          data.rows.some((r:any)=>!r||!UUID_RE.test(String(r.expenseId??""))||!categories.includes(r.category)||
+            !validDate(r.competenceOn)||!r.competenceOn.startsWith(month.slice(0,7))||!validDate(r.dueOn)||
+            typeof r.description!=="string"||r.description.length>240||typeof r.voided!=="boolean"||
+            !["amountCents","declaredPaidCents","outstandingCents"].every(k=>amount(r[k]))||
+            r.amountCents<1||r.declaredPaidCents>r.amountCents||
+            r.outstandingCents!==(r.voided?0:r.amountCents-r.declaredPaidCents)))throw unverified();
+      }else if(data.expenseId!==expenseId||data.rows.some((r:any)=>!r||!UUID_RE.test(String(r.paymentId??""))||
+        !amount(r.amountCents)||r.amountCents<1||!validDate(r.paidOn)||!methods.includes(r.method)||
+        !Number.isFinite(Date.parse(r.recordedAt))||typeof r.voided!=="boolean"||
+        (r.voided?typeof r.voidReason!=="string"||r.voidReason.length<12:r.voidReason!==null)))throw unverified();
       return json(data,200,origin);
     }
     if(action==="owner-campaign-cost-read"){
