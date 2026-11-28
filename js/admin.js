@@ -7189,13 +7189,46 @@ const adminExpenseMethods={pix:'Pix',bank_transfer:'Transferência',card:'Cartã
 function adminExpenseAllowed(){
  return adminReady()&&adminRuntime.section==='finance'&&adminFinanceWorkspaceCurrent()==='expenses'&&adminRoleCanSection('finance')&&['superadmin','finance'].includes(adminCurrentRole())&&!!adminRuntime.session?.user?.id;
 }
+// Store only an unconfirmed request, in this Admin tab, scoped to the actor.
+const adminExpensePendingKey='tamao-admin-expense-pending-v1';
+function adminExpensePendingRead(actor){
+ try{
+  const raw=sessionStorage.getItem(adminExpensePendingKey);
+  if(!raw)return null;
+  const x=JSON.parse(raw);
+  if(x.actor!==actor)return null;
+  if(!/^[0-9a-f-]{36}$/i.test(x.request?.requestId||'')||!x.request?.payload||
+     !['record','payment_declared','payment_voided','expense_voided'].includes(x.request.payload.kind)||
+     !/^[0-9a-f-]{36}$/i.test(x.request.payload.expenseId||'')||
+     !/^\d{4}-(0[1-9]|1[0-2])$/.test(x.month))return null;
+  return x;
+ }catch{return null;}
+}
+function adminExpensePendingSave(s,request){
+ try{
+  const raw=sessionStorage.getItem(adminExpensePendingKey);
+  if(raw){
+   const existing=JSON.parse(raw);
+   if(existing.actor!==s.actor||existing.request?.requestId!==request.requestId)return false;
+  }
+  sessionStorage.setItem(adminExpensePendingKey,JSON.stringify({actor:s.actor,month:s.month,request}));
+  return true;
+ }catch{return false;}
+}
+function adminExpensePendingClear(s,request){
+ try{
+  const x=adminExpensePendingRead(s.actor);
+  if(x?.request.requestId===request.requestId)sessionStorage.removeItem(adminExpensePendingKey);
+ }catch{}
+}
 function adminExpenseState(){
  const actor=String(adminRuntime.session?.user?.id||'');
  const role=adminCurrentRole();
  if(!adminRuntime.operatingExpenses||adminRuntime.operatingExpenses.actor!==actor||adminRuntime.operatingExpenses.role!==role){
   const month=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).formatToParts(new Date());
   const get=k=>month.find(x=>x.type===k)?.value;
-  adminRuntime.operatingExpenses={actor,role,month:get('year')+'-'+get('month'),offset:0,data:null,loading:false,error:'',selected:'',history:null,historyLoading:false,historyOffset:0,draft:{},pending:null,writing:false,message:''};
+  const recovered=role==='superadmin'?adminExpensePendingRead(actor):null;
+  adminRuntime.operatingExpenses={actor,role,month:recovered?.month||get('year')+'-'+get('month'),category:'',offset:0,data:null,checkedAt:0,loading:false,error:'',selected:'',history:null,historyLoading:false,historyOffset:0,draft:{},pending:recovered?.request||null,writing:false,message:recovered?'Solicitação anterior recuperada. Confira usando a mesma solicitação.':''};
  }
  return adminRuntime.operatingExpenses;
 }
@@ -7206,15 +7239,20 @@ async function adminExpenseLoad(offset=0){
  if(!adminExpenseAllowed())return;
  const s=adminExpenseState();if(s.loading||s.writing||s.pending)return;
  if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)return;
- s.loading=true;s.error='';s.data=null;s.selected='';s.history=null;s.offset=offset;render();
+ s.loading=true;s.error='';s.data=null;s.checkedAt=0;s.selected='';s.history=null;s.offset=offset;render();
  try{
-  const d=await adminInvoke({action:'operating-expense-report',month:s.month+'-01',offset});
+  const d=await adminInvoke({action:'operating-expense-report',month:s.month+'-01',offset,category:s.category||null});
   if(!adminExpenseStillCurrent(s))return;
   if(d?.source!=='operating_expense_report_v1'||d.readOnly!==true||d.bankVerified!==false||d.cashMoved!==false||
-     d.month!==s.month+'-01'||d.offset!==offset||!Array.isArray(d.rows))throw Error('Relatório de despesas não confirmado.');
-  s.data=d;
+     d.month!==s.month+'-01'||d.category!==(s.category||null)||d.offset!==offset||!Array.isArray(d.rows))throw Error('Relatório de despesas não confirmado.');
+  s.data=d;s.checkedAt=Date.now();
  }catch(e){if(adminExpenseStillCurrent(s))s.error=String(e?.message||e);}
  finally{if(adminExpenseStillCurrent(s)){s.loading=false;if(adminExpenseAllowed())render();}}
+}
+function adminExpenseCategory(value){
+ if(!adminExpenseAllowed()||(value!==''&&!Object.hasOwn(adminExpenseLabels,value)))return;
+ const s=adminExpenseState();if(s.loading||s.historyLoading||s.writing||s.pending)return;
+ s.category=value;s.draft={};void adminExpenseLoad(0);
 }
 function adminExpenseMonth(value){
  if(!adminExpenseAllowed()||!/^\d{4}-(0[1-9]|1[0-2])$/.test(value))return;
@@ -7252,6 +7290,7 @@ function adminExpenseSubmit(kind){
   const amountCents=parse(d.amount);
   if(amountCents===null||!Object.hasOwn(adminExpenseLabels,d.category)||!date(d.competence)||!date(d.due)||String(d.description||'').trim().length<3)return toast('Preencha categoria, valor, competência, vencimento e descrição.');
   if(!d.competence.startsWith(s.month+'-'))return toast('Escolha a competência do mês selecionado.');
+  if(s.category&&d.category!==s.category)return toast('Escolha a categoria do filtro atual ou altere o filtro.');
   payload={kind,expenseId:crypto.randomUUID(),amountCents,category:d.category,competenceOn:d.competence,dueOn:d.due,description:d.description.trim()};
  }else{
   if(!row||row.voided||!s.history)return;
@@ -7267,7 +7306,9 @@ function adminExpenseSubmit(kind){
   }else return;
  }
  if(!confirm(kind==='record'?'Registrar esta obrigação? Nenhum pagamento será realizado.':kind==='payment_declared'?'Declarar um pagamento externo já realizado? O TAMÃO não movimentará dinheiro.':'Registrar correção permanente, sem excluir o histórico?'))return;
- s.pending={requestId:crypto.randomUUID(),payload};
+ const request={requestId:crypto.randomUUID(),payload};
+ if(!adminExpensePendingSave(s,request))return toast('Não foi possível proteger a solicitação nesta aba. Nenhum registro foi enviado.');
+ s.pending=request;
  void adminExpenseRetry();
 }
 async function adminExpenseRetry(){
@@ -7278,11 +7319,11 @@ async function adminExpenseRetry(){
   const r=await adminInvoke({action:'operating-expense-event',...request},{idempotencyKey:'operating-expense:'+request.requestId});
   if(!adminExpenseStillCurrent(s))return;
   if(r?.source!=='operating_expense_event_v1'||r.recorded!==true||r.bankVerified!==false||r.cashMoved!==false)throw Error('Registro não confirmado.');
-  s.pending=null;s.draft={};s.message='Registro confirmado. Nenhum dinheiro foi movimentado.';
+  adminExpensePendingClear(s,request);s.pending=null;s.draft={};s.message='Registro confirmado. Nenhum dinheiro foi movimentado.';
  }catch(e){
   if(adminExpenseStillCurrent(s)){
    const rejected=(e?.status===400&&e?.code==='OPERATING_EXPENSE_INVALID')||(e?.status===409&&e?.code==='OPERATING_EXPENSE_REJECTED');
-   if(rejected){s.pending=null;s.error='Lançamento rejeitado: '+String(e?.message||e)+'. Consulte novamente e corrija os dados.';}
+   if(rejected){adminExpensePendingClear(s,request);s.pending=null;s.error='Lançamento rejeitado: '+String(e?.message||e)+'. Consulte novamente e corrija os dados.';}
    else s.error='Sem confirmação: '+String(e?.message||e)+'. Repetir a conferência usa a mesma solicitação.';
   }
  }finally{
@@ -7303,6 +7344,7 @@ function adminExpenseWorkspaceView(){
  const pager=(data,call)=>data?'<div class="row flex-wrap">'+(data.offset>0?'<button class="secondary small" onclick="'+call(Math.max(0,data.offset-data.rowLimit))+'" '+(locked?'disabled':'')+'>Anterior</button>':'')+'<span class="tiny muted">'+(data.totalCount?Math.min(data.offset+1,data.totalCount):0)+'–'+Math.min(data.offset+data.rows.length,data.totalCount)+' de '+data.totalCount+'</span>'+(data.truncated?'<button class="secondary small" onclick="'+call(data.offset+data.rowLimit)+'" '+(locked?'disabled':'')+'>Próxima</button>':'')+'</div>':'';
  return '<section class="section admin-finance-management" aria-label="Despesas operacionais"><div class="section-head"><div><span class="section-kicker">ERP • CONTAS A PAGAR</span><h2>Despesas operacionais</h2><p>Obrigações próprias do TAMÃO. Pagamentos externos são declarados, não conciliados pelo banco.</p></div><button type="button" class="secondary small" onclick="adminExpenseLoad(0)" '+(locked?'disabled':'')+'>'+ (s.loading?'Consultando…':'Consultar despesas')+'</button></div>'+
  '<label for="expense-month">Competência</label><input type="month" id="expense-month" class="input" value="'+esc(s.month)+'" onchange="adminExpenseMonth(this.value)" '+(locked?'disabled':'')+'>'+
+ '<label for="expense-category-filter">Categoria do relatório</label><select id="expense-category-filter" class="input" onchange="adminExpenseCategory(this.value)" '+(locked?'disabled':'')+'><option value="">Todas as categorias</option>'+Object.entries(adminExpenseLabels).map(([v,t])=>'<option value="'+esc(v)+'" '+(s.category===v?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select>'+
  (s.error?'<p class="notice danger" role="alert">'+esc(s.error)+'</p>':'')+(s.message?'<p class="notice" role="status">'+esc(s.message)+'</p>':'')+
  (s.pending?'<div class="notice"><strong>Registro aguardando confirmação</strong><p>Não crie outra solicitação para a mesma despesa.</p><button class="secondary" onclick="adminExpenseRetry()" '+(s.writing?'disabled':'')+'>Repetir a mesma solicitação</button></div>':'')+
  (!d?'<p class="muted" role="status">'+(s.loading?'Consultando fonte oficial…':'Consulte a competência antes de registrar despesas.')+'</p>':
