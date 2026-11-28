@@ -94,6 +94,7 @@ const adminRuntime={
   saleRefundFilter:'all',
   salePaymentHistory:{attempts:[],interruptedOrders:[],nextCursor:null,hasMore:false,loading:false,error:null,started:false,checkedAt:null},
   financeHistory:{data:null,loading:false,error:null,checkedAt:null},
+  operatingExpenses:null,
   merchantFinance:{data:null,loading:false,error:null,checkedAt:null},
   financeWorkspace:'summary',
   supportPager:null,
@@ -449,6 +450,7 @@ async function adminSignOut(){
   adminRuntime.paymentPreflights={};
   adminRuntime.salePaymentHistory={attempts:[],interruptedOrders:[],nextCursor:null,hasMore:false,loading:false,error:null,started:false,checkedAt:null};
   adminRuntime.financeHistory={data:null,loading:false,error:null,checkedAt:null};
+  adminRuntime.operatingExpenses=null;
   adminRuntime.merchantFinance={data:null,loading:false,error:null,checkedAt:null};
   // Clear previous account's payment details before a new login.
   adminFinanceLabLiveCancelAutoCheck();
@@ -543,6 +545,7 @@ async function adminRefresh({silent=false}={}){
       adminRuntime.operationalAlerts={data:null,loadedFor:null,role:null,loading:false,error:null,checkedAt:null};
       adminRuntime.salePaymentHistory={attempts:[],interruptedOrders:[],nextCursor:null,hasMore:false,loading:false,error:null,started:false,checkedAt:null};
   adminRuntime.financeHistory={data:null,loading:false,error:null,checkedAt:null};
+  adminRuntime.operatingExpenses=null;
   adminRuntime.merchantFinance={data:null,loading:false,error:null,checkedAt:null};
       adminRuntime.enablementMerchants=[];
       adminRuntime.enablementLoaded=false;
@@ -571,6 +574,7 @@ async function adminRefresh({silent=false}={}){
       adminRuntime.operationalAlerts={data:null,loadedFor:null,role:null,loading:false,error:null,checkedAt:null};
       adminRuntime.salePaymentHistory={attempts:[],interruptedOrders:[],nextCursor:null,hasMore:false,loading:false,error:null,started:false,checkedAt:null};
   adminRuntime.financeHistory={data:null,loading:false,error:null,checkedAt:null};
+  adminRuntime.operatingExpenses=null;
   adminRuntime.merchantFinance={data:null,loading:false,error:null,checkedAt:null};
       adminRuntime.searchQuery='';
       adminRuntime.searchResults=[];
@@ -6013,6 +6017,7 @@ function adminFinanceWorkflowDirectory(){
   const tasks=new Set(adminTaskNavChoices().map(t=>t.id));
   const isOwner=adminCurrentRole()==='superadmin';
   const entries=[
+    {workspace:'expenses',title:'Despesas operacionais',detail:'Obrigações próprias, pagamentos declarados e correções.'},
     {task:'finance-billing',title:'Recebíveis, taxas e planos',detail:'Faturas das revendas, créditos e cobranças D+1.'},
     {task:'finance-reconciliation',title:'Conciliação e obrigações',detail:'Taxas, reembolsos, reversões e filas de processamento.'},
     {task:'growth-benefits',title:'Benefícios, fundo e indicações',detail:'Acompanhe as regras, benefícios e controles da Rede.'},
@@ -6277,6 +6282,7 @@ function adminFocusFinanceRecord(kind,id){
 
 /* V1.191 — stable finance workspaces, never change financial authority. */
 const ADMIN_FINANCE_WORKSPACES=[
+ {id:'expenses',label:'Despesas',detail:'Obrigações e pagamentos declarados'},
  {id:'summary',label:'Início',detail:'Pendências e visão geral'},
  {id:'homologation',label:'Testes e Pix',detail:'Verificar pagamentos reais'},
  {id:'billing',label:'Cobranças',detail:'Faturas, planos e taxas'},
@@ -7175,6 +7181,137 @@ function adminFinanceLabView(d){
       ${compact?'</details>':'</div>'}
     </div>
   </section>`;
+}
+
+// ERP: on-demand administrative expense workspace; no bank transfers or Pix.
+const adminExpenseLabels={infrastructure:'Infraestrutura',software:'Software',communications:'Comunicação',professional_services:'Serviços profissionais',taxes:'Impostos',office:'Escritório',bank_fees:'Tarifas bancárias',other:'Outras despesas'};
+const adminExpenseMethods={pix:'Pix',bank_transfer:'Transferência',card:'Cartão',cash:'Dinheiro',other:'Outro'};
+function adminExpenseAllowed(){
+ return adminReady()&&adminRuntime.section==='finance'&&adminFinanceWorkspaceCurrent()==='expenses'&&adminRoleCanSection('finance')&&['superadmin','finance'].includes(adminCurrentRole())&&!!adminRuntime.session?.user?.id;
+}
+function adminExpenseState(){
+ const actor=String(adminRuntime.session?.user?.id||'');
+ const role=adminCurrentRole();
+ if(!adminRuntime.operatingExpenses||adminRuntime.operatingExpenses.actor!==actor||adminRuntime.operatingExpenses.role!==role){
+  const month=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).formatToParts(new Date());
+  const get=k=>month.find(x=>x.type===k)?.value;
+  adminRuntime.operatingExpenses={actor,role,month:get('year')+'-'+get('month'),offset:0,data:null,loading:false,error:'',selected:'',history:null,historyLoading:false,historyOffset:0,draft:{},pending:null,writing:false,message:''};
+ }
+ return adminRuntime.operatingExpenses;
+}
+function adminExpenseStillCurrent(s){
+ return adminReady()&&adminRuntime.operatingExpenses===s&&s.actor===String(adminRuntime.session?.user?.id||'')&&s.role===adminCurrentRole();
+}
+async function adminExpenseLoad(offset=0){
+ if(!adminExpenseAllowed())return;
+ const s=adminExpenseState();if(s.loading||s.writing||s.pending)return;
+ if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)return;
+ s.loading=true;s.error='';s.data=null;s.selected='';s.history=null;s.offset=offset;render();
+ try{
+  const d=await adminInvoke({action:'operating-expense-report',month:s.month+'-01',offset});
+  if(!adminExpenseStillCurrent(s))return;
+  if(d?.source!=='operating_expense_report_v1'||d.readOnly!==true||d.bankVerified!==false||d.cashMoved!==false||
+     d.month!==s.month+'-01'||d.offset!==offset||!Array.isArray(d.rows))throw Error('Relatório de despesas não confirmado.');
+  s.data=d;
+ }catch(e){if(adminExpenseStillCurrent(s))s.error=String(e?.message||e);}
+ finally{if(adminExpenseStillCurrent(s)){s.loading=false;if(adminExpenseAllowed())render();}}
+}
+function adminExpenseMonth(value){
+ if(!adminExpenseAllowed()||!/^\d{4}-(0[1-9]|1[0-2])$/.test(value))return;
+ const s=adminExpenseState();if(s.loading||s.writing||s.pending)return;
+ s.month=value;s.draft={};void adminExpenseLoad(0);
+}
+async function adminExpenseHistory(expenseId,offset=0){
+ if(!adminExpenseAllowed())return;
+ const s=adminExpenseState();if(s.loading||s.writing||s.pending||s.historyLoading||!s.data?.rows.some(r=>r.expenseId===expenseId))return;
+ if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)return;
+ s.selected=expenseId;s.history=null;s.historyLoading=true;s.historyOffset=offset;s.error='';s.draft={};render();
+ try{
+  const h=await adminInvoke({action:'operating-expense-payments',expenseId,offset});
+  if(!adminExpenseStillCurrent(s)||s.selected!==expenseId)return;
+  if(h?.source!=='operating_expense_payment_history_v1'||h.readOnly!==true||h.cashMoved!==false||h.bankVerified!==false||
+     h.expenseId!==expenseId||h.offset!==offset||!Array.isArray(h.rows))throw Error('Histórico de pagamentos não confirmado.');
+  s.history=h;
+ }catch(e){if(adminExpenseStillCurrent(s))s.error=String(e?.message||e);}
+ finally{if(adminExpenseStillCurrent(s)){s.historyLoading=false;if(adminExpenseAllowed())render();}}
+}
+function adminExpenseDraft(key,value){
+ if(!adminExpenseAllowed()||adminCurrentRole()!=='superadmin')return;
+ const s=adminExpenseState();if(s.pending||s.writing)return;
+ if(['category','amount','competence','due','description','paymentAmount','paidOn','method','reference','reason','paymentId'].includes(key))s.draft[key]=String(value).slice(0,240);
+}
+function adminExpenseSubmit(kind){
+ if(!adminExpenseAllowed()||adminCurrentRole()!=='superadmin')return;
+ const s=adminExpenseState(),d=s.draft;
+ if(!s.data||s.loading||s.historyLoading||s.writing||s.pending)return;
+ const row=s.data.rows.find(r=>r.expenseId===s.selected);
+ const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
+ const parse=v=>adminFinanceLabCents(v);
+ let payload;
+ if(kind==='record'){
+  const amountCents=parse(d.amount);
+  if(amountCents===null||!Object.hasOwn(adminExpenseLabels,d.category)||!date(d.competence)||!date(d.due)||String(d.description||'').trim().length<3)return toast('Preencha categoria, valor, competência, vencimento e descrição.');
+  if(!d.competence.startsWith(s.month+'-'))return toast('Escolha a competência do mês selecionado.');
+  payload={kind,expenseId:crypto.randomUUID(),amountCents,category:d.category,competenceOn:d.competence,dueOn:d.due,description:d.description.trim()};
+ }else{
+  if(!row||row.voided||!s.history)return;
+  if(kind==='payment_declared'){
+   const amountCents=parse(d.paymentAmount);
+   if(amountCents===null||amountCents>row.outstandingCents||!date(d.paidOn)||d.paidOn>s.data.asOf||!Object.hasOwn(adminExpenseMethods,d.method)||!/^[A-Za-z0-9 .:/_-]{12,120}$/.test(String(d.reference||'').trim()))return toast('Revise valor, data, forma de pagamento e referência documental.');
+   payload={kind,expenseId:row.expenseId,paymentId:crypto.randomUUID(),amountCents,paidOn:d.paidOn,method:d.method,proofReference:d.reference.trim()};
+  }else if(kind==='payment_voided'||kind==='expense_voided'){
+   if(String(d.reason||'').trim().length<12)return toast('Informe o motivo da correção (mínimo de 12 caracteres).');
+   if(kind==='expense_voided'&&row.declaredPaidCents!==0)return toast('Corrija os pagamentos ativos antes de corrigir a despesa.');
+   if(kind==='payment_voided'&&!s.history.rows.some(p=>p.paymentId===d.paymentId&&!p.voided))return toast('Selecione um pagamento ativo deste histórico.');
+   payload={kind,expenseId:row.expenseId,reason:d.reason.trim(),...(kind==='payment_voided'?{paymentId:d.paymentId}:{})};
+  }else return;
+ }
+ if(!confirm(kind==='record'?'Registrar esta obrigação? Nenhum pagamento será realizado.':kind==='payment_declared'?'Declarar um pagamento externo já realizado? O TAMÃO não movimentará dinheiro.':'Registrar correção permanente, sem excluir o histórico?'))return;
+ s.pending={requestId:crypto.randomUUID(),payload};
+ void adminExpenseRetry();
+}
+async function adminExpenseRetry(){
+ if(!adminExpenseAllowed()||adminCurrentRole()!=='superadmin')return;
+ const s=adminExpenseState();if(!s.pending||s.writing)return;
+ const request=s.pending;s.writing=true;s.error='';s.message='';render();
+ try{
+  const r=await adminInvoke({action:'operating-expense-event',...request},{idempotencyKey:'operating-expense:'+request.requestId});
+  if(!adminExpenseStillCurrent(s))return;
+  if(r?.source!=='operating_expense_event_v1'||r.recorded!==true||r.bankVerified!==false||r.cashMoved!==false)throw Error('Registro não confirmado.');
+  s.pending=null;s.draft={};s.message='Registro confirmado. Nenhum dinheiro foi movimentado.';
+ }catch(e){
+  if(adminExpenseStillCurrent(s)){s.error='Sem confirmação: '+String(e?.message||e)+'. Repetir a conferência usa a mesma solicitação.';}
+ }finally{
+  if(adminExpenseStillCurrent(s)){
+   s.writing=false;
+   if(adminExpenseAllowed()){render();if(!s.pending)void adminExpenseLoad(s.offset);}
+  }
+ }
+}
+function adminExpenseWorkspaceView(){
+ if(!adminExpenseAllowed())return '';
+ const s=adminExpenseState(),d=s.data,owner=s.role==='superadmin',draft=s.draft,locked=s.loading||s.historyLoading||s.writing||!!s.pending;
+ const safeId=v=>/^[0-9a-f-]{36}$/i.test(String(v||''))?String(v):'';
+ const input=(key,label,type='text',extra='')=>'<div class="input-wrap"><label for="expense-'+key+'">'+esc(label)+'</label><input id="expense-'+key+'" class="input" type="'+type+'" value="'+esc(draft[key]||'')+'" oninput="adminExpenseDraft(\''+key+'\',this.value)" '+extra+'></div>';
+ const select=(key,label,options)=>'<div class="input-wrap"><label for="expense-'+key+'">'+esc(label)+'</label><select id="expense-'+key+'" class="input" onchange="adminExpenseDraft(\''+key+'\',this.value)"><option value="">Selecione</option>'+Object.entries(options).map(([v,t])=>'<option value="'+esc(v)+'" '+(draft[key]===v?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></div>';
+ const stat=(label,v,detail)=>'<div class="admin-managerial-stat"><small>'+label+'</small><strong>'+adminMoney(v)+'</strong><span>'+detail+'</span></div>';
+ const row=d?.rows.find(r=>r.expenseId===s.selected);
+ const pager=(data,call)=>data?'<div class="row flex-wrap">'+(data.offset>0?'<button class="secondary small" onclick="'+call(Math.max(0,data.offset-data.rowLimit))+'" '+(locked?'disabled':'')+'>Anterior</button>':'')+'<span class="tiny muted">'+(data.totalCount?Math.min(data.offset+1,data.totalCount):0)+'–'+Math.min(data.offset+data.rows.length,data.totalCount)+' de '+data.totalCount+'</span>'+(data.truncated?'<button class="secondary small" onclick="'+call(data.offset+data.rowLimit)+'" '+(locked?'disabled':'')+'>Próxima</button>':'')+'</div>':'';
+ return '<section class="section admin-finance-management" aria-label="Despesas operacionais"><div class="section-head"><div><span class="section-kicker">ERP • CONTAS A PAGAR</span><h2>Despesas operacionais</h2><p>Obrigações próprias do TAMÃO. Pagamentos externos são declarados, não conciliados pelo banco.</p></div><button type="button" class="secondary small" onclick="adminExpenseLoad(0)" '+(locked?'disabled':'')+'>'+ (s.loading?'Consultando…':'Consultar despesas')+'</button></div>'+
+ '<label for="expense-month">Competência</label><input type="month" id="expense-month" class="input" value="'+esc(s.month)+'" onchange="adminExpenseMonth(this.value)" '+(locked?'disabled':'')+'>'+
+ (s.error?'<p class="notice danger" role="alert">'+esc(s.error)+'</p>':'')+(s.message?'<p class="notice" role="status">'+esc(s.message)+'</p>':'')+
+ (s.pending?'<div class="notice"><strong>Registro aguardando confirmação</strong><p>Não crie outra solicitação para a mesma despesa.</p><button class="secondary" onclick="adminExpenseRetry()" '+(s.writing?'disabled':'')+'>Repetir a mesma solicitação</button></div>':'')+
+ (!d?'<p class="muted" role="status">'+(s.loading?'Consultando fonte oficial…':'Consulte a competência antes de registrar despesas.')+'</p>':
+ '<div class="admin-managerial-grid">'+stat('Comprometidas',d.committedCents,'Obrigações registradas da competência')+stat('Pagamentos declarados',d.declaredPaidCents,'Não comprovam liquidação bancária')+stat('Em aberto',d.openCents,'Saldo das obrigações desta competência')+stat('Vencidas',d.overdueCents,'Parte do saldo aberto')+'</div>'+
+ '<p class="tiny muted">Posição em '+esc(d.asOf)+'. Não representa caixa, extrato bancário ou despesas de outras competências. Não registre campanhas, benefícios ou tarifas já contabilizadas em outra fonte.</p>'+
+ (owner&&!locked?'<details class="card flat"><summary>Registrar nova despesa</summary><div class="form-stack">'+select('category','Categoria',adminExpenseLabels)+input('amount','Valor em reais','text','inputmode="decimal"')+input('competence','Data de competência','date')+input('due','Vencimento','date')+input('description','Descrição','text','maxlength="240"')+'<button class="primary" onclick="adminExpenseSubmit(\'record\')">Registrar obrigação</button></div></details>':'')+
+ '<div class="card flat"><h3>Despesas da competência</h3>'+d.rows.map(r=>'<div class="admin-managerial-row"><div><strong>'+esc(r.description)+'</strong><small>'+esc(adminExpenseLabels[r.category]||r.category)+' • vencimento '+esc(r.dueOn)+' • '+(r.voided?'Corrigida':r.outstandingCents===0?'Paga por declaração':r.dueOn<d.asOf?'Vencida':'Em aberto')+'</small></div><div><strong>'+adminMoney(r.amountCents)+'</strong><small>Em aberto: '+adminMoney(r.outstandingCents)+'</small><button type="button" class="secondary small" onclick="adminExpenseHistory(\''+safeId(r.expenseId)+'\',0)" '+(locked?'disabled':'')+'>Histórico e ações</button></div></div>').join('')+(d.rows.length?'':'<p class="muted">Nenhuma despesa registrada nesta competência.</p>')+pager(d,o=>'adminExpenseLoad('+o+')')+'</div>'+
+ (row?'<div class="card flat form-stack"><h3>Histórico — '+esc(row.description)+'</h3>'+
+ (s.historyLoading?'<p role="status">Consultando pagamentos…</p>':s.history?s.history.rows.map(p=>'<div class="admin-managerial-row"><div><strong>'+adminMoney(p.amountCents)+'</strong><small>'+esc(p.paidOn)+' • '+esc(adminExpenseMethods[p.method]||p.method)+(p.voided?' • Corrigido: '+esc(p.voidReason):' • Declarado')+'</small></div></div>').join('')+pager(s.history,o=>"adminExpenseHistory('"+safeId(row.expenseId)+"',"+o+")"):'<p class="muted">Histórico indisponível.</p>')+
+ (owner&&!locked&&s.history&&!row.voided?'<div class="form-stack">'+(row.outstandingCents>0?'<h4>Declarar pagamento já realizado</h4>'+input('paymentAmount','Valor em reais','text','inputmode="decimal"')+input('paidOn','Data de pagamento','date')+select('method','Forma de pagamento',adminExpenseMethods)+input('reference','Referência documental','text','maxlength="120"')+'<button class="primary" onclick="adminExpenseSubmit(\'payment_declared\')">Declarar pagamento externo</button>':'')+
+ '<h4>Correção auditada</h4>'+input('reason','Motivo (mínimo de 12 caracteres)','text','maxlength="240"')+
+ (s.history.rows.some(p=>!p.voided)?select('paymentId','Pagamento a corrigir',Object.fromEntries(s.history.rows.filter(p=>!p.voided).map(p=>[p.paymentId,adminMoney(p.amountCents)+' • '+p.paidOn+' • '+p.paymentId.slice(0,8)])))+'<button class="secondary" onclick="adminExpenseSubmit(\'payment_voided\')">Corrigir pagamento</button>':'')+
+ (row.declaredPaidCents===0?'<button class="secondary" onclick="adminExpenseSubmit(\'expense_voided\')">Corrigir despesa</button>':'')+'</div>':'')+'</div>':''))+'</section>';
 }
 
 function adminFinanceRenderPart(name,renderPart){
@@ -8460,7 +8597,7 @@ function adminFinanceWorkspaceNav(){
  const superadmin=adminCurrentRole()==='superadmin';
  const visible=ADMIN_FINANCE_WORKSPACES.filter(item=>
   !['lab','homologation','operator'].includes(item.id)||superadmin);
- const primary=['summary','homologation','billing','reconciliation','operator']
+ const primary=['summary','homologation','billing','reconciliation','operator','expenses']
   .map(id=>visible.find(item=>item.id===id)).filter(Boolean);
  const advanced=['policy','lab']
   .map(id=>visible.find(item=>item.id===id)).filter(Boolean);
@@ -12884,6 +13021,7 @@ function adminPage(){
     homologation:sectionActive('finance')&&financeSelection==='homologation'?
       (adminFinanceViewsReady()?adminFinanceRenderPart('Homologação financeira',()=>adminFinanceHomologationView(d)):adminFinanceDeferredView()):'',
     reconciliation:financeReconciliationContent,
+    expenses:sectionActive('finance')&&financeSelection==='expenses'?adminFinanceRenderPart('Despesas operacionais',()=>adminExpenseWorkspaceView()):'',
     policy:financePolicyContent,
     operator:sectionActive('finance')&&financeSelection==='operator'
       ?adminOperatorFinanceView():''
