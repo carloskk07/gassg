@@ -5685,7 +5685,39 @@ function adminPlatformReceiptsValid(data){
       String(r.evidenceReference||'').startsWith('mp-release:')));
 }
 
-function adminPlatformReceiptsView(data){
+// Export only complete, classified aggregates; omit individual identifiers and receipts.
+function adminPlatformReceiptsCsv(data){
+  if(!adminPlatformReceiptsValid(data))return null;
+  const keys=['billing','coupon','mobility','advertising'];
+  const labels={billing:'Planos e taxas de revendas',coupon:'Pacotes de cupons',mobility:'Planos e taxas de motoristas',advertising:'Publicidade'};
+  const stamp=new Date(data.generatedAt).toISOString();
+  const header=['fonte','gerado_em_utc','modalidade','recebimentos','bruto_historico_centavos','quantidade_liquido_conferido','liquido_conferido_centavos','quantidade_pendente','quantidade_estornada_ou_em_revisao','escopo','saldo_bancario_verificado','lucro_verificado'];
+  const lines=keys.map(key=>{
+    const r=data.kindTotals[key];
+    return ['platform_receipt_net_summary',stamp,labels[key],r.count,r.grossCents,r.verifiedCount,r.verifiedNetCents,r.pendingCount,r.reversedCount,'historico integral por modalidade','nao','nao'].join(';');
+  });
+  return '\uFEFF'+[header.join(';'),...lines].join('\r\n')+'\r\n';
+}
+function adminDownloadPlatformReceiptsCsv(){
+  if(!adminReady()||adminRuntime.section!=='finance'||!adminRoleCanSection('finance')||
+    !['superadmin','finance'].includes(adminCurrentRole()))return false;
+  const state=adminRuntime.financeHistory;
+  if(state?.loading||state?.error||!adminFinanceHistoryIsFresh(state)){
+    toast('Atualize o histórico financeiro antes de exportar.');return false;
+  }
+  const csv=adminPlatformReceiptsCsv(state.data.platformReceipts);
+  if(!csv){toast('Recebimentos sem comprovação suficiente para exportação.');return false;}
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  try{
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='tamao-recebimentos-'+new Date(state.data.platformReceipts.generatedAt).toISOString().slice(0,10)+'.csv';
+    document.body.appendChild(link);
+    try{link.click();}finally{link.remove();}
+    return true;
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
+}
+function adminPlatformReceiptsView(data,canExport=false){
   if(!adminPlatformReceiptsValid(data))return `<div class='notice'>Conciliação dos recebimentos indisponível. Atualize o histórico.</div>`;
   const labels={billing:'Planos e taxas de revendas',coupon:'Pacotes de cupons',mobility:'Planos e taxas de motoristas',advertising:'Publicidade'};
   const statuses={net_verified:'Líquido conferido',awaiting_report:'Aguardando relatório',coverage_incomplete:'Relatório incompleto',provider_unavailable:'Conferência indisponível',requires_review:'Conferir divergência',reversed:'Estornado ou em revisão após pagamento'};
@@ -5712,7 +5744,7 @@ function adminPlatformReceiptsView(data){
     return `<div class='admin-managerial-row'><div><strong>${esc(label)}</strong><small>${r.count} recebimento(s) • ${r.pendingCount} aguardando conferência • ${r.reversedCount} estornado(s) ou em revisão</small></div><div class='admin-finance-history-amount'><strong>${adminMoney(r.verifiedNetCents)} liberados e conferidos</strong><small>Bruto histórico: ${adminMoney(r.grossCents)}</small></div></div>`;
   }).join('');
   const rows=data.rows.map(r=>`<div class='admin-managerial-row'><div><strong>${esc(labels[r.kind])} • ${esc(statuses[r.netStatus])}</strong><small>${esc(formatDateTime(r.paidAt))} • ${esc(r.resourceId.slice(0,8))}</small>${r.evidenceReference?`<small>Comprovante: ${esc(r.evidenceReference)}</small>`:''}</div><div class='admin-finance-history-amount'><strong>Bruto: ${adminMoney(r.grossCents)}</strong><small>${r.netStatus==='net_verified'?'Líquido conferido':r.netStatus==='reversed'?'Líquido anterior à revisão/estorno':'Último líquido registrado'}: ${r.netCents===null?'aguardando comprovação':adminMoney(r.netCents)}</small>${r.lastCheckedAt?`<small>Conferido em ${esc(formatDateTime(r.lastCheckedAt))}</small>`:''}</div></div>`).join('');
-  return `<div class='card flat'><h3>Conciliação automática dos recebimentos</h3><p class='tiny muted'>O relatório do Mercado Pago confere o líquido liberado de planos, cupons, motoristas e publicidade. Vendas recebidas diretamente pelas revendas ficam fora destes totais.</p>${summary}${totals}<details><summary>Ver recebimentos e comprovantes (${data.returnedCount}${data.truncated?' mais recentes de '+data.totalCount:''})</summary>${rows||`<p class='tiny muted'>Nenhum recebimento confirmado no histórico.</p>`}</details><p class='tiny muted'>São liberações conferidas no provedor. Os valores não representam saldo atual da conta, lucro ou repasse bancário. Liberações anteriores de pagamentos estornados ficam apenas no histórico.</p></div>`;
+  return `<div class='card flat'><div class='section-head'><div><h3>Conciliação automática dos recebimentos</h3><p class='tiny muted'>Exportação gerencial: valores em centavos, sem dados pessoais ou comprovantes individuais.</p></div><button type='button' class='secondary small' onclick='adminDownloadPlatformReceiptsCsv()' ${canExport?'':'disabled'}>Exportar CSV</button></div><p class='tiny muted'>O relatório do Mercado Pago confere o líquido liberado de planos, cupons, motoristas e publicidade. Vendas recebidas diretamente pelas revendas ficam fora destes totais.</p>${summary}${totals}<details><summary>Ver recebimentos e comprovantes (${data.returnedCount}${data.truncated?' mais recentes de '+data.totalCount:''})</summary>${rows||`<p class='tiny muted'>Nenhum recebimento confirmado no histórico.</p>`}</details><p class='tiny muted'>São liberações conferidas no provedor. Os valores não representam saldo atual da conta, lucro ou repasse bancário. Liberações anteriores de pagamentos estornados ficam apenas no histórico.</p></div>`;
 }
 
 function adminFinanceHistoryIsFresh(state,now=Date.now()){
@@ -5965,7 +5997,7 @@ function adminFinanceHistoryView(){
     ${!data?`<div class='card flat'><p class='tiny muted'>${state.loading?'Consultando histórico completo…':'Ainda não há consulta histórica validada nesta sessão.'}</p></div>`:
     `<div class='tiny muted'>Fonte: banco completo • gerado em ${esc(formatDateTime(data.generatedAt))} • ${fresh?'Consulta recente':'Consulta desatualizada: confirme novamente'}</div>
      ${warnings}
-     ${adminPlatformReceiptsView(data.platformReceipts)}
+     ${adminPlatformReceiptsView(data.platformReceipts,fresh&&!state.error&&!state.loading)}
      <div class='card flat'><h3>Histórico por tipo de recebimento</h3>${rows}</div>
      ${adminFinanceMonthlyComparisonView(data)}
      <div class='card flat' style='margin-top:12px'><h3>Evolução dos últimos seis meses</h3><div class='admin-finance-history-scroll'><table><thead><tr><th>Mês</th><th>Aprovado</th><th>Refund vinculado</th><th>Após refunds</th></tr></thead><tbody>${months}</tbody></table></div></div>
