@@ -7280,11 +7280,15 @@ async function adminExpenseRetry(){
   if(r?.source!=='operating_expense_event_v1'||r.recorded!==true||r.bankVerified!==false||r.cashMoved!==false)throw Error('Registro não confirmado.');
   s.pending=null;s.draft={};s.message='Registro confirmado. Nenhum dinheiro foi movimentado.';
  }catch(e){
-  if(adminExpenseStillCurrent(s)){s.error='Sem confirmação: '+String(e?.message||e)+'. Repetir a conferência usa a mesma solicitação.';}
+  if(adminExpenseStillCurrent(s)){
+   const rejected=(e?.status===400&&e?.code==='OPERATING_EXPENSE_INVALID')||(e?.status===409&&e?.code==='OPERATING_EXPENSE_REJECTED');
+   if(rejected){s.pending=null;s.error='Lançamento rejeitado: '+String(e?.message||e)+'. Consulte novamente e corrija os dados.';}
+   else s.error='Sem confirmação: '+String(e?.message||e)+'. Repetir a conferência usa a mesma solicitação.';
+  }
  }finally{
   if(adminExpenseStillCurrent(s)){
    s.writing=false;
-   if(adminExpenseAllowed()){render();if(!s.pending)void adminExpenseLoad(s.offset);}
+   if(adminExpenseAllowed()){render();if(!s.pending&&!s.error)void adminExpenseLoad(s.offset);}
   }
  }
 }
@@ -7304,7 +7308,7 @@ function adminExpenseWorkspaceView(){
  (!d?'<p class="muted" role="status">'+(s.loading?'Consultando fonte oficial…':'Consulte a competência antes de registrar despesas.')+'</p>':
  '<div class="admin-managerial-grid">'+stat('Comprometidas',d.committedCents,'Obrigações registradas da competência')+stat('Pagamentos declarados',d.declaredPaidCents,'Não comprovam liquidação bancária')+stat('Em aberto',d.openCents,'Saldo das obrigações desta competência')+stat('Vencidas',d.overdueCents,'Parte do saldo aberto')+'</div>'+
  '<p class="tiny muted">Posição em '+esc(d.asOf)+'. Não representa caixa, extrato bancário ou despesas de outras competências. Não registre campanhas, benefícios ou tarifas já contabilizadas em outra fonte.</p>'+
- (owner&&!locked?'<details class="card flat"><summary>Registrar nova despesa</summary><div class="form-stack">'+select('category','Categoria',adminExpenseLabels)+input('amount','Valor em reais','text','inputmode="decimal"')+input('competence','Data de competência','date')+input('due','Vencimento','date')+input('description','Descrição','text','maxlength="240"')+'<button class="primary" onclick="adminExpenseSubmit(\'record\')">Registrar obrigação</button></div></details>':'')+
+ (owner&&!locked?'<div class="card flat form-stack"><h3>Registrar nova despesa</h3><div class="form-stack">'+select('category','Categoria',adminExpenseLabels)+input('amount','Valor em reais','text','inputmode="decimal"')+input('competence','Data de competência','date')+input('due','Vencimento','date')+input('description','Descrição','text','maxlength="240"')+'<button class="primary" onclick="adminExpenseSubmit(\'record\')">Registrar obrigação</button></div></div>':'')+
  '<div class="card flat"><h3>Despesas da competência</h3>'+d.rows.map(r=>'<div class="admin-managerial-row"><div><strong>'+esc(r.description)+'</strong><small>'+esc(adminExpenseLabels[r.category]||r.category)+' • vencimento '+esc(r.dueOn)+' • '+(r.voided?'Corrigida':r.outstandingCents===0?'Paga por declaração':r.dueOn<d.asOf?'Vencida':'Em aberto')+'</small></div><div><strong>'+adminMoney(r.amountCents)+'</strong><small>Em aberto: '+adminMoney(r.outstandingCents)+'</small><button type="button" class="secondary small" onclick="adminExpenseHistory(\''+safeId(r.expenseId)+'\',0)" '+(locked?'disabled':'')+'>Histórico e ações</button></div></div>').join('')+(d.rows.length?'':'<p class="muted">Nenhuma despesa registrada nesta competência.</p>')+pager(d,o=>'adminExpenseLoad('+o+')')+'</div>'+
  (row?'<div class="card flat form-stack"><h3>Histórico — '+esc(row.description)+'</h3>'+
  (s.historyLoading?'<p role="status">Consultando pagamentos…</p>':s.history?s.history.rows.map(p=>'<div class="admin-managerial-row"><div><strong>'+adminMoney(p.amountCents)+'</strong><small>'+esc(p.paidOn)+' • '+esc(adminExpenseMethods[p.method]||p.method)+(p.voided?' • Corrigido: '+esc(p.voidReason):' • Declarado')+'</small></div></div>').join('')+pager(s.history,o=>"adminExpenseHistory('"+safeId(row.expenseId)+"',"+o+")"):'<p class="muted">Histórico indisponível.</p>')+
@@ -8649,6 +8653,7 @@ function adminSetFinanceWorkspace(workspace){
   adminRuntime.financeWorkspace=key;
   adminFinanceLabLiveCancelAutoCheck();
   render();
+  if(key==='expenses'&&adminExpenseAllowed()&&!adminExpenseState().data&&!adminExpenseState().pending)void adminExpenseLoad(0);
   if(key==='operator'&&adminCurrentRole()==='superadmin'){
     void adminOperatorFinanceLoadOnDemand();
   }
