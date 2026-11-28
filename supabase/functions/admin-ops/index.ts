@@ -7125,9 +7125,11 @@ Deno.serve(async(req:Request)=>{
       const report=action==="operating-expense-report";
       const month=String(body.month??"");
       const expenseId=String(body.expenseId??"");
+      const category=body.category??null;
+      if(report&&category!==null&&!categories.includes(category))throw fail();
       if(report?(!validDate(month)||!month.endsWith("-01")):!UUID_RE.test(expenseId))throw fail();
       const {data,error}=report?
-        await admin.rpc("admin_operating_expense_report_v1",{p_actor:user.id,p_month:month,p_offset:offset}):
+        await admin.rpc("admin_operating_expense_report_v1",{p_actor:user.id,p_month:month,p_offset:offset,p_category:category}):
         await admin.rpc("admin_operating_expense_payments_v1",{p_actor:user.id,p_expense:expenseId,p_offset:offset});
       if(error)throw error;
       const rowLimit=report?100:50;
@@ -7137,10 +7139,10 @@ Deno.serve(async(req:Request)=>{
          data.truncated!==(data.totalCount>offset+rowLimit)||!Array.isArray(data.rows)||
          data.rows.length!==Math.min(rowLimit,Math.max(0,data.totalCount-offset)))throw unverified();
       if(report){
-        if(data.month!==month||!validDate(data.asOf)||
+        if(data.month!==month||data.category!==category||!validDate(data.asOf)||
           !["committedCents","declaredPaidCents","openCents","overdueCents"].every(k=>amount(data[k]))||
           data.committedCents-data.declaredPaidCents!==data.openCents||data.overdueCents>data.openCents||
-          data.rows.some((r:any)=>!r||!UUID_RE.test(String(r.expenseId??""))||!categories.includes(r.category)||
+          data.rows.some((r:any)=>!r||!UUID_RE.test(String(r.expenseId??""))||!categories.includes(r.category)||(category!==null&&r.category!==category)||
             !validDate(r.competenceOn)||!r.competenceOn.startsWith(month.slice(0,7))||!validDate(r.dueOn)||
             typeof r.description!=="string"||r.description.length>240||typeof r.voided!=="boolean"||
             !["amountCents","declaredPaidCents","outstandingCents"].every(k=>amount(r[k]))||
