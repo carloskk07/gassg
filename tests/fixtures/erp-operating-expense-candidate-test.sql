@@ -94,13 +94,13 @@ begin
  or result->'rows'->0->>'voided'<>'true' then raise exception 'expense correction invalid';end if;
 end $$;
 reset role;
-do $begin
+do $$begin
  begin
   insert into public.platform_campaign_marketing_costs_v1_255 values('SYNTHETIC-PAYMENT-REFERENCE');
   raise exception 'operating reference reused in marketing';
  exception when unique_violation then null;end;
-end $;
-do $begin
+end $$;
+do $$begin
  if (select count(*) from platform_operating_expense_private.expenses)<>1
  or (select count(*) from platform_operating_expense_private.payments)<>1
  or (select count(*) from platform_operating_expense_private.corrections)<>2
