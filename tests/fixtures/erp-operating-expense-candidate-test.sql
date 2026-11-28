@@ -20,7 +20,7 @@ do $$
 begin
  if has_schema_privilege('authenticated','platform_operating_expense_private','USAGE')
  or has_function_privilege('anon','public.admin_operating_expense_event_v1(uuid,uuid,jsonb)','EXECUTE')
- or has_function_privilege('authenticated','public.admin_operating_expense_report_v1(uuid,date,integer)','EXECUTE')
+ or has_function_privilege('authenticated','public.admin_operating_expense_report_v1(uuid,date,integer,text)','EXECUTE')
  or has_table_privilege('service_role','platform_operating_expense_private.expenses','UPDATE')
  or has_table_privilege('service_role','platform_operating_expense_private.payments','INSERT')
  or has_table_privilege('service_role','platform_operating_expense_private.corrections','DELETE')
@@ -70,6 +70,10 @@ begin
  or result->'rows'->0->>'voided'<>'false' then raise exception 'payment history invalid';end if;
  result:=public.admin_operating_expense_payments_v1(finance_id,expense_id,50);
  if result->>'totalCount'<>'1' or jsonb_array_length(result->'rows')<>0 then raise exception 'history pagination invalid';end if;
+ result:=public.admin_operating_expense_report_v1(finance_id,month_start,0,'software');
+ if result->>'category'<>'software' or result->>'committedCents'<>'10000' or jsonb_array_length(result->'rows')<>1 then raise exception 'category filter invalid';end if;
+ result:=public.admin_operating_expense_report_v1(finance_id,month_start,0,'taxes');
+ if result->>'committedCents'<>'0' or result->>'totalCount'<>'0' then raise exception 'category filter leak';end if;
  result:=public.admin_operating_expense_report_v1(finance_id,month_start,100);
  if result->>'committedCents'<>'10000' or jsonb_array_length(result->'rows')<>0 then raise exception 'report pagination invalid';end if;
  result:=public.admin_operating_expense_report_v1(finance_id,month_start);
