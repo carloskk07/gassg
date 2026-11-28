@@ -128,4 +128,40 @@ overflow.kindTotals.billing.grossCents=Number.MAX_SAFE_INTEGER;
 overflow.kindTotals.coupon.grossCents=Number.MAX_SAFE_INTEGER;
 assert.match(ctx.view(overflow),/limite de cálculo seguro excedido/);
 
+
+let exportRole='finance',exportReady=true,downloads=0,revocations=0,createdBlobs=[],messages=[];
+const exportRuntime={section:'finance',financeHistory:{data:{platformReceipts:allKinds},loading:false,error:null,checkedAt:new Date().toISOString()}};
+const exportCtx=vm.createContext({
+ adminReady:()=>exportReady,adminRuntime:exportRuntime,
+ adminRoleCanSection:section=>section==='finance'&&['finance','superadmin'].includes(exportRole),
+ adminCurrentRole:()=>exportRole,adminFinanceHistoryIsFresh:state=>Boolean(state?.data&&Date.now()-Date.parse(state.checkedAt)<600000),
+ toast:s=>messages.push(s),Blob,
+ URL:{createObjectURL:blob=>{createdBlobs.push(blob);return 'blob:test-report'},revokeObjectURL:url=>{assert.equal(url,'blob:test-report');revocations++}},
+ document:{createElement:tag=>{assert.equal(tag,'a');return {click(){assert.equal(this.href,'blob:test-report');assert.match(this.download,/^tamao-recebimentos-\d{4}-\d{2}-\d{2}\.csv$/);downloads++},remove(){}}},body:{appendChild(){}}},
+ setTimeout:fn=>fn()
+});
+vm.runInContext(['adminPlatformReceiptsValid','adminPlatformReceiptsCsv','adminDownloadPlatformReceiptsCsv'].map(cut).join('\n')+'\nthis.csv=adminPlatformReceiptsCsv;this.download=adminDownloadPlatformReceiptsCsv;',exportCtx);
+const csv=exportCtx.csv(allKinds);
+assert.ok(csv.startsWith('\uFEFFfonte;gerado_em_utc;modalidade;'));
+assert.equal(csv.trim().split('\r\n').length,5);
+assert.match(csv,/Planos e taxas de revendas;10;10000;8;7800;1;1;historico integral por modalidade;nao;nao/);
+assert.match(csv,/Publicidade;10;30000;7;20000;1;2;historico integral por modalidade;nao;nao/);
+assert.doesNotMatch(csv,/11111111|unsafe|mp-release:|original-reference/);
+assert.equal(exportCtx.csv({...allKinds,merchantFundsIncluded:true}),null);
+assert.match(ctx.view(summary,true),/onclick='adminDownloadPlatformReceiptsCsv\(\)' >Exportar CSV/);
+assert.match(ctx.view(summary,false),/onclick='adminDownloadPlatformReceiptsCsv\(\)' disabled>Exportar CSV/);
+assert.equal(exportCtx.download(),true);
+assert.equal(downloads,1);assert.equal(revocations,1);
+assert.equal(createdBlobs[0].type,'text/csv;charset=utf-8');
+assert.equal(await createdBlobs[0].text(),csv.replace(/^\uFEFF/,''));
+exportRuntime.financeHistory.error='falha de consulta';
+assert.equal(exportCtx.download(),false);
+exportRuntime.financeHistory.error=null;exportRuntime.financeHistory.checkedAt='2000-01-01T00:00:00Z';
+assert.equal(exportCtx.download(),false);
+exportRuntime.financeHistory.checkedAt=new Date().toISOString();
+exportRole='operations';assert.equal(exportCtx.download(),false);
+exportRole='finance';exportRuntime.section='growth';assert.equal(exportCtx.download(),false);
+exportRuntime.section='finance';exportReady=false;assert.equal(exportCtx.download(),false);
+assert.equal(downloads,1,'stale or unauthorized exports must not trigger browser download');
+
 console.log('PASS: platform NET binds receiver, Orders, Pix, numeric Payments, report and real gross/net; reversals/conflicts fail closed; inspection writes nothing; scoped Admin readback.');
