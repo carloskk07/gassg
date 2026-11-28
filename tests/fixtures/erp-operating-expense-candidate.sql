@@ -112,6 +112,8 @@ begin
    v_date:=(p_payload->>'paidOn')::date;v_method:=p_payload->>'method';v_ref:=btrim(p_payload->>'proofReference');
    if v_date>v_today or v_amount<1 or v_amount>v_row.amount_cents-v_paid
    then raise exception 'OPERATING_PAYMENT_INVALID' using errcode='22023';end if;
+   -- Share a reference lock with marketing to prevent concurrent double entry.
+   perform pg_advisory_xact_lock(hashtextextended('platform-expense-proof:'||lower(v_ref),0));
    if exists(select 1 from public.platform_campaign_marketing_costs_v1_255 m where lower(m.proof_reference)=lower(v_ref))
    then raise exception 'OPERATING_PAYMENT_ALREADY_MARKETING' using errcode='23505';end if;
    insert into platform_operating_expense_private.payments(payment_id,expense_id,request_id,amount_cents,paid_on,method,proof_reference,actor_id)
@@ -222,3 +224,17 @@ returns jsonb language sql stable security invoker set search_path=pg_catalog as
 $$;
 revoke all on function public.admin_operating_expense_payments_v1(uuid,uuid,integer) from public,anon,authenticated,service_role;
 grant execute on function public.admin_operating_expense_payments_v1(uuid,uuid,integer) to service_role;
+
+-- Keep the existing marketing workflow authoritative, but reject a proof already
+-- claimed by operating expenses, including corrected declarations.
+create function platform_operating_expense_private.guard_marketing_proof()
+returns trigger language plpgsql volatile security definer set search_path=pg_catalog as $$
+begin
+ perform pg_advisory_xact_lock(hashtextextended('platform-expense-proof:'||lower(new.proof_reference),0));
+ if exists(select 1 from platform_operating_expense_private.payments p where lower(p.proof_reference)=lower(new.proof_reference))
+ then raise exception 'OPERATING_PAYMENT_ALREADY_RECORDED' using errcode='23505';end if;
+ return new;
+end;$$;
+revoke all on function platform_operating_expense_private.guard_marketing_proof() from public,anon,authenticated,service_role;
+create trigger operating_expense_marketing_proof_guard before insert or update of proof_reference
+ on public.platform_campaign_marketing_costs_v1_255 for each row execute function platform_operating_expense_private.guard_marketing_proof();
