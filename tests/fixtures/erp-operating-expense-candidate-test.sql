@@ -1,0 +1,94 @@
+-- Disposable standalone database ONLY. All users and transactions below are synthetic.
+\set ON_ERROR_STOP on
+begin;
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin;
+create schema auth;
+create table auth.users(id uuid primary key);
+create table public.platform_admins(user_id uuid primary key references auth.users(id),active boolean not null,admin_role text not null);
+create table public.platform_campaign_marketing_costs_v1_255(proof_reference text not null);
+insert into auth.users values
+ ('11111111-1111-4111-8111-000000000001'),('11111111-1111-4111-8111-000000000002'),('11111111-1111-4111-8111-000000000003');
+insert into public.platform_admins values
+ ('11111111-1111-4111-8111-000000000001',true,'superadmin'),
+ ('11111111-1111-4111-8111-000000000002',true,'finance'),
+ ('11111111-1111-4111-8111-000000000003',false,'superadmin');
+insert into public.platform_campaign_marketing_costs_v1_255 values('marketing-reference-001');
+\ir erp-operating-expense-candidate.sql
+do $$
+begin
+ if has_schema_privilege('authenticated','platform_operating_expense_private','USAGE')
+ or has_function_privilege('anon','public.admin_operating_expense_event_v1(uuid,uuid,jsonb)','EXECUTE')
+ or has_function_privilege('authenticated','public.admin_operating_expense_report_v1(uuid,date)','EXECUTE')
+ or has_table_privilege('service_role','platform_operating_expense_private.expenses','UPDATE')
+ or has_table_privilege('service_role','platform_operating_expense_private.payments','INSERT')
+ or has_table_privilege('service_role','platform_operating_expense_private.corrections','DELETE')
+ then raise exception 'ACL failure';end if;
+end $$;
+set local role service_role;
+do $$
+declare
+ owner_id constant uuid:='11111111-1111-4111-8111-000000000001';
+ finance_id constant uuid:='11111111-1111-4111-8111-000000000002';
+ inactive_id constant uuid:='11111111-1111-4111-8111-000000000003';
+ expense_id constant uuid:='22222222-2222-4222-8222-000000000001';
+ payment_id constant uuid:='33333333-3333-4333-8333-000000000001';
+ request_id constant uuid:='44444444-4444-4444-8444-000000000001';
+ today date:=(clock_timestamp() at time zone 'America/Sao_Paulo')::date;
+ month_start date;
+ record_payload jsonb;payment_payload jsonb; result jsonb;
+begin
+ month_start:=date_trunc('month',today)::date;
+ record_payload:=jsonb_build_object('kind','record','expenseId',expense_id,'category','software','amountCents',10000,
+ 'competenceOn',month_start,'dueOn',today-1,'description','Synthetic software cost');
+ payment_payload:=jsonb_build_object('kind','payment_declared','expenseId',expense_id,'paymentId',payment_id,
+ 'amountCents',4000,'paidOn',today,'method','pix','proofReference','synthetic-payment-reference');
+ begin
+  perform public.admin_operating_expense_event_v1(finance_id,request_id,record_payload);
+  raise exception 'finance write accepted';
+ exception when insufficient_privilege then null;end;
+ begin
+  perform public.admin_operating_expense_report_v1(inactive_id,month_start);
+  raise exception 'inactive read accepted';
+ exception when insufficient_privilege then null;end;
+ result:=public.admin_operating_expense_event_v1(owner_id,request_id,record_payload);
+ if result->>'recorded'<>'true' or result->>'cashMoved'<>'false' or result->>'replayed'<>'false' then raise exception 'record invalid';end if;
+ result:=public.admin_operating_expense_event_v1(owner_id,request_id,record_payload);
+ if result->>'replayed'<>'true' then raise exception 'replay invalid';end if;
+ begin
+  perform public.admin_operating_expense_event_v1(owner_id,request_id,record_payload||'{"amountCents":20000}'::jsonb);
+  raise exception 'changed replay accepted';
+ exception when unique_violation then null;end;
+ begin
+  perform public.admin_operating_expense_event_v1(owner_id,'44444444-4444-4444-8444-000000000002',payment_payload||'{"proofReference":"MARKETING-REFERENCE-001"}'::jsonb);
+  raise exception 'existing campaign receipt accepted';
+ exception when unique_violation then null;end;
+ perform public.admin_operating_expense_event_v1(owner_id,'44444444-4444-4444-8444-000000000002',payment_payload);
+ result:=public.admin_operating_expense_report_v1(finance_id,month_start);
+ if result->>'committedCents'<>'10000' or result->>'declaredPaidCents'<>'4000' or result->>'openCents'<>'6000'
+ or result->>'overdueCents'<>'6000' or result->>'bankVerified'<>'false' then raise exception 'partial report invalid: %',result;end if;
+ begin
+  perform public.admin_operating_expense_event_v1(owner_id,'44444444-4444-4444-8444-000000000003',payment_payload||'{"paymentId":"33333333-3333-4333-8333-000000000002","amountCents":6001,"proofReference":"different-proof-0001"}'::jsonb);
+  raise exception 'overpayment accepted';
+ exception when invalid_parameter_value then null;end;
+ begin
+  perform public.admin_operating_expense_event_v1(owner_id,'44444444-4444-4444-8444-000000000004',jsonb_build_object('kind','expense_voided','expenseId',expense_id,'reason','Synthetic correction reason'));
+  raise exception 'active paid expense voided';
+ exception when invalid_parameter_value then null;end;
+ perform public.admin_operating_expense_event_v1(owner_id,'44444444-4444-4444-8444-000000000005',jsonb_build_object('kind','payment_voided','expenseId',expense_id,'paymentId',payment_id,'reason','Synthetic payment correction'));
+ result:=public.admin_operating_expense_report_v1(finance_id,month_start);
+ if result->>'declaredPaidCents'<>'0' or result->>'openCents'<>'10000' then raise exception 'payment correction invalid';end if;
+ perform public.admin_operating_expense_event_v1(owner_id,'44444444-4444-4444-8444-000000000006',jsonb_build_object('kind','expense_voided','expenseId',expense_id,'reason','Synthetic expense correction'));
+ result:=public.admin_operating_expense_report_v1(finance_id,month_start);
+ if result->>'committedCents'<>'0' or result->>'openCents'<>'0' or result->>'totalCount'<>'1'
+ or result->'rows'->0->>'voided'<>'true' then raise exception 'expense correction invalid';end if;
+end $$;
+reset role;
+do $$begin
+ if (select count(*) from platform_operating_expense_private.expenses)<>1
+ or (select count(*) from platform_operating_expense_private.payments)<>1
+ or (select count(*) from platform_operating_expense_private.corrections)<>2
+ then raise exception 'immutable history missing';end if;
+end $$;
+rollback;
