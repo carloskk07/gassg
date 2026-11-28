@@ -406,6 +406,13 @@ jobs:
         env:
           TAMAO_DISPOSABLE_CONCURRENCY: '1'
         run: node tests/isolated-agenda-concurrency.mjs
+      # Candidate schema is installed only after existing financial and ACL tests.
+      # This is not a hosted migration and the entire VM is destroyed below.
+      - name: ERP expense candidate full-schema Auth, Edge, concurrency and financial isolation
+        if: github.event_name == 'pull_request'
+        env:
+          TAMAO_DISPOSABLE_EXPENSE_CANDIDATE: '1'
+        run: node tests/isolated-operating-expense-http.mjs
       - name: Destroy disposable local containers even on test failure
         if: always()
         run: supabase stop --no-backup || true
