@@ -138,7 +138,7 @@ begin
  return jsonb_build_object('source','operating_expense_event_v1','recorded',true,'replayed',false,'bankVerified',false,'cashMoved',false);
 end;$$;
 
-create function platform_operating_expense_private.report(p_actor uuid,p_month date)
+create function platform_operating_expense_private.report(p_actor uuid,p_month date,p_offset integer default 0)
 returns jsonb language plpgsql stable security definer set search_path=pg_catalog as $$
 declare
  v_today date:=(statement_timestamp() at time zone 'America/Sao_Paulo')::date;
@@ -146,7 +146,7 @@ declare
 begin
  if p_actor is null or not exists(select 1 from public.platform_admins a where a.user_id=p_actor and a.active and a.admin_role in ('superadmin','finance'))
  then raise exception 'OPERATING_EXPENSE_DENIED' using errcode='42501';end if;
- if p_month is null or extract(day from p_month)<>1
+ if p_month is null or extract(day from p_month)<>1 or p_offset is null or p_offset<0 or p_offset>1000000
  then raise exception 'OPERATING_EXPENSE_MONTH_INVALID' using errcode='22023';end if;
  with scope as (
   select e.*,exists(select 1 from platform_operating_expense_private.corrections c where c.expense_id=e.expense_id and c.payment_id is null) as voided
@@ -163,29 +163,62 @@ begin
   from amounts
  )
  select jsonb_build_object('source','operating_expense_report_v1','month',p_month,'asOf',v_today,
-  'bankVerified',false,'cashMoved',false,'readOnly',true,'totalCount',n,'rowLimit',100,'truncated',n>100,
+  'bankVerified',false,'cashMoved',false,'readOnly',true,'totalCount',n,'rowLimit',100,'offset',p_offset,'truncated',n>p_offset+100,
   'committedCents',committed,'declaredPaidCents',paid,'openCents',outstanding,'overdueCents',overdue,
   'rows',(select coalesce(jsonb_agg(jsonb_build_object('expenseId',a.expense_id,'category',a.category,'description',a.description,
    'competenceOn',a.competence_on,'dueOn',a.due_on,'amountCents',a.amount_cents,'declaredPaidCents',a.paid,
    'outstandingCents',case when a.voided then 0 else a.amount_cents-a.paid end,'voided',a.voided)
-   order by a.due_on,a.expense_id),'[]'::jsonb) from (select * from amounts order by due_on,expense_id limit 100)a))
+   order by a.due_on,a.expense_id),'[]'::jsonb) from (select * from amounts order by due_on,expense_id limit 100 offset p_offset)a))
  into v_result from totals;
  return v_result;
 end;$$;
 
 revoke all on function platform_operating_expense_private.record_event(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
-revoke all on function platform_operating_expense_private.report(uuid,date) from public,anon,authenticated,service_role;
+revoke all on function platform_operating_expense_private.report(uuid,date,integer) from public,anon,authenticated,service_role;
 grant execute on function platform_operating_expense_private.record_event(uuid,uuid,jsonb) to service_role;
-grant execute on function platform_operating_expense_private.report(uuid,date) to service_role;
+grant execute on function platform_operating_expense_private.report(uuid,date,integer) to service_role;
 create function public.admin_operating_expense_event_v1(p_actor uuid,p_request uuid,p_payload jsonb)
 returns jsonb language sql volatile security invoker set search_path=pg_catalog as $$
  select platform_operating_expense_private.record_event($1,$2,$3)
 $$;
-create function public.admin_operating_expense_report_v1(p_actor uuid,p_month date)
+create function public.admin_operating_expense_report_v1(p_actor uuid,p_month date,p_offset integer default 0)
 returns jsonb language sql stable security invoker set search_path=pg_catalog as $$
- select platform_operating_expense_private.report($1,$2)
+ select platform_operating_expense_private.report($1,$2,$3)
 $$;
 revoke all on function public.admin_operating_expense_event_v1(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
-revoke all on function public.admin_operating_expense_report_v1(uuid,date) from public,anon,authenticated,service_role;
+revoke all on function public.admin_operating_expense_report_v1(uuid,date,integer) from public,anon,authenticated,service_role;
 grant execute on function public.admin_operating_expense_event_v1(uuid,uuid,jsonb) to service_role;
-grant execute on function public.admin_operating_expense_report_v1(uuid,date) to service_role;
+grant execute on function public.admin_operating_expense_report_v1(uuid,date,integer) to service_role;
+
+-- A separately paged, authorized history is necessary to correct any declared
+-- payment without exposing all transactions in the monthly report.
+create function platform_operating_expense_private.payment_history(p_actor uuid,p_expense uuid,p_offset integer)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog as $$
+declare v_result jsonb;
+begin
+ if p_actor is null or not exists(select 1 from public.platform_admins a where a.user_id=p_actor and a.active and a.admin_role in ('superadmin','finance'))
+ then raise exception 'OPERATING_EXPENSE_DENIED' using errcode='42501';end if;
+ if p_expense is null or p_offset is null or p_offset<0 or p_offset>1000000
+ or not exists(select 1 from platform_operating_expense_private.expenses e where e.expense_id=p_expense)
+ then raise exception 'OPERATING_EXPENSE_INVALID' using errcode='22023';end if;
+ with scope as (
+  select p.*,c.reason,c.recorded_at as corrected_at from platform_operating_expense_private.payments p
+  left join platform_operating_expense_private.corrections c on c.payment_id=p.payment_id
+  where p.expense_id=p_expense
+ ), totals as(select count(*) as n from scope)
+ select jsonb_build_object('source','operating_expense_payment_history_v1','expenseId',p_expense,
+  'readOnly',true,'bankVerified',false,'cashMoved',false,'totalCount',n,'rowLimit',50,'offset',p_offset,'truncated',n>p_offset+50,
+  'rows',(select coalesce(jsonb_agg(jsonb_build_object('paymentId',a.payment_id,'amountCents',a.amount_cents,
+  'paidOn',a.paid_on,'method',a.method,'recordedAt',a.recorded_at,'voided',a.corrected_at is not null,'voidReason',a.reason)
+  order by a.recorded_at desc,a.payment_id),'[]'::jsonb) from (select * from scope order by recorded_at desc,payment_id limit 50 offset p_offset)a))
+ into v_result from totals;
+ return v_result;
+end;$$;
+revoke all on function platform_operating_expense_private.payment_history(uuid,uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function platform_operating_expense_private.payment_history(uuid,uuid,integer) to service_role;
+create function public.admin_operating_expense_payments_v1(p_actor uuid,p_expense uuid,p_offset integer default 0)
+returns jsonb language sql stable security invoker set search_path=pg_catalog as $$
+ select platform_operating_expense_private.payment_history($1,$2,$3)
+$$;
+revoke all on function public.admin_operating_expense_payments_v1(uuid,uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function public.admin_operating_expense_payments_v1(uuid,uuid,integer) to service_role;
