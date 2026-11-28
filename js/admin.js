@@ -7333,6 +7333,33 @@ async function adminExpenseRetry(){
   }
  }
 }
+function adminExpenseReportCsv(data){
+ if(data?.source!=='operating_expense_report_v1'||data.readOnly!==true||data.bankVerified!==false||data.cashMoved!==false||
+   !/^\d{4}-(0[1-9]|1[0-2])-01$/.test(data.month)||!/^\d{4}-\d{2}-\d{2}$/.test(data.asOf)||
+   !(data.category===null||Object.hasOwn(adminExpenseLabels,data.category))||
+   !['totalCount','committedCents','declaredPaidCents','openCents','overdueCents'].every(k=>Number.isSafeInteger(data[k])&&data[k]>=0)||
+   data.committedCents-data.declaredPaidCents!==data.openCents||data.overdueCents>data.openCents)return null;
+ const header='fonte;competencia;posicao_em;categoria;registros;comprometido_centavos;pagamentos_declarados_centavos;aberto_centavos;vencido_centavos;liquidacao_bancaria_verificada';
+ const values=[data.source,data.month,data.asOf,data.category===null?'todas':adminExpenseLabels[data.category],data.totalCount,data.committedCents,data.declaredPaidCents,data.openCents,data.overdueCents,'nao'];
+ return '\uFEFF'+header+'\r\n'+values.join(';')+'\r\n';
+}
+function adminExpenseExportAvailable(s){
+ return !!s.data&&!s.loading&&!s.writing&&!s.pending&&!s.error&&Number.isFinite(s.checkedAt)&&Date.now()-s.checkedAt>=0&&Date.now()-s.checkedAt<=600000;
+}
+function adminExpenseExport(){
+ if(!adminExpenseAllowed())return false;
+ const s=adminExpenseState();
+ if(!adminExpenseExportAvailable(s)){toast('Atualize as despesas antes de exportar.');return false;}
+ const csv=adminExpenseReportCsv(s.data);
+ if(!csv){toast('Relatório não confirmado.');return false;}
+ const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+ try{
+  const a=document.createElement('a');
+  a.href=url;a.download='tamao-despesas-'+s.month+'-'+(s.category||'todas')+'.csv';
+  document.body.appendChild(a);try{a.click()}finally{a.remove()}
+  return true;
+ }finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
+}
 function adminExpenseWorkspaceView(){
  if(!adminExpenseAllowed())return '';
  const s=adminExpenseState(),d=s.data,owner=s.role==='superadmin',draft=s.draft,locked=s.loading||s.historyLoading||s.writing||!!s.pending;
@@ -7349,6 +7376,7 @@ function adminExpenseWorkspaceView(){
  (s.pending?'<div class="notice"><strong>Registro aguardando confirmação</strong><p>Não crie outra solicitação para a mesma despesa.</p><button class="secondary" onclick="adminExpenseRetry()" '+(s.writing?'disabled':'')+'>Repetir a mesma solicitação</button></div>':'')+
  (!d?'<p class="muted" role="status">'+(s.loading?'Consultando fonte oficial…':'Consulte a competência antes de registrar despesas.')+'</p>':
  '<div class="admin-managerial-grid">'+stat('Comprometidas',d.committedCents,'Obrigações registradas da competência')+stat('Pagamentos declarados',d.declaredPaidCents,'Não comprovam liquidação bancária')+stat('Em aberto',d.openCents,'Saldo das obrigações desta competência')+stat('Vencidas',d.overdueCents,'Parte do saldo aberto')+'</div>'+
+ '<button type="button" class="secondary small" onclick="adminExpenseExport()" '+(adminExpenseExportAvailable(s)?'':'disabled')+'>Exportar resumo CSV</button><p class="tiny muted">A exportação reúne os totais de toda a competência e categoria selecionadas, sem descrições ou comprovantes individuais.</p>'+
  '<p class="tiny muted">Posição em '+esc(d.asOf)+'. Não representa caixa, extrato bancário ou despesas de outras competências. Não registre campanhas, benefícios ou tarifas já contabilizadas em outra fonte.</p>'+
  (owner&&!locked?'<div class="card flat form-stack"><h3>Registrar nova despesa</h3><div class="form-stack">'+select('category','Categoria',adminExpenseLabels)+input('amount','Valor em reais','text','inputmode="decimal"')+input('competence','Data de competência','date')+input('due','Vencimento','date')+input('description','Descrição','text','maxlength="240"')+'<button class="primary" onclick="adminExpenseSubmit(\'record\')">Registrar obrigação</button></div></div>':'')+
  '<div class="card flat"><h3>Despesas da competência</h3>'+d.rows.map(r=>'<div class="admin-managerial-row"><div><strong>'+esc(r.description)+'</strong><small>'+esc(adminExpenseLabels[r.category]||r.category)+' • vencimento '+esc(r.dueOn)+' • '+(r.voided?'Corrigida':r.outstandingCents===0?'Paga por declaração':r.dueOn<d.asOf?'Vencida':'Em aberto')+'</small></div><div><strong>'+adminMoney(r.amountCents)+'</strong><small>Em aberto: '+adminMoney(r.outstandingCents)+'</small><button type="button" class="secondary small" onclick="adminExpenseHistory(\''+safeId(r.expenseId)+'\',0)" '+(locked?'disabled':'')+'>Histórico e ações</button></div></div>').join('')+(d.rows.length?'':'<p class="muted">Nenhuma despesa registrada nesta competência.</p>')+pager(d,o=>'adminExpenseLoad('+o+')')+'</div>'+
