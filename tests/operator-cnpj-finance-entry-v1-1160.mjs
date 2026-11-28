@@ -21,7 +21,7 @@ for(const phrase of [
  "['lab','homologation','operator'].includes(key)",
  "['lab','homologation','operator'].includes(selected)",
  "['lab','homologation','operator'].includes(item.id)",
- "['summary','homologation','billing','reconciliation','operator']"
+ "['summary','homologation','billing','reconciliation','operator','expenses']"
 ]){
  assert.ok(admin.includes(phrase),'Nova área de CNPJ não está isolada: '+phrase);
 }
