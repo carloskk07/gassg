@@ -140,7 +140,7 @@ begin
  return jsonb_build_object('source','operating_expense_event_v1','recorded',true,'replayed',false,'bankVerified',false,'cashMoved',false);
 end;$$;
 
-create function platform_operating_expense_private.report(p_actor uuid,p_month date,p_offset integer default 0)
+create function platform_operating_expense_private.report(p_actor uuid,p_month date,p_offset integer default 0,p_category text default null)
 returns jsonb language plpgsql stable security definer set search_path=pg_catalog as $$
 declare
  v_today date:=(statement_timestamp() at time zone 'America/Sao_Paulo')::date;
@@ -148,11 +148,11 @@ declare
 begin
  if p_actor is null or not exists(select 1 from public.platform_admins a where a.user_id=p_actor and a.active and a.admin_role in ('superadmin','finance'))
  then raise exception 'OPERATING_EXPENSE_DENIED' using errcode='42501';end if;
- if p_month is null or extract(day from p_month)<>1 or p_offset is null or p_offset<0 or p_offset>1000000
+ if p_month is null or extract(day from p_month)<>1 or p_offset is null or p_offset<0 or p_offset>1000000 or (p_category is not null and p_category not in ('infrastructure','software','communications','professional_services','taxes','office','bank_fees','other'))
  then raise exception 'OPERATING_EXPENSE_MONTH_INVALID' using errcode='22023';end if;
  with scope as (
   select e.*,exists(select 1 from platform_operating_expense_private.corrections c where c.expense_id=e.expense_id and c.payment_id is null) as voided
-  from platform_operating_expense_private.expenses e where e.competence_on>=p_month and e.competence_on<(p_month+interval '1 month')::date
+  from platform_operating_expense_private.expenses e where e.competence_on>=p_month and e.competence_on<(p_month+interval '1 month')::date and (p_category is null or e.category=p_category)
  ), amounts as (
   select s.*,coalesce((select sum(p.amount_cents) from platform_operating_expense_private.payments p
    where p.expense_id=s.expense_id and not exists(select 1 from platform_operating_expense_private.corrections c where c.payment_id=p.payment_id)),0)::bigint as paid
@@ -164,7 +164,7 @@ begin
    coalesce(sum(amount_cents-paid) filter(where not voided and due_on<v_today),0) as overdue
   from amounts
  )
- select jsonb_build_object('source','operating_expense_report_v1','month',p_month,'asOf',v_today,
+ select jsonb_build_object('source','operating_expense_report_v1','month',p_month,'category',p_category,'asOf',v_today,
   'bankVerified',false,'cashMoved',false,'readOnly',true,'totalCount',n,'rowLimit',100,'offset',p_offset,'truncated',n>p_offset+100,
   'committedCents',committed,'declaredPaidCents',paid,'openCents',outstanding,'overdueCents',overdue,
   'rows',(select coalesce(jsonb_agg(jsonb_build_object('expenseId',a.expense_id,'category',a.category,'description',a.description,
@@ -176,21 +176,21 @@ begin
 end;$$;
 
 revoke all on function platform_operating_expense_private.record_event(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
-revoke all on function platform_operating_expense_private.report(uuid,date,integer) from public,anon,authenticated,service_role;
+revoke all on function platform_operating_expense_private.report(uuid,date,integer,text) from public,anon,authenticated,service_role;
 grant execute on function platform_operating_expense_private.record_event(uuid,uuid,jsonb) to service_role;
-grant execute on function platform_operating_expense_private.report(uuid,date,integer) to service_role;
+grant execute on function platform_operating_expense_private.report(uuid,date,integer,text) to service_role;
 create function public.admin_operating_expense_event_v1(p_actor uuid,p_request uuid,p_payload jsonb)
 returns jsonb language sql volatile security invoker set search_path=pg_catalog as $$
  select platform_operating_expense_private.record_event($1,$2,$3)
 $$;
-create function public.admin_operating_expense_report_v1(p_actor uuid,p_month date,p_offset integer default 0)
+create function public.admin_operating_expense_report_v1(p_actor uuid,p_month date,p_offset integer default 0,p_category text default null)
 returns jsonb language sql stable security invoker set search_path=pg_catalog as $$
- select platform_operating_expense_private.report($1,$2,$3)
+ select platform_operating_expense_private.report($1,$2,$3,$4)
 $$;
 revoke all on function public.admin_operating_expense_event_v1(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
-revoke all on function public.admin_operating_expense_report_v1(uuid,date,integer) from public,anon,authenticated,service_role;
+revoke all on function public.admin_operating_expense_report_v1(uuid,date,integer,text) from public,anon,authenticated,service_role;
 grant execute on function public.admin_operating_expense_event_v1(uuid,uuid,jsonb) to service_role;
-grant execute on function public.admin_operating_expense_report_v1(uuid,date,integer) to service_role;
+grant execute on function public.admin_operating_expense_report_v1(uuid,date,integer,text) to service_role;
 
 -- A separately paged, authorized history is necessary to correct any declared
 -- payment without exposing all transactions in the monthly report.
