@@ -7111,7 +7111,11 @@ Deno.serve(async(req:Request)=>{
             typeof p.proofReference!=="string"||!/^[A-Za-z0-9 .:/_-]{12,120}$/.test(p.proofReference)||p.proofReference!==p.proofReference.trim())throw fail();
         }else if(!textOk(p.reason,12,240)||(p.kind==="payment_voided"&&!UUID_RE.test(String(p.paymentId??""))))throw fail();
         const {data,error}=await admin.rpc("admin_operating_expense_event_v1",{p_actor:user.id,p_request:requestId,p_payload:p});
-        if(error)throw error;
+        if(error){
+          if(["22023","22007","22008","22P02","23502","23503","23505","23514"].includes(String(error.code)))
+            throw new DomainError("OPERATING_EXPENSE_REJECTED","O lançamento foi rejeitado pelo banco. Revise os dados, o saldo e possíveis duplicidades.",409);
+          throw error;
+        }
         if(data?.source!=="operating_expense_event_v1"||data.recorded!==true||typeof data.replayed!=="boolean"||
            data.bankVerified!==false||data.cashMoved!==false)throw unverified();
         return json(data,200,origin);
