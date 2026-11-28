@@ -4,6 +4,8 @@ begin;
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin;
+-- Match the already-existing production backup role; no login in disposable tests.
+create role tamao_backup nologin bypassrls;
 create schema auth;
 create table auth.users(id uuid primary key);
 create table public.platform_admins(user_id uuid primary key references auth.users(id),active boolean not null,admin_role text not null);
@@ -110,4 +112,33 @@ do $$begin
  or (select count(*) from platform_operating_expense_private.corrections)<>2
  then raise exception 'immutable history missing';end if;
 end $$;
+
+do $backup$
+declare t text;
+begin
+ if not has_schema_privilege('tamao_backup','platform_operating_expense_private','USAGE')
+ or has_schema_privilege('tamao_backup','platform_operating_expense_private','CREATE')
+ then raise exception 'backup schema privilege incorrect';end if;
+ foreach t in array array['expenses','payments','corrections','requests'] loop
+  if not has_table_privilege('tamao_backup','platform_operating_expense_private.'||t,'SELECT')
+  or exists(select 1 from unnest(array['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p where has_table_privilege('tamao_backup','platform_operating_expense_private.'||t,p))
+  then raise exception 'backup table privilege incorrect: %',t;end if;
+ end loop;
+ if exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+ where (n.nspname='platform_operating_expense_private' or (n.nspname='public' and p.proname like 'admin_operating_expense_%'))
+ and has_function_privilege('tamao_backup',p.oid,'EXECUTE'))
+ then raise exception 'backup must not execute expense RPC';end if;
+end;
+$backup$;
+set local role tamao_backup;
+do $backup$
+begin
+ if (select count(*) from platform_operating_expense_private.expenses)<>1
+ or (select count(*) from platform_operating_expense_private.payments)<>1
+ or (select count(*) from platform_operating_expense_private.corrections)<>2
+ or (select count(*) from platform_operating_expense_private.requests)<>4
+ then raise exception 'backup role cannot read all immutable events';end if;
+end;
+$backup$;
+reset role;
 rollback;
