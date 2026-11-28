@@ -238,3 +238,20 @@ end;$$;
 revoke all on function platform_operating_expense_private.guard_marketing_proof() from public,anon,authenticated,service_role;
 create trigger operating_expense_marketing_proof_guard before insert or update of proof_reference
  on public.platform_campaign_marketing_costs_v1_255 for each row execute function platform_operating_expense_private.guard_marketing_proof();
+
+-- Keep the existing dedicated read-only recovery role able to export this
+-- private schema. Local environments may not have this deployment-specific role.
+-- Do not create a login, grant BYPASSRLS, or grant execution / mutation rights.
+do $backup$
+begin
+ if exists(select 1 from pg_catalog.pg_roles where rolname='tamao_backup') then
+  grant usage on schema platform_operating_expense_private to tamao_backup;
+  grant select on all tables in schema platform_operating_expense_private to tamao_backup;
+  revoke insert,update,delete,truncate,references,trigger on all tables in schema platform_operating_expense_private from tamao_backup;
+  revoke execute on all functions in schema platform_operating_expense_private from tamao_backup;
+  revoke execute on function public.admin_operating_expense_event_v1(uuid,uuid,jsonb) from tamao_backup;
+  revoke execute on function public.admin_operating_expense_report_v1(uuid,date,integer,text) from tamao_backup;
+  revoke execute on function public.admin_operating_expense_payments_v1(uuid,uuid,integer) from tamao_backup;
+ end if;
+end;
+$backup$;
