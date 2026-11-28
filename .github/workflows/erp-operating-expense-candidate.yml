@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - 'tests/fixtures/erp-operating-expense-candidate*.sql'
+      - 'tests/admin-operating-expense-workspace.mjs'
+      - 'supabase/functions/admin-ops/index.ts'
+      - 'js/admin.js'
       - '.github/workflows/erp-operating-expense-candidate.yml'
   workflow_dispatch:
 permissions:
