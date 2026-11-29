@@ -23,7 +23,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
  let draft=empty(),slug='',disposed=false,dirty=false,loaded=false,serial=0,actor=null;
  const status=node('p','','notice');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const summary=node('p','','muted'),editor=node('section',undefined,'card'),blocks=node('div'),preview=node('section',undefined,'card');
- const controls=node('div',undefined,'actions');
+ const controls=node('div',undefined,'actions');controls.setAttribute('aria-label','Ações da criação');
  const title=field('Nome ou título',90),subtitle=field('Apresentação',180,true),address=field('Endereço reservado',48);
  const theme=node('select');const themes={forest:'Verde elegante',midnight:'Noite premium',sand:'Editorial natural',ocean:'Azul contemporâneo'};
  for(const key of THEME_KEYS){const opt=node('option',themes[key]);opt.value=key;theme.append(opt);}
@@ -35,7 +35,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
   if(actor!==next){actor=next;serial++;draft=empty();slug='';dirty=false;loaded=false;setStatus('');c.reset();hydrate();}
   return next;
  }
- function change(){dirty=true;update();}
+ function change(){if(c.getState().busy)return;dirty=true;update();}
  function hydrate(){
   title.input.value=draft.title;subtitle.input.value=draft.subtitle;address.input.value=slug;theme.value=draft.theme;renderBlocks();update();
  }
@@ -45,8 +45,8 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
    const card=node('fieldset',undefined,'card flat');card.append(node('legend',(i+1)+'. '+(b.type==='text'?'Texto':'Link')));
    const fields=b.type==='text'?[['heading','Título',90],['body','Texto',700,true]]:[['label','Nome do link',90],['url','Endereço HTTPS',500]];
    for(const [key,label,max,area] of fields){const f=field(label,max,area);f.input.value=b[key];f.input.addEventListener('input',()=>{b[key]=f.input.value;change();});card.append(f.wrap);}
-   const up=button('Subir',()=>{if(i>0){[draft.blocks[i-1],draft.blocks[i]]=[draft.blocks[i],draft.blocks[i-1]];renderBlocks();change();}});up.disabled=i===0;
-   const down=button('Descer',()=>{if(i<draft.blocks.length-1){[draft.blocks[i],draft.blocks[i+1]]=[draft.blocks[i+1],draft.blocks[i]];renderBlocks();change();}});down.disabled=i===draft.blocks.length-1;
+   const up=button('Subir',()=>{if(i>0){[draft.blocks[i-1],draft.blocks[i]]=[draft.blocks[i],draft.blocks[i-1]];renderBlocks();change();}});up.dataset.boundary=String(i===0);up.disabled=i===0;
+   const down=button('Descer',()=>{if(i<draft.blocks.length-1){[draft.blocks[i],draft.blocks[i+1]]=[draft.blocks[i+1],draft.blocks[i]];renderBlocks();change();}});down.dataset.boundary=String(i===draft.blocks.length-1);down.disabled=i===draft.blocks.length-1;
    card.append(up,down,button('Remover',()=>{draft.blocks.splice(i,1);renderBlocks();change();}));blocks.append(card);
   });
  }
@@ -56,7 +56,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
   const active=Boolean(actor)&&loaded;
   editor.hidden=!active;preview.hidden=!active;
   address.input.disabled=!!s.page||s.busy;title.input.disabled=subtitle.input.disabled=theme.disabled=s.busy;
-  blocks.querySelectorAll('input,textarea,button').forEach(e=>{if(e.tagName!=='BUTTON')e.disabled=s.busy;});
+  blocks.querySelectorAll('input,textarea,button').forEach(e=>{e.disabled=s.busy||e.dataset.boundary==='true';});
   addText.disabled=addLink.disabled=s.busy||draft.blocks.length>=MAX_BLOCKS;
   open.disabled=!actor||s.busy;save.disabled=!active||s.busy||s.hasRetry||!valid||(!s.page&&!slug)||(!dirty&&!!s.page);
   retry.hidden=!s.hasRetry;retry.disabled=s.busy;
