@@ -42,4 +42,25 @@ for(const t of [
  assert.ok(body.includes(t.marker),'Wrong unchanged static asset at '+t.path);
  console.log('Static still works '+t.path);
 }
+// Exercise the actual Workers runtime against the official Edge using the
+// existing production route adapter. The temporary fixture synthesizes only
+// the official host for a random non-existent slug; no production data write.
+const comparison=await fetch(origin+'/__studio_runtime_probe?compare=1',{redirect:'manual',signal:AbortSignal.timeout(25000)});
+assert.equal(comparison.status,200);
+const variants=await comparison.json();
+console.log('STUDIO_WRANGLER_TRANSPORT_COMPARISON: '+JSON.stringify(variants));
+assert.equal(variants[0].label,'minimal');
+assert.equal(variants[0].canonicalMissing,true,'Minimal POST must work in the real runtime');
+for(const label of ['manual','manual-signal']){
+ const variant=variants.find(x=>x.label===label);
+ assert.equal(variant?.canonicalMissing,true,label+' must return canonical 404');
+ assert.equal(variant?.noStore,true,label+' must preserve no-store');
+}
+const studio=await fetch(origin+'/__studio_runtime_probe',{redirect:'manual',signal:AbortSignal.timeout(15000)});
+console.log('STUDIO_WRANGLER_PROBE: status='+studio.status+' diagnostic='+(studio.headers.get('x-tamao-studio-diagnostic')||'none'));
+assert.equal(studio.status,404,'Real Workers transport must receive canonical missing response');
+assert.match(studio.headers.get('cache-control')||'',/no-store/);
+assert.match(studio.headers.get('x-robots-tag')||'',/noindex/);
+assert.match(await studio.text(),/Página indisponível/);
+console.log('STUDIO_WRANGLER_UPSTREAM_OK: actual legacy Pages runtime, official Edge, canonical 404');
 console.log('V1.1076 Wrangler PASS — permanent participant and Agenda pages preserve path/ref without redirects; assets and root unaffected.');

@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'functions/**'
+      - 'scripts/studio-public-route-v1.mjs'
+      - 'scripts/studio-hosted-public-v1.mjs'
       - 'scripts/build-public-site.mjs'
       - 'scripts/cloudflare-functions-routes-v1-1074.mjs'
       - 'tests/cloudflare-pages-real-runtime-v1-1076.mjs'
@@ -32,10 +34,41 @@ jobs:
           test -f /tmp/tamao-native-pages-v1-1076/_routes.json
           test -f /tmp/tamao-native-pages-v1-1076/p/index.html
           test -f /tmp/tamao-native-pages-v1-1076/agenda/index.html
+      - name: Stage disposable real Studio runtime probe (read only, never deployed)
+        run: |
+          set -euo pipefail
+          test ! -e functions/__studio_runtime_probe.js
+          cat > functions/__studio_runtime_probe.js <<'EOF'
+          import {onRequest as studio} from './criacao/[[path]].js';
+          import {STUDIO_PUBLIC_ENDPOINT} from '../scripts/studio-public-route-v1.mjs';
+          // Fixed public key, identical to the checked production adapter.
+          const key='sb_publishable_3FLGyrWHrUZ5vQc59Iowug_pekOZ9u_';
+          export async function onRequest(context){
+            const slug='studio-ci-'+crypto.randomUUID().replaceAll('-','');
+            if(new URL(context.request.url).searchParams.get('compare')==='1'){
+              const base={method:'POST',headers:{'Content-Type':'application/json','Cache-Control':'no-store',apikey:key},body:JSON.stringify({action:'view',slug})};
+              const results=[];
+              for(const [label,extra] of [['minimal',{}],['legacy-error',{redirect:'error'}],['manual',{redirect:'manual'}],['manual-signal',{redirect:'manual',signal:new AbortController().signal}]]){
+                try{
+                  const r=await globalThis.fetch(STUDIO_PUBLIC_ENDPOINT,{...base,...extra});
+                  const body=await r.json();
+                  results.push({label,status:r.status,canonicalMissing:r.status===404&&body?.error==='NOT_FOUND',noStore:/no-store/.test(r.headers.get('cache-control')||'')});
+                }catch(e){
+                  // Only disposable local diagnostics, never a public response.
+                  const message=String(e?.message||'').replace(/sb_(?:publishable|secret)_[A-Za-z0-9_-]+/g,'[REDACTED]').replace(/https?:\/\/[^\s"']+/g,'[URL]').slice(0,300);
+                  results.push({label,error:message});
+                }
+              }
+              return Response.json(results);
+            }
+            return studio({request:new Request('https://tamao.com.br/criacao/'+slug+'/')});
+          }
+          EOF
+          node --input-type=module -e "import fs from 'node:fs'; const p='/tmp/tamao-native-pages-v1-1076/_routes.json'; const v=JSON.parse(fs.readFileSync(p,'utf8')); v.include.push('/__studio_runtime_probe'); fs.writeFileSync(p,JSON.stringify(v));"
       - name: Start actual Cloudflare Pages Functions worker
         run: |
           set -euo pipefail
-          npx --yes wrangler@4.45.0 pages dev /tmp/tamao-native-pages-v1-1076 --ip 127.0.0.1 --port 4187 > /tmp/tamao-wrangler-v1-1076.log 2>&1 &
+          npx --yes wrangler@4.45.0 pages dev /tmp/tamao-native-pages-v1-1076 --compatibility-date 2024-10-01 --ip 127.0.0.1 --port 4187 > /tmp/tamao-wrangler-v1-1076.log 2>&1 &
           echo "$!" > /tmp/tamao-wrangler-v1-1076.pid
           for i in $(seq 1 60); do
             if curl -sSf --max-time 2 http://127.0.0.1:4187/ -o /dev/null; then
@@ -55,6 +88,7 @@ jobs:
       - name: Stop local server
         if: always()
         run: |
+          rm -f functions/__studio_runtime_probe.js
           if test -f /tmp/tamao-wrangler-v1-1076.pid; then
             kill "$(cat /tmp/tamao-wrangler-v1-1076.pid)" || true
           fi

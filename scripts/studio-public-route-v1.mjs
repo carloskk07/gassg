@@ -25,7 +25,9 @@ async function boundedJson(response){
   throw e;
  }finally{reader.releaseLock();}
 }
-function createStudioPublicTransport({publicKey,fetcher=fetch,timeoutMs=2500}={}){
+// Invoke the platform global as a method during the request, not a detached
+// reference captured at module initialization (Workers can require its receiver).
+function createStudioPublicTransport({publicKey,fetcher=(url,init)=>globalThis.fetch(url,init),timeoutMs=2500}={}){
  if(typeof publicKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{16,200}$/.test(publicKey))throw Error('STUDIO_PUBLIC_KEY_REQUIRED');
  if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>5000)throw Error('STUDIO_TIMEOUT_INVALID');
  return async body=>{
@@ -35,14 +37,21 @@ function createStudioPublicTransport({publicKey,fetcher=fetch,timeoutMs=2500}={}
   try{
    // Pages projects may use a compatibility date before Request.cache was
    // implemented. A fresh server-side POST does not forward ambient browser
-   // credentials and is not cacheable by default. Explicit Cloudflare TTL
-   // bypass plus request/response no-store protects withdrawal on old runtimes.
-   const response=await fetcher(STUDIO_PUBLIC_ENDPOINT,{method:'POST',
+   // credentials and is not cacheable by default. Request/response no-store
+   // protects withdrawal. Avoid optional vendor cache overrides for POST.
+   let response;
+   try{response=await fetcher(STUDIO_PUBLIC_ENDPOINT,{method:'POST',
     headers:{'Content-Type':'application/json','Cache-Control':'no-store',apikey:publicKey},
-    body:JSON.stringify(body),signal:controller.signal,redirect:'error',
-    cf:{cacheEverything:false,cacheTtlByStatus:{'200-599':-1}}});
+    // Workers rejects redirect:'error'. Manual mode prevents forwarding the
+    // POST or its headers to any Location; reject the response explicitly.
+    body:JSON.stringify(body),signal:controller.signal,redirect:'manual'});
+   }catch(error){
+    // Never expose exception text, request URL, visitor data or credentials.
+    throw Error(controller.signal.aborted?'STUDIO_UPSTREAM_TIMEOUT':/illegal invocation/i.test(String(error?.message||''))?'STUDIO_UPSTREAM_INVOCATION':'STUDIO_UPSTREAM_NETWORK');
+   }
+   if(response.redirected||response.type==='opaqueredirect'||(response.status>=300&&response.status<400))throw Error('STUDIO_UPSTREAM_REDIRECT');
    if(!/(?:^|,)\s*no-store\s*(?:,|$)/i.test(response.headers.get('cache-control')||''))throw Error('STUDIO_UPSTREAM_CACHE_UNSAFE');
-   if(response.status!==200&&response.status!==404)throw Error('STUDIO_UPSTREAM_UNAVAILABLE');
+   if(response.status!==200&&response.status!==404)throw Error(response.status===429?'STUDIO_UPSTREAM_QUOTA':[401,403].includes(response.status)?'STUDIO_UPSTREAM_AUTH':'STUDIO_UPSTREAM_UNAVAILABLE');
    const value=await boundedJson(response);
    // A missing Edge Function (gateway 404) is not proof of withdrawal.
    if(response.status===404){
@@ -76,5 +85,21 @@ export function createStudioReportWriter(options){
 export function createStudioHostedRoute(options){
  const readApproved=createStudioPublicReader(options);
  const report=createStudioReportWriter(options);
- return request=>hostedStudioPage(request,{readApproved,report});
+ return async request=>{
+  // Diagnostic scope is per request; only a fixed non-sensitive enum can leave
+  // the server. The public error page and fail-closed HTTP 503 remain unchanged.
+  let diagnostic='STUDIO_UNAVAILABLE';
+  const allowed=new Set(['STUDIO_UPSTREAM_TIMEOUT','STUDIO_UPSTREAM_INVOCATION','STUDIO_UPSTREAM_NETWORK','STUDIO_UPSTREAM_REDIRECT','STUDIO_UPSTREAM_CACHE_UNSAFE','STUDIO_UPSTREAM_QUOTA','STUDIO_UPSTREAM_AUTH','STUDIO_UPSTREAM_UNAVAILABLE','STUDIO_UPSTREAM_INVALID','INVALID_PUBLIC_PROJECTION','STUDIO_REPORT_INVALID']);
+  const observed=operation=>async(...args)=>{
+   try{return await operation(...args);}catch(error){
+    if(allowed.has(error?.message))diagnostic=error.message;
+    throw error;
+   }
+  };
+  const response=await hostedStudioPage(request,{readApproved:observed(readApproved),report:observed(report)});
+  if(response.status!==503)return response;
+  const headers=new Headers(response.headers);
+  headers.set('X-Tamao-Studio-Diagnostic',diagnostic);
+  return new Response(response.body,{status:503,headers});
+ };
 }

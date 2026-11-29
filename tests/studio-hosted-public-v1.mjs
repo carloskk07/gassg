@@ -71,11 +71,11 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
   assert.equal(options.method,'POST');
   assert.deepEqual(options.headers,{'Content-Type':'application/json','Cache-Control':'no-store',apikey:pubKey});
   assert.deepEqual(JSON.parse(options.body),{action:'view',slug});
-  assert.equal(options.redirect,'error');
+  assert.equal(options.redirect,'manual');
   // Legacy Pages compatibility rejects Request.cache before dispatch.
   assert.equal(Object.hasOwn(options,'cache'),false);
   assert.equal(Object.hasOwn(options,'credentials'),false);
-  assert.deepEqual(options.cf,{cacheEverything:false,cacheTtlByStatus:{'200-599':-1}});
+  assert.equal(Object.hasOwn(options,'cf'),false);
   return new Response(upstreamBody,{status:upstreamStatus,headers:upstreamHeaders});
  }});
  const routed=()=>route(new Request('https://tamao.com.br/criacao/'+slug+'/?secret=ignored',{headers:{Cookie:'private=secret',Authorization:'Bearer private'}}));
@@ -86,16 +86,46 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
  assert.equal(upstreamCalls,called);
  upstreamStatus=404;upstreamBody=JSON.stringify({error:'NOT_FOUND'});assert.equal((await routed()).status,404);
  upstreamBody=JSON.stringify({message:'Function not found'});assert.equal((await routed()).status,503);
+ // A redirect is never followed, even with a valid-looking body and headers.
+ upstreamHeaders={'content-type':'application/json','cache-control':'private, no-store',location:'https://external.invalid/redirect'};
+ upstreamBody=JSON.stringify(expected);
+ for(const status of [301,302,303,307,308]){
+  const before=upstreamCalls;upstreamStatus=status;
+  const denied=await routed();
+  assert.equal(denied.status,503);
+  assert.equal(denied.headers.get('x-tamao-studio-diagnostic'),'STUDIO_UPSTREAM_REDIRECT');
+  assert.equal(denied.headers.get('location'),null);
+  assert.equal(upstreamCalls,before+1,'No second request to redirected destination');
+ }
+ upstreamHeaders={'content-type':'application/json','cache-control':'private, no-store'};
  upstreamStatus=401;assert.equal((await routed()).status,503);
  upstreamStatus=429;assert.equal((await routed()).status,503);
  upstreamStatus=200;upstreamBody=JSON.stringify({...expected,owner_id:'PRIVATE'});assert.equal((await routed()).status,503);
  upstreamBody=' '.repeat(65537);assert.equal((await routed()).status,503);
  upstreamBody=JSON.stringify(expected);upstreamHeaders={'content-type':'text/html','cache-control':'private, no-store'};assert.equal((await routed()).status,503);
- upstreamHeaders={'content-type':'application/json','cache-control':'public, max-age=60'};assert.equal((await routed()).status,503);
+ upstreamHeaders={'content-type':'application/json','cache-control':'public, max-age=60'};const cacheUnsafe=await routed();assert.equal(cacheUnsafe.status,503);assert.equal(cacheUnsafe.headers.get('x-tamao-studio-diagnostic'),'STUDIO_UPSTREAM_CACHE_UNSAFE');
  upstreamHeaders={'content-type':'application/json','cache-control':'private, no-store'};assert.equal((await routed()).status,200);
  assert.throws(()=>createStudioPublicReader({publicKey:'sb_secret_not_a_public_key'}),/PUBLIC_KEY_REQUIRED/);
  const timeoutRoute=createStudioHostedRoute({publicKey:pubKey,timeoutMs:20,fetcher:(_url,{signal})=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('timed out')),{once:true}))});
- assert.equal((await timeoutRoute(new Request('https://tamao.com.br/criacao/'+slug))).status,503);
+ const timedOut=await timeoutRoute(new Request('https://tamao.com.br/criacao/'+slug));
+ assert.equal(timedOut.status,503);assert.equal(timedOut.headers.get('x-tamao-studio-diagnostic'),'STUDIO_UPSTREAM_TIMEOUT');
+ const runtimeRoute=createStudioHostedRoute({publicKey:pubKey,fetcher:async()=>{throw new TypeError('Illegal invocation: private detail');}});
+ const failedRuntime=await runtimeRoute(new Request('https://tamao.com.br/criacao/'+slug));
+ assert.equal(failedRuntime.status,503);assert.equal(failedRuntime.headers.get('x-tamao-studio-diagnostic'),'STUDIO_UPSTREAM_INVOCATION');
+ assert.doesNotMatch(await failedRuntime.text(),/private detail/);
+ const savedFetch=globalThis.fetch;
+ try{
+  globalThis.fetch=function(url,options){
+   assert.equal(this,globalThis,'runtime receiver must survive transport delegation');
+   assert.equal(url,STUDIO_PUBLIC_ENDPOINT);
+   assert.equal(options.method,'POST');
+   return Promise.resolve(new Response(JSON.stringify({error:'NOT_FOUND'}),{status:404,headers:{'content-type':'application/json','cache-control':'no-store'}}));
+  };
+  const defaultRoute=createStudioHostedRoute({publicKey:pubKey});
+  const missingRuntime=await defaultRoute(new Request('https://tamao.com.br/criacao/'+slug));
+  assert.equal(missingRuntime.status,404);
+  assert.equal(missingRuntime.headers.get('x-tamao-studio-diagnostic'),null);
+ }finally{globalThis.fetch=savedFetch;}
  console.log('STUDIO_HOSTED_TRANSPORT_OK: fixed upstream, no forwarded session, bounded JSON, timeout, private projection, 404 only for canonical withdrawal');
 
  // Real routing configuration, including enabled release, explicit rollback and portal isolation.
