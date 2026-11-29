@@ -17,7 +17,7 @@ export function writeStudioAccountAssets(target){
  const anchor="    tamaoEnsurePublicExperienceStyles(r);";
  if(original.split(anchor).length!==2)throw Error('Studio route hook changed');
  // Route asset is loaded only when a participant opens the private workspace.
- const hook="    if(r==='studio'||globalThis.tamaoStudioPrivateRender){\n"+
+ const hook="    if((r==='studio'&&globalThis.CHAMA_PORTAL_ROLE==='customer')||globalThis.tamaoStudioPrivateRender){\n"+
  "      if(typeof globalThis.tamaoStudioPrivateRender==='function'){if(globalThis.tamaoStudioPrivateRender(document.querySelector('#app'),r))return;}\n"+
  "      else if(r==='studio'){const app=document.querySelector('#app');if(app&&!app.querySelector('[data-studio-opening]')){app.innerHTML=shell('<section class=\"page\" data-studio-opening><h1>Minhas criações</h1><p role=\"status\">Abrindo TAMÃO Studio…</p><a href=\"/#club\">Minha conta</a></section>');import('./studio-account-route-v1.js').then(()=>render()).catch(()=>{const box=document.querySelector('[data-studio-opening]');if(box)box.querySelector('p').textContent='Não foi possível abrir o Studio. Recarregue a página para tentar novamente.';});}return;}\n"+
  "    }\n";
