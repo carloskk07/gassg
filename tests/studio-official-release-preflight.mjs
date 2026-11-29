@@ -26,7 +26,9 @@ assert.match(worker,/if\(\/\^\\\/criacao\(\?:\\\/\|\$\)\/i\.test\(route\)\)\s*\{
 console.log('STUDIO_OFFICIAL_EDGE_PREFLIGHT_OK: canonical missing, rejected private/forged/origin requests, served network-only SW');
 if(process.env.TAMAO_REQUIRE_STUDIO_PUBLIC_ROUTE==='1'&&studioPublicEnabled()){
  for(const path of ['/criacao/'+slug+'/','/criacao/'+slug+'/denunciar','/criacao/admin']){
-  const r=await request(customer+path);assert.equal(r.status,404,path);
+  const r=await request(customer+path);
+  if(r.status!==404)console.log('STUDIO_OFFICIAL_ROUTE_DIAGNOSTIC: status='+r.status+' code='+(r.headers.get('x-tamao-studio-diagnostic')||'none'));
+  assert.equal(r.status,404,path);
   assert.match(r.headers.get('cache-control')||'',/no-store/);
   assert.match(r.headers.get('x-robots-tag')||'',/noindex/);
   assert.match(r.headers.get('content-security-policy')||'',/frame-ancestors 'none'/);

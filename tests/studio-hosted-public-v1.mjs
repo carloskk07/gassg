@@ -91,11 +91,29 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
  upstreamStatus=200;upstreamBody=JSON.stringify({...expected,owner_id:'PRIVATE'});assert.equal((await routed()).status,503);
  upstreamBody=' '.repeat(65537);assert.equal((await routed()).status,503);
  upstreamBody=JSON.stringify(expected);upstreamHeaders={'content-type':'text/html','cache-control':'private, no-store'};assert.equal((await routed()).status,503);
- upstreamHeaders={'content-type':'application/json','cache-control':'public, max-age=60'};assert.equal((await routed()).status,503);
+ upstreamHeaders={'content-type':'application/json','cache-control':'public, max-age=60'};const cacheUnsafe=await routed();assert.equal(cacheUnsafe.status,503);assert.equal(cacheUnsafe.headers.get('x-tamao-studio-diagnostic'),'STUDIO_UPSTREAM_CACHE_UNSAFE');
  upstreamHeaders={'content-type':'application/json','cache-control':'private, no-store'};assert.equal((await routed()).status,200);
  assert.throws(()=>createStudioPublicReader({publicKey:'sb_secret_not_a_public_key'}),/PUBLIC_KEY_REQUIRED/);
  const timeoutRoute=createStudioHostedRoute({publicKey:pubKey,timeoutMs:20,fetcher:(_url,{signal})=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('timed out')),{once:true}))});
- assert.equal((await timeoutRoute(new Request('https://tamao.com.br/criacao/'+slug))).status,503);
+ const timedOut=await timeoutRoute(new Request('https://tamao.com.br/criacao/'+slug));
+ assert.equal(timedOut.status,503);assert.equal(timedOut.headers.get('x-tamao-studio-diagnostic'),'STUDIO_UPSTREAM_TIMEOUT');
+ const runtimeRoute=createStudioHostedRoute({publicKey:pubKey,fetcher:async()=>{throw new TypeError('Illegal invocation: private detail');}});
+ const failedRuntime=await runtimeRoute(new Request('https://tamao.com.br/criacao/'+slug));
+ assert.equal(failedRuntime.status,503);assert.equal(failedRuntime.headers.get('x-tamao-studio-diagnostic'),'STUDIO_UPSTREAM_INVOCATION');
+ assert.doesNotMatch(await failedRuntime.text(),/private detail/);
+ const savedFetch=globalThis.fetch;
+ try{
+  globalThis.fetch=function(url,options){
+   assert.equal(this,globalThis,'runtime receiver must survive transport delegation');
+   assert.equal(url,STUDIO_PUBLIC_ENDPOINT);
+   assert.equal(options.method,'POST');
+   return Promise.resolve(new Response(JSON.stringify({error:'NOT_FOUND'}),{status:404,headers:{'content-type':'application/json','cache-control':'no-store'}}));
+  };
+  const defaultRoute=createStudioHostedRoute({publicKey:pubKey});
+  const missingRuntime=await defaultRoute(new Request('https://tamao.com.br/criacao/'+slug));
+  assert.equal(missingRuntime.status,404);
+  assert.equal(missingRuntime.headers.get('x-tamao-studio-diagnostic'),null);
+ }finally{globalThis.fetch=savedFetch;}
  console.log('STUDIO_HOSTED_TRANSPORT_OK: fixed upstream, no forwarded session, bounded JSON, timeout, private projection, 404 only for canonical withdrawal');
 
  // Real routing configuration, including enabled release, explicit rollback and portal isolation.
