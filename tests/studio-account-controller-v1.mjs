@@ -55,3 +55,49 @@ await reject(c.load(),'LOGIN_REQUIRED');
 actor={id:A,verified:false};await reject(c.load(),'LOGIN_REQUIRED');
 assert.ok(states.some(s=>s.phase==='saving'));
 console.log('STUDIO_ACCOUNT_CONTROLLER_OK: load before save, exact replay, conflict, account switch, no anonymous access');
+
+ // Publication uses the same account, document revision and retry discipline.
+ let pubActor={id:A,verified:true},stored=page(doc),pubStatus='private',snapshotRevision=null,pubError=null,wrongRead=false,holdPub=null;
+ const pubCalls=[],privateCalls=[];
+ const dto=()=>({documentId:stored.id,slug:stored.slug,revision:stored.revision,status:pubStatus,snapshotRevision});
+ const publicationReply=()=>({source:'studio_publication_v1',publication:dto()});
+ const pub=createStudioAccountController({
+  currentAccount:()=>pubActor,requestId:()=>('10000000-0000-4000-8000-'+String(++sequence+100).padStart(12,'0')),
+  invoke:async(body,{sessionGuard})=>{assert.ok(sessionGuard());privateCalls.push(body);return reply(stored);},
+  invokePublication:async(body,{sessionGuard})=>{
+   if(holdPub)await holdPub;
+   if(!sessionGuard())throw Object.assign(Error('changed'),{code:'ACCOUNT_CHANGED'});
+   pubCalls.push(structuredClone(body));
+   if(body.action==='mine')return wrongRead?{source:'studio_publication_v1',publication:{...dto(),revision:999}}:publicationReply();
+   if(pubError){const e=pubError;pubError=null;throw e;}
+   assert.equal(body.documentId,stored.id);assert.equal(body.expectedRevision,stored.revision);
+   snapshotRevision=body.action==='submit'?stored.revision:null;
+   pubStatus=body.action==='submit'?'pending':'withdrawn';
+   stored={...stored,revision:stored.revision+1};return publicationReply();
+  }
+ });
+ assert.equal((await pub.load()).publication.status,'private');
+ await reject(pub.publish('submit'),'PUBLIC_CONFIRMATION_REQUIRED');
+ pubError=Object.assign(Error('network'),{code:'NETWORK'});
+ await reject(pub.publish('submit',{confirmPublic:true}),'NETWORK');
+ assert.equal(pub.getState().publicationRetry,true);
+ const submitBody=pubCalls.at(-1);
+ await reject(pub.save({document:doc}),'RETRY_PENDING');
+ assert.equal((await pub.retry()).publication.status,'pending');
+ assert.deepEqual(pubCalls.at(-1),submitBody);
+ assert.equal(pub.getState().page.revision,2);
+ await reject(pub.publish('submit',{confirmPublic:true}),'PUBLICATION_BLOCKED');
+ pubStatus='approved';stored={...stored,revision:3};
+ assert.equal((await pub.load()).publication.status,'approved');
+ assert.equal((await pub.publish('withdraw')).publication.status,'withdrawn');
+ assert.equal(pub.getState().page.revision,4);
+ wrongRead=true;assert.equal((await pub.load()).publication,null);
+ await reject(pub.publish('submit',{confirmPublic:true}),'LOAD_REQUIRED');
+ wrongRead=false;await pub.load();
+ let releasePub;holdPub=new Promise(resolve=>{releasePub=resolve;});
+ const inFlightPub=pub.publish('submit',{confirmPublic:true});
+ const before=pubCalls.length;pubActor={id:B,verified:true};pub.sync();releasePub();
+ await reject(inFlightPub,'ACCOUNT_CHANGED');assert.equal(pubCalls.length,before);
+ assert.equal(pub.getState().publication,null);assert.equal(pub.getState().page,null);
+ await reject(c.publish('submit',{confirmPublic:true}),'PUBLICATION_DISABLED');
+ console.log('STUDIO_OWNER_PUBLICATION_OK: consent, shared revision, exact retry, stale read, withdrawal and account isolation');
