@@ -157,3 +157,7 @@ jobs:
         env:
           TAMAO_REQUIRE_DEEP_LINKS: '1'
         run: node tests/cloudflare-official-deep-links-v1-1074.mjs
+      - name: Verify Studio official route, role separation and network-only PWA
+        env:
+          TAMAO_REQUIRE_STUDIO_PUBLIC_ROUTE: '1'
+        run: node tests/studio-official-release-preflight.mjs

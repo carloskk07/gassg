@@ -93,8 +93,8 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
  assert.equal((await timeoutRoute(new Request('https://tamao.com.br/criacao/'+slug))).status,503);
  console.log('STUDIO_HOSTED_TRANSPORT_OK: fixed upstream, no forwarded session, bounded JSON, timeout, private projection, 404 only for canonical withdrawal');
 
- // Real routing configuration, including disabled defaults and portal isolation.
- assert.equal(studioPublicEnabled({}),false);
+ // Real routing configuration, including enabled release, explicit rollback and portal isolation.
+ assert.equal(studioPublicEnabled({}),true);
  assert.equal(studioPublicEnabled({TAMAO_STUDIO_PUBLIC_ENABLED:'0'}),false);
  assert.equal(studioPublicEnabled({TAMAO_STUDIO_PUBLIC_ENABLED:'1'}),true);
  assert.throws(()=>studioPublicEnabled({TAMAO_STUDIO_PUBLIC_ENABLED:'yes'}));
