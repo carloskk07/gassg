@@ -48,11 +48,15 @@ export function createStudioPrivateHandler({authenticate,quota,read,write}){
     exact(body,['action','requestId','slug','document']);
     args={p_owner:owner,p_action:'create',p_key:uuid(body.requestId),p_expected:null,p_slug:slug(body.slug),p_document:document(body.document),p_confirm:null};
    }else if(body.action==='save'){
-    exact(body,['action','requestId','expectedRevision','document']);
-    args={p_owner:owner,p_action:'save',p_key:uuid(body.requestId),p_expected:revision(body.expectedRevision),p_slug:null,p_document:document(body.document),p_confirm:null};
+    exact(body,['action','requestId','documentId','expectedRevision','document']);
+    args={p_owner:owner,p_action:'save',p_key:uuid(body.requestId),p_expected:revision(body.expectedRevision),p_id:uuid(body.documentId),p_document:document(body.document)};
+   }else if(body.action==='delete'){
+    exact(body,['action','requestId','documentId','expectedRevision','confirmDelete']);
+    if(body.confirmDelete!==true)fail('INVALID_REQUEST',400);
+    args={p_owner:owner,p_action:'delete',p_key:uuid(body.requestId),p_expected:revision(body.expectedRevision),p_id:uuid(body.documentId),p_document:null};
    }else fail('INVALID_ACTION',400);
    const page=dto(await write(args));
-   if(!page)fail('UNAVAILABLE',503);
+   if(body.action==='delete'?page!==null:!page)fail('UNAVAILABLE',503);
    return reply({source:'studio_private_v1',page});
   }catch(e){
    if(e instanceof DomainError&&[400,401,403,404,409,413,429,503].includes(e.status))return reply({error:e.code},e.status);

@@ -1914,6 +1914,29 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
       source.includes('.eq("active",true)')&&source.includes('data.map(p=>')&&
       !source.includes('auth.getUser'),
       'Catálogo comercial deve revelar somente taxas e planos ativos, sem identidade');
+  }else if(entry.name==='studio-private'){
+    // The Edge adapter delegates bounded parsing to a versioned shared handler.
+    // Validate the actual imported module and its canonical source, not a comment
+    // or a permissive exception to the generic JSON/quota requirements.
+    const handler=read('supabase/functions/_shared/studio-private-api-v1.mjs');
+    const canonical=read('scripts/studio-private-api-v1.mjs');
+    assert.equal(handler,canonical.replace('../supabase/functions/_shared/domain.js','./domain.js'));
+    assert.ok(source.includes('import {createStudioPrivateHandler,studioRpcError} from "../_shared/studio-private-api-v1.mjs"')&&
+      source.includes('Deno.serve(createStudioPrivateHandler({')&&
+      source.includes('auth.auth.getUser(token)')&&
+      source.includes('enforceApiQuota(admin,{userId:owner,actionName:"studio-private-v1",limit:30,windowSeconds:60})'),
+      'Studio exige handler compartilhado, identidade verificada e quota server-side');
+    assert.ok(handler.includes("import {readJsonBody,DomainError} from './domain.js'")&&
+      handler.includes('await readJsonBody(req,{maxBytes:50000})')&&
+      handler.includes('await quota(owner)')&&handler.includes('const owner=user.id.toLowerCase()')&&
+      handler.indexOf('await quota(owner)')<handler.indexOf('await readJsonBody(req,{maxBytes:50000})')&&
+      !/\breq\.(?:json|text|arrayBuffer)\s*\(/.test(handler),
+      'Studio exige leitura limitada antes de interpretar documento e quota por identidade');
+    assert.ok(handler.includes("'Cache-Control':'private, no-store'")&&
+      handler.includes("'X-Robots-Tag':'noindex, nofollow'")&&
+      handler.includes("else fail('INVALID_ACTION',400)")&&
+      !handler.includes("body.action==='publish'")&&!handler.includes("body.action==='view'"),
+      'Studio deve preservar privacidade e bloquear publicação nesta fase');
   }else{
     assert.ok(source.includes('readJsonBody(req'),entry.name+' precisa usar leitura de JSON com limite');
     if(entry.name==='coupon-credit-pix')assert.ok(source.includes('readJsonBody(req,{maxBytes:4096})')&&

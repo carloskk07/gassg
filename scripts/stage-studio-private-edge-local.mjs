@@ -1,35 +1,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-// Only the disposable CI runner calls this script. Never stage a hosted deployment.
+import {writeStudioAccountAssets} from './build-studio-account-assets.mjs';
+// Only the disposable CI runner admits loopback. Production uses the committed
+// Edge files and migration unchanged; the source mirrors are byte-checked here.
 assert.equal(process.env.CI,'true');
 assert.equal(process.env.TAMAO_DISPOSABLE_STUDIO_EDGE,'1');
 assert.equal(process.env.SUPABASE_ACCESS_TOKEN||'','');
 assert.equal(process.env.SUPABASE_DB_PASSWORD||'','');
-const root='supabase/functions';
-const dest=path.join(root,'studio-private');
-assert.ok(!fs.existsSync(dest));
-const config='supabase/config.toml';
-const initial=fs.readFileSync(config,'utf8');
-assert.ok(!initial.includes('[functions.studio-private]'));
+const root='supabase/functions',dest=path.join(root,'studio-private');
+assert.ok(fs.existsSync(dest));
+const config=fs.readFileSync('supabase/config.toml','utf8');
+assert.equal(config.split('[functions.studio-private]').length,2);
+const edge=fs.readFileSync(path.join(dest,'index.ts'),'utf8');
+assert.equal(edge,fs.readFileSync('scripts/studio-private-edge-candidate.ts','utf8').replace('// Candidate staged exclusively by the disposable integration workflow.\n// No production deployment or browser service credential.','// Studio private v1. Auth is verified in the handler; no browser service credential.'));
+assert.equal(fs.readFileSync(path.join(root,'_shared/studio-document-v1.mjs'),'utf8'),fs.readFileSync('scripts/studio-document-v1.mjs','utf8'));
 const original=fs.readFileSync('scripts/studio-private-api-v1.mjs','utf8');
-const anchor='../supabase/functions/_shared/domain.js';
-assert.equal(original.split(anchor).length,2);
-for(const name of ['studio-private-api-v1.mjs','studio-document-v1.mjs'])assert.ok(!fs.existsSync(path.join(root,'_shared',name)));
-fs.mkdirSync(dest,{recursive:true});
-fs.copyFileSync('scripts/studio-private-edge-candidate.ts',path.join(dest,'index.ts'));
-fs.copyFileSync('scripts/studio-document-v1.mjs',path.join(root,'_shared','studio-document-v1.mjs'));
+const api=path.join(root,'_shared/studio-private-api-v1.mjs');
+assert.equal(fs.readFileSync(api,'utf8'),original.replace('../supabase/functions/_shared/domain.js','./domain.js'));
 const originAnchor="const ORIGINS=new Set(['https://tamao.com.br','https://www.tamao.com.br']);";
 assert.equal(original.split(originAnchor).length,2);
-fs.writeFileSync(path.join(root,'_shared','studio-private-api-v1.mjs'),original.replace(anchor,'./domain.js').replace(originAnchor,"const ORIGINS=new Set(['https://tamao.com.br','https://www.tamao.com.br','http://127.0.0.1:4179']);"));
-for(const name of ['studio-document-v1','studio-account-controller-v1','studio-account-workspace-v1']){
- const target='js/'+name+'.js';assert.ok(!fs.existsSync(target));
- fs.writeFileSync(target,fs.readFileSync('scripts/'+name+'.mjs','utf8').replaceAll("'./studio-document-v1.mjs'","'./studio-document-v1.js'").replaceAll("'./studio-account-controller-v1.mjs'","'./studio-account-controller-v1.js'"));
-}
-assert.ok(!fs.existsSync('js/studio-account-portal-candidate.js'));
-fs.copyFileSync('scripts/studio-account-portal-candidate.js','js/studio-account-portal-candidate.js');
-const backend='js/backend.js',source=fs.readFileSync(backend,'utf8'),forget='function liveForgetAccount(){';
-assert.equal(source.split(forget).length,2);
-fs.writeFileSync(backend,source.replace(forget,forget+'\n  globalThis.tamaoStudioAccountCandidateClose?.();'));
-fs.appendFileSync(config,'\n# Disposable Studio candidate only; Auth validated inside handler.\n[functions.studio-private]\nverify_jwt = false\n');
+fs.writeFileSync(api,fs.readFileSync(api,'utf8').replace(originAnchor,"const ORIGINS=new Set(['https://tamao.com.br','https://www.tamao.com.br','http://127.0.0.1:4179']);"));
+const migrations='supabase/migrations';
+const canonical=fs.readdirSync(migrations).filter(n=>/^\d{14}_studio_private_v1\.sql$/.test(n));
+assert.deepEqual(canonical,['20261129162159_studio_private_v1.sql']);
+assert.equal(fs.readFileSync(path.join(migrations,canonical[0]),'utf8'),fs.readFileSync('scripts/studio-private-drafts-candidate.sql','utf8'));
+console.log('STUDIO_CANONICAL_MIGRATION='+canonical[0]);
+writeStudioAccountAssets('.');
 console.log('STUDIO_EDGE_STAGED_LOCAL_ONLY');

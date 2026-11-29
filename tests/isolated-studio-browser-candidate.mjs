@@ -23,11 +23,12 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
   for(let i=0;i<100&&!target;i++){try{const port=fs.readFileSync(path.join(dir,'DevToolsActivePort'),'utf8').split('\n')[0];target=(await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)}).then(r=>r.json())).find(t=>t.type==='page');}catch{}if(!target)await sleep(200);}
   assert.ok(target,'Chrome unavailable');ws=new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((ok,fail)=>{const timer=setTimeout(()=>fail(Error('CDP connection timeout')),5000);ws.addEventListener('open',()=>{clearTimeout(timer);ok();},{once:true});ws.addEventListener('error',fail,{once:true});});
+  let acceptDialog=true;
   let seq=0;const pending=new Map();
   const send=(method,params={})=>new Promise((ok,fail)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);fail(Error('CDP timeout '+method));},30000);pending.set(id,{ok,fail,timer});ws.send(JSON.stringify({id,method,params}));});
   ws.addEventListener('message',event=>{
    const m=JSON.parse(String(event.data));
-   if(m.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:true}).catch(()=>{});
+   if(m.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:acceptDialog}).catch(()=>{});
    if(m.method==='Fetch.requestPaused'){
     const req=m.params.request,url=new URL(req.url),requestId=m.params.requestId;
     if(req.url===sdkUrl&&req.method==='GET'){void send('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript; charset=utf-8'},{name:'Access-Control-Allow-Origin',value:'*'},{name:'Cache-Control',value:'no-store'}],body:sdk.toString('base64')}).catch(()=>{});return;}
@@ -38,42 +39,68 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
   });
   const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true});if(r.exceptionDetails)throw Error('Studio browser evaluation failed: '+r.exceptionDetails.text);return r.result?.value;};
   async function wait(expression,label){for(let i=0;i<240;i++){try{if(await ev(expression))return;}catch{}await sleep(250);}throw Error('Studio browser timeout '+label);}
-  const find=label=>'[...document.querySelectorAll("#studio-test-root button")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+')';
+  const find=label=>'[...document.querySelectorAll("#studio-account-root button")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+')';
   async function click(label){const f=find(label);await wait('!!('+f+')&&!('+f+').disabled&&!('+f+').hidden',label);await ev('('+f+').click()');}
-  const contains=t=>'document.querySelector("#studio-test-root")?.innerText.includes('+JSON.stringify(t)+')';
+  const contains=t=>'document.querySelector("#studio-account-root")?.innerText.includes('+JSON.stringify(t)+')';
   await send('Page.enable');await send('Runtime.enable');await send('Fetch.enable',{patterns:[{urlPattern:'http*://*',requestStage:'Request'}]});
   await send('Page.navigate',{url:'http://127.0.0.1:4179/#club'});
   await wait('typeof liveReady==="function"&&liveReady()','existing customer session');
   assert.equal(await ev('liveRuntime.session.user.id'),a.id);
-  await ev('import("/js/studio-account-portal-candidate.js")');
-  assert.equal(await ev("(()=>{const root=document.createElement('section');root.id='studio-test-root';root.className='shell page';document.body.append(root);return tamaoStudioAccountCandidateMount(root)})()"),true);
+  // Enable only the role in this already authenticated disposable customer browser.
+  // Enter through the actual navigation added by the release asset writer.
+  await ev("globalThis.CHAMA_PORTAL_ROLE='customer'");
+  await wait('!!document.querySelector(\'a[href="#studio"]\')','Studio account menu');
+  await ev("document.querySelector('a[href=\"#studio\"]').click()");
+  await wait('location.hash==="#studio"&&!!document.querySelector("#studio-account-root")','real Studio route');
   await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'loaded');
-  assert.equal(await ev('document.querySelector("#studio-test-root input").value'),'Edge CI');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),'Edge CI');
   for(const width of [360,390,1280]){
    await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});
    await wait('innerWidth==='+width,'viewport');
-   assert.ok(await ev('document.querySelector("#studio-test-root").scrollWidth<=innerWidth+1'),'workspace overflow '+width);
+   assert.ok(await ev('document.querySelector("#studio-account-root").scrollWidth<=innerWidth+1'),'workspace overflow '+width);
   }
-  await ev("(()=>{const e=document.querySelector('#studio-test-root select');e.value='midnight';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
-  assert.equal(await ev('document.querySelector("#studio-test-root [data-theme=midnight]").style.backgroundColor'),'rgb(14, 22, 38)');
+  await ev("(()=>{const e=document.querySelector('#studio-account-root select');e.value='midnight';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+  assert.equal(await ev('document.querySelector("#studio-account-root [data-theme=midnight]").style.backgroundColor'),'rgb(14, 22, 38)');
   const title='Criação privada Chrome CI';
-  await ev("(()=>{const e=document.querySelector('#studio-test-root input');e.value="+JSON.stringify(title)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  await ev("(()=>{const e=document.querySelector('#studio-account-root input');e.value="+JSON.stringify(title)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()");
   await click('Salvar na conta');await wait(contains('Criação salva. Continua privada.'),'save confirmation');
   assert.equal(sql("select draft->>'title' from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),title);
   assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where published_document is not null"),'0');
   // Commit then drop the acknowledgement: retry must replay exactly one revision.
   await ev("(()=>{const original=globalThis.chamaFetch;let dropped=false;globalThis.chamaFetch=async(input,init,...rest)=>{const res=await original(input,init,...rest);if(!dropped&&String(input).endsWith('/functions/v1/studio-private')&&JSON.parse(init?.body||'{}').action==='save'){if(!res.ok)throw Error('Local write rejected');dropped=true;throw Error('Synthetic lost ACK after commit')}return res;}})()");
   const retryTitle='Criação com confirmação interrompida CI';
-  await ev("(()=>{const e=document.querySelector('#studio-test-root input');e.value="+JSON.stringify(retryTitle)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  await ev("(()=>{const e=document.querySelector('#studio-account-root input');e.value="+JSON.stringify(retryTitle)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()");
   await click('Salvar na conta');await wait(contains('Salvamento sem confirmação'),'lost ACK');
-  assert.equal(await ev('document.querySelector("#studio-test-root input").disabled'),true);
+  assert.equal(await ev('document.querySelector("#studio-account-root input").disabled'),true);
   const revision=sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid");
   assert.equal(sql("select draft->>'title' from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),retryTitle);
   await click('Tentar o mesmo salvamento');await wait(contains('Criação salva. Continua privada.'),'exact replay');
   assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),revision);
-  assert.equal(await ev('document.querySelector("#studio-test-root input").disabled'),false);
-  await ev('tamaoStudioAccountCandidateClose()');
-  assert.equal(await ev('document.querySelector("#studio-test-root").childElementCount'),0);
+  assert.equal(await ev('document.querySelector("#studio-account-root input").disabled'),false);
+  await ev("go('club')");
+  await wait('location.hash==="#club"&&!document.querySelector("#studio-account-root")','private route teardown');
+  await ev("go('studio')");
+  await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'reopen from actual route');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
+  // Cancel a route change with an unsaved edit, then explicitly discard.
+  const unsaved='Edição local não salva CI';
+  await ev("(()=>{const e=document.querySelector('#studio-account-root input');e.value="+JSON.stringify(unsaved)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  acceptDialog=false;await ev("go('club')");
+  await wait('location.hash==="#studio"&&document.querySelector("#studio-account-root input")?.value==='+JSON.stringify(unsaved),'cancel unsaved navigation');
+  acceptDialog=true;await ev("go('club')");
+  await wait('location.hash==="#club"&&!document.querySelector("#studio-account-root")','confirmed discard');
+  await ev("go('studio')");await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'reopen persisted version');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
+  const reserved=await ev('document.querySelectorAll("#studio-account-root input")[1].value');
+  assert.ok(reserved);
+  acceptDialog=false;await click('Excluir criação');
+  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),'1');
+  acceptDialog=true;await click('Excluir criação');await wait(contains('Criação excluída da conta.'),'confirmed deletion');
+  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),'0');
+  await ev("(()=>{const [title,slug]=document.querySelectorAll('#studio-account-root input');title.value='Nova criação Chrome CI';title.dispatchEvent(new Event('input',{bubbles:true}));slug.value="+JSON.stringify(reserved)+";slug.dispatchEvent(new Event('input',{bubbles:true}));})()");
+  await click('Salvar na conta');await wait(contains('Criação salva. Continua privada.'),'create replacement after deletion');
+  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),'1');
+
   console.log('STUDIO_PRIVATE_BROWSER_OK: actual existing customer session, Chrome workspace, real Edge save, private persisted document, responsive widths, teardown');
  }finally{ws?.close();child.kill('SIGTERM');await Promise.race([new Promise(ok=>child.once('exit',ok)),sleep(2000)]);if(child.exitCode===null)child.kill('SIGKILL');await demo.close();fs.rmSync(dir,{recursive:true,force:true});}
 }

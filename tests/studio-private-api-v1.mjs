@@ -10,7 +10,7 @@ const handler=createStudioPrivateHandler({
  authenticate:async token=>token==='a'?{id:a,is_anonymous:false,email_confirmed_at:'2026-11-29T00:00:00Z'}:token==='b'?{id:b,is_anonymous:false,email_confirmed_at:'2026-11-29T00:00:00Z'}:token==='anonymous'?{id:a,is_anonymous:true,email_confirmed_at:'2026-11-29T00:00:00Z'}:token==='pending'?{id:a,is_anonymous:false,email_confirmed_at:null}:null,
  quota:async owner=>{if(quotaError)throw new DomainError('RATE_LIMITED','secret',429);calls.push(['quota',owner]);},
  read:async owner=>owner===a?row:null,
- write:async args=>{calls.push(['write',args]);if(writeError)studioRpcError(writeError);return row;}
+ write:async args=>{calls.push(['write',args]);if(writeError)studioRpcError(writeError);return args.p_action==='delete'?null:row;}
 });
 async function post(body,{token='a',origin='https://tamao.com.br',method='POST'}={}){
  const h={'Content-Type':'application/json'};if(token)h.Authorization='Bearer '+token;if(origin)h.Origin=origin;
@@ -36,13 +36,19 @@ assert.equal((await post({...create,slug:'admin'})).status,400);
 assert.equal((await post({...create,document:{...doc,blocks:[{type:'link',label:'x',url:'javascript:alert(1)'}]}})).status,400);
 assert.equal((await post(create)).status,200);
 assert.deepEqual(calls.at(-1),['write',{p_owner:a,p_action:'create',p_key:key,p_expected:null,p_slug:'minha-pagina',p_document:doc,p_confirm:null}]);
-const save={action:'save',requestId:key,expectedRevision:1,document:doc};
+const save={action:'save',requestId:key,documentId:key,expectedRevision:1,document:doc};
 assert.equal((await post({...save,expectedRevision:0})).status,400);
 assert.equal((await post(save,{token:'b'})).status,200);assert.equal(calls.at(-1)[1].p_owner,b);
 for(const [error,status] of [[{code:'40001',message:'REVISION_CONFLICT'},409],[{code:'22023',message:'IDEMPOTENCY_CONFLICT'},409],[{code:'23505',message:'SLUG_UNAVAILABLE'},409],[{code:'P0002',message:'NOT_FOUND'},404],[{code:'XX000',message:'secret database message'},503]]){
  writeError=error;const res=await post(save);assert.equal(res.status,status);assert.ok(!JSON.stringify(res.data).includes('secret'));
 }
-writeError=null;quotaError=true;assert.equal((await post(save)).status,429);quotaError=false;
+writeError=null;
+const del={action:'delete',requestId:key,documentId:key,expectedRevision:1,confirmDelete:true};
+assert.equal((await post({...del,confirmDelete:false})).status,400);
+assert.equal((await post({...del,owner_id:b})).status,400);
+assert.equal((await post(del)).data.page,null);
+assert.deepEqual(calls.at(-1),['write',{p_owner:a,p_action:'delete',p_key:key,p_expected:1,p_id:key,p_document:null}]);
+quotaError=true;assert.equal((await post(save)).status,429);quotaError=false;
 assert.equal((await post('{"action":"mine","extra":"'+ 'x'.repeat(51000)+'"}')).status,413);
 assert.equal((await post('{bad')).status,400);
 console.log('STUDIO_PRIVATE_API_OK: authenticated owner derivation, strict fields, private DTO, CORS, no-store, validation, quota, errors, publication disabled');

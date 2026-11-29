@@ -1,0 +1,82 @@
+// Studio private workspace route. Only installed in the customer release.
+// No account contents in URL, browser storage, analytics or server-rendered HTML.
+(function(){
+ let currentRoot=null,loadEpoch=0,pending=false,dirtyGuard=false,active=false;
+ const allowed=()=>globalThis.CHAMA_PORTAL_ROLE==='customer'&&
+  globalThis.adminPortalRequested?.()!==true&&globalThis.merchantPortalRequested?.()!==true&&
+  typeof customerOriginSafe==='function'&&customerOriginSafe();
+ const verified=()=>typeof liveReady==='function'&&liveReady()&&
+  liveRuntime.session?.user?.is_anonymous===false&&Boolean(liveRuntime.session?.user?.email_confirmed_at);
+ function close(){
+  loadEpoch++;pending=false;active=false;dirtyGuard=false;
+  globalThis.tamaoStudioAccountCandidateClose?.();currentRoot=null;
+ }
+ function shouldDiscard(){
+  return !globalThis.tamaoStudioAccountHasUnsaved?.()||confirm('Você tem alterações ou um salvamento sem confirmação. Sair da criação?');
+ }
+ function makeButton(text,action){
+  const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=text;b.addEventListener('click',action);return b;
+ }
+ function show(root,text,action,label){
+  const p=document.createElement('p');p.className='notice';p.textContent=text;root.replaceChildren(p);
+  if(action)root.append(makeButton(label,action));
+ }
+ function start(root){
+  if(!allowed()||!root?.isConnected||route()!=='studio'||pending)return;
+  if(active&&currentRoot===root){globalThis.tamaoStudioAccountSync?.();return;}
+  if(currentRoot!==root){close();currentRoot=root;}
+  if(!verified()){
+   if(typeof liveRuntime!=='undefined'&&liveRuntime.status==='loading'){show(root,'Conectando à sua conta TAMÃO…');return;}
+   if(typeof liveRuntime!=='undefined'&&liveRuntime.status==='guest'){
+    show(root,'Entre na sua conta e confirme seu e-mail para abrir suas criações privadas.',()=>go('club'),'Acessar minha conta');return;
+   }
+   if(typeof liveReady==='function'&&liveReady()){
+    show(root,'Confirme o e-mail da sua conta antes de continuar.',()=>go('club'),'Minha conta');return;
+   }
+   const lease=++loadEpoch;pending=true;
+   show(root,'Conectando à sua conta TAMÃO…');
+   backendInit().then(()=>{
+    if(lease!==loadEpoch||!root.isConnected||route()!=='studio')return;
+    pending=false;if(verified()||liveRuntime.status==='guest')start(root);
+    else show(root,'Não foi possível conectar à sua conta.',()=>start(root),'Tentar novamente');
+   }).catch(()=>{if(lease===loadEpoch&&root.isConnected){pending=false;show(root,'Não foi possível conectar à sua conta.',()=>start(root),'Tentar novamente');}});
+   return;
+  }
+  const lease=++loadEpoch;pending=true;
+  show(root,'Abrindo o Studio privado…');
+  import('./studio-account-portal-candidate.js').then(async()=>{
+   if(lease!==loadEpoch||route()!=='studio'||!root.isConnected)return;
+   if(!verified()){pending=false;start(root);return;}
+   // Confirm storage readiness before mounting the editor, without creating anything.
+   const ready=await liveInvoke('studio-private',{action:'mine'},{sessionGuard:()=>lease===loadEpoch&&root.isConnected&&route()==='studio'&&verified()});
+   if(lease!==loadEpoch||!root.isConnected||route()!=='studio')return;
+   if(ready?.source!=='studio_private_v1')throw Error('STUDIO_BACKEND_UNAVAILABLE');
+   const ok=await globalThis.tamaoStudioAccountCandidateMount(root);
+   if(lease!==loadEpoch||!root.isConnected)return;
+   pending=false;active=ok===true;dirtyGuard=active;
+   if(!active)show(root,'Não foi possível abrir o editor.',()=>start(root),'Tentar novamente');
+  }).catch(()=>{if(lease===loadEpoch&&root.isConnected){pending=false;show(root,'Não foi possível abrir o editor.',()=>start(root),'Tentar novamente');}});
+ }
+ globalThis.tamaoStudioPrivateRender=function(app,r){
+  if(!allowed())return false;
+  if(r!=='studio'){
+   if(currentRoot&&dirtyGuard&&!shouldDiscard()){
+    history.replaceState(history.state,'',location.pathname+location.search+'#studio');return true;
+   }
+   if(currentRoot)close();
+   return false;
+  }
+  if(!app)return true;
+  let root=app.querySelector('#studio-account-root');
+  if(!root){
+   close();
+   app.innerHTML=shell('<section class="page"><p class="eyebrow">TAMÃO STUDIO</p><h1>Minhas criações</h1><p>Seu espaço privado para criar, editar e salvar páginas. Nesta etapa, nenhuma criação é publicada na internet.</p><div id="studio-account-root"></div><p><a href="/ferramentas/">Explorar ferramentas gratuitas</a></p></section>');
+   root=app.querySelector('#studio-account-root');
+  }
+  document.title='Minhas criações — TAMÃO Studio';
+  if(root)start(root);
+  return true;
+ };
+ window.addEventListener('beforeunload',event=>{if(dirtyGuard&&globalThis.tamaoStudioAccountHasUnsaved?.()){event.preventDefault();event.returnValue='';}});
+ window.addEventListener('pagehide',close);
+})();
