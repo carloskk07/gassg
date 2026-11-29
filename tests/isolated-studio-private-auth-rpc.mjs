@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {createStudioPrivateHandler,studioRpcError} from '../scripts/studio-private-api-v1.mjs';
+import {DomainError} from '../supabase/functions/_shared/domain.js';
+// Actual local Auth and PostgREST RPC, candidate HTTP handler in Node, no Edge deploy.
+assert.equal(process.env.CI,'true');
+assert.equal(process.env.TAMAO_DISPOSABLE_STUDIO_CANDIDATE,'1');
+assert.equal(process.env.SUPABASE_ACCESS_TOKEN||'','');
+assert.equal(process.env.SUPABASE_DB_PASSWORD||'','');
+const vars=Object.fromEntries(execFileSync('supabase',['status','-o','env'],{encoding:'utf8',timeout:30000}).split('\n').map(l=>{const m=l.match(/^([A-Z_]+)=(.*)$/);return m?[m[1],m[2].replace(/^["']|["']$/g,'')]:null}).filter(Boolean));
+const base=(vars.API_URL||vars.SUPABASE_URL||'').replace(/\/$/,'');
+const anon=vars.ANON_KEY||vars.SUPABASE_ANON_KEY||'',service=vars.SERVICE_ROLE_KEY||vars.SUPABASE_SERVICE_ROLE_KEY||'';
+assert.match(base,/^http:\/\/(?:127\.0\.0\.1|localhost):54321$/);assert.ok(anon.length>25&&service.length>25);
+const psql=args=>execFileSync('psql',['--host=127.0.0.1','--port=54322','--username=postgres','--dbname=postgres','--no-psqlrc','--set=ON_ERROR_STOP=1','--tuples-only','--no-align','--quiet',...args],{encoding:'utf8',env:{...process.env,PGPASSWORD:'postgres'},timeout:45000}).trim();
+const sql=s=>psql(['--command='+s]);
+const q=s=>"'"+String(s).replaceAll("'","''")+"'";
+const identities=[];
+let installed=false;
+async function http(path,{key=anon,token,body,method='POST'}={}){
+ const headers={apikey:key,'Content-Type':'application/json'};
+ if(token)headers.Authorization='Bearer '+token;
+ const res=await fetch(base+path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(30000)});
+ return {status:res.status,data:await res.json().catch(()=>null)};
+}
+async function rpc(name,args){const r=await http('/rest/v1/rpc/'+name,{key:service,token:service,body:args});if(r.status!==200)studioRpcError(r.data);return r.data;}
+async function actor(){
+ const email='studio-private-ci-'+randomUUID()+'@example.org',password='Local!'+randomUUID();
+ const created=await http('/auth/v1/admin/users',{key:service,token:service,body:{email,password,email_confirm:true}});
+ assert.ok([200,201].includes(created.status),'create disposable identity');identities.push(created.data.id);
+ const login=await http('/auth/v1/token?grant_type=password',{body:{email,password}});assert.equal(login.status,200);
+ return {id:created.data.id,token:login.data.access_token};
+}
+const doc={version:1,theme:'forest',title:'Criação privada CI',subtitle:'',blocks:[]};
+try{
+ assert.equal(sql("select to_regclass('public.studio_personal_drafts_v1') is null"),'t');
+ psql(['--single-transaction','-f','scripts/studio-private-drafts-candidate.sql']);installed=true;
+ sql("notify pgrst, 'reload schema'");
+ const a=await actor(),b=await actor();
+ let cacheReady=false;
+ for(let i=0;i<20;i++){
+  const r=await http('/rest/v1/rpc/studio_draft_owner_v1',{key:service,token:service,body:{p_owner:a.id}});
+  if(r.status===200){cacheReady=true;break;}await new Promise(ok=>setTimeout(ok,300));
+ }
+ assert.ok(cacheReady,'PostgREST candidate schema unavailable');
+ const handler=createStudioPrivateHandler({
+  authenticate:async token=>{const r=await http('/auth/v1/user',{method:'GET',token});return r.status===200?r.data:null;},
+  quota:async owner=>{const r=await rpc('consume_api_quota',{p_user_id:owner,p_action_name:'studio-private-candidate-ci',p_limit:60,p_window_seconds:60});if(r?.allowed!==true)throw new DomainError('RATE_LIMITED','quota',429);},
+  read:owner=>rpc('studio_draft_owner_v1',{p_owner:owner}),
+  write:args=>rpc('studio_draft_write_v1',args)
+ });
+ async function post(actor,body){const headers={'Content-Type':'application/json',Origin:'https://tamao.com.br'};if(actor)headers.Authorization='Bearer '+actor.token;const res=await handler(new Request('https://tamao.com.br/api/studio',{method:'POST',headers,body:JSON.stringify(body)}));return {status:res.status,data:await res.json()};}
+ assert.equal((await post(null,{action:'mine'})).status,401);
+ assert.equal((await post({token:'invalid-token'},{action:'mine'})).status,401);
+ assert.equal((await post(a,{action:'mine'})).data.page,null);
+ const create={action:'create',requestId:randomUUID(),slug:'studio-ci-'+randomUUID().slice(0,12),document:doc};
+ const first=await post(a,create);assert.equal(first.status,200,JSON.stringify(first.data));assert.equal(first.data.page.revision,1);
+ assert.deepEqual(await post(a,create),first,'lost ACK replay');
+ assert.equal((await post(b,{action:'mine'})).data.page,null);
+ assert.equal((await post(b,{action:'mine',owner_id:a.id})).status,400);
+ assert.equal((await post(b,{...create,requestId:randomUUID()})).status,409);
+ assert.equal((await post(a,{action:'publish',confirmPublic:true})).status,400);
+ const race=await Promise.all(['A','B'].map(title=>post(a,{action:'save',requestId:randomUUID(),expectedRevision:1,document:{...doc,title}})));
+ assert.deepEqual(race.map(x=>x.status).sort((x,y)=>x-y),[200,409]);
+ const saved=await post(a,{action:'mine'});assert.equal(saved.data.page.revision,2);assert.equal(saved.data.page.isPublished,false);
+ assert.equal(Object.hasOwn(saved.data.page,'owner_id'),false);
+ const unauthorized=await http('/rest/v1/rpc/studio_draft_owner_v1',{token:b.token,body:{p_owner:a.id}});
+ assert.ok([401,403,404].includes(unauthorized.status),'browser RPC grant unexpectedly available');
+ assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where published_document is not null"),'0');
+ console.log('STUDIO_PRIVATE_AUTH_RPC_OK: actual disposable Auth, PostgREST, quota, concurrent revision, lost ACK, owner isolation, no published content');
+}finally{
+ if(installed){sql("drop function public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean); drop function public.studio_draft_owner_v1(uuid); drop table public.studio_personal_drafts_v1; notify pgrst, 'reload schema';");}
+ for(const id of identities)sql('delete from auth.users where id='+q(id)+'::uuid');
+}
