@@ -9,7 +9,7 @@ import {writeBackupBrandingPages} from './build-backup-branding-pages.mjs';
 import {writePublicLandingPages,PUBLIC_LANDING_SLUGS} from './build-public-landing-pages.mjs';
 import {writeDiscoveryLandingPages,DISCOVERY_LANDING_SLUGS} from './build-discovery-landings.mjs';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from './build-studio-tool-pages.mjs';
-import {writeStudioAccountAssets} from './build-studio-account-assets.mjs';
+import {studioPrivateEnabled,writeStudioAccountAssets} from './build-studio-account-assets.mjs';
 import {stripAdminOnlyCss,publicAdminClassReferences} from './strip-admin-css.mjs';
 
 const ROOT=path.resolve(new URL('..',import.meta.url).pathname);
@@ -692,8 +692,8 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     if(role==='customer')writePublicLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
     if(role==='customer')writeDiscoveryLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
     if(role==='customer')writeStudioToolPages(target,{origin:'https://tamao.com.br',indexing:true});
-    // Explicit release gate: keep the private route absent until the hosted backend is verified.
-    if(role==='customer'&&env.TAMAO_STUDIO_PRIVATE_ENABLED==='1')writeStudioAccountAssets(target);
+    // Versioned activation, with an explicit build-time off switch.
+    if(role==='customer'&&studioPrivateEnabled(env))writeStudioAccountAssets(target);
     fs.writeFileSync(path.join(target,'_headers'),headers(role),'utf8');
     fs.writeFileSync(path.join(target,'_redirects'),
       role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:'/* /index.html 200\n','utf8');
