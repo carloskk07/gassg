@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {hostedStudioPage,projectApprovedSnapshot,validatePublicProjection,publicSlug} from '../scripts/studio-hosted-public-v1.mjs';
 const slug='minha-criacao',d={version:1,theme:'midnight',title:'<script>alert(1)</script>',subtitle:'Página pessoal',blocks:[{type:'text',heading:'Sobre',body:'<img src=x onerror=alert(1)>'},{type:'link',label:'Contato',url:'https://example.com.br/?a=1&b=2'}]};
 const row={slug,status:'approved',publishedRevision:3,approvedRevision:3,publishedDocument:d,withdrawn:false,draft:{...d,title:'RASCUNHO NÃO PUBLICADO'},owner_id:'PRIVATE',last_request:'PRIVATE'};
@@ -31,3 +33,28 @@ assert.throws(()=>validatePublicProjection({...expected,indexable:true},slug));
 payload={...expected,document:{...d,blocks:[{type:'link',label:'x',url:'javascript:alert(1)'}]}};assert.equal((await req()).status,503);
 throwRead=true;const unavailable=await req();assert.equal(unavailable.status,503);assert.doesNotMatch(await unavailable.text(),/PRIVATE_DATABASE_DETAIL/);
 console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection, escaped HTML, noindex, no-store, origin, methods, missing and backend failures');
+
+ // Real service-worker source: a withdrawn page may never return from offline
+ // cache or replace the app shell, even if an earlier cached copy exists.
+ const listeners=new Map(),requests=[];
+ let networkMode='ok';
+ runInNewContext(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{
+  self:{location:{origin:'https://tamao.com.br'},addEventListener:(name,fn)=>listeners.set(name,fn)},
+  URL,Response,Request,AbortController,setTimeout,clearTimeout,
+  caches:{open:async()=>{throw Error('Studio must never open CacheStorage');}},
+  fetch:async(req,options)=>{requests.push({url:req.url,cache:options?.cache});if(networkMode==='offline')throw Error('OFFLINE');return new Response(networkMode==='withdrawn'?'unavailable':'approved',{status:networkMode==='withdrawn'?404:200});}
+ });
+ const fetchEvent=(pathname,mode='navigate')=>{
+  let response;
+  listeners.get('fetch')({request:{method:'GET',url:'https://tamao.com.br'+pathname,mode},respondWith:p=>{response=p;}});
+  assert.ok(response);return response;
+ };
+ assert.equal((await fetchEvent('/criacao/minha-criacao/')).status,200);
+ networkMode='withdrawn';
+ assert.equal((await fetchEvent('/criacao/minha-criacao/?v=old')).status,404);
+ assert.equal((await fetchEvent('/cria%63ao/minha-criacao/','cors')).status,404);
+ networkMode='offline';
+ await assert.rejects(fetchEvent('/criacao/minha-criacao/'),/OFFLINE/);
+ assert.equal(requests.length,4);
+ assert.ok(requests.every(x=>x.cache==='no-store'));
+ console.log('STUDIO_PUBLIC_PWA_OK: network-only, immediate withdrawal, no CacheStorage and no offline copy');
