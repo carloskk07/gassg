@@ -16,7 +16,7 @@ const errorText=Object.freeze({
  LOAD_REQUIRED:'Abra sua criação antes de salvar.'
 });
 const msg=e=>errorText[e?.code]||'Não foi possível concluir. Confira sua conexão e os dados informados.';
-export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestId,confirmDiscard=()=>false}){
+export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePublication,requestId,confirmDiscard=()=>false}){
  const node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
  const button=(txt,run)=>{const e=node('button',txt);e.type='button';e.addEventListener('click',run);return e;};
  const field=(label,max,area=false)=>{const wrap=node('label',undefined,'input-wrap'),caption=node('span',label),input=node(area?'textarea':'input');input.maxLength=max;input.autocomplete='off';wrap.append(caption,input);return {wrap,input};};
@@ -32,11 +32,11 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
  for(const key of THEME_KEYS){const opt=node('option',themes[key]);opt.value=key;theme.append(opt);}
  const themeLabel=node('label',undefined,'input-wrap');themeLabel.append(node('span','Estilo'),theme);
  const previewThemes=Object.freeze({forest:['#edf5ef','#ffffff','#18352c','#146c51'],midnight:['#0e1626','#1b293d','#f9f5e9','#f0cc81'],sand:['#f4ede1','#fffaf2','#372d24','#824b2e'],ocean:['#e9f3f8','#ffffff','#12364b','#14658b']});
- const c=createStudioAccountController({currentAccount,invoke,requestId,onChange:()=>{if(!disposed)update();}});
+ const c=createStudioAccountController({currentAccount,invoke,invokePublication,requestId,onChange:()=>{if(!disposed)update();}});
  const setStatus=(t)=>{status.textContent=t;};
  function session(){
   const a=currentAccount(),next=a?.verified===true?a.id:null;
-  if(actor!==next){actor=next;serial++;draft=empty();slug='';dirty=false;loaded=false;setStatus('');c.reset();hydrate();}
+  if(actor!==next){actor=next;serial++;draft=empty();slug='';dirty=false;loaded=false;consent.checked=false;setStatus('');c.reset();hydrate();}
   return next;
  }
  function locked(){const s=c.getState();return s.busy||s.hasRetry;}
@@ -65,10 +65,25 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
   blocks.querySelectorAll('input,textarea,button').forEach(e=>{e.disabled=lock||e.dataset.boundary==='true';});
   addText.disabled=addLink.disabled=lock||draft.blocks.length>=MAX_BLOCKS;
   open.disabled=!actor||s.busy;save.disabled=!active||lock||conflict||!valid||(!s.page&&!slug)||(!dirty&&!!s.page);
-  retry.hidden=!s.hasRetry;retry.disabled=s.busy;
+  retry.hidden=!s.hasRetry;retry.disabled=s.busy;retry.textContent=s.publicationRetry?'Repetir solicitação de publicação':'Tentar o mesmo salvamento';
   remove.hidden=!s.page;remove.disabled=!active||lock||conflict;
   backup.disabled=!valid||s.busy;
   summary.textContent=!actor?'Use o acesso da sua conta existente para abrir suas criações.':!loaded?'Abra a criação salva ou comece uma nova.':s.busy?'Operação em andamento…':s.hasRetry?'Salvamento sem confirmação. Repita a mesma solicitação ou consulte a versão salva.':conflict?'Existe uma versão mais recente. Baixe seu projeto e abra a criação salva.':dirty?'Alterações ainda não salvas.':s.page?'Versão '+s.page.revision+' salva na conta.':'Nova criação, ainda não salva.';
+  publicationPanel.hidden=!s.publicationEnabled||!active||!s.page;
+  if(!publicationPanel.hidden){
+   const p=s.publication,labels={private:'Privada',pending:'Em análise',approved:'Publicada',rejected:'Não aprovada',withdrawn:'Retirada',blocked:'Publicação bloqueada'};
+   publicationBadge.textContent=p?labels[p.status]:'Status não confirmado';
+   publicationInfo.textContent=!p?'Consulte a criação salva para conferir a situação da publicação.':p.status==='pending'?'A versão enviada está em análise. Ela ainda não está disponível ao público.':p.status==='approved'?'Somente a versão aprovada está pública. Alterações no editor continuam privadas até uma nova análise.':p.status==='blocked'?'Esta conta não pode publicar páginas. Entre em contato com o atendimento.':p.status==='rejected'?'Ajuste sua criação antes de enviar uma nova solicitação.':'Sua criação está privada. Você decide quando enviá-la para análise.';
+   if(dirty)publicationInfo.textContent+=' Salve as alterações antes de solicitar uma publicação.';
+   const canSubmit=!!p&&!['pending','blocked'].includes(p.status)&&!dirty&&!lock&&!conflict;
+   consentWrap.hidden=!p||['pending','blocked'].includes(p.status);
+   consent.disabled=!canSubmit;submit.hidden=consentWrap.hidden;submit.disabled=!canSubmit||!consent.checked;
+   withdraw.hidden=!p||!['pending','approved'].includes(p.status);
+   withdraw.disabled=lock||conflict||!p||dirty;
+   publicLink.hidden=p?.status!=='approved'||lock||conflict;
+   if(!publicLink.hidden)publicLink.href='https://tamao.com.br/criacao/'+encodeURIComponent(p.slug)+'/';
+   else publicLink.removeAttribute('href');
+  }else{publicationBadge.textContent='';publicationInfo.textContent='';consent.checked=false;publicLink.removeAttribute('href');publicLink.hidden=true;}
   const colors=previewThemes[draft.theme]||previewThemes.forest;
   preview.style.borderRadius='20px';preview.style.padding='clamp(16px,4vw,28px)';
   preview.dataset.theme=draft.theme;preview.style.backgroundColor=colors[0];preview.style.color=colors[2];preview.style.minWidth='0';preview.style.overflowWrap='anywhere';
@@ -84,8 +99,8 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
  }
  async function persist(replaying=false){
   if(!session()||!loaded)return;
-  const lease=++serial;setStatus('');
-  try{const s=await (replaying?c.retry():c.save({slug,document:structuredClone(draft)}));if(disposed||lease!==serial||!session())return;draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;hydrate();setStatus(s.page?'Criação salva. Continua privada.':'Criação excluída da conta.');}
+  const lease=++serial;setStatus('');const publicationRetry=replaying&&c.getState().publicationRetry;
+  try{const s=await (replaying?c.retry():c.save({slug,document:structuredClone(draft)}));if(disposed||lease!==serial||!session())return;draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;hydrate();consent.checked=false;update();setStatus(publicationRetry?'Solicitação confirmada. Confira a situação da publicação.':s.page?'Criação salva. As alterações não são publicadas automaticamente.':'Criação excluída da conta.');}
   catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
  }
  function add(type){if(locked()||draft.blocks.length>=MAX_BLOCKS)return;draft.blocks.push(type==='text'?{type,heading:'',body:''}:{type,label:'',url:''});renderBlocks();change();}
@@ -94,15 +109,40 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
  const remove=button('Excluir criação',async()=>{
   if(!session()||!loaded||locked()||!c.getState().page||!confirm('Excluir definitivamente a criação salva da sua conta? Alterações locais também serão descartadas.'))return;
   const lease=++serial;setStatus('');
-  try{const s=await c.remove();if(disposed||lease!==serial||!session())return;if(s.page!==null)throw Error('INVALID_RESPONSE');draft=empty();slug='';dirty=false;hydrate();setStatus('Criação excluída da conta.');}
+  try{const s=await c.remove();if(disposed||lease!==serial||!session())return;if(s.page!==null)throw Error('INVALID_RESPONSE');draft=empty();slug='';dirty=false;hydrate();consent.checked=false;update();setStatus('Criação excluída da conta.');}
   catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
  });
+ const publicationPanel=node('section',undefined,'card'),publicationBadge=node('strong',''),publicationInfo=node('p','','muted');
+ publicationPanel.hidden=true;publicationPanel.setAttribute('aria-label','Publicação da criação');
+ Object.assign(publicationPanel.style,{marginTop:'20px',padding:'clamp(16px,4vw,28px)',borderRadius:'20px'});
+ const consent=node('input');consent.type='checkbox';const consentWrap=node('label');
+ Object.assign(consentWrap.style,{display:'flex',gap:'12px',alignItems:'start',margin:'16px 0'});
+ consentWrap.append(consent,node('span','Autorizo que a versão salva seja analisada e, se aprovada, publicada na internet. Entendo que qualquer pessoa com o link poderá acessá-la. Não inclua informações pessoais sensíveis.'));
+ async function publicationAction(action){
+  if(!session()||!loaded||dirty||locked())return;
+  if(action==='submit'&&!consent.checked)return;
+  if(action==='submit'&&c.getState().publication?.status==='approved'&&!confirm('Enviar a nova versão retirará temporariamente a página atual do ar até a aprovação. Continuar?'))return;
+  if(action==='withdraw'&&!confirm('Retirar esta criação da internet agora? O projeto editável continuará na sua conta.'))return;
+  const lease=++serial;setStatus('');
+  try{
+   const s=await c.publish(action,{confirmPublic:action==='submit'&&consent.checked});
+   if(disposed||lease!==serial||!session())return;
+   consent.checked=false;update();
+   setStatus(s.publication?.status==='pending'?'Criação enviada para análise. Ainda não está pública.':'Solicitação de retirada confirmada.');
+  }catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
+ }
+ const submit=button('Enviar para análise',()=>publicationAction('submit'));submit.className='primary';
+ const withdraw=button('Retirar publicação',()=>publicationAction('withdraw'));
+ const publicLink=node('a','Abrir página pública');publicLink.target='_blank';publicLink.rel='noopener noreferrer';publicLink.hidden=true;
+ const publicationControls=node('div',undefined,'actions');publicationControls.append(submit,withdraw,publicLink);
+ consent.addEventListener('change',update);
+ publicationPanel.append(node('p','TAMÃO STUDIO • PUBLICAÇÃO','eyebrow'),node('h2','Sua página na internet'),publicationBadge,publicationInfo,consentWrap,publicationControls);
  const backup=button('Baixar projeto editável',()=>{if(!session()||!loaded)return;try{const d=validateDocument(draft),url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='projeto-tamao.json';root.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch{setStatus('Complete a criação antes de baixar.');}});
  title.input.addEventListener('input',()=>{draft.title=title.input.value;change();});subtitle.input.addEventListener('input',()=>{draft.subtitle=subtitle.input.value;change();});
  address.input.addEventListener('input',()=>{slug=address.input.value;change();});theme.addEventListener('change',()=>{draft.theme=theme.value;change();});
  controls.append(open,save,retry,backup,remove);
  editor.append(title.wrap,subtitle.wrap,address.wrap,themeLabel,blocks,addText,addLink);
- workspace.append(editor,preview);root.replaceChildren(summary,controls,status,workspace);
+ workspace.append(editor,preview);root.replaceChildren(summary,controls,status,workspace,publicationPanel);
  session();hydrate();
- return Object.freeze({sync:session,hasUnsaved:()=>dirty||c.getState().hasRetry,dispose(){disposed=true;serial++;c.reset();draft=empty();slug='';root.replaceChildren();}});
+ return Object.freeze({sync:session,hasUnsaved:()=>dirty||c.getState().hasRetry||c.getState().busy,dispose(){disposed=true;serial++;c.reset();draft=empty();slug='';root.replaceChildren();}});
 }
