@@ -78,12 +78,13 @@ end $$;
 create function public.studio_premium_apply_candidate_v1(p_order uuid,p_owner uuid,p_payment text,p_event text,p_action text,p_amount integer)
 returns text language plpgsql security invoker set search_path=pg_catalog as $$
 declare o public.studio_premium_orders_candidate_v1%rowtype; f public.studio_premium_offers_candidate_v1%rowtype;
- g public.studio_premium_grants_candidate_v1%rowtype; e public.studio_premium_events_candidate_v1%rowtype; v_now timestamptz:=clock_timestamp();
+ g public.studio_premium_grants_candidate_v1%rowtype; e public.studio_premium_events_candidate_v1%rowtype; v_now timestamptz;
 begin
  if p_order is null or p_owner is null or p_payment is null or length(p_payment) not between 1 and 160 or p_event is null or length(p_event) not between 1 and 160 or p_action is null or p_action not in ('deliver','hold','reverse') or p_amount is null or p_amount<0 then raise exception 'PREMIUM_INVALID_EVENT';end if;
  -- Advisory lock avoids granting UPDATE on immutable orders; the function is
  -- the only candidate mutation path; unique payment/event keys fence replay.
  perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||p_order::text,0));
+ v_now:=clock_timestamp();
  select * into o from public.studio_premium_orders_candidate_v1 where id=p_order and owner_id=p_owner;
  if not found then raise exception 'PREMIUM_ORDER_MISMATCH';end if;
  select * into strict f from public.studio_premium_offers_candidate_v1 where id=o.offer_id;
@@ -116,12 +117,16 @@ begin
  return 'applied';
 end $$;
 create function public.studio_premium_active_candidate_v1(p_owner uuid,p_product text)
-returns boolean language sql stable security invoker set search_path=pg_catalog as $$
+returns boolean language sql volatile security invoker set search_path=pg_catalog as $$
+ -- A statement can encompass delivery and read (e.g. a DO block). Use a
+ -- single actual wall-clock instant, not the enclosing statement start.
+ with instant as materialized (select clock_timestamp() as observed_at)
  select exists(select 1 from public.studio_premium_orders_candidate_v1 o
  join public.studio_premium_offers_candidate_v1 f on f.id=o.offer_id
  join public.studio_premium_grants_candidate_v1 g on g.order_id=o.id
+ cross join instant i
  where o.owner_id=p_owner and f.product_key=p_product and g.state='active'
- and g.reversed_cents=0 and g.delivered_at<=statement_timestamp() and g.expires_at>statement_timestamp())
+ and g.reversed_cents=0 and g.delivered_at<=i.observed_at and g.expires_at>i.observed_at)
 $$;
 revoke all on function public.studio_premium_intent_candidate_v1(uuid,uuid,uuid,text),public.studio_premium_apply_candidate_v1(uuid,uuid,text,text,text,integer),public.studio_premium_active_candidate_v1(uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.studio_premium_intent_candidate_v1(uuid,uuid,uuid,text),public.studio_premium_apply_candidate_v1(uuid,uuid,text,text,text,integer),public.studio_premium_active_candidate_v1(uuid,text) to service_role;

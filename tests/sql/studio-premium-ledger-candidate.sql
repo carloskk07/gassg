@@ -28,6 +28,9 @@ begin
  if public.studio_premium_apply_candidate_v1(o,a,'pay-1','event-1','deliver',1000)<>'applied' then raise exception 'PREMIUM_DELIVERY';end if;
  if public.studio_premium_apply_candidate_v1(o,a,'pay-1','event-1','deliver',1000)<>'replayed' then raise exception 'PREMIUM_EVENT_REPLAY';end if;
  if not public.studio_premium_active_candidate_v1(a,'studio_extra_projects') or public.studio_premium_active_candidate_v1(b,'studio_extra_projects') then raise exception 'PREMIUM_OWNER_SCOPE';end if;
+ -- Test expiry in the disposable fixture only. No production clock override.
+ update public.studio_premium_grants_candidate_v1 set delivered_at=clock_timestamp()-interval '2 days',expires_at=clock_timestamp()-interval '1 day' where order_id=o;
+ if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') then raise exception 'PREMIUM_EXPIRED_ACCESS';end if;
  o2:=public.studio_premium_intent_candidate_v1(b,gen_random_uuid(),f,'fixture-terms');
  begin perform public.studio_premium_apply_candidate_v1(o2,b,'pay-1','event-2','deliver',1000);raise exception 'UNEXPECTED_SUCCESS';exception when unique_violation then null;end;
  if public.studio_premium_active_candidate_v1(b,'studio_extra_projects') then raise exception 'PREMIUM_DUPLICATE_PAYMENT';end if;
