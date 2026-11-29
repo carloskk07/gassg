@@ -28,16 +28,16 @@ create index studio_publication_pending_idx on public.studio_publication_reviews
 create function public.studio_review_before_draft_delete_v1()
 returns trigger language plpgsql security invoker set search_path=pg_catalog as $$
 begin
- -- During auth.users ON DELETE CASCADE the parent no longer exists.
- -- Remove its entire moderation row rather than updating a dangling FK.
- -- On ordinary draft deletion the account still exists and blocks survive.
- if not exists(select 1 from auth.users where id=old.owner_id) then
-  delete from public.studio_publication_reviews_v1 where owner_id=old.owner_id;
-  return old;
- end if;
  delete from public.studio_publication_reviews_v1 where owner_id=old.owner_id and status<>'blocked';
- update public.studio_publication_reviews_v1 set document_id=null,snapshot=null,snapshot_revision=null,approved_revision=null
- where owner_id=old.owner_id and status='blocked';
+ -- An ordinary draft deletion retains the account-level block. During an
+ -- Auth account cascade the parent may already be gone. Let its FK enforce
+ -- that distinction without granting access to auth.users to the caller.
+ begin
+  update public.studio_publication_reviews_v1 set document_id=null,snapshot=null,snapshot_revision=null,approved_revision=null
+  where owner_id=old.owner_id and status='blocked';
+ exception when foreign_key_violation then
+  delete from public.studio_publication_reviews_v1 where owner_id=old.owner_id;
+ end;
  return old;
 end $$;
 revoke all on function public.studio_review_before_draft_delete_v1() from public,anon,authenticated,service_role;
