@@ -91,3 +91,45 @@ revoke all on function public.studio_draft_write_v1(uuid,text,uuid,bigint,text,j
 grant execute on function public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean) to service_role;
 -- No anonymous read or public route in this candidate. Publication is only
 -- a snapshot operation; rendering/moderation/withdrawal must pass later gates.
+
+-- Private release: a stale request must never mutate a replacement document.
+create function public.studio_draft_change_v1(p_owner uuid,p_id uuid,p_action text,p_key uuid,p_expected bigint,p_document jsonb)
+returns jsonb language plpgsql security invoker set search_path=pg_catalog as $$
+declare v_row public.studio_personal_drafts_v1%rowtype;
+begin
+ if p_owner is null or p_id is null or p_key is null or p_expected is null
+ or p_expected not between 1 and 9007199254740990 or p_action is null or p_action not in ('save','delete')
+ then raise exception 'INVALID_REQUEST' using errcode='22023';end if;
+ select * into v_row from public.studio_personal_drafts_v1 where owner_id=p_owner for update;
+ if not found then
+  if p_action='delete' and p_document is null then return null;end if;
+  raise exception 'NOT_FOUND' using errcode='P0002';
+ end if;
+ if v_row.id<>p_id then raise exception 'REVISION_CONFLICT' using errcode='40001';end if;
+ if p_action='save' then
+  return public.studio_draft_write_v1(p_owner,'save',p_key,p_expected,null,p_document,null);
+ end if;
+ if p_document is not null then raise exception 'INVALID_REQUEST' using errcode='22023';end if;
+ if v_row.revision<>p_expected then raise exception 'REVISION_CONFLICT' using errcode='40001';end if;
+ if v_row.published_document is not null then raise exception 'INVALID_REQUEST' using errcode='22023';end if;
+ delete from public.studio_personal_drafts_v1 where owner_id=p_owner and id=p_id and revision=p_expected;
+ if not found then raise exception 'REVISION_CONFLICT' using errcode='40001';end if;
+ return null;
+end
+$$;
+revoke all on function public.studio_draft_change_v1(uuid,uuid,text,uuid,bigint,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.studio_draft_change_v1(uuid,uuid,text,uuid,bigint,jsonb) to service_role;
+-- Keep backup permission limited to reading. Existing backup login is optional
+-- in disposable test stacks; no new login, password or BYPASSRLS is created.
+do $backup$
+begin
+ if exists(select 1 from pg_catalog.pg_roles where rolname='tamao_backup') then
+  grant select on public.studio_personal_drafts_v1 to tamao_backup;
+  create policy studio_drafts_backup_read on public.studio_personal_drafts_v1 for select to tamao_backup using (true);
+  revoke insert,update,delete,truncate,references,trigger on public.studio_personal_drafts_v1 from tamao_backup;
+  revoke execute on function public.studio_draft_owner_v1(uuid) from tamao_backup;
+  revoke execute on function public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean) from tamao_backup;
+  revoke execute on function public.studio_draft_change_v1(uuid,uuid,text,uuid,bigint,jsonb) from tamao_backup;
+ end if;
+end
+$backup$;
