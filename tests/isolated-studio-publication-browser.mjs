@@ -114,8 +114,14 @@ export async function testStudioPublicationBrowser({base,anon,a,b,m,sql,slug,pub
   await adminClick('Encerrar denúncias');await wait(adminContains('Decisão confirmada.'),'resolution confirmed');
   assert.equal((await publication(null,{action:'view',slug},'')).status,200);
   await openOwner();await wait(contains('Publicada'),'owner approved status');
+  assert.equal(await ev('document.querySelector(\".studio-share-panel input\").value'),pageUrl);
+  await click('Gerar QR Code');await wait('document.querySelector(\".studio-share-panel canvas\")?.width>0&&!document.querySelector(\".studio-share-panel canvas\").hidden','approved QR');
+  assert.ok(await ev('document.querySelector(\".studio-share-panel canvas\").width>=256'));
+  assert.equal(await ev('('+find('Baixar QR Code')+').disabled'),false);
   await click('Retirar publicação');await wait(contains('Solicitação de retirada confirmada.'),'withdrawn');
   assert.equal((await publication(null,{action:'view',slug},'')).status,404);
+  assert.equal(await ev('document.querySelector(\".studio-share-panel\").hidden'),true);
+  assert.equal(await ev('document.querySelector(\".studio-share-panel canvas\").width'),0);
   await send('Page.navigate',{url:pageUrl});
   await wait('document.body?.innerText.includes("Página indisponível")','withdrawn public route');
   console.log('STUDIO_PUBLICATION_BROWSER_OK: real owner and superadmin sessions, actual UI consent, review, hosted browser form and withdrawal through isolated Edge');

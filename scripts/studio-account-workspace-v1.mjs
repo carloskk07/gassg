@@ -3,6 +3,24 @@
 import {createStudioAccountController} from './studio-account-controller-v1.mjs';
 import {validateDocument,MAX_BLOCKS,THEME_KEYS} from './studio-document-v1.mjs';
 const empty=()=>({version:1,theme:'forest',title:'',subtitle:'',blocks:[]});
+// Models are local editable outlines, never sample identities or automatic writes.
+const models=Object.freeze([
+ ['personal','Página pessoal','Apresente sua trajetória e interesses.','forest',['Sobre mim','O que faço','Como entrar em contato']],
+ ['card','Cartão profissional','Organize sua apresentação e contatos.','midnight',['Minha atuação','Serviços','Contato']],
+ ['resume','Currículo','Destaque experiência e competências.','ocean',['Perfil profissional','Experiência','Formação','Competências']],
+ ['invitation','Convite','Organize informações de um evento.','sand',['Sobre o evento','Data e horário','Local','Confirmação']],
+ ['catalog','Catálogo','Apresente seus produtos ou serviços.','forest',['Sobre o negócio','Produtos e serviços','Como solicitar']]
+]);
+let qrLoad;
+function qrLibrary(){
+ if(typeof globalThis.qrcode==='function')return Promise.resolve(globalThis.qrcode);
+ if(!qrLoad)qrLoad=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='/js/qr-generator.js';script.async=true;
+  script.onload=()=>{if(typeof globalThis.qrcode==='function')resolve(globalThis.qrcode);else{script.remove();reject(Error('QR_UNAVAILABLE'));}};
+  script.onerror=()=>{script.remove();reject(Error('QR_UNAVAILABLE'));};document.head.append(script);
+ }).catch(e=>{qrLoad=null;throw e;});
+ return qrLoad;
+}
 const errorText=Object.freeze({
  LOGIN_REQUIRED:'Entre na sua conta TAMÃO para continuar.',
  INVALID_SLUG:'Escolha um endereço de 4 a 48 caracteres, sem acentos ou espaços.',
@@ -31,6 +49,19 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  const theme=node('select');const themes={forest:'Verde elegante',midnight:'Noite premium',sand:'Editorial natural',ocean:'Azul contemporâneo'};
  for(const key of THEME_KEYS){const opt=node('option',themes[key]);opt.value=key;theme.append(opt);}
  const themeLabel=node('label',undefined,'input-wrap');themeLabel.append(node('span','Estilo'),theme);
+ const modelPanel=node('section',undefined,'studio-model-panel');modelPanel.setAttribute('aria-label','Modelos de criação');
+ const modelGrid=node('div',undefined,'studio-model-grid');
+ for(const [key,label,description,style,headings] of models){
+  const b=button(label,()=>{
+   if(!session()||!loaded||locked()||c.getState().error==='REVISION_CONFLICT')return;
+   if((dirty||draft.title||draft.blocks.length)&&!confirm('Aplicar este modelo substituirá o conteúdo no editor. A versão salva permanece intacta até você salvar. Continuar?'))return;
+   draft={version:1,theme:style,title:'',subtitle:'',blocks:headings.map(heading=>({type:'text',heading,body:''}))};
+   dirty=true;consent.checked=false;hydrate();setStatus('Modelo aplicado. Personalize os textos e salve quando estiver pronto.');title.input.focus();
+  });
+  b.className='studio-model-option';b.dataset.model=key;
+  b.append(node('small',description));modelGrid.append(b);
+ }
+ modelPanel.append(node('h3','Comece com um modelo'),node('p','Escolha uma estrutura e personalize cada detalhe. Nada será salvo automaticamente.','muted'),modelGrid);
  const previewThemes=Object.freeze({forest:['#edf5ef','#ffffff','#18352c','#146c51'],midnight:['#0e1626','#1b293d','#f9f5e9','#f0cc81'],sand:['#f4ede1','#fffaf2','#372d24','#824b2e'],ocean:['#e9f3f8','#ffffff','#12364b','#14658b']});
  const c=createStudioAccountController({currentAccount,invoke,invokePublication,requestId,onChange:()=>{if(!disposed)update();}});
  const setStatus=(t)=>{status.textContent=t;};
@@ -64,6 +95,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
   address.input.disabled=!!s.page||lock;title.input.disabled=subtitle.input.disabled=theme.disabled=lock;
   blocks.querySelectorAll('input,textarea,button').forEach(e=>{e.disabled=lock||e.dataset.boundary==='true';});
   addText.disabled=addLink.disabled=lock||draft.blocks.length>=MAX_BLOCKS;
+  modelGrid.querySelectorAll('button').forEach(b=>b.disabled=!active||lock||conflict);
   open.disabled=!actor||s.busy;save.disabled=!active||lock||conflict||!valid||(!s.page&&!slug)||(!dirty&&!!s.page);
   retry.hidden=!s.hasRetry;retry.disabled=s.busy;retry.textContent=s.publicationRetry?'Repetir solicitação de publicação':'Tentar o mesmo salvamento';
   remove.hidden=!s.page;remove.disabled=!active||lock||conflict;
@@ -84,6 +116,10 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
    if(!publicLink.hidden)publicLink.href='https://tamao.com.br/criacao/'+encodeURIComponent(p.slug)+'/';
    else publicLink.removeAttribute('href');
   }else{publicationBadge.textContent='';publicationInfo.textContent='';consent.checked=false;publicLink.removeAttribute('href');publicLink.hidden=true;}
+  const shareUrl=approvedUrl();
+  sharePanel.hidden=!shareUrl;
+  if(qrUrl!==shareUrl){qrUrl='';qrCanvas.hidden=true;qrCanvas.width=0;qrCanvas.height=0;downloadQr.disabled=true;}
+  shareAddress.value=shareUrl||'';
   const colors=previewThemes[draft.theme]||previewThemes.forest;
   preview.style.borderRadius='20px';preview.style.padding='clamp(16px,4vw,28px)';
   preview.dataset.theme=draft.theme;preview.style.backgroundColor=colors[0];preview.style.color=colors[2];preview.style.minWidth='0';preview.style.overflowWrap='anywhere';
@@ -134,14 +170,52 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  const submit=button('Enviar para análise',()=>publicationAction('submit'));submit.className='primary';
  const withdraw=button('Retirar publicação',()=>publicationAction('withdraw'));
  const publicLink=node('a','Abrir página pública');publicLink.target='_blank';publicLink.rel='noopener noreferrer';publicLink.hidden=true;
+ function approvedUrl(){
+  const s=c.getState(),p=s.publication,a=currentAccount();
+  return !disposed&&loaded&&actor&&a?.verified===true&&a.id===actor&&s.publicationEnabled&&p?.status==='approved'&&!s.busy&&!s.hasRetry&&s.error!=='REVISION_CONFLICT'&&/^[a-z0-9][a-z0-9-]{2,46}[a-z0-9]$/.test(p.slug)?'https://tamao.com.br/criacao/'+encodeURIComponent(p.slug)+'/':null;
+ }
+ const sharePanel=node('div',undefined,'studio-share-panel');sharePanel.hidden=true;
+ const shareAddress=node('input');shareAddress.readOnly=true;shareAddress.setAttribute('aria-label','Endereço da página aprovada');
+ const qrCanvas=node('canvas');qrCanvas.hidden=true;qrCanvas.setAttribute('role','img');qrCanvas.setAttribute('aria-label','QR Code da página aprovada');
+ let qrUrl='';
+ const copyLink=button('Copiar link',async()=>{
+  const url=approvedUrl();if(!url)return;
+  try{await navigator.clipboard.writeText(url);if(approvedUrl()===url)setStatus('Link copiado.');}
+  catch{if(approvedUrl()===url){shareAddress.focus();shareAddress.select();setStatus('Selecione e copie o endereço exibido.');}}
+ });
+ const shareLink=button('Compartilhar',async()=>{
+  const url=approvedUrl();if(!url)return;
+  if(typeof navigator.share!=='function'){shareAddress.focus();shareAddress.select();setStatus('Copie o endereço para compartilhar.');return;}
+  try{await navigator.share({url});}catch(e){if(e?.name!=='AbortError'&&approvedUrl()===url)setStatus('Não foi possível compartilhar. Use Copiar link.');}
+ });
+ const generateQr=button('Gerar QR Code',async()=>{
+  const url=approvedUrl(),lease=serial;if(!url)return;
+  try{
+   const factory=await qrLibrary();if(serial!==lease||approvedUrl()!==url)return;
+   const qr=factory(0,'M');qr.addData(url,'Byte');qr.make();
+   const n=qr.getModuleCount(),quiet=4,scale=Math.max(4,Math.floor(640/(n+quiet*2)));
+   qrCanvas.width=qrCanvas.height=(n+quiet*2)*scale;
+   const ctx=qrCanvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,qrCanvas.width,qrCanvas.height);ctx.fillStyle='#000';
+   for(let row=0;row<n;row++)for(let col=0;col<n;col++)if(qr.isDark(row,col))ctx.fillRect((col+quiet)*scale,(row+quiet)*scale,scale,scale);
+   qrUrl=url;qrCanvas.hidden=false;downloadQr.disabled=false;setStatus('QR Code pronto. Confira com a câmera antes de imprimir.');
+  }catch{if(approvedUrl()===url)setStatus('Não foi possível gerar o QR Code. Tente novamente.');}
+ });
+ const downloadQr=button('Baixar QR Code',()=>{
+  const url=approvedUrl(),lease=serial;if(!url||url!==qrUrl||qrCanvas.hidden)return;
+  qrCanvas.toBlob(blob=>{if(!blob||lease!==serial||approvedUrl()!==url||qrUrl!==url)return;
+   const objectUrl=URL.createObjectURL(blob),a=node('a');a.href=objectUrl;a.download='tamao-criacao-qr.png';root.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+  },'image/png');
+ });downloadQr.disabled=true;
+ const shareActions=node('div',undefined,'actions');shareActions.append(copyLink,shareLink,generateQr,downloadQr);
+ sharePanel.append(node('h3','Compartilhe sua página'),node('p','O endereço e o QR Code apontam somente para a versão aprovada.','muted'),shareAddress,shareActions,qrCanvas);
  const publicationControls=node('div',undefined,'actions');publicationControls.append(submit,withdraw,publicLink);
  consent.addEventListener('change',update);
- publicationPanel.append(node('p','TAMÃO STUDIO • PUBLICAÇÃO','eyebrow'),node('h2','Sua página na internet'),publicationBadge,publicationInfo,consentWrap,publicationControls);
+ publicationPanel.append(node('p','TAMÃO STUDIO • PUBLICAÇÃO','eyebrow'),node('h2','Sua página na internet'),publicationBadge,publicationInfo,consentWrap,publicationControls,sharePanel);
  const backup=button('Baixar projeto editável',()=>{if(!session()||!loaded)return;try{const d=validateDocument(draft),url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='projeto-tamao.json';root.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch{setStatus('Complete a criação antes de baixar.');}});
  title.input.addEventListener('input',()=>{draft.title=title.input.value;change();});subtitle.input.addEventListener('input',()=>{draft.subtitle=subtitle.input.value;change();});
  address.input.addEventListener('input',()=>{slug=address.input.value;change();});theme.addEventListener('change',()=>{draft.theme=theme.value;change();});
  controls.append(open,save,retry,backup,remove);
- editor.append(title.wrap,subtitle.wrap,address.wrap,themeLabel,blocks,addText,addLink);
+ editor.append(modelPanel,title.wrap,subtitle.wrap,address.wrap,themeLabel,blocks,addText,addLink);
  workspace.append(editor,preview);root.replaceChildren(summary,controls,status,workspace,publicationPanel);
  session();hydrate();
  return Object.freeze({sync:session,hasUnsaved:()=>dirty||c.getState().hasRetry||c.getState().busy,dispose(){disposed=true;serial++;c.reset();draft=empty();slug='';root.replaceChildren();}});

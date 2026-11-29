@@ -54,6 +54,16 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
   await wait('location.hash==="#studio"&&!!document.querySelector("#studio-account-root")','real Studio route');
   await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'loaded');
   assert.equal(await ev('document.querySelector("#studio-account-root input").value'),'Edge CI');
+  assert.equal(await ev('document.querySelectorAll("[data-model]").length'),5);
+  const revisionBeforeModel=sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid");
+  acceptDialog=false;await ev("document.querySelector('[data-model=resume]').click()");
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),'Edge CI');
+  acceptDialog=true;await ev("document.querySelector('[data-model=resume]').click()");
+  await wait(contains('Modelo aplicado.'),'editable outline');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),'');
+  assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),revisionBeforeModel);
+  await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'restore saved version after model');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),'Edge CI');
   for(const width of [360,390,1280]){
    await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});
    await wait('innerWidth==='+width,'viewport');
