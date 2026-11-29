@@ -87,6 +87,9 @@ assert.ok(!TAMAO_PAGES_FUNCTIONS_CUSTOMER.include.includes('/*'));
 
 assert.ok(!TAMAO_PAGES_FUNCTIONS_CUSTOMER.include.includes('/*'),'No homepage or financial operation may pay a Function invocation');
 assert.ok(!TAMAO_PAGES_FUNCTIONS_OTHER.include.includes('/p/*'));
-assert.match(build,/fs\.writeFileSync\(path\.join\(target,'_routes\.json'\),tamaoPagesFunctionsRouting\(role\)/);
+assert.deepEqual(JSON.parse(tamaoPagesFunctionsRouting('customer')).include,['/p/*','/agenda/*']);
+assert.deepEqual(JSON.parse(tamaoPagesFunctionsRouting('customer',{studioPublic:true})).include,['/p/*','/agenda/*','/criacao','/criacao/*']);
+for(const role of ['merchant','admin'])assert.deepEqual(JSON.parse(tamaoPagesFunctionsRouting(role,{studioPublic:true})),TAMAO_PAGES_FUNCTIONS_OTHER);
+assert.match(build,/fs\.writeFileSync\(path\.join\(target,'_routes\.json'\),tamaoPagesFunctionsRouting\(role,\{studioPublic:studioPublicEnabled\(env\)\}\)/);
 assert.match(publicBuild,/fs\.writeFileSync\(path\.join\(out,'_routes\.json'\),tamaoPagesFunctionsRouting\('customer'\)/);
 console.log('V1.1074 PASS — Cloudflare Pages Functions serve real participant and Agenda deep links, never swallow static assets, preserve CSP and keep marketplace checkout untouched.');

@@ -32,5 +32,27 @@ try{
    assert.doesNotMatch(html,/<script[^>]+src="[^"]*studio-account/);
   }
  }
+
+ // Explicit public candidate build is separate from default private release.
+ const publicCandidate=path.join(root,'public-candidate');
+ buildLivePortals({...env,TAMAO_STUDIO_PUBLIC_ENABLED:'1'},{outputRoot:publicCandidate});
+ for(const role of ['customer','merchant','admin']){
+  const base=path.join(publicCandidate,role);
+  const bootstrap=fs.readFileSync(path.join(base,'js/bootstrap.js'),'utf8');
+  new vm.Script(bootstrap);
+  assert.equal(fs.existsSync(path.join(base,'js','studio-moderation-admin-v1.js')),role==='admin');
+  assert.equal(bootstrap.includes('globalThis.tamaoStudioAdminSync?.(app)'),role==='admin');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(base,'_routes.json'),'utf8')).include.includes('/criacao/*'),role==='customer');
+  const sw=fs.readFileSync(path.join(base,'sw.js'),'utf8');
+  assert.doesNotMatch(sw,/studio-moderation-admin-v1|studio-account-/);
+  if(role==='customer'){
+   assert.match(fs.readFileSync(path.join(base,'js','studio-account-portal-candidate.js'),'utf8'),/const publicationEnabled=true;/);
+   assert.match(fs.readFileSync(path.join(base,'js','studio-account-route-v1.js'),'utf8'),/publicação voluntária/);
+  }
+  const normal=path.join(on,role);
+  assert.ok(!fs.existsSync(path.join(normal,'js','studio-moderation-admin-v1.js')));
+  assert.doesNotMatch(fs.readFileSync(path.join(normal,'js/bootstrap.js'),'utf8'),/tamaoStudioAdminSync/);
+ }
+ console.log('STUDIO_PUBLIC_RELEASE_BUILD_OK: customer-only owner controls and route, Admin-only moderation, default disabled and no precache');
  console.log('STUDIO_PRIVATE_RELEASE_BUILD_OK: versioned on, explicit off switch, customer-only assets, lazy route, no private sitemap or precache');
 }finally{fs.rmSync(root,{recursive:true,force:true});}

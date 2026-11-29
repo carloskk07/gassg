@@ -2,6 +2,7 @@
 // transport. No second Supabase client, no copied access token, no storage.
 (function(){
  let current=null,epoch=0;
+ const publicationEnabled=false; // replaced only by the gated official build
  function valid(){
   return typeof liveReady==='function'&&liveReady()&&customerOriginSafe()
    &&globalThis.adminPortalRequested?.()!==true&&globalThis.merchantPortalRequested?.()!==true;
@@ -26,6 +27,9 @@
    invoke:(body,options)=>liveInvoke('studio-private',body,{
     sessionGuard:()=>epoch===lease&&root.isConnected&&options.sessionGuard()===true
    }),
+   invokePublication:publicationEnabled?(body,options)=>liveInvoke('studio-publication',body,{
+    sessionGuard:()=>epoch===lease&&root.isConnected&&options.sessionGuard()===true
+   }):undefined,
    requestId:()=>crypto.randomUUID(),
    confirmDiscard:()=>confirm('Descartar a edição local e consultar a criação salva? Baixe o projeto antes se quiser guardá-lo.')
   });

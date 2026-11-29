@@ -71,6 +71,14 @@ self.addEventListener('fetch',event=>{
   if(url.origin!==self.location.origin){
     event.respondWith(url.href===AUTH_SDK_URL?networkFirst(req):fetch(req));return
   }
+  // Studio pages can be withdrawn or blocked at any time. Never cache, serve
+  // an offline copy, or replace the application's shell with their content.
+  let route=url.pathname;
+  try{route=decodeURIComponent(route);}catch{}
+  if(/^\/criacao(?:\/|$)/i.test(route)){
+    event.respondWith(fetch(req,{cache:'no-store'}));
+    return;
+  }
   if(req.mode==='navigate'){
     // Independent OAuth information and legal pages must never read or overwrite the PWA shell.
     if(/^\/backup-seguro(?:\/|$)/i.test(url.pathname))return;

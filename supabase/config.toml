@@ -155,3 +155,7 @@ verify_jwt = false
 # Studio private v1 — bearer checked via Auth.getUser inside the function.
 [functions.studio-private]
 verify_jwt = false
+
+# Handler verifies permanent confirmed sessions and limits public-key actions.
+[functions.studio-publication]
+verify_jwt = false

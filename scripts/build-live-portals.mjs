@@ -1,4 +1,4 @@
-import {tamaoPagesFunctionsRouting} from './cloudflare-functions-routes-v1-1074.mjs';
+import {tamaoPagesFunctionsRouting,studioPublicEnabled} from './cloudflare-functions-routes-v1-1074.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from './cloudflare-native-routes-v1-1073.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -693,11 +693,25 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     if(role==='customer')writeDiscoveryLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
     if(role==='customer')writeStudioToolPages(target,{origin:'https://tamao.com.br',indexing:true});
     // Versioned activation, with an explicit build-time off switch.
-    if(role==='customer'&&studioPrivateEnabled(env))writeStudioAccountAssets(target);
+    if(role==='customer'&&studioPrivateEnabled(env))writeStudioAccountAssets(target,{publicationEnabled:studioPublicEnabled(env)});
+    // Admin-only moderation assets are never shipped in customer/merchant or
+    // default-disabled builds. Lazy import uses the existing Admin session.
+    if(role==='admin'&&studioPublicEnabled(env)){
+      const dir=path.join(target,'js');
+      for(const name of ['studio-document-v1','studio-moderation-admin-v1']){
+        const source=fs.readFileSync(path.join(ROOT,'scripts',name+'.mjs'),'utf8').replaceAll("'./studio-document-v1.mjs'","'./studio-document-v1.js'");
+        fs.writeFileSync(path.join(dir,name+'.js'),source,'utf8');
+      }
+      const bootstrap=path.join(dir,'bootstrap.js'),source=fs.readFileSync(bootstrap,'utf8');
+      const hook='      if(couponForm)adminCouponCommercialAfterRender(couponForm);';
+      if(source.split(hook).length!==2)throw Error('Studio moderation Admin render hook changed');
+      const adapter=fs.readFileSync(path.join(ROOT,'scripts','studio-moderation-admin-portal-v1.js'),'utf8');
+      fs.writeFileSync(bootstrap,source.replace(hook,hook+'\n      globalThis.tamaoStudioAdminSync?.(app);')+'\n'+adapter,'utf8');
+    }
     fs.writeFileSync(path.join(target,'_headers'),headers(role),'utf8');
     fs.writeFileSync(path.join(target,'_redirects'),
       role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:'/* /index.html 200\n','utf8');
-    fs.writeFileSync(path.join(target,'_routes.json'),tamaoPagesFunctionsRouting(role),'utf8');
+    fs.writeFileSync(path.join(target,'_routes.json'),tamaoPagesFunctionsRouting(role,{studioPublic:studioPublicEnabled(env)}),'utf8');
     fs.writeFileSync(path.join(target,'portal-build.json'),JSON.stringify({
       schemaVersion:1,
       portalRole:role,

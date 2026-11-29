@@ -1914,6 +1914,42 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
       source.includes('.eq("active",true)')&&source.includes('data.map(p=>')&&
       !source.includes('auth.getUser'),
       'Catálogo comercial deve revelar somente taxas e planos ativos, sem identidade');
+  }else if(entry.name==='studio-publication'){
+    // The adapter delegates body parsing, identity and action authorization
+    // to a shared module. Verify the production files against the tested
+    // candidate and check both public and authenticated request paths.
+    const handler=read('supabase/functions/_shared/studio-publication-api-v1.mjs');
+    assert.equal(handler,read('scripts/studio-publication-api-v1.mjs').replace('../supabase/functions/_shared/domain.js','./domain.js'));
+    assert.equal(source,read('scripts/studio-publication-edge-candidate.ts'));
+    assert.equal(read('supabase/functions/_shared/studio-hosted-public-v1.mjs'),read('scripts/studio-hosted-public-v1.mjs'));
+    assert.ok(source.includes('Deno.serve(createStudioPublicationHandler({')&&
+      source.includes('auth.auth.getUser(token)')&&source.includes('enforceApiQuota(admin')&&
+      source.includes('consume_hashed_api_quota')&&source.includes('reportQuota:async')&&
+      source.includes('studio_publication_report_v1')&&source.includes('studio_publication_reports_queue_v1'),
+      'Studio publication exige Auth real, quotas distintas e RPCs restritas');
+    assert.ok(handler.includes("import {readJsonBody,DomainError} from './domain.js'")&&
+      handler.includes('await readJsonBody(req,{maxBytes:1024})')&&
+      handler.includes('await readJsonBody(req,{maxBytes:4096})')&&
+      handler.indexOf('await publicQuota(req)')<handler.indexOf('await readJsonBody(req,{maxBytes:1024})')&&
+      handler.indexOf('await quota(actor)')<handler.indexOf('await readJsonBody(req,{maxBytes:4096})')&&
+      !/\breq\.(?:json|text|arrayBuffer)\s*\(/.test(handler),
+      'Studio publication exige leitura limitada e quotas antes de processar os dados');
+    assert.ok(handler.includes('await reportQuota(req)')&&handler.includes('validPublicKey(key)')&&
+      handler.includes('user.is_anonymous!==false')&&handler.includes('user.email_confirmed_at')&&
+      handler.includes('if(admin&&origin!==adminOrigin)')&&
+      handler.includes('validatePublicProjection(row,body.slug)')&&
+      handler.includes("'Cache-Control':'private, no-store'")&&handler.includes("'X-Robots-Tag':'noindex, nofollow'"),
+      'Studio publication exige origem, identidade confirmada, projeção pública e no-store');
+    const sql=read('supabase/migrations/20261129202710_studio_publication_v1.sql');
+    assert.equal(sql,read('scripts/studio-publication-reviews-candidate.sql'));
+    for(const table of ['studio_publication_reviews_v1','studio_publication_reports_v1']){
+      assert.ok(sql.includes('alter table public.'+table+' enable row level security')&&
+        sql.includes('revoke all on public.'+table+' from public,anon,authenticated,service_role'),
+        table+' exige RLS e ACL restritas');
+    }
+    assert.ok(sql.includes("a.admin_role='superadmin'")&&sql.includes('SELF_APPROVAL_DENIED')&&
+      sql.includes('security invoker set search_path=pg_catalog'),
+      'Studio publication exige autorização transacional e funções invoker');
   }else if(entry.name==='studio-private'){
     // The Edge adapter delegates bounded parsing to a versioned shared handler.
     // Validate the actual imported module and its canonical source, not a comment
