@@ -1181,6 +1181,10 @@ jobs:
         run: node tests/studio-account-controller-v1.mjs
       - name: Studio private release and portal isolation
         run: node tests/studio-private-release-build.mjs
+      - name: Studio hosted public snapshot and security headers
+        run: node tests/studio-hosted-public-v1.mjs
+      - name: Studio public moderation consent and revision contract
+        run: node tests/studio-public-moderation-v1.mjs
       - name: Public benefits-first pages and pre-opening home
         run: node tests/public-benefits-first-v1-405.mjs
       - name: Public storytelling and benefits experience V1.406
