@@ -23,11 +23,12 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
   for(let i=0;i<100&&!target;i++){try{const port=fs.readFileSync(path.join(dir,'DevToolsActivePort'),'utf8').split('\n')[0];target=(await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)}).then(r=>r.json())).find(t=>t.type==='page');}catch{}if(!target)await sleep(200);}
   assert.ok(target,'Chrome unavailable');ws=new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((ok,fail)=>{const timer=setTimeout(()=>fail(Error('CDP connection timeout')),5000);ws.addEventListener('open',()=>{clearTimeout(timer);ok();},{once:true});ws.addEventListener('error',fail,{once:true});});
+  let acceptDialog=true;
   let seq=0;const pending=new Map();
   const send=(method,params={})=>new Promise((ok,fail)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);fail(Error('CDP timeout '+method));},30000);pending.set(id,{ok,fail,timer});ws.send(JSON.stringify({id,method,params}));});
   ws.addEventListener('message',event=>{
    const m=JSON.parse(String(event.data));
-   if(m.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:true}).catch(()=>{});
+   if(m.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:acceptDialog}).catch(()=>{});
    if(m.method==='Fetch.requestPaused'){
     const req=m.params.request,url=new URL(req.url),requestId=m.params.requestId;
     if(req.url===sdkUrl&&req.method==='GET'){void send('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript; charset=utf-8'},{name:'Access-Control-Allow-Origin',value:'*'},{name:'Cache-Control',value:'no-store'}],body:sdk.toString('base64')}).catch(()=>{});return;}
@@ -81,6 +82,25 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
   await ev("go('studio')");
   await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'reopen from actual route');
   assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
+  // Cancel a route change with an unsaved edit, then explicitly discard.
+  const unsaved='Edição local não salva CI';
+  await ev("(()=>{const e=document.querySelector('#studio-account-root input');e.value="+JSON.stringify(unsaved)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  acceptDialog=false;await ev("go('club')");
+  await wait('location.hash==="#studio"&&document.querySelector("#studio-account-root input")?.value==='+JSON.stringify(unsaved),'cancel unsaved navigation');
+  acceptDialog=true;await ev("go('club')");
+  await wait('location.hash==="#club"&&!document.querySelector("#studio-account-root")','confirmed discard');
+  await ev("go('studio')");await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'reopen persisted version');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
+  const reserved=await ev('document.querySelectorAll("#studio-account-root input")[1].value');
+  assert.ok(reserved);
+  acceptDialog=false;await click('Excluir criação');
+  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),'1');
+  acceptDialog=true;await click('Excluir criação');await wait(contains('Criação excluída da conta.'),'confirmed deletion');
+  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),'0');
+  await ev("(()=>{const [title,slug]=document.querySelectorAll('#studio-account-root input');title.value='Nova criação Chrome CI';title.dispatchEvent(new Event('input',{bubbles:true}));slug.value="+JSON.stringify(reserved)+";slug.dispatchEvent(new Event('input',{bubbles:true}));})()");
+  await click('Salvar na conta');await wait(contains('Criação salva. Continua privada.'),'create replacement after deletion');
+  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),'1');
+
   console.log('STUDIO_PRIVATE_BROWSER_OK: actual existing customer session, Chrome workspace, real Edge save, private persisted document, responsive widths, teardown');
  }finally{ws?.close();child.kill('SIGTERM');await Promise.race([new Promise(ok=>child.once('exit',ok)),sleep(2000)]);if(child.exitCode===null)child.kill('SIGKILL');await demo.close();fs.rmSync(dir,{recursive:true,force:true});}
 }
