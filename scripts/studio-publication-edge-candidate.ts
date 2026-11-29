@@ -16,9 +16,9 @@ async function rpc(name:string,args:Record<string,unknown>){
  if(error)studioPublicationRpcError(error);
  return data;
 }
-async function hashedQuota(key:string,limit:number){
+async function hashedQuota(key:string,limit:number,action="studio-publication-view-v1"){
  const hash=await sha256Hex(secret+":studio-publication-v1:"+key);
- const {data,error}=await admin.rpc("consume_hashed_api_quota",{p_key_hash:hash,p_action_name:"studio-publication-view-v1",p_limit:limit,p_window_seconds:60});
+ const {data,error}=await admin.rpc("consume_hashed_api_quota",{p_key_hash:hash,p_action_name:action,p_limit:limit,p_window_seconds:60});
  if(error||!data)throw new DomainError("UNAVAILABLE","UNAVAILABLE",503);
  if(data.allowed!==true)throw new DomainError("RATE_LIMITED","RATE_LIMITED",429);
 }
@@ -33,6 +33,10 @@ Deno.serve(createStudioPublicationHandler({
   const network=(req.headers.get("cf-connecting-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]||"unknown").trim().slice(0,128);
   await hashedQuota("network:"+network,120);
  },
+ // Separate global ceiling for write requests, in addition to view quota.
+ reportQuota:async()=>{await hashedQuota("reports-global",30,"studio-publication-report-v1");},
+ report:(slug:string,revision:number,reason:string)=>rpc("studio_publication_report_v1",{p_slug:slug,p_revision:revision,p_reason:reason}),
+ readReports:(actor:string)=>rpc("studio_publication_reports_queue_v1",{p_actor:actor}),
  readOwner:(actor:string)=>rpc("studio_publication_owner_v1",{p_owner:actor}),
  change:(args:Record<string,unknown>)=>rpc("studio_publication_change_v1",args),
  readQueue:(actor:string)=>rpc("studio_publication_queue_v1",{p_actor:actor}),
