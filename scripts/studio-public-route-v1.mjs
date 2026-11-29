@@ -1,0 +1,55 @@
+// Hosted Studio transport: only the approved public projection is requested.
+// No customer cookie, token, referrer, user-supplied endpoint or service key.
+import {publicSlug,validatePublicProjection,hostedStudioPage} from './studio-hosted-public-v1.mjs';
+export const STUDIO_PUBLIC_ENDPOINT='https://lgugwujpunhslavewffd.supabase.co/functions/v1/studio-publication';
+const MAX_RESPONSE_BYTES=65536;
+async function boundedJson(response){
+ if(!String(response.headers.get('content-type')||'').toLowerCase().includes('application/json'))throw Error('STUDIO_UPSTREAM_INVALID');
+ const declared=response.headers.get('content-length');
+ if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>MAX_RESPONSE_BYTES))throw Error('STUDIO_UPSTREAM_INVALID');
+ if(!response.body)throw Error('STUDIO_UPSTREAM_INVALID');
+ const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+ let size=0,body='';
+ try{
+  for(;;){
+   const {value,done}=await reader.read();
+   if(done)break;
+   size+=value.byteLength;
+   if(size>MAX_RESPONSE_BYTES)throw Error('STUDIO_UPSTREAM_INVALID');
+   body+=decoder.decode(value,{stream:true});
+  }
+  body+=decoder.decode();
+  return JSON.parse(body);
+ }catch(e){
+  try{await reader.cancel();}catch{}
+  throw e;
+ }finally{reader.releaseLock();}
+}
+export function createStudioPublicReader({publicKey,fetcher=fetch,timeoutMs=2500}={}){
+ if(typeof publicKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{16,200}$/.test(publicKey))throw Error('STUDIO_PUBLIC_KEY_REQUIRED');
+ if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>5000)throw Error('STUDIO_TIMEOUT_INVALID');
+ return async slug=>{
+  if(!publicSlug(slug))throw Error('STUDIO_SLUG_INVALID');
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+   const response=await fetcher(STUDIO_PUBLIC_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey},
+    body:JSON.stringify({action:'view',slug}),signal:controller.signal,redirect:'error',cache:'no-store',credentials:'omit'});
+   if(response.status!==200&&response.status!==404)throw Error('STUDIO_UPSTREAM_UNAVAILABLE');
+   const value=await boundedJson(response);
+   // A missing Edge Function (gateway 404) is not proof of withdrawal.
+   if(response.status===404){
+    if(value&&Object.keys(value).length===1&&value.error==='NOT_FOUND')return null;
+    throw Error('STUDIO_UPSTREAM_UNAVAILABLE');
+   }
+   const document=validatePublicProjection(value,slug);
+   return {source:'studio_public_v1',slug,revision:value.revision,document,indexable:false};
+  }finally{clearTimeout(timer);}
+ };
+}
+// Used by the eventual Pages route; not registered in customer _routes.json
+// until publication/moderation, real integration and recovery gates pass.
+export function createStudioHostedRoute(options){
+ const readApproved=createStudioPublicReader(options);
+ return request=>hostedStudioPage(request,{readApproved});
+}
