@@ -54,6 +54,9 @@ export async function hostedStudioPage(request,{readApproved,report}){
  if(reportMatch&&typeof report==='function'&&publicSlug(reportMatch[1])){
   const slug=reportMatch[1];
   headers['Content-Security-Policy']=headers['Content-Security-Policy'].replace("form-action 'none'","form-action 'self'");
+  // Same-origin form submission must retain its Origin; do not disclose
+  // a page address to external sites through a Referer header.
+  headers['Referrer-Policy']='same-origin';
   if(method==='POST'){
    if(request.headers.get('Origin')!=='https://tamao.com.br')return respond(errorPage('Solicitação recusada','Abra o formulário na página oficial.'),403);
    let input;try{input=await readReportBody(request);}catch{return respond(errorPage('Revise a denúncia','Selecione um motivo válido e tente novamente.'),400);}
