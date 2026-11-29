@@ -1173,6 +1173,8 @@ jobs:
         run: node tests/discovery-static-seo-pt-es-ar.mjs
       - name: Studio public tools SEO and QR contract
         run: node tests/studio-tools-seo-qr.mjs
+      - name: Studio private draft domain contract
+        run: node tests/studio-private-draft-domain.mjs
       - name: Public benefits-first pages and pre-opening home
         run: node tests/public-benefits-first-v1-405.mjs
       - name: Public storytelling and benefits experience V1.406
