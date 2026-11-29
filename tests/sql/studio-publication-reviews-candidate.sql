@@ -15,7 +15,7 @@ begin
  or has_table_privilege('authenticated','public.studio_publication_reviews_v1','SELECT,INSERT,UPDATE,DELETE')
  then raise exception 'REVIEW_RLS_ACL_INVALID';end if;
  for fn in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in
- ('studio_publication_owner_v1','studio_publication_change_v1','studio_publication_view_v1','studio_publication_queue_v1')
+ ('studio_publication_owner_v1','studio_publication_change_v1','studio_publication_view_v1','studio_publication_queue_v1','studio_publication_report_v1','studio_publication_reports_queue_v1')
  loop
   if has_function_privilege('anon',fn::oid,'EXECUTE') or has_function_privilege('authenticated',fn::oid,'EXECUTE')
    or not has_function_privilege('service_role',fn::oid,'EXECUTE') then raise exception 'REVIEW_RPC_ACL_INVALID';end if;
@@ -67,11 +67,38 @@ begin
  result:=public.studio_publication_change_v1(m,docid,'approve',gen_random_uuid(),2,1,null);
  if result->>'status' is distinct from 'approved' or public.studio_publication_view_v1(slug)->'document' is distinct from doc
  then raise exception 'APPROVAL_FAILED';end if;
+ -- Public reports attach only to the current approved revision and deduplicate.
+ if public.studio_publication_report_v1(slug,1,'fraud') is distinct from '{"source":"studio_report_v1","accepted":true}'::jsonb
+ then raise exception 'REPORT_FAILED';end if;
+ perform public.studio_publication_report_v1(slug,1,'fraud');
+ perform public.studio_publication_report_v1(slug,1,'privacy');
+ if (select count(*) from public.studio_publication_reports_v1 where document_id=docid)<>2 then raise exception 'REPORT_DUPLICATED';end if;
+ if not exists(select 1 from jsonb_array_elements(public.studio_publication_reports_queue_v1(m)) x where x->>'documentId'=docid::text and x->'reasons'='["fraud","privacy"]'::jsonb and x->'document'=doc and not x?'owner_id')
+ then raise exception 'REPORT_QUEUE_INVALID';end if;
+ begin
+  perform public.studio_publication_reports_queue_v1(b);raise exception 'REPORT_QUEUE_UNAUTHORIZED';
+ exception when insufficient_privilege then null;end;
+ begin
+  perform public.studio_publication_report_v1(slug,2,'fraud');raise exception 'REPORT_WRONG_SNAPSHOT';
+ exception when no_data_found then null;end;
+ begin
+  perform public.studio_publication_change_v1(b,docid,'dismiss_reports',gen_random_uuid(),3,1,null);raise exception 'REPORT_DISMISS_UNAUTHORIZED';
+ exception when insufficient_privilege then null;end;
+ -- Roll back this independent report dismissal scenario; keep the original
+ -- fixture's shared revision unchanged for existing publication regression.
+ begin
+  result:=public.studio_publication_change_v1(m,docid,'dismiss_reports',gen_random_uuid(),3,1,null);
+  if result->>'status' is distinct from 'approved' or public.studio_publication_reports_queue_v1(m)<>'[]'::jsonb or public.studio_publication_view_v1(slug)->'document' is distinct from doc then raise exception 'REPORT_DISMISS_FAILED';end if;
+  perform public.studio_publication_report_v1(slug,1,'fraud');
+  if public.studio_publication_reports_queue_v1(m)<>'[]'::jsonb then raise exception 'REPORT_REOPENED_BY_DUPLICATE';end if;
+  raise exception 'TEST_ROLLBACK' using errcode='P0099';
+ exception when sqlstate 'P0099' then null;end;
  result:=public.studio_draft_change_v1(a,docid,'save',gen_random_uuid(),3,newer);
  if result->>'revision' is distinct from '4' or public.studio_publication_view_v1(slug)->'document' is distinct from doc
  or public.studio_publication_view_v1(slug)?'owner_id' then raise exception 'DRAFT_LEAKED';end if;
  result:=public.studio_publication_change_v1(a,docid,'submit',gen_random_uuid(),4,null,true);
  if public.studio_publication_view_v1(slug) is not null then raise exception 'UNREVIEWED_REPLACEMENT_VISIBLE';end if;
+ if exists(select 1 from public.studio_publication_reports_v1 where document_id=docid) then raise exception 'OLD_REPORTS_RETAINED';end if;
  result:=public.studio_publication_change_v1(m,docid,'reject',gen_random_uuid(),5,4,null);
  if result->>'status' is distinct from 'rejected' or public.studio_publication_view_v1(slug) is not null
  or (select snapshot from public.studio_publication_reviews_v1 where owner_id=a) is not null
