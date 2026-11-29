@@ -62,6 +62,29 @@ try{
   await evaluate("document.getElementById('qr-clear').click()");
   assert.equal(await evaluate("document.getElementById('qr-input').value"),'');
  }
+ const pixels=[];
+ for(const [width,theme] of [[320,'forest'],[1280,'sand']]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
+  await navigate(origin+'/ferramentas/criar-cartao-digital/');
+  await until(()=>evaluate("document.getElementById('card-canvas').width===1200"),'Card editor unavailable');
+  assert.equal(await evaluate("document.getElementById('card-download').disabled"),true);
+  await evaluate("(()=>{for(const [id,value] of Object.entries({name:'Pessoa de teste — São Gabriel',title:'Artes e projetos ☀️',contact:'exemplo@invalid.example',theme:"+JSON.stringify(theme)+"})){const e=document.getElementById('card-'+id);e.value=value;e.dispatchEvent(new Event('input'));}})()");
+  const cardState=await evaluate("(()=>{const c=document.getElementById('card-canvas'),b=document.getElementById('card-download');return {disabled:b.disabled,width:innerWidth,scroll:document.documentElement.scrollWidth,canvas:c.getBoundingClientRect().width,button:b.getBoundingClientRect().height}})()");
+  assert.equal(cardState.disabled,false);assert.ok(cardState.scroll<=cardState.width+1,JSON.stringify(cardState));assert.ok(cardState.canvas<=cardState.width&&cardState.button>=40);
+  const dest=path.join(downloads,'cartao-tamao.png');fs.rmSync(dest,{force:true});
+  await evaluate("document.getElementById('card-download').click()");
+  await until(()=>fs.existsSync(dest)&&fs.statSync(dest).size>100,'Card PNG missing');
+  const png=PNG.sync.read(fs.readFileSync(dest));assert.equal(png.width,1200);assert.equal(png.height,675);
+  pixels.push(Array.from(png.data.subarray(0,4)));
+  assert.ok(new Set(png.data).size>16,'Card PNG must contain painted content');
+  fs.copyFileSync(dest,path.join(out,'studio-card-'+width+'.png'));
+  const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+  fs.writeFileSync(path.join(out,'studio-card-editor-'+width+'.png'),Buffer.from(shot.data,'base64'));
+  await evaluate("document.getElementById('card-clear').click()");
+  assert.equal(await evaluate("document.getElementById('card-download').disabled&&document.getElementById('card-name').value===''"),true);
+ }
+ assert.notDeepEqual(pixels[0],pixels[1],'Theme changes must reach the PNG');
+ console.log('STUDIO_CARD_PNG_OK: 320/1280; live editor, theme, real 1200x675 downloads, reset');
  assert.ok(requests.every(url=>url.startsWith(origin+'/')||url.startsWith('blob:'+origin+'/')||url.startsWith('data:')),JSON.stringify(requests));
  assert.ok(requests.every(url=>!url.includes(encodeURIComponent(payloads[1]))));
  console.log('STUDIO_REAL_CHROME_QR_PNG_OK: 320/390/1280; actual downloads independently decoded; exact UTF-8; no external requests');
