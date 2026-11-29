@@ -37,6 +37,29 @@ begin
  end loop;
  grant update on public.studio_premium_receipts_candidate_v1 to service_role;
 end $acl$;
+-- Defense in depth in the bridge schema: an active entitlement must be
+-- backed by an exact confirmed receipt. The existing candidate apply function
+-- is still not an actual product-delivery implementation. A later gate will
+-- require independently verified feature delivery before any commercial use.
+create function public.studio_premium_require_receipt_candidate_v1()
+returns trigger language plpgsql security invoker set search_path=pg_catalog as $$
+declare r public.studio_premium_receipts_candidate_v1%rowtype;
+begin
+ if new.state<>'active' then return new;end if;
+ perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||new.order_id::text,0));
+ select * into r from public.studio_premium_receipts_candidate_v1 where order_id=new.order_id;
+ if not found or r.state<>'confirmed' or r.provider_payment_id<>new.provider_payment_id
+ or r.reversed_cents<>0 or new.reversed_cents<>0 or new.delivered_at is null
+ or r.confirmed_at is null or new.delivered_at<r.confirmed_at
+ then raise exception 'PREMIUM_CONFIRMED_RECEIPT_REQUIRED';end if;
+ return new;
+end $$;
+revoke all on function public.studio_premium_require_receipt_candidate_v1() from public,anon,authenticated,service_role;
+grant execute on function public.studio_premium_require_receipt_candidate_v1() to service_role;
+create trigger studio_premium_require_receipt_candidate
+ before insert or update on public.studio_premium_grants_candidate_v1
+ for each row execute function public.studio_premium_require_receipt_candidate_v1();
+
 -- The future authenticated server must verify the platform seller against
 -- its own account before calling. Never take seller/owner from client JSON.
 create function public.studio_premium_anchor_candidate_v1(p_order uuid,p_owner uuid,p_seller text)

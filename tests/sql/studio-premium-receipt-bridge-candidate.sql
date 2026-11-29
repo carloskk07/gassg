@@ -24,12 +24,17 @@ begin
  if ref<>'tamao-studio-premium-'||replace(o::text,'-','') or public.studio_premium_anchor_candidate_v1(o,a,'123456789')<>ref then raise exception 'PREMIUM_REFERENCE';end if;
  begin perform public.studio_premium_anchor_candidate_v1(o,a,'123456788');raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_ANCHOR_CONFLICT' then raise;end if;end;
  paid_at:=clock_timestamp();
+ -- No receipt, no active entitlement, even through the existing candidate RPC.
+ begin perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-no-receipt','deliver',1990);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_CONFIRMED_RECEIPT_REQUIRED' then raise;end if;end;
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('9',64),'BRL',1990,'pending',0,false,null)<>'pending' then raise exception 'PREMIUM_PENDING_RECEIPT';end if;
+ begin perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-pending-receipt','deliver',1990);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_CONFIRMED_RECEIPT_REQUIRED' then raise;end if;end;
  begin perform public.studio_premium_record_receipt_candidate_v1(o,b,ref,'123456789','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_ORDER_MISMATCH' then raise;end if;end;
  begin perform public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456788','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_RECEIPT_BINDING' then raise;end if;end;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at)<>'confirmed' then raise exception 'PREMIUM_RECEIPT_CONFIRMATION';end if;
  if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') or exists(select 1 from public.studio_premium_grants_candidate_v1 where order_id=o) then raise exception 'PREMIUM_RECEIPT_FALSE_DELIVERY';end if;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at)<>'replayed' then raise exception 'PREMIUM_RECEIPT_REPLAY';end if;
  begin perform public.studio_premium_record_receipt_candidate_v1(o2,b,ref2,'123456789','1234567890',repeat('b',64),'BRL',1990,'confirmed',0,false,paid_at);raise exception 'UNEXPECTED_SUCCESS';exception when unique_violation then null;end;
+ begin perform public.studio_premium_apply_candidate_v1(o,a,'1234567899','fixture-wrong-payment','deliver',1990);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_CONFIRMED_RECEIPT_REQUIRED' then raise;end if;end;
  -- Simulate independently delivered access in disposable fixture; not proof
  -- that the actual product is delivered in production.
  perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-independent-delivery','deliver',1990);
@@ -47,6 +52,6 @@ begin
  if public.studio_premium_record_receipt_candidate_v1(o2,b,ref2,'123456789','1234567891',repeat('2',64),'BRL',1990,'confirmed',0,false,paid_at)<>'revoked' then raise exception 'PREMIUM_EARLY_REFUND_LATE_CONFIRM';end if;
  if (select delivered_at from public.studio_premium_grants_candidate_v1 where order_id=o2) is not null or public.studio_premium_active_candidate_v1(b,'studio_extra_projects') then raise exception 'PREMIUM_EARLY_FALSE_DELIVERY';end if;
  execute 'reset role';
- raise notice 'STUDIO_PREMIUM_RECEIPT_BRIDGE_OK: immutable seller and reference, unique payment, exact replay, confirmation separate from delivery, hold with gates closed, cumulative terminal reversal, stale evidence denied';
+ raise notice 'STUDIO_PREMIUM_RECEIPT_BRIDGE_OK: immutable seller and reference, unique payment, exact replay, no grant without exact confirmed receipt, confirmation separate from delivery, hold with gates closed, cumulative terminal reversal, stale evidence denied';
 end $test$;
 rollback;
