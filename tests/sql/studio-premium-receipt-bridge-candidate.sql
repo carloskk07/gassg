@@ -1,0 +1,57 @@
+\set ON_ERROR_STOP on
+begin;
+\ir ../../scripts/studio-premium-ledger-candidate.sql
+\ir ../../scripts/studio-premium-receipt-bridge-candidate.sql
+do $test$
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; o2 uuid; ref text; ref2 text; t text; fn regprocedure; paid_at timestamptz;
+begin
+ foreach t in array array['studio_premium_receipt_anchors_candidate_v1','studio_premium_receipts_candidate_v1','studio_premium_receipt_events_candidate_v1'] loop
+  if not (select relrowsecurity from pg_class where oid=('public.'||t)::regclass) or has_table_privilege('anon','public.'||t,'SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('authenticated','public.'||t,'SELECT,INSERT,UPDATE,DELETE') then raise exception 'PREMIUM_RECEIPT_ACL';end if;
+ end loop;
+ for fn in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in ('studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1') loop
+  if has_function_privilege('anon',fn::oid,'EXECUTE') or has_function_privilege('authenticated',fn::oid,'EXECUTE') or not has_function_privilege('service_role',fn::oid,'EXECUTE') then raise exception 'PREMIUM_RECEIPT_RPC_ACL';end if;
+ end loop;
+ if has_table_privilege('service_role','public.studio_premium_receipt_anchors_candidate_v1','UPDATE') or has_table_privilege('service_role','public.studio_premium_receipt_events_candidate_v1','UPDATE,DELETE') then raise exception 'PREMIUM_RECEIPT_IMMUTABILITY';end if;
+ insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
+ select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b]) uid;
+ insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days) values(f,'studio_extra_projects','fixture-v1','fixture-terms',1990,30);
+ update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true;
+ execute 'set local role service_role';
+ o:=public.studio_premium_intent_candidate_v1(a,gen_random_uuid(),f,'fixture-terms');
+ o2:=public.studio_premium_intent_candidate_v1(b,gen_random_uuid(),f,'fixture-terms');
+ ref:=public.studio_premium_anchor_candidate_v1(o,a,'123456789');
+ ref2:=public.studio_premium_anchor_candidate_v1(o2,b,'123456789');
+ if ref<>'tamao-studio-premium-'||replace(o::text,'-','') or public.studio_premium_anchor_candidate_v1(o,a,'123456789')<>ref then raise exception 'PREMIUM_REFERENCE';end if;
+ begin perform public.studio_premium_anchor_candidate_v1(o,a,'123456788');raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_ANCHOR_CONFLICT' then raise;end if;end;
+ paid_at:=clock_timestamp();
+ -- No receipt, no active entitlement, even through the existing candidate RPC.
+ begin perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-no-receipt','deliver',1990);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_CONFIRMED_RECEIPT_REQUIRED' then raise;end if;end;
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('9',64),'BRL',1990,'pending',0,false,null)<>'pending' then raise exception 'PREMIUM_PENDING_RECEIPT';end if;
+ begin perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-pending-receipt','deliver',1990);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_CONFIRMED_RECEIPT_REQUIRED' then raise;end if;end;
+ begin perform public.studio_premium_record_receipt_candidate_v1(o,b,ref,'123456789','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_ORDER_MISMATCH' then raise;end if;end;
+ begin perform public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456788','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_RECEIPT_BINDING' then raise;end if;end;
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at)<>'confirmed' then raise exception 'PREMIUM_RECEIPT_CONFIRMATION';end if;
+ if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') or exists(select 1 from public.studio_premium_grants_candidate_v1 where order_id=o) then raise exception 'PREMIUM_RECEIPT_FALSE_DELIVERY';end if;
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at)<>'replayed' then raise exception 'PREMIUM_RECEIPT_REPLAY';end if;
+ begin perform public.studio_premium_record_receipt_candidate_v1(o2,b,ref2,'123456789','1234567890',repeat('b',64),'BRL',1990,'confirmed',0,false,paid_at);raise exception 'UNEXPECTED_SUCCESS';exception when unique_violation then null;end;
+ begin perform public.studio_premium_apply_candidate_v1(o,a,'1234567899','fixture-wrong-payment','deliver',1990);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_CONFIRMED_RECEIPT_REQUIRED' then raise;end if;end;
+ -- Simulate independently delivered access in disposable fixture; not proof
+ -- that the actual product is delivered in production.
+ perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-independent-delivery','deliver',1990);
+ if not public.studio_premium_active_candidate_v1(a,'studio_extra_projects') then raise exception 'PREMIUM_TEST_DELIVERY';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set checkout_enabled=false,delivery_enabled=false;
+ execute 'set local role service_role';
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('c',64),'BRL',1990,'review_required',100,false,paid_at)<>'held' then raise exception 'PREMIUM_RECEIPT_HOLD';end if;
+ if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') then raise exception 'PREMIUM_HOLD_ACCESS';end if;
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('d',64),'BRL',1990,'confirmed',0,false,paid_at)<>'held' then raise exception 'PREMIUM_STALE_CONFIRMATION';end if;
+ if (select reversed_cents from public.studio_premium_receipts_candidate_v1 where order_id=o)<>100 then raise exception 'PREMIUM_STALE_REFUND';end if;
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('e',64),'BRL',1990,'refunded',1990,false,paid_at)<>'revoked' then raise exception 'PREMIUM_FULL_REVERSAL';end if;
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('f',64),'BRL',1990,'review_required',100,false,paid_at)<>'revoked' then raise exception 'PREMIUM_STALE_PARTIAL';end if;
+ if public.studio_premium_record_receipt_candidate_v1(o2,b,ref2,'123456789','1234567891',repeat('1',64),'BRL',1990,'refunded',1990,false,null)<>'revoked' then raise exception 'PREMIUM_EARLY_REFUND';end if;
+ if public.studio_premium_record_receipt_candidate_v1(o2,b,ref2,'123456789','1234567891',repeat('2',64),'BRL',1990,'confirmed',0,false,paid_at)<>'revoked' then raise exception 'PREMIUM_EARLY_REFUND_LATE_CONFIRM';end if;
+ if (select delivered_at from public.studio_premium_grants_candidate_v1 where order_id=o2) is not null or public.studio_premium_active_candidate_v1(b,'studio_extra_projects') then raise exception 'PREMIUM_EARLY_FALSE_DELIVERY';end if;
+ execute 'reset role';
+ raise notice 'STUDIO_PREMIUM_RECEIPT_BRIDGE_OK: immutable seller and reference, unique payment, exact replay, no grant without exact confirmed receipt, confirmation separate from delivery, hold with gates closed, cumulative terminal reversal, stale evidence denied';
+end $test$;
+rollback;
