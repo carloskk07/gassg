@@ -13,6 +13,9 @@ begin
  if not (select relrowsecurity from pg_class where oid='public.studio_publication_reviews_v1'::regclass)
  or has_table_privilege('anon','public.studio_publication_reviews_v1','SELECT,INSERT,UPDATE,DELETE')
  or has_table_privilege('authenticated','public.studio_publication_reviews_v1','SELECT,INSERT,UPDATE,DELETE')
+ or not (select relrowsecurity from pg_class where oid='public.studio_public_slug_registry_v1'::regclass)
+ or has_table_privilege('anon','public.studio_public_slug_registry_v1','SELECT,INSERT,UPDATE,DELETE')
+ or has_table_privilege('authenticated','public.studio_public_slug_registry_v1','SELECT,INSERT,UPDATE,DELETE')
  then raise exception 'REVIEW_RLS_ACL_INVALID';end if;
  for fn in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in
  ('studio_publication_owner_v1','studio_publication_change_v1','studio_publication_view_v1','studio_publication_queue_v1')
@@ -23,6 +26,8 @@ begin
    if exists(select 1 from pg_roles where rolname=reader) then
     if not has_table_privilege(reader,'public.studio_publication_reviews_v1','SELECT')
      or has_table_privilege(reader,'public.studio_publication_reviews_v1','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     or not has_table_privilege(reader,'public.studio_public_slug_registry_v1','SELECT')
+     or has_table_privilege(reader,'public.studio_public_slug_registry_v1','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      or has_function_privilege(reader,fn::oid,'EXECUTE') then raise exception 'REVIEW_BACKUP_ACL_INVALID';end if;
    end if;
   end loop;
@@ -85,7 +90,13 @@ begin
  if result->>'status' is distinct from 'blocked' then raise exception 'BLOCK_FAILED';end if;
  perform public.studio_draft_change_v1(a,docid,'delete',gen_random_uuid(),10,null);
  if public.studio_publication_view_v1(slug) is not null then raise exception 'DELETED_VISIBLE';end if;
- result:=public.studio_draft_write_v1(a,'create',gen_random_uuid(),null,slug,newer,null);
+ if not exists(select 1 from public.studio_public_slug_registry_v1 where slug_digest=sha256(convert_to(slug,'UTF8')) and document_id is null)
+ then raise exception 'RETIRED_SLUG_MISSING';end if;
+ begin
+  perform public.studio_draft_write_v1(b,'create',gen_random_uuid(),null,slug,newer,null);
+  raise exception 'PUBLIC_SLUG_REASSIGNED';
+ exception when unique_violation then null;end;
+ result:=public.studio_draft_write_v1(a,'create',gen_random_uuid(),null,slug||'-novo',newer,null);
  new_id:=(result->>'id')::uuid;
  if new_id=docid or public.studio_publication_owner_v1(a)->>'status' is distinct from 'blocked'
  then raise exception 'BLOCK_BYPASSED_BY_RECREATE';end if;
@@ -97,6 +108,6 @@ begin
  delete from auth.users where id in(a,b,m);
  if exists(select 1 from public.studio_publication_reviews_v1 where owner_id=a)
  then raise exception 'ACCOUNT_DELETE_ORPHAN';end if;
- raise notice 'STUDIO_PUBLICATION_SQL_OK: ACL, consent, replay, moderation, immutable snapshot, withdrawal, block survives recreate, account deletion';
+ raise notice 'STUDIO_PUBLICATION_SQL_OK: ACL, consent, replay, moderation, immutable snapshot, withdrawal, block survives recreate, account deletion, retired slug protection';
 end $test$;
 rollback;

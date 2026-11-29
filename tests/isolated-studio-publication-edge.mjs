@@ -54,6 +54,9 @@ try{
  assert.equal((await view()).data.document.title,document.title);
  const withdraw=await publication(a,{action:'withdraw',documentId:id,requestId:randomUUID(),expectedRevision:4});
  assert.equal(withdraw.status,200,JSON.stringify(withdraw.data));assert.equal((await view()).status,404);
+ const removed=await privateApi(a,{action:'delete',requestId:randomUUID(),documentId:id,expectedRevision:5,confirmDelete:true});assert.equal(removed.status,200,JSON.stringify(removed.data));
+ const collision=await privateApi(b,{action:'create',requestId:randomUUID(),slug,document});
+ assert.equal(collision.status,409,JSON.stringify(collision.data));assert.equal(collision.data.error,'SLUG_UNAVAILABLE');assert.equal((await view()).status,404);
  const denied=await post('/rest/v1/rpc/studio_publication_view_v1',{p_slug:slug},{token:b.token});assert.ok([401,403,404].includes(denied.status));
  console.log('STUDIO_PUBLICATION_EDGE_OK: actual Auth, gateway, owner scope, superadmin, queue, snapshot, withdrawal, public quota, direct RPC denied');
 }finally{for(const id of ids)sql("delete from auth.users where id='"+id+"'::uuid");}

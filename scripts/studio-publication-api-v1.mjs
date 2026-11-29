@@ -87,7 +87,7 @@ export function createStudioPublicationHandler({authenticate,quota,publicQuota,v
 }
 export function studioPublicationRpcError(e){
  const code=String(e?.code||''),message=String(e?.message||'');
- const known={INVALID_REQUEST:['22023',400],IDEMPOTENCY_CONFLICT:['22023',409],REVISION_CONFLICT:['40001',409],REVIEW_STALE:['40001',409],ADMIN_ACCESS_DENIED:['42501',403],SELF_APPROVAL_DENIED:['42501',403],PUBLICATION_BLOCKED:['42501',403],NOT_FOUND:['P0002',404]};
+ const known={SLUG_UNAVAILABLE:['23505',409],INVALID_REQUEST:['22023',400],IDEMPOTENCY_CONFLICT:['22023',409],REVISION_CONFLICT:['40001',409],REVIEW_STALE:['40001',409],ADMIN_ACCESS_DENIED:['42501',403],SELF_APPROVAL_DENIED:['42501',403],PUBLICATION_BLOCKED:['42501',403],NOT_FOUND:['P0002',404]};
  if(Object.hasOwn(known,message)&&known[message][0]===code)fail(message,known[message][1]);
  fail('UNAVAILABLE',503);
 }

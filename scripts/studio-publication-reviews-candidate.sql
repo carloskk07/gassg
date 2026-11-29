@@ -23,6 +23,30 @@ revoke all on public.studio_publication_reviews_v1 from public,anon,authenticate
 grant select,insert,update,delete on public.studio_publication_reviews_v1 to service_role;
 create index studio_publication_pending_idx on public.studio_publication_reviews_v1(updated_at,owner_id) where status='pending';
 
+-- Once a URL has actually been approved, do not assign it to another
+-- document, even after the account is removed. Store a digest of the URL
+-- segment and no account identifier, and null the reference on deletion.
+create table public.studio_public_slug_registry_v1(
+ slug_digest bytea primary key check(octet_length(slug_digest)=32),
+ document_id uuid references public.studio_personal_drafts_v1(id) on delete set null,
+ first_published_at timestamptz not null default clock_timestamp()
+);
+alter table public.studio_public_slug_registry_v1 enable row level security;
+revoke all on public.studio_public_slug_registry_v1 from public,anon,authenticated,service_role;
+grant select,insert,update on public.studio_public_slug_registry_v1 to service_role;
+create function public.studio_reject_retired_slug_v1()
+returns trigger language plpgsql security invoker set search_path=pg_catalog as $
+begin
+ if exists(select 1 from public.studio_public_slug_registry_v1
+  where slug_digest=sha256(convert_to(new.slug,'UTF8')) and document_id is distinct from new.id)
+ then raise exception 'SLUG_UNAVAILABLE' using errcode='23505';end if;
+ return new;
+end $;
+revoke all on function public.studio_reject_retired_slug_v1() from public,anon,authenticated,service_role;
+grant execute on function public.studio_reject_retired_slug_v1() to service_role;
+create trigger studio_public_slug_guard before insert or update of slug on public.studio_personal_drafts_v1
+ for each row execute function public.studio_reject_retired_slug_v1();
+
 -- Account-level blocks survive deletion/recreation of a draft; erase all
 -- snapshots on deletion, including rejected/pending content.
 create function public.studio_review_before_draft_delete_v1()
@@ -104,6 +128,11 @@ begin
   if m.document_id is distinct from p_id or m.status is distinct from 'pending' or m.snapshot_revision is distinct from p_snapshot_revision
   then raise exception 'REVIEW_STALE' using errcode='40001';end if;
   if p_action='approve' then
+   insert into public.studio_public_slug_registry_v1(slug_digest,document_id)
+   values(sha256(convert_to(d.slug,'UTF8')),d.id) on conflict(slug_digest) do nothing;
+   if not exists(select 1 from public.studio_public_slug_registry_v1
+    where slug_digest=sha256(convert_to(d.slug,'UTF8')) and document_id=d.id)
+   then raise exception 'SLUG_UNAVAILABLE' using errcode='23505';end if;
    next_status:='approved';next_snapshot:=m.snapshot;next_revision:=m.snapshot_revision;next_approved:=m.snapshot_revision;
   else next_status:='rejected';end if;
  end if;
@@ -128,6 +157,7 @@ returns jsonb language sql stable security invoker set search_path=pg_catalog as
  'document',m.snapshot,'indexable',false)
  from public.studio_personal_drafts_v1 d join public.studio_publication_reviews_v1 m
  on m.owner_id=d.owner_id and m.document_id=d.id
+ join public.studio_public_slug_registry_v1 r on r.slug_digest=sha256(convert_to(d.slug,'UTF8')) and r.document_id=d.id
  where d.slug=p_slug and m.status='approved' and m.snapshot_revision=m.approved_revision and m.snapshot is not null
 $$;
 revoke all on function public.studio_publication_view_v1(text) from public,anon,authenticated,service_role;
@@ -154,10 +184,10 @@ declare reader text; fn regprocedure;
 begin
  foreach reader in array array['tamao_backup','supabase_read_only_user'] loop
   if exists(select 1 from pg_roles where rolname=reader) then
-   execute format('grant select on public.studio_publication_reviews_v1 to %I',reader);
-   execute format('revoke insert,update,delete,truncate,references,trigger on public.studio_publication_reviews_v1 from %I',reader);
+   execute format('grant select on public.studio_publication_reviews_v1,public.studio_public_slug_registry_v1 to %I',reader);
+   execute format('revoke insert,update,delete,truncate,references,trigger on public.studio_publication_reviews_v1,public.studio_public_slug_registry_v1 from %I',reader);
    for fn in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in
-    ('studio_review_before_draft_delete_v1','studio_publication_owner_v1','studio_publication_change_v1','studio_publication_view_v1','studio_publication_queue_v1')
+    ('studio_reject_retired_slug_v1','studio_review_before_draft_delete_v1','studio_publication_owner_v1','studio_publication_change_v1','studio_publication_view_v1','studio_publication_queue_v1')
    loop execute format('revoke execute on function %s from %I',fn,reader);end loop;
   end if;
  end loop;
