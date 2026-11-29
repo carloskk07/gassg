@@ -45,7 +45,12 @@
   const lease=++loadEpoch;pending=true;
   show(root,'Abrindo o Studio privado…');
   import('./studio-account-portal-candidate.js').then(async()=>{
-   if(lease!==loadEpoch||route()!=='studio'||!root.isConnected||!verified())return;
+   if(lease!==loadEpoch||route()!=='studio'||!root.isConnected)return;
+   if(!verified()){pending=false;start(root);return;}
+   // Confirm storage readiness before mounting the editor, without creating anything.
+   const ready=await liveInvoke('studio-private',{action:'mine'},{sessionGuard:()=>lease===loadEpoch&&root.isConnected&&route()==='studio'&&verified()});
+   if(lease!==loadEpoch||!root.isConnected||route()!=='studio')return;
+   if(ready?.source!=='studio_private_v1')throw Error('STUDIO_BACKEND_UNAVAILABLE');
    const ok=await globalThis.tamaoStudioAccountCandidateMount(root);
    if(lease!==loadEpoch||!root.isConnected)return;
    pending=false;active=ok===true;dirtyGuard=active;
