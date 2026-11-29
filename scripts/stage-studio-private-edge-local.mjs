@@ -41,5 +41,15 @@ assert.equal(fs.readFileSync(path.join(root,'_shared/studio-hosted-public-v1.mjs
 const publicationApi=fs.readFileSync('scripts/studio-publication-api-v1.mjs','utf8').replace('../supabase/functions/_shared/domain.js','./domain.js');
 assert.equal(fs.readFileSync(path.join(root,'_shared/studio-publication-api-v1.mjs'),'utf8'),publicationApi);
 console.log('STUDIO_PUBLICATION_CANONICAL_EDGE_VERIFIED');
+ // Only after the byte comparison, admit the disposable real browser origins.
+ const publicationLocal=publicationApi
+  .replace("const ownerOrigins=new Set(['https://tamao.com.br','https://www.tamao.com.br']);","const ownerOrigins=new Set(['https://tamao.com.br','https://www.tamao.com.br','http://127.0.0.1:4179']);")
+  .replace("const adminOrigin='https://admin.tamao.com.br';","const adminOrigin='https://admin.tamao.com.br';\nconst localAdminOrigin='http://127.0.0.1:4181';")
+  .replace("origin===adminOrigin;","origin===adminOrigin||origin===localAdminOrigin;")
+  .replace("if(admin&&origin!==adminOrigin)","if(admin&&origin!==adminOrigin&&origin!==localAdminOrigin)");
+ assert.notEqual(publicationLocal,publicationApi);
+ assert.match(publicationLocal,/origin!==adminOrigin&&origin!==localAdminOrigin/);
+ fs.writeFileSync(path.join(root,'_shared/studio-publication-api-v1.mjs'),publicationLocal);
+
 writeStudioAccountAssets('.');
 console.log('STUDIO_EDGE_STAGED_LOCAL_ONLY');
