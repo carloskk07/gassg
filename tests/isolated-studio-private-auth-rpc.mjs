@@ -47,7 +47,7 @@ try{
   authenticate:async token=>{const r=await http('/auth/v1/user',{method:'GET',token});return r.status===200?r.data:null;},
   quota:async owner=>{const r=await rpc('consume_api_quota',{p_user_id:owner,p_action_name:'studio-private-candidate-ci',p_limit:60,p_window_seconds:60});if(r?.allowed!==true)throw new DomainError('RATE_LIMITED','quota',429);},
   read:owner=>rpc('studio_draft_owner_v1',{p_owner:owner}),
-  write:args=>rpc('studio_draft_write_v1',args)
+  write:args=>rpc(args.p_action==='create'?'studio_draft_write_v1':'studio_draft_change_v1',args)
  });
  async function post(actor,body){const headers={'Content-Type':'application/json',Origin:'https://tamao.com.br'};if(actor)headers.Authorization='Bearer '+actor.token;const res=await handler(new Request('https://tamao.com.br/api/studio',{method:'POST',headers,body:JSON.stringify(body)}));return {status:res.status,data:await res.json()};}
  assert.equal((await post(null,{action:'mine'})).status,401);
@@ -60,7 +60,7 @@ try{
  assert.equal((await post(b,{action:'mine',owner_id:a.id})).status,400);
  assert.equal((await post(b,{...create,requestId:randomUUID()})).status,409);
  assert.equal((await post(a,{action:'publish',confirmPublic:true})).status,400);
- const race=await Promise.all(['A','B'].map(title=>post(a,{action:'save',requestId:randomUUID(),expectedRevision:1,document:{...doc,title}})));
+ const race=await Promise.all(['A','B'].map(title=>post(a,{action:'save',requestId:randomUUID(),documentId:first.data.page.id,expectedRevision:1,document:{...doc,title}})));
  assert.deepEqual(race.map(x=>x.status).sort((x,y)=>x-y),[200,409]);
  const saved=await post(a,{action:'mine'});assert.equal(saved.data.page.revision,2);assert.equal(saved.data.page.isPublished,false);
  assert.equal(Object.hasOwn(saved.data.page,'owner_id'),false);
@@ -84,21 +84,35 @@ try{
   assert.equal(loaded.data.page.revision,2);
   assert.equal((await edge(b,{action:'mine'})).data.page,null);
   assert.equal((await edge(b,{action:'mine',owner_id:a.id})).status,400);
-  const change={action:'save',requestId:randomUUID(),expectedRevision:2,document:{...doc,title:'Edge CI'}};
+  const change={action:'save',requestId:randomUUID(),documentId:first.data.page.id,expectedRevision:2,document:{...doc,title:'Edge CI'}};
   const written=await edge(a,change);assert.equal(written.status,200,JSON.stringify(written.data));assert.equal(written.data.page.revision,3);
   assert.deepEqual(await edge(a,change),written);
   assert.equal((await edge(a,{...change,requestId:randomUUID()})).status,409);
   assert.equal((await edge(a,{action:'publish',confirmPublic:true})).status,400);
   assert.equal((await edge(a,{action:'view',slug:create.slug})).status,400);
-  assert.equal((await edge(b,{action:'save',requestId:randomUUID(),expectedRevision:3,document:doc})).status,404);
+  assert.equal((await edge(b,{action:'save',requestId:randomUUID(),documentId:first.data.page.id,expectedRevision:3,document:doc})).status,404);
   assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where published_document is not null"),'0');
   console.log('STUDIO_PRIVATE_EDGE_OK: real gateway, verified Auth, saved draft, replay, revision conflict, owner isolation, no public routes');
   const {testStudioBrowser}=await import('./isolated-studio-browser-candidate.mjs');
   await testStudioBrowser({base,anon,a,b,sql,q});
+  const current=await edge(a,{action:'mine'});
+  const del={action:'delete',requestId:randomUUID(),documentId:current.data.page.id,expectedRevision:current.data.page.revision,confirmDelete:true};
+  assert.equal((await edge(a,{...del,confirmDelete:false})).status,400);
+  assert.equal((await edge(b,{...del,requestId:randomUUID()})).status,200);
+  assert.notEqual((await edge(a,{action:'mine'})).data.page,null);
+  assert.deepEqual((await edge(a,del)).data.page,null);
+  assert.deepEqual((await edge(a,del)).data.page,null);
+  const replacement=await edge(a,{...create,requestId:randomUUID()});
+  assert.equal(replacement.status,200);
+  assert.notEqual(replacement.data.page.id,first.data.page.id);
+  assert.equal((await edge(a,{...del,expectedRevision:1})).status,409);
+  assert.equal((await edge(a,{...change,expectedRevision:1,requestId:randomUUID()})).status,409);
+  assert.equal((await edge(a,{action:'mine'})).data.page.id,replacement.data.page.id);
+  console.log('STUDIO_PRIVATE_DELETE_OK: explicit confirmation, owner isolation, replay, stale document rejection');
  }
 
  console.log('STUDIO_PRIVATE_AUTH_RPC_OK: actual disposable Auth, PostgREST, quota, concurrent revision, lost ACK, owner isolation, no published content');
 }finally{
- if(installed){sql("drop function public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean); drop function public.studio_draft_owner_v1(uuid); drop table public.studio_personal_drafts_v1; notify pgrst, 'reload schema';");}
+ if(installed){sql("drop function public.studio_draft_change_v1(uuid,uuid,text,uuid,bigint,jsonb); drop function public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean); drop function public.studio_draft_owner_v1(uuid); drop table public.studio_personal_drafts_v1; notify pgrst, 'reload schema';");}
  for(const id of identities)sql('delete from auth.users where id='+q(id)+'::uuid');
 }
