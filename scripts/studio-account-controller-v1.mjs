@@ -40,7 +40,8 @@ export function createStudioAccountController({currentAccount,invoke,requestId,o
    const res=await invoke(body,{sessionGuard:()=>guard(op)});
    if(!guard(op))throw fail('ACCOUNT_CHANGED');
    const next=accept(res);
-   if(!next||next.revision!==(body.action==='create'?1:body.expectedRevision+1)||next.slug!==(body.action==='create'?body.slug:page?.slug)|| (body.action==='save'&&next.id!==page?.id))throw fail('INVALID_RESPONSE');
+   if(body.action==='delete'){if(next!==null)throw fail('INVALID_RESPONSE');}
+   else if(!next||next.revision!==(body.action==='create'?1:body.expectedRevision+1)||next.slug!==(body.action==='create'?body.slug:page?.slug)|| (body.action==='save'&&next.id!==page?.id))throw fail('INVALID_RESPONSE');
    page=next;pending=null;finish(op);return state();
   }catch(e){
    if(guard(op)&&[400,401,403,404,409,413].includes(e?.status))pending=null;
@@ -52,9 +53,14 @@ export function createStudioAccountController({currentAccount,invoke,requestId,o
   if(busy)throw fail('BUSY');if(pending)throw fail('RETRY_PENDING');
   const d=clone(document),key=requestId();if(!UUID.test(key))throw fail('INVALID_REQUEST_ID');
   if(!page&&(typeof slug!=='string'||!(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).test(slug)||slug.length<4||slug.length>48))throw fail('INVALID_SLUG');
-  const body=page?{action:'save',requestId:key,expectedRevision:page.revision,document:d}:{action:'create',requestId:key,slug,document:d};
+  const body=page?{action:'save',requestId:key,documentId:page.id,expectedRevision:page.revision,document:d}:{action:'create',requestId:key,slug,document:d};
   return send(body);
  }
+ async function remove(){
+  sync();if(!owner||!page)throw fail('LOAD_REQUIRED');if(busy)throw fail('BUSY');if(pending)throw fail('RETRY_PENDING');
+  const key=requestId();if(!UUID.test(key))throw fail('INVALID_REQUEST_ID');
+  return send({action:'delete',requestId:key,documentId:page.id,expectedRevision:page.revision,confirmDelete:true});
+ }
  async function retry(){sync();if(!pending)throw fail('NO_RETRY');if(busy)throw fail('BUSY');return send(pending);}
- return Object.freeze({getState,load,save,retry,reset,sync});
+ return Object.freeze({getState,load,save,remove,retry,reset,sync});
 }
