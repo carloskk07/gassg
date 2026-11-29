@@ -411,6 +411,9 @@ jobs:
         env:
           TAMAO_DISPOSABLE_EXPENSE_CANDIDATE: '1'
         run: node tests/isolated-operating-expense-http.mjs
+      - name: Studio private draft persistence candidate — disposable rollback only
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-private-drafts-candidate.sql
       - name: Destroy disposable local containers even on test failure
         if: always()
         run: supabase stop --no-backup || true
