@@ -28,8 +28,10 @@ create index studio_premium_candidate_offer_idx on public.studio_premium_orders_
 create table public.studio_premium_grants_candidate_v1(
  order_id uuid primary key references public.studio_premium_orders_candidate_v1(id) on delete restrict,
  provider_payment_id text not null unique check(length(provider_payment_id) between 1 and 160),
- delivered_at timestamptz not null,
- expires_at timestamptz not null check(expires_at>delivered_at),
+ delivered_at timestamptz,
+ expires_at timestamptz,
+ check((delivered_at is null and expires_at is null) or (delivered_at is not null and expires_at is not null and expires_at>delivered_at)),
+ check(state<>'active' or delivered_at is not null),
  state text not null check(state in ('active','held','revoked')),
  reversed_cents integer not null default 0 check(reversed_cents>=0)
 );
@@ -103,9 +105,9 @@ begin
   if p_amount>f.price_cents or (p_action='reverse' and p_amount=0) or (p_action='hold' and p_amount<>0) then raise exception 'PREMIUM_AMOUNT_MISMATCH';end if;
   if g.order_id is null then
    insert into public.studio_premium_grants_candidate_v1(order_id,provider_payment_id,delivered_at,expires_at,state,reversed_cents)
-   values(p_order,p_payment,v_now,v_now+make_interval(days=>f.duration_days),case when p_amount=f.price_cents then 'revoked' else 'held' end,p_amount);
+   values(p_order,p_payment,null,null,case when p_amount=f.price_cents then 'revoked' else 'held' end,p_amount);
   else
-   if g.provider_payment_id<>p_payment or p_amount<g.reversed_cents then raise exception 'PREMIUM_REVERSAL_MISMATCH';end if;
+   if g.provider_payment_id<>p_payment or (p_action='reverse' and p_amount<g.reversed_cents) then raise exception 'PREMIUM_REVERSAL_MISMATCH';end if;
    update public.studio_premium_grants_candidate_v1 set state=case when g.state='revoked' or p_amount=f.price_cents then 'revoked' else 'held' end,
     reversed_cents=greatest(g.reversed_cents,p_amount) where order_id=p_order;
   end if;

@@ -34,11 +34,14 @@ begin
  perform public.studio_premium_apply_candidate_v1(o,a,'pay-1','event-hold','hold',0);
  if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') then raise exception 'PREMIUM_HOLD_ACCESS';end if;
  perform public.studio_premium_apply_candidate_v1(o,a,'pay-1','event-partial','reverse',100);
+ perform public.studio_premium_apply_candidate_v1(o,a,'pay-1','event-hold-after-partial','hold',0);
+ if (select reversed_cents from public.studio_premium_grants_candidate_v1 where order_id=o)<>100 then raise exception 'PREMIUM_HOLD_ERASED_REFUND';end if;
  perform public.studio_premium_apply_candidate_v1(o,a,'pay-1','event-full','reverse',1000);
  if (select state from public.studio_premium_grants_candidate_v1 where order_id=o)<>'revoked' then raise exception 'PREMIUM_NOT_REVOKED';end if;
  perform public.studio_premium_apply_candidate_v1(o2,b,'pay-2','event-early','reverse',1000);
  begin perform public.studio_premium_apply_candidate_v1(o2,b,'pay-2','event-late','deliver',1000);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_ALREADY_DELIVERED' then raise;end if;end;
  if public.studio_premium_active_candidate_v1(b,'studio_extra_projects') then raise exception 'PREMIUM_LATE_PAYMENT_ACCESS';end if;
+ if (select delivered_at from public.studio_premium_grants_candidate_v1 where order_id=o2) is not null then raise exception 'PREMIUM_FALSE_DELIVERY_EVIDENCE';end if;
  execute 'reset role';
  raise notice 'STUDIO_PREMIUM_LEDGER_CANDIDATE_OK: RLS ACL, closed gates, exact replay, binding, duplicate provider payment, hold, cumulative reversal, late approval denied';
 end $test$;
