@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {startOwnerLocalDemo} from '../scripts/owner-local-demo-server.mjs';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 
 // Full schema, real Auth, real Edge, synthetic obligations, disposable CI ONLY.
 assert.equal(process.env.CI,'true');
@@ -90,6 +90,14 @@ console.log('PASS: real disposable Auth/Edge/RPC, finance ACL, exact replay, con
 // Actual Chrome DOM, local Auth, local Edge and actual canonical database.
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const chrome=execFileSync('bash',['-c','command -v google-chrome || command -v chromium || command -v chromium-browser'],{encoding:'utf8'}).trim();
+// The real portal lazily loads its pinned SDK from jsDelivr. Browser egress
+// remains blocked; fetch only this public immutable artifact in the runner,
+// verify the same SRI as production, and fulfill the exact request locally.
+const sdkUrl='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js';
+const sdkSri='sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok';
+const sdk=execFileSync('curl',['--fail','--silent','--show-error','--location','--retry','4','--retry-all-errors','--retry-delay','1','--connect-timeout','10','--max-time','60',sdkUrl],{maxBuffer:8*1024*1024,timeout:330000});
+assert.equal('sha384-'+createHash('sha384').update(sdk).digest('base64'),sdkSri,'Pinned browser SDK integrity');
+console.log('ERP browser: pinned Supabase SDK integrity verified; browser egress remains denied.');
 const demo=await startOwnerLocalDemo({api:base,anon,customer:outsider,merchant:finance,admin:owner});
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-expense-browser-'));
 const child=spawn(chrome,['--headless=new','--no-sandbox','--disable-gpu','--disable-background-networking',
@@ -124,6 +132,14 @@ try{
   const msg=JSON.parse(String(e.data));
   if(msg.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:true}).catch(()=>{});
   if(msg.method==='Fetch.requestPaused'){
+   if(msg.params.request.url===sdkUrl&&msg.params.request.method==='GET'){
+    void send('Fetch.fulfillRequest',{requestId:msg.params.requestId,responseCode:200,responseHeaders:[
+     {name:'Content-Type',value:'application/javascript; charset=utf-8'},
+     {name:'Access-Control-Allow-Origin',value:'*'},
+     {name:'Cache-Control',value:'no-store'}
+    ],body:sdk.toString('base64')}).catch(()=>{});
+    return;
+   }
    const u=new URL(msg.params.request.url);
    const allowed=u.protocol==='http:'&&u.hostname==='127.0.0.1'&&['4179','4180','4181','54321'].includes(u.port);
    void send(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId:msg.params.requestId}:{requestId:msg.params.requestId,errorReason:'BlockedByClient'}).catch(()=>{});
@@ -141,7 +157,10 @@ try{
  const wait=async(expression,label)=>{
   const end=Date.now()+60000;
   while(Date.now()<end){try{if(await ev(expression))return}catch{}await sleep(250)}
-  throw Error('Admin browser timeout: '+label);
+  // Disposable status only: never serialize sessions, tokens, storage or data.
+  let diagnostic={};
+  try{diagnostic=await ev("({readyState:document.readyState,route:location.pathname+location.hash,requested:typeof adminRuntime!=='undefined'&&adminRuntime.requested,status:typeof adminRuntime!=='undefined'?adminRuntime.status:null,sdk:typeof globalThis.supabase?.createClient==='function',app:!!document.querySelector('#app'),error:typeof adminRuntime!=='undefined'?String(adminRuntime.error||'').slice(0,180):null})")}catch{}
+  throw Error('Admin browser timeout: '+label+' '+JSON.stringify(diagnostic));
  };
  const has=selector=>'!!document.querySelector('+JSON.stringify(selector)+')';
  const contains=value=>'document.body.innerText.includes('+JSON.stringify(value)+')';
