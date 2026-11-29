@@ -85,6 +85,38 @@ try{
  }
  assert.notDeepEqual(pixels[0],pixels[1],'Theme changes must reach the PNG');
  console.log('STUDIO_CARD_PNG_OK: 320/1280; live editor, theme, real 1200x675 downloads, reset');
+ for(const width of [320,1280]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
+  await navigate(origin+'/ferramentas/criar-pagina/');
+  await until(()=>evaluate("document.getElementById('page-preview').children.length>0"),'Composer module unavailable');
+  assert.equal(await evaluate("document.getElementById('page-export').disabled"),true);
+  await evaluate("(()=>{const v=(id,value)=>{const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input'));};v('page-title','Página QA — ação');v('page-subtitle','Teste local');v('page-theme','midnight');document.getElementById('page-add-text').click();v('block-1-heading','Sobre');v('block-1-body','<img src=x onerror=alert(1)>');document.getElementById('page-add-link').click();v('block-2-label','Site');v('block-2-url','javascript:alert(1)');})()");
+  assert.equal(await evaluate("document.getElementById('page-export').disabled"),true);
+  await evaluate("(()=>{const e=document.getElementById('block-2-url');e.value='https://tamao.com.br/';e.dispatchEvent(new Event('input'));document.querySelectorAll('#page-blocks fieldset')[1].querySelector('button').click()})()");
+  assert.equal(await evaluate("document.getElementById('page-export').disabled"),false);
+  assert.equal(await evaluate("document.getElementById('page-preview').querySelectorAll('img,script,a').length"),0);
+  assert.equal(await evaluate("document.getElementById('page-preview').dataset.theme"),'midnight');
+  assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"));
+  for(const [id,name] of [['page-export','minha-pagina-tamao.html'],['page-save','projeto-tamao.json']]){
+   const dest=path.join(downloads,name);fs.rmSync(dest,{force:true});
+   await evaluate("document.getElementById("+JSON.stringify(id)+").click()");
+   await until(()=>fs.existsSync(dest)&&fs.statSync(dest).size>100,'Composer download missing');
+   const payload=fs.readFileSync(dest,'utf8');
+   if(id==='page-export'){assert.ok(payload.includes('&lt;img src=x onerror=alert(1)&gt;'));assert.doesNotMatch(payload,/<img|<script/);assert.match(payload,/noindex,nofollow/);}
+   else{const d=JSON.parse(payload);assert.equal(d.blocks[0].type,'link');assert.equal(d.theme,'midnight');assert.equal(d.title,'Página QA — ação');}
+   fs.copyFileSync(dest,path.join(out,'studio-composer-'+width+'-'+name));
+  }
+  await send('DOM.enable');
+  const dom=await send('DOM.getDocument');
+  const target=await send('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#page-import'});
+  await evaluate("(()=>{const e=document.getElementById('page-title');e.value='Alterado';e.dispatchEvent(new Event('input'))})()");
+  await send('DOM.setFileInputFiles',{nodeId:target.nodeId,files:[path.join(downloads,'projeto-tamao.json')]});
+  await until(()=>evaluate("document.getElementById('page-title').value==='Página QA — ação'"),'Import roundtrip failed');
+  assert.equal(await evaluate("document.querySelector('#page-blocks legend').textContent"),'1. Link');
+  const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+  fs.writeFileSync(path.join(out,'studio-composer-'+width+'.png'),Buffer.from(shot.data,'base64'));
+ }
+ console.log('STUDIO_COMPOSER_OK: safe local block editor, real HTML/JSON downloads and reimport at 320/1280');
  assert.ok(requests.every(url=>url.startsWith(origin+'/')||url.startsWith('blob:'+origin+'/')||url.startsWith('data:')),JSON.stringify(requests));
  assert.ok(requests.every(url=>!url.includes(encodeURIComponent(payloads[1]))));
  console.log('STUDIO_REAL_CHROME_QR_PNG_OK: 320/390/1280; actual downloads independently decoded; exact UTF-8; no external requests');

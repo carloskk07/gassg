@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import {validateDocument,renderDocument,safeLink,MAX_BLOCKS} from '../scripts/studio-document-v1.mjs';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-'));
 try{
  const urls=writeStudioToolPages(root,{origin:'https://tamao.com.br',indexing:true});
- assert.deepEqual(urls,['https://tamao.com.br/ferramentas/','https://tamao.com.br/ferramentas/gerar-qr-code/','https://tamao.com.br/ferramentas/criar-cartao-digital/']);
- assert.equal(new Set(STUDIO_TOOL_SLUGS).size,3);
+ assert.deepEqual(urls,['https://tamao.com.br/ferramentas/','https://tamao.com.br/ferramentas/gerar-qr-code/','https://tamao.com.br/ferramentas/criar-cartao-digital/','https://tamao.com.br/ferramentas/criar-pagina/']);
+ assert.equal(new Set(STUDIO_TOOL_SLUGS).size,4);
  for(const slug of STUDIO_TOOL_SLUGS){
   const html=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
   assert.match(html,/<html lang="pt-BR">/);
@@ -26,6 +27,23 @@ try{
  const cardRuntime=fs.readFileSync(path.join(root,'ferramentas/card.js'),'utf8');
  new vm.Script(cardRuntime);
  assert.doesNotMatch(cardRuntime,/fetch\s*\(|XMLHttpRequest|localStorage|sessionStorage|sendBeacon|innerHTML/);
+ assert.ok(hub.includes('href="/ferramentas/criar-pagina/"'));
+ const composer=fs.readFileSync(path.join(root,'ferramentas/criar-pagina/index.html'),'utf8');
+ assert.ok(composer.includes('id="page-preview"')&&composer.includes('src="/ferramentas/composer.js"'));
+ assert.ok(composer.includes('não hospeda páginas públicas'));
+ const doc={version:1,theme:'forest',title:'<script>alert(1)</script>',subtitle:'Texto & aspas "duplas"',blocks:[{type:'text',heading:'Sobre',body:'<img src=x onerror=alert(1)>'},{type:'link',label:'Meu site',url:'https://tamao.com.br/?a=1&b=2'}]};
+ const valid=validateDocument(doc);
+ assert.deepEqual(validateDocument(JSON.parse(JSON.stringify(valid))),valid);
+ const html=renderDocument(valid);
+ assert.ok(html.includes('&lt;script&gt;')&&html.includes('&lt;img')&&html.includes('a=1&amp;b=2'));
+ assert.doesNotMatch(html,/<script|<img|<iframe/);
+ assert.match(html,/noindex,nofollow/);
+ assert.match(html,/default-src 'none'/);
+ for(const bad of ['javascript:alert(1)','data:text/html,abc','http://tamao.com.br','https://user:pass@tamao.com.br','https://127.0.0.1','https://[::1]','https://x.local','https://tamao.com.br\\@other.com'])assert.throws(()=>safeLink(bad),bad);
+ for(const bad of [{...doc,owner_id:'fake'},{...doc,theme:'__proto__'},{...doc,version:2},{...doc,blocks:Array(MAX_BLOCKS+1).fill(doc.blocks[0])},{...doc,blocks:[{type:'html',body:'bad'}]},{...doc,title:''},{...doc,blocks:[{type:'link',label:'x',url:'javascript:alert(1)'}]}])assert.throws(()=>validateDocument(bad));
+ const runtimeComposer=fs.readFileSync(path.join(root,'ferramentas/composer.js'),'utf8');
+ assert.doesNotMatch(runtimeComposer,/fetch\s*\(|XMLHttpRequest|localStorage|sessionStorage|sendBeacon|innerHTML/);
+ assert.equal(fs.readFileSync(path.join(root,'ferramentas/document-v1.js'),'utf8'),fs.readFileSync(new URL('../scripts/studio-document-v1.mjs',import.meta.url),'utf8'));
  const page=fs.readFileSync(path.join(root,'ferramentas/gerar-qr-code/index.html'),'utf8');
  assert.ok(page.includes('href="/ferramentas/"'));
  assert.match(page,/<script src="\/js\/qr-generator.js" defer>/);
