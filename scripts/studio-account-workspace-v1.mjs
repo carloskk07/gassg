@@ -66,6 +66,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
   addText.disabled=addLink.disabled=lock||draft.blocks.length>=MAX_BLOCKS;
   open.disabled=!actor||s.busy;save.disabled=!active||lock||conflict||!valid||(!s.page&&!slug)||(!dirty&&!!s.page);
   retry.hidden=!s.hasRetry;retry.disabled=s.busy;
+  remove.hidden=!s.page;remove.disabled=!active||lock||conflict;
   backup.disabled=!valid||s.busy;
   summary.textContent=!actor?'Use o acesso da sua conta existente para abrir suas criações.':!loaded?'Abra a criação salva ou comece uma nova.':s.busy?'Operação em andamento…':s.hasRetry?'Salvamento sem confirmação. Repita a mesma solicitação ou consulte a versão salva.':conflict?'Existe uma versão mais recente. Baixe seu projeto e abra a criação salva.':dirty?'Alterações ainda não salvas.':s.page?'Versão '+s.page.revision+' salva na conta.':'Nova criação, ainda não salva.';
   const colors=previewThemes[draft.theme]||previewThemes.forest;
@@ -84,16 +85,22 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
  async function persist(replaying=false){
   if(!session()||!loaded)return;
   const lease=++serial;setStatus('');
-  try{const s=await (replaying?c.retry():c.save({slug,document:structuredClone(draft)}));if(disposed||lease!==serial||!session())return;draft=structuredClone(s.page.draft);slug=s.page.slug;dirty=false;hydrate();setStatus('Criação salva. Continua privada.');}
+  try{const s=await (replaying?c.retry():c.save({slug,document:structuredClone(draft)}));if(disposed||lease!==serial||!session())return;draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;hydrate();setStatus(s.page?'Criação salva. Continua privada.':'Criação excluída da conta.');}
   catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
  }
  function add(type){if(locked()||draft.blocks.length>=MAX_BLOCKS)return;draft.blocks.push(type==='text'?{type,heading:'',body:''}:{type,label:'',url:''});renderBlocks();change();}
  const addText=button('+ Texto',()=>add('text')),addLink=button('+ Link',()=>add('link'));
  const open=button('Abrir minha criação',load),save=button('Salvar na conta',()=>persist()),retry=button('Tentar o mesmo salvamento',()=>persist(true));
+ const remove=button('Excluir criação',async()=>{
+  if(!session()||!loaded||locked()||!c.getState().page||!confirm('Excluir definitivamente a criação salva da sua conta? Alterações locais também serão descartadas.'))return;
+  const lease=++serial;setStatus('');
+  try{const s=await c.remove();if(disposed||lease!==serial||!session())return;if(s.page!==null)throw Error('INVALID_RESPONSE');draft=empty();slug='';dirty=false;hydrate();setStatus('Criação excluída da conta.');}
+  catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
+ });
  const backup=button('Baixar projeto editável',()=>{if(!session()||!loaded)return;try{const d=validateDocument(draft),url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='projeto-tamao.json';root.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch{setStatus('Complete a criação antes de baixar.');}});
  title.input.addEventListener('input',()=>{draft.title=title.input.value;change();});subtitle.input.addEventListener('input',()=>{draft.subtitle=subtitle.input.value;change();});
  address.input.addEventListener('input',()=>{slug=address.input.value;change();});theme.addEventListener('change',()=>{draft.theme=theme.value;change();});
- controls.append(open,save,retry,backup);
+ controls.append(open,save,retry,backup,remove);
  editor.append(title.wrap,subtitle.wrap,address.wrap,themeLabel,blocks,addText,addLink);
  workspace.append(editor,preview);root.replaceChildren(summary,controls,status,workspace);
  session();hydrate();
