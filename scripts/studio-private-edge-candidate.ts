@@ -28,5 +28,5 @@ Deno.serve(createStudioPrivateHandler({
   await enforceApiQuota(admin,{userId:owner,actionName:"studio-private-v1",limit:30,windowSeconds:60});
  },
  read:(owner:string)=>rpc("studio_draft_owner_v1",{p_owner:owner}),
- write:(args:Record<string,unknown>)=>rpc("studio_draft_write_v1",args)
+ write:(args:Record<string,unknown>)=>rpc(args.p_action==="create"?"studio_draft_write_v1":"studio_draft_change_v1",args)
 }));
