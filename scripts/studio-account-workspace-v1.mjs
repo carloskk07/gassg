@@ -79,7 +79,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
    consentWrap.hidden=!p||['pending','blocked'].includes(p.status);
    consent.disabled=!canSubmit;submit.hidden=consentWrap.hidden;submit.disabled=!canSubmit||!consent.checked;
    withdraw.hidden=!p||!['pending','approved'].includes(p.status);
-   withdraw.disabled=lock||conflict||!p||dirty;
+   withdraw.disabled=lock||conflict||!p;
    publicLink.hidden=p?.status!=='approved'||lock||conflict;
    if(!publicLink.hidden)publicLink.href='https://tamao.com.br/criacao/'+encodeURIComponent(p.slug)+'/';
    else publicLink.removeAttribute('href');
@@ -100,7 +100,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  async function persist(replaying=false){
   if(!session()||!loaded)return;
   const lease=++serial;setStatus('');const publicationRetry=replaying&&c.getState().publicationRetry;
-  try{const s=await (replaying?c.retry():c.save({slug,document:structuredClone(draft)}));if(disposed||lease!==serial||!session())return;draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;hydrate();consent.checked=false;update();setStatus(publicationRetry?'Solicitação confirmada. Confira a situação da publicação.':s.page?(s.publicationEnabled?'Criação salva. As alterações não são publicadas automaticamente.':'Criação salva. Continua privada.'):'Criação excluída da conta.');}
+  try{const s=await (replaying?c.retry():c.save({slug,document:structuredClone(draft)}));if(disposed||lease!==serial||!session())return;if(!publicationRetry){draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;hydrate();}consent.checked=false;update();setStatus(publicationRetry?'Solicitação confirmada. Confira a situação da publicação.':s.page?(s.publicationEnabled?'Criação salva. As alterações não são publicadas automaticamente.':'Criação salva. Continua privada.'):'Criação excluída da conta.');}
   catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
  }
  function add(type){if(locked()||draft.blocks.length>=MAX_BLOCKS)return;draft.blocks.push(type==='text'?{type,heading:'',body:''}:{type,label:'',url:''});renderBlocks();change();}
@@ -119,7 +119,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  Object.assign(consentWrap.style,{display:'flex',gap:'12px',alignItems:'start',margin:'16px 0'});
  consentWrap.append(consent,node('span','Autorizo que a versão salva seja analisada e, se aprovada, publicada na internet. Entendo que qualquer pessoa com o link poderá acessá-la. Não inclua informações pessoais sensíveis.'));
  async function publicationAction(action){
-  if(!session()||!loaded||dirty||locked())return;
+  if(!session()||!loaded||locked()||(action==='submit'&&dirty))return;
   if(action==='submit'&&!consent.checked)return;
   if(action==='submit'&&c.getState().publication?.status==='approved'&&!confirm('Enviar a nova versão retirará temporariamente a página atual do ar até a aprovação. Continuar?'))return;
   if(action==='withdraw'&&!confirm('Retirar esta criação da internet agora? O projeto editável continuará na sua conta.'))return;
