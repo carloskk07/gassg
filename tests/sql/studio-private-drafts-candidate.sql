@@ -9,6 +9,7 @@ declare
  d2 jsonb:='{"version":1,"theme":"sand","title":"Novo rascunho CI","subtitle":"","blocks":[]}'::jsonb;
  slug text:='studio-ci-'||substr(gen_random_uuid()::text,1,8);
  first_result jsonb; result jsonb;
+ reader text;
 begin
  if not (select relrowsecurity from pg_class where oid='public.studio_personal_drafts_v1'::regclass)
  then raise exception 'STUDIO_RLS_MISSING';end if;
@@ -20,6 +21,20 @@ begin
  or has_function_privilege('authenticated','public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean)','EXECUTE')
  or not has_function_privilege('service_role','public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean)','EXECUTE')
  then raise exception 'STUDIO_ACL_INVALID';end if;
+ -- The hosted readers have BYPASSRLS already; grants are SELECT only.
+ -- A logical restore must not require a deployment-specific role in a policy.
+ if exists(select 1 from pg_policy where polrelid='public.studio_personal_drafts_v1'::regclass)
+ then raise exception 'STUDIO_ENVIRONMENT_DEPENDENT_POLICY';end if;
+ foreach reader in array array['tamao_backup','supabase_read_only_user'] loop
+  if exists(select 1 from pg_roles where rolname=reader) then
+   if not has_table_privilege(reader,'public.studio_personal_drafts_v1','SELECT')
+   or has_table_privilege(reader,'public.studio_personal_drafts_v1','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+   or has_function_privilege(reader,'public.studio_draft_owner_v1(uuid)','EXECUTE')
+   or has_function_privilege(reader,'public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean)','EXECUTE')
+   or has_function_privilege(reader,'public.studio_draft_change_v1(uuid,uuid,text,uuid,bigint,jsonb)','EXECUTE')
+   then raise exception 'STUDIO_BACKUP_ACL_INVALID';end if;
+  end if;
+ end loop;
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  values (a,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',a||'@example.org',now(),false,now(),now()),
  (b,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',b||'@example.org',now(),false,now(),now());
