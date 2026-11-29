@@ -33,8 +33,15 @@ function createStudioPublicTransport({publicKey,fetcher=fetch,timeoutMs=2500}={}
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
-   const response=await fetcher(STUDIO_PUBLIC_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey},
-    body:JSON.stringify(body),signal:controller.signal,redirect:'error',cache:'no-store',credentials:'omit'});
+   // Pages projects may use a compatibility date before Request.cache was
+   // implemented. A fresh server-side POST does not forward ambient browser
+   // credentials and is not cacheable by default. Explicit Cloudflare TTL
+   // bypass plus request/response no-store protects withdrawal on old runtimes.
+   const response=await fetcher(STUDIO_PUBLIC_ENDPOINT,{method:'POST',
+    headers:{'Content-Type':'application/json','Cache-Control':'no-store',apikey:publicKey},
+    body:JSON.stringify(body),signal:controller.signal,redirect:'error',
+    cf:{cacheEverything:false,cacheTtlByStatus:{'200-599':-1}}});
+   if(!/(?:^|,)\s*no-store\s*(?:,|$)/i.test(response.headers.get('cache-control')||''))throw Error('STUDIO_UPSTREAM_CACHE_UNSAFE');
    if(response.status!==200&&response.status!==404)throw Error('STUDIO_UPSTREAM_UNAVAILABLE');
    const value=await boundedJson(response);
    // A missing Edge Function (gateway 404) is not proof of withdrawal.
