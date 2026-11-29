@@ -54,11 +54,24 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
    await wait('innerWidth==='+width,'viewport');
    assert.ok(await ev('document.querySelector("#studio-test-root").scrollWidth<=innerWidth+1'),'workspace overflow '+width);
   }
+  await ev("(()=>{const e=document.querySelector('#studio-test-root select');e.value='midnight';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+  assert.equal(await ev('document.querySelector("#studio-test-root [data-theme=midnight]").style.backgroundColor'),'rgb(14, 22, 38)');
   const title='Criação privada Chrome CI';
   await ev("(()=>{const e=document.querySelector('#studio-test-root input');e.value="+JSON.stringify(title)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()");
   await click('Salvar na conta');await wait(contains('Criação salva. Continua privada.'),'save confirmation');
   assert.equal(sql("select draft->>'title' from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),title);
   assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where published_document is not null"),'0');
+  // Commit then drop the acknowledgement: retry must replay exactly one revision.
+  await ev("(()=>{const original=globalThis.chamaFetch;let dropped=false;globalThis.chamaFetch=async(input,init,...rest)=>{const res=await original(input,init,...rest);if(!dropped&&String(input).endsWith('/functions/v1/studio-private')&&JSON.parse(init?.body||'{}').action==='save'){if(!res.ok)throw Error('Local write rejected');dropped=true;throw Error('Synthetic lost ACK after commit')}return res;}})()");
+  const retryTitle='Criação com confirmação interrompida CI';
+  await ev("(()=>{const e=document.querySelector('#studio-test-root input');e.value="+JSON.stringify(retryTitle)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  await click('Salvar na conta');await wait(contains('Salvamento sem confirmação'),'lost ACK');
+  assert.equal(await ev('document.querySelector("#studio-test-root input").disabled'),true);
+  const revision=sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid");
+  assert.equal(sql("select draft->>'title' from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),retryTitle);
+  await click('Tentar o mesmo salvamento');await wait(contains('Criação salva. Continua privada.'),'exact replay');
+  assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),revision);
+  assert.equal(await ev('document.querySelector("#studio-test-root input").disabled'),false);
   await ev('tamaoStudioAccountCandidateClose()');
   assert.equal(await ev('document.querySelector("#studio-test-root").childElementCount'),0);
   console.log('STUDIO_PRIVATE_BROWSER_OK: actual existing customer session, Chrome workspace, real Edge save, private persisted document, responsive widths, teardown');
