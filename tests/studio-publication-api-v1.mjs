@@ -40,6 +40,15 @@ assert.equal((await post(approve,{token:'admin',origin:''})).status,403);
 const publicOptions={token:'',origin:''};
 assert.equal((await post({action:'view',slug},publicOptions)).data.document.title,'Página');
 assert.deepEqual(calls.slice(-2),[['publicQuota'],['view',slug]]);
+// Simulate gateway-synthesized Authorization and prove no private action can use it.
+const gatewayOptions={...publicOptions,token:'publishable'};
+assert.equal((await post({action:'view',slug},gatewayOptions)).data.document.title,'Página');
+assert.deepEqual(calls.slice(-2),[['publicQuota'],['view',slug]]);
+assert.equal((await post({action:'mine'},gatewayOptions)).status,400);
+assert.equal((await post(submit,gatewayOptions)).status,400);
+assert.equal((await post(approve,{...gatewayOptions,origin:'https://admin.tamao.com.br'})).status,400);
+assert.equal((await post({action:'view',slug},{...gatewayOptions,key:'bad'})).status,401);
+assert.equal((await post({action:'view',slug},{...publicOptions,token:'forged'})).status,401);
 assert.equal((await post({action:'view',slug},{...publicOptions,key:'bad'})).status,401);
 assert.equal((await post({action:'mine'},publicOptions)).status,400);
 assert.equal((await post({action:'view',slug,owner_id:a},publicOptions)).status,400);
