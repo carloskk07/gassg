@@ -6,6 +6,7 @@ import {publicSlug,validatePublicProjection} from './studio-hosted-public-v1.mjs
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const ownerOrigins=new Set(['https://tamao.com.br','https://www.tamao.com.br']);
 const adminOrigin='https://admin.tamao.com.br';
+const reportReasons=new Set(['fraud','harassment','privacy','illegal','other']);
 const states=new Set(['private','pending','approved','rejected','withdrawn','blocked']);
 const fail=(code,status)=>{throw new DomainError(code,code,status);};
 const exact=(x,ks)=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===ks.length&&ks.every(k=>Object.hasOwn(x,k));
@@ -18,16 +19,17 @@ function statusDto(x){
  !states.has(x.status)||(['pending','approved'].includes(x.status)?!Number.isSafeInteger(x.snapshotRevision)||x.snapshotRevision<1||x.snapshotRevision>=x.revision:x.snapshotRevision!==null))fail('UNAVAILABLE',503);
  return x;
 }
-function queueDto(rows){
+function queueDto(rows,reports=false){
  if(!Array.isArray(rows)||rows.length>25)fail('UNAVAILABLE',503);
  return rows.map(x=>{
-  if(!exact(x,['documentId','slug','revision','snapshotRevision','document','submittedAt'])||
+  if(!exact(x,['documentId','slug','revision','snapshotRevision','document','submittedAt',...(reports?['reasons']:[])])||
+    (reports&&(!Array.isArray(x.reasons)||x.reasons.length<1||x.reasons.length>5||new Set(x.reasons).size!==x.reasons.length||x.reasons.some(r=>!reportReasons.has(r))))||
     !UUID.test(x.documentId||'')||!publicSlug(x.slug)||!Number.isSafeInteger(x.revision)||!Number.isSafeInteger(x.snapshotRevision)||
     x.snapshotRevision<1||x.snapshotRevision>=x.revision||typeof x.submittedAt!=='string'||!Number.isFinite(Date.parse(x.submittedAt)))fail('UNAVAILABLE',503);
   return {...x,document:validateDocument(x.document)};
  });
 }
-export function createStudioPublicationHandler({authenticate,quota,publicQuota,validPublicKey,readOwner,change,readQueue,readPublic}){
+export function createStudioPublicationHandler({authenticate,quota,publicQuota,validPublicKey,readOwner,change,readQueue,readPublic,report,reportQuota,readReports}){
  return async req=>{
   const origin=req.headers.get('Origin');
   const permitted=!origin||ownerOrigins.has(origin)||origin===adminOrigin;
@@ -49,6 +51,14 @@ export function createStudioPublicationHandler({authenticate,quota,publicQuota,v
     // A fixed server-side quota is required even if network headers are spoofed.
     await publicQuota(req);
     const body=await readJsonBody(req,{maxBytes:1024});
+    if(body?.action==='report'){
+     if(!exact(body,['action','slug','snapshotRevision','reason'])||!publicSlug(body.slug)||!reportReasons.has(body.reason))fail('INVALID_REQUEST',400);
+     if(typeof report!=='function'||typeof reportQuota!=='function')fail('UNAVAILABLE',503);
+     await reportQuota(req);
+     const result=await report(body.slug,rev(body.snapshotRevision),body.reason);
+     if(!exact(result,['source','accepted'])||result.source!=='studio_report_v1'||result.accepted!==true)fail('UNAVAILABLE',503);
+     return reply(result);
+    }
     if(!exact(body,['action','slug'])||body.action!=='view'||!publicSlug(body.slug))fail('INVALID_REQUEST',400);
     const row=await readPublic(body.slug);
     if(row===null)return reply({error:'NOT_FOUND'},404);
@@ -62,7 +72,7 @@ export function createStudioPublicationHandler({authenticate,quota,publicQuota,v
    await quota(actor);
    const body=await readJsonBody(req,{maxBytes:4096});
    const action=body?.action;
-   const admin=['queue','approve','reject','block'].includes(action);
+   const admin=['queue','reports','approve','reject','block','dismiss_reports'].includes(action);
    if(admin&&origin!==adminOrigin)fail('ORIGIN_NOT_ALLOWED',403);
    if(!admin&&origin&&!ownerOrigins.has(origin))fail('ORIGIN_NOT_ALLOWED',403);
    if(action==='mine'){
@@ -73,12 +83,16 @@ export function createStudioPublicationHandler({authenticate,quota,publicQuota,v
     if(!exact(body,['action']))fail('INVALID_REQUEST',400);
     return reply({source:'studio_publication_queue_v1',items:queueDto(await readQueue(actor))});
    }
-   if(!['submit','withdraw','approve','reject','block'].includes(action))fail('INVALID_ACTION',400);
+   if(action==='reports'){
+    if(!exact(body,['action']))fail('INVALID_REQUEST',400);
+    return reply({source:'studio_publication_reports_v1',items:queueDto(await readReports(actor),true)});
+   }
+   if(!['submit','withdraw','approve','reject','block','dismiss_reports'].includes(action))fail('INVALID_ACTION',400);
    const keys=['action','documentId','requestId','expectedRevision'];
    if(action==='submit')keys.push('confirmPublic');
-   if(action==='approve'||action==='reject')keys.push('snapshotRevision');
+   if(['approve','reject','dismiss_reports'].includes(action))keys.push('snapshotRevision');
    if(!exact(body,keys)||action==='submit'&&body.confirmPublic!==true)fail('INVALID_REQUEST',400);
-   const args={p_actor:actor,p_id:uuid(body.documentId),p_action:action,p_key:uuid(body.requestId),p_expected:rev(body.expectedRevision),p_snapshot_revision:['approve','reject'].includes(action)?rev(body.snapshotRevision):null,p_confirm:action==='submit'?true:null};
+   const args={p_actor:actor,p_id:uuid(body.documentId),p_action:action,p_key:uuid(body.requestId),p_expected:rev(body.expectedRevision),p_snapshot_revision:['approve','reject','dismiss_reports'].includes(action)?rev(body.snapshotRevision):null,p_confirm:action==='submit'?true:null};
    const x=statusDto(await change(args));
    if(!x||x.documentId!==args.p_id||x.revision!==args.p_expected+1)fail('UNAVAILABLE',503);
    return reply({source:'studio_publication_v1',publication:x});
