@@ -64,15 +64,18 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
 
  // Test the complete candidate transport and renderer with controlled HTTP.
  const pubKey='sb_publishable_test_only_0123456789';
- let upstreamCalls=0,upstreamStatus=200,upstreamBody=JSON.stringify(expected),upstreamHeaders={'content-type':'application/json'};
+ let upstreamCalls=0,upstreamStatus=200,upstreamBody=JSON.stringify(expected),upstreamHeaders={'content-type':'application/json','cache-control':'private, no-store'};
  const route=createStudioHostedRoute({publicKey:pubKey,fetcher:async(url,options)=>{
   upstreamCalls++;
   assert.equal(url,STUDIO_PUBLIC_ENDPOINT);
   assert.equal(options.method,'POST');
-  assert.deepEqual(options.headers,{'Content-Type':'application/json',apikey:pubKey});
+  assert.deepEqual(options.headers,{'Content-Type':'application/json','Cache-Control':'no-store',apikey:pubKey});
   assert.deepEqual(JSON.parse(options.body),{action:'view',slug});
-  assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');
-  assert.equal(options.cache,'no-store');
+  assert.equal(options.redirect,'error');
+  // Legacy Pages compatibility rejects Request.cache before dispatch.
+  assert.equal(Object.hasOwn(options,'cache'),false);
+  assert.equal(Object.hasOwn(options,'credentials'),false);
+  assert.deepEqual(options.cf,{cacheEverything:false,cacheTtlByStatus:{'200-599':-1}});
   return new Response(upstreamBody,{status:upstreamStatus,headers:upstreamHeaders});
  }});
  const routed=()=>route(new Request('https://tamao.com.br/criacao/'+slug+'/?secret=ignored',{headers:{Cookie:'private=secret',Authorization:'Bearer private'}}));
@@ -87,7 +90,9 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
  upstreamStatus=429;assert.equal((await routed()).status,503);
  upstreamStatus=200;upstreamBody=JSON.stringify({...expected,owner_id:'PRIVATE'});assert.equal((await routed()).status,503);
  upstreamBody=' '.repeat(65537);assert.equal((await routed()).status,503);
- upstreamBody=JSON.stringify(expected);upstreamHeaders={'content-type':'text/html'};assert.equal((await routed()).status,503);
+ upstreamBody=JSON.stringify(expected);upstreamHeaders={'content-type':'text/html','cache-control':'private, no-store'};assert.equal((await routed()).status,503);
+ upstreamHeaders={'content-type':'application/json','cache-control':'public, max-age=60'};assert.equal((await routed()).status,503);
+ upstreamHeaders={'content-type':'application/json','cache-control':'private, no-store'};assert.equal((await routed()).status,200);
  assert.throws(()=>createStudioPublicReader({publicKey:'sb_secret_not_a_public_key'}),/PUBLIC_KEY_REQUIRED/);
  const timeoutRoute=createStudioHostedRoute({publicKey:pubKey,timeoutMs:20,fetcher:(_url,{signal})=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('timed out')),{once:true}))});
  assert.equal((await timeoutRoute(new Request('https://tamao.com.br/criacao/'+slug))).status,503);
