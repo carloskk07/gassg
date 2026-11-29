@@ -67,6 +67,34 @@ try{
  const unauthorized=await http('/rest/v1/rpc/studio_draft_owner_v1',{token:b.token,body:{p_owner:a.id}});
  assert.ok([401,403,404].includes(unauthorized.status),'browser RPC grant unexpectedly available');
  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where published_document is not null"),'0');
+ // Same actors and canonical SQL candidate; this time traverse the real Edge gateway.
+ if(process.env.TAMAO_DISPOSABLE_STUDIO_EDGE==='1'){
+  async function edge(actor,body,origin='https://tamao.com.br'){
+   const headers={apikey:anon,'Content-Type':'application/json',Origin:origin};
+   if(actor)headers.Authorization='Bearer '+actor.token;
+   const res=await fetch(base+'/functions/v1/studio-private',{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+   return {status:res.status,data:await res.json().catch(()=>null),cache:res.headers.get('cache-control')};
+  }
+  assert.equal((await edge(null,{action:'mine'})).status,401);
+  assert.equal((await edge({token:'invalid-token'},{action:'mine'})).status,401);
+  assert.equal((await edge(a,{action:'mine'},'https://evil.example')).status,403);
+  const loaded=await edge(a,{action:'mine'});
+  assert.equal(loaded.status,200,JSON.stringify(loaded.data));
+  assert.equal(loaded.cache,'private, no-store');
+  assert.equal(loaded.data.page.revision,2);
+  assert.equal((await edge(b,{action:'mine'})).data.page,null);
+  assert.equal((await edge(b,{action:'mine',owner_id:a.id})).status,400);
+  const change={action:'save',requestId:randomUUID(),expectedRevision:2,document:{...doc,title:'Edge CI'}};
+  const written=await edge(a,change);assert.equal(written.status,200,JSON.stringify(written.data));assert.equal(written.data.page.revision,3);
+  assert.deepEqual(await edge(a,change),written);
+  assert.equal((await edge(a,{...change,requestId:randomUUID()})).status,409);
+  assert.equal((await edge(a,{action:'publish',confirmPublic:true})).status,400);
+  assert.equal((await edge(a,{action:'view',slug:create.slug})).status,400);
+  assert.equal((await edge(b,{action:'save',requestId:randomUUID(),expectedRevision:3,document:doc})).status,404);
+  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where published_document is not null"),'0');
+  console.log('STUDIO_PRIVATE_EDGE_OK: real gateway, verified Auth, saved draft, replay, revision conflict, owner isolation, no public routes');
+ }
+
  console.log('STUDIO_PRIVATE_AUTH_RPC_OK: actual disposable Auth, PostgREST, quota, concurrent revision, lost ACK, owner isolation, no published content');
 }finally{
  if(installed){sql("drop function public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean); drop function public.studio_draft_owner_v1(uuid); drop table public.studio_personal_drafts_v1; notify pgrst, 'reload schema';");}
