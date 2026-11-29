@@ -45,7 +45,18 @@ begin
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('c',64),'BRL',1990,'confirmed',0,false,paid_at)<>'revoked' then raise exception 'EXTRA_STALE_CONFIRMATION';end if;
  if public.studio_extra_read_candidate_v1(a,p)->'draft'<>newer then raise exception 'EXTRA_CONTENT_LOST';end if;
  begin perform public.studio_extra_write_candidate_v1(a,p,'save',gen_random_uuid(),2,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_ACCESS_REQUIRED' then raise;end if;end;
- if public.studio_extra_write_candidate_v1(a,p,'delete',dk,2,null) is not null or public.studio_extra_write_candidate_v1(a,p,'delete',dk,2,null) is not null or public.studio_extra_read_candidate_v1(a,p) is not null then raise exception 'EXTRA_DELETE_REPLAY';end if;
+ -- A STABLE reader inside the same expression as VOLATILE writes can
+ -- observe the statement's pre-write snapshot. Separate each command and
+ -- assert both response and persisted state; no change to the production logic.
+ v:=public.studio_extra_write_candidate_v1(a,p,'delete',dk,2,null);
+ if v is not null then raise exception 'EXTRA_DELETE_RESPONSE';end if;
+ if public.studio_extra_read_candidate_v1(a,p) is not null then raise exception 'EXTRA_DELETE_READBACK';end if;
+ if not exists(select 1 from public.studio_extra_projects_candidate_v1 where id=p and owner_id=a and deleted and draft is null and revision=3 and last_key=dk) then raise exception 'EXTRA_DELETE_TOMBSTONE';end if;
+ v:=public.studio_extra_write_candidate_v1(a,p,'delete',dk,2,null);
+ if v is not null then raise exception 'EXTRA_DELETE_REPLAY_RESPONSE';end if;
+ if public.studio_extra_read_candidate_v1(a,p) is not null or jsonb_array_length(public.studio_extra_list_candidate_v1(a))<>3 then raise exception 'EXTRA_DELETE_REPLAY_READBACK';end if;
+ if not exists(select 1 from public.studio_extra_projects_candidate_v1 where id=p and owner_id=a and deleted and draft is null and revision=3 and last_key=dk) then raise exception 'EXTRA_DELETE_REPLAY_MUTATED';end if;
+ begin perform public.studio_extra_write_candidate_v1(a,p,'delete',dk,1,null);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_REPLAY_CONFLICT' then raise;end if;end;
  if exists(select 1 from public.studio_extra_projects_candidate_v1 where id=p and draft is not null) then raise exception 'EXTRA_DELETED_CONTENT_RETAINED';end if;
  begin perform public.studio_extra_write_candidate_v1(a,p,'create',k,null,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_EXISTS' then raise;end if;end;
  if public.studio_draft_owner_v1(a) is distinct from free_project or public.studio_draft_owner_v1(b) is not null then raise exception 'FREE_PROJECT_MUTATED';end if;
