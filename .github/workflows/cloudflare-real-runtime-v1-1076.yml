@@ -40,8 +40,27 @@ jobs:
           test ! -e functions/__studio_runtime_probe.js
           cat > functions/__studio_runtime_probe.js <<'EOF'
           import {onRequest as studio} from './criacao/[[path]].js';
-          export function onRequest(context){
+          import {STUDIO_PUBLIC_ENDPOINT} from '../scripts/studio-public-route-v1.mjs';
+          // Fixed public key, identical to the checked production adapter.
+          const key='sb_publishable_3FLGyrWHrUZ5vQc59Iowug_pekOZ9u_';
+          export async function onRequest(context){
             const slug='studio-ci-'+crypto.randomUUID().replaceAll('-','');
+            if(new URL(context.request.url).searchParams.get('compare')==='1'){
+              const base={method:'POST',headers:{'Content-Type':'application/json','Cache-Control':'no-store',apikey:key},body:JSON.stringify({action:'view',slug})};
+              const results=[];
+              for(const [label,extra] of [['minimal',{}],['redirect',{redirect:'error'}],['signal',{redirect:'error',signal:new AbortController().signal}],['vendor-cache',{redirect:'error',signal:new AbortController().signal,cf:{cacheEverything:false,cacheTtlByStatus:{'200-599':-1}}}]]){
+                try{
+                  const r=await globalThis.fetch(STUDIO_PUBLIC_ENDPOINT,{...base,...extra});
+                  const body=await r.json();
+                  results.push({label,status:r.status,canonicalMissing:r.status===404&&body?.error==='NOT_FOUND',noStore:/no-store/.test(r.headers.get('cache-control')||'')});
+                }catch(e){
+                  // Only disposable local diagnostics, never a public response.
+                  const message=String(e?.message||'').replace(/sb_(?:publishable|secret)_[A-Za-z0-9_-]+/g,'[REDACTED]').replace(/https?:\/\/[^\s"']+/g,'[URL]').slice(0,300);
+                  results.push({label,error:message});
+                }
+              }
+              return Response.json(results);
+            }
             return studio({request:new Request('https://tamao.com.br/criacao/'+slug+'/')});
           }
           EOF

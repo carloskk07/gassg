@@ -75,7 +75,7 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
   // Legacy Pages compatibility rejects Request.cache before dispatch.
   assert.equal(Object.hasOwn(options,'cache'),false);
   assert.equal(Object.hasOwn(options,'credentials'),false);
-  assert.deepEqual(options.cf,{cacheEverything:false,cacheTtlByStatus:{'200-599':-1}});
+  assert.equal(Object.hasOwn(options,'cf'),false);
   return new Response(upstreamBody,{status:upstreamStatus,headers:upstreamHeaders});
  }});
  const routed=()=>route(new Request('https://tamao.com.br/criacao/'+slug+'/?secret=ignored',{headers:{Cookie:'private=secret',Authorization:'Bearer private'}}));

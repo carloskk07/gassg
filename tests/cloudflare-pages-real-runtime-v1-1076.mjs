@@ -45,6 +45,12 @@ for(const t of [
 // Exercise the actual Workers runtime against the official Edge using the
 // existing production route adapter. The temporary fixture synthesizes only
 // the official host for a random non-existent slug; no production data write.
+const comparison=await fetch(origin+'/__studio_runtime_probe?compare=1',{redirect:'manual',signal:AbortSignal.timeout(25000)});
+assert.equal(comparison.status,200);
+const variants=await comparison.json();
+console.log('STUDIO_WRANGLER_TRANSPORT_COMPARISON: '+JSON.stringify(variants));
+assert.equal(variants[0].label,'minimal');
+assert.equal(variants[0].canonicalMissing,true,'Minimal POST must work in the real runtime');
 const studio=await fetch(origin+'/__studio_runtime_probe',{redirect:'manual',signal:AbortSignal.timeout(15000)});
 console.log('STUDIO_WRANGLER_PROBE: status='+studio.status+' diagnostic='+(studio.headers.get('x-tamao-studio-diagnostic')||'none'));
 assert.equal(studio.status,404,'Real Workers transport must receive canonical missing response');

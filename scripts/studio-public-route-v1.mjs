@@ -37,13 +37,12 @@ function createStudioPublicTransport({publicKey,fetcher=(url,init)=>globalThis.f
   try{
    // Pages projects may use a compatibility date before Request.cache was
    // implemented. A fresh server-side POST does not forward ambient browser
-   // credentials and is not cacheable by default. Explicit Cloudflare TTL
-   // bypass plus request/response no-store protects withdrawal on old runtimes.
+   // credentials and is not cacheable by default. Request/response no-store
+   // protects withdrawal. Avoid optional vendor cache overrides for POST.
    let response;
    try{response=await fetcher(STUDIO_PUBLIC_ENDPOINT,{method:'POST',
     headers:{'Content-Type':'application/json','Cache-Control':'no-store',apikey:publicKey},
-    body:JSON.stringify(body),signal:controller.signal,redirect:'error',
-    cf:{cacheEverything:false,cacheTtlByStatus:{'200-599':-1}}});
+    body:JSON.stringify(body),signal:controller.signal,redirect:'error'});
    }catch(error){
     // Never expose exception text, request URL, visitor data or credentials.
     throw Error(controller.signal.aborted?'STUDIO_UPSTREAM_TIMEOUT':/illegal invocation/i.test(String(error?.message||''))?'STUDIO_UPSTREAM_INVOCATION':'STUDIO_UPSTREAM_NETWORK');
