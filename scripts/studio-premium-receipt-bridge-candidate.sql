@@ -1,0 +1,114 @@
+-- S4 isolated candidate: immutable payment anchors, receipts separate from
+-- delivery, monotonic adverse evidence. NOT a hosted migration or endpoint.
+-- Load after studio-premium-ledger-candidate.sql in disposable tests only.
+create table public.studio_premium_receipt_anchors_candidate_v1(
+ order_id uuid primary key references public.studio_premium_orders_candidate_v1(id) on delete restrict,
+ external_reference text not null unique check(external_reference='tamao-studio-premium-'||replace(order_id::text,'-','')),
+ seller_id text not null check(seller_id ~ '^[0-9]{4,20}$'),
+ created_at timestamptz not null default clock_timestamp()
+);
+create table public.studio_premium_receipts_candidate_v1(
+ order_id uuid primary key references public.studio_premium_receipt_anchors_candidate_v1(order_id) on delete restrict,
+ provider_payment_id text not null unique check(provider_payment_id ~ '^[0-9]{5,30}$'),
+ state text not null check(state in ('pending','confirmed','held','revoked')),
+ reversed_cents integer not null check(reversed_cents>=0),
+ confirmed_at timestamptz,
+ updated_at timestamptz not null default clock_timestamp(),
+ check(state<>'confirmed' or (confirmed_at is not null and reversed_cents=0))
+);
+create table public.studio_premium_receipt_events_candidate_v1(
+ event_id text primary key check(event_id ~ '^[a-f0-9]{64}$'),
+ order_id uuid not null references public.studio_premium_receipts_candidate_v1(order_id) on delete restrict,
+ provider_payment_id text not null,
+ status text not null check(status in ('pending','confirmed','cancelled','rejected','review_required','refunded','charged_back')),
+ reversed_cents integer not null check(reversed_cents>=0),
+ disputed boolean not null,
+ confirmed_at timestamptz,
+ created_at timestamptz not null default clock_timestamp()
+);
+create index studio_premium_receipt_candidate_event_idx on public.studio_premium_receipt_events_candidate_v1(order_id);
+do $acl$
+declare t text;
+begin
+ foreach t in array array['studio_premium_receipt_anchors_candidate_v1','studio_premium_receipts_candidate_v1','studio_premium_receipt_events_candidate_v1'] loop
+  execute format('alter table public.%I enable row level security',t);
+  execute format('revoke all on public.%I from public,anon,authenticated,service_role',t);
+  execute format('grant select,insert on public.%I to service_role',t);
+ end loop;
+ grant update on public.studio_premium_receipts_candidate_v1 to service_role;
+end $acl$;
+-- The future authenticated server must verify the platform seller against
+-- its own account before calling. Never take seller/owner from client JSON.
+create function public.studio_premium_anchor_candidate_v1(p_order uuid,p_owner uuid,p_seller text)
+returns text language plpgsql security invoker set search_path=pg_catalog as $$
+declare a public.studio_premium_receipt_anchors_candidate_v1%rowtype; v_reference text;
+begin
+ if p_order is null or p_owner is null or p_seller is null or p_seller !~ '^[0-9]{4,20}$' then raise exception 'PREMIUM_INVALID_ANCHOR';end if;
+ if not exists(select 1 from public.studio_premium_orders_candidate_v1 where id=p_order and owner_id=p_owner) then raise exception 'PREMIUM_ORDER_MISMATCH';end if;
+ if not exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and checkout_enabled) then raise exception 'PREMIUM_DISABLED';end if;
+ v_reference:='tamao-studio-premium-'||replace(p_order::text,'-','');
+ insert into public.studio_premium_receipt_anchors_candidate_v1(order_id,external_reference,seller_id) values(p_order,v_reference,p_seller) on conflict(order_id) do nothing;
+ select * into strict a from public.studio_premium_receipt_anchors_candidate_v1 where order_id=p_order;
+ if a.seller_id<>p_seller or a.external_reference<>v_reference then raise exception 'PREMIUM_ANCHOR_CONFLICT';end if;
+ return a.external_reference;
+end $$;
+-- Inputs exclusively from server-side canonical provider GET normalization,
+-- not a browser or webhook body. Confirmation only records a receipt. Adverse
+-- events deny existing/future rights using the same order lock as the ledger.
+-- No receipt can clear a hold or decrease cumulative reversals; review needed.
+create function public.studio_premium_record_receipt_candidate_v1(
+ p_order uuid,p_owner uuid,p_reference text,p_seller text,p_payment text,p_event text,p_currency text,p_amount integer,
+ p_status text,p_reversed integer,p_disputed boolean,p_confirmed timestamptz)
+returns text language plpgsql security invoker set search_path=pg_catalog as $$
+declare o public.studio_premium_orders_candidate_v1%rowtype; f public.studio_premium_offers_candidate_v1%rowtype;
+ a public.studio_premium_receipt_anchors_candidate_v1%rowtype; r public.studio_premium_receipts_candidate_v1%rowtype;
+ e public.studio_premium_receipt_events_candidate_v1%rowtype; g public.studio_premium_grants_candidate_v1%rowtype;
+ v_state text; v_reversed integer; v_confirmed timestamptz; v_now timestamptz;
+begin
+ if p_order is null or p_owner is null or p_payment is null or p_payment !~ '^[0-9]{5,30}$' or p_event is null or p_event !~ '^[a-f0-9]{64}$'
+ or p_reference is null or p_seller is null or p_currency is distinct from 'BRL' or p_amount is null or p_amount<=0
+ or p_status is null or p_status not in ('pending','confirmed','cancelled','rejected','review_required','refunded','charged_back')
+ or p_reversed is null or p_reversed<0 or p_reversed>p_amount or p_disputed is null
+ or (p_status='refunded' and p_reversed<>p_amount)
+ or (p_status='confirmed' and (p_confirmed is null or p_reversed<>0 or p_disputed))
+ then raise exception 'PREMIUM_INVALID_RECEIPT';end if;
+ perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||p_order::text,0));
+ v_now:=clock_timestamp();
+ select * into o from public.studio_premium_orders_candidate_v1 where id=p_order and owner_id=p_owner;
+ if not found then raise exception 'PREMIUM_ORDER_MISMATCH';end if;
+ select * into strict f from public.studio_premium_offers_candidate_v1 where id=o.offer_id;
+ select * into a from public.studio_premium_receipt_anchors_candidate_v1 where order_id=p_order;
+ if not found or a.external_reference<>p_reference or a.seller_id<>p_seller or f.price_cents<>p_amount
+ or (p_confirmed is not null and (p_confirmed<o.created_at or p_confirmed>v_now))
+ then raise exception 'PREMIUM_RECEIPT_BINDING';end if;
+ select * into e from public.studio_premium_receipt_events_candidate_v1 where event_id=p_event;
+ if found then
+  if e.order_id<>p_order or e.provider_payment_id<>p_payment or e.status<>p_status or e.reversed_cents<>p_reversed or e.disputed<>p_disputed
+  or e.confirmed_at is distinct from p_confirmed then raise exception 'PREMIUM_RECEIPT_EVENT_CONFLICT';end if;
+  return 'replayed';
+ end if;
+ select * into r from public.studio_premium_receipts_candidate_v1 where order_id=p_order;
+ select * into g from public.studio_premium_grants_candidate_v1 where order_id=p_order;
+ if (r.order_id is not null and r.provider_payment_id<>p_payment) or (g.order_id is not null and g.provider_payment_id<>p_payment) then raise exception 'PREMIUM_RECEIPT_PAYMENT_CONFLICT';end if;
+ v_reversed:=greatest(p_reversed,coalesce(r.reversed_cents,0),coalesce(g.reversed_cents,0));
+ v_confirmed:=coalesce(r.confirmed_at,p_confirmed);
+ if r.confirmed_at is not null and p_confirmed is not null and r.confirmed_at<>p_confirmed then raise exception 'PREMIUM_RECEIPT_DATE_CONFLICT';end if;
+ v_state:=case
+  when v_reversed=p_amount or r.state='revoked' or g.state='revoked' then 'revoked'
+  when v_reversed>0 or p_disputed or p_status in ('review_required','charged_back','cancelled','rejected') or r.state='held' or g.state='held' then 'held'
+  when p_status='confirmed' or r.state='confirmed' then 'confirmed'
+  else 'pending' end;
+ insert into public.studio_premium_receipts_candidate_v1(order_id,provider_payment_id,state,reversed_cents,confirmed_at,updated_at)
+ values(p_order,p_payment,v_state,v_reversed,v_confirmed,v_now)
+ on conflict(order_id) do update set state=excluded.state,reversed_cents=excluded.reversed_cents,confirmed_at=excluded.confirmed_at,updated_at=excluded.updated_at;
+ insert into public.studio_premium_receipt_events_candidate_v1(event_id,order_id,provider_payment_id,status,reversed_cents,disputed,confirmed_at)
+ values(p_event,p_order,p_payment,p_status,p_reversed,p_disputed,p_confirmed);
+ -- Do not call deliver here. A financial receipt cannot prove delivery.
+ if v_state in ('held','revoked') and (g.order_id is null or g.state not in ('held','revoked') or v_reversed>g.reversed_cents) then
+  perform public.studio_premium_apply_candidate_v1(p_order,p_owner,p_payment,p_event,
+   case when v_reversed>0 then 'reverse' else 'hold' end,v_reversed);
+ end if;
+ return v_state;
+end $$;
+revoke all on function public.studio_premium_anchor_candidate_v1(uuid,uuid,text),public.studio_premium_record_receipt_candidate_v1(uuid,uuid,text,text,text,text,text,integer,text,integer,boolean,timestamptz) from public,anon,authenticated,service_role;
+grant execute on function public.studio_premium_anchor_candidate_v1(uuid,uuid,text),public.studio_premium_record_receipt_candidate_v1(uuid,uuid,text,text,text,text,text,integer,text,integer,boolean,timestamptz) to service_role;
