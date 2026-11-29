@@ -19,6 +19,17 @@ for(const name of ['studio-private-api-v1.mjs','studio-document-v1.mjs'])assert.
 fs.mkdirSync(dest,{recursive:true});
 fs.copyFileSync('scripts/studio-private-edge-candidate.ts',path.join(dest,'index.ts'));
 fs.copyFileSync('scripts/studio-document-v1.mjs',path.join(root,'_shared','studio-document-v1.mjs'));
-fs.writeFileSync(path.join(root,'_shared','studio-private-api-v1.mjs'),original.replace(anchor,'./domain.js'));
+const originAnchor="const ORIGINS=new Set(['https://tamao.com.br','https://www.tamao.com.br']);";
+assert.equal(original.split(originAnchor).length,2);
+fs.writeFileSync(path.join(root,'_shared','studio-private-api-v1.mjs'),original.replace(anchor,'./domain.js').replace(originAnchor,"const ORIGINS=new Set(['https://tamao.com.br','https://www.tamao.com.br','http://127.0.0.1:4179']);"));
+for(const name of ['studio-document-v1','studio-account-controller-v1','studio-account-workspace-v1']){
+ const target='js/'+name+'.js';assert.ok(!fs.existsSync(target));
+ fs.writeFileSync(target,fs.readFileSync('scripts/'+name+'.mjs','utf8').replaceAll("'./studio-document-v1.mjs'","'./studio-document-v1.js'").replaceAll("'./studio-account-controller-v1.mjs'","'./studio-account-controller-v1.js'"));
+}
+assert.ok(!fs.existsSync('js/studio-account-portal-candidate.js'));
+fs.copyFileSync('scripts/studio-account-portal-candidate.js','js/studio-account-portal-candidate.js');
+const backend='js/backend.js',source=fs.readFileSync(backend,'utf8'),forget='function liveForgetAccount(){';
+assert.equal(source.split(forget).length,2);
+fs.writeFileSync(backend,source.replace(forget,forget+'\n  globalThis.tamaoStudioAccountCandidateClose?.();'));
 fs.appendFileSync(config,'\n# Disposable Studio candidate only; Auth validated inside handler.\n[functions.studio-private]\nverify_jwt = false\n');
 console.log('STUDIO_EDGE_STAGED_LOCAL_ONLY');
