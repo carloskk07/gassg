@@ -8,6 +8,7 @@ import {buildRuntimeConfig,validatePortalRole} from './generate-runtime-config.m
 import {writeBackupBrandingPages} from './build-backup-branding-pages.mjs';
 import {writePublicLandingPages,PUBLIC_LANDING_SLUGS} from './build-public-landing-pages.mjs';
 import {writeDiscoveryLandingPages,DISCOVERY_LANDING_SLUGS} from './build-discovery-landings.mjs';
+import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from './build-studio-tool-pages.mjs';
 import {stripAdminOnlyCss,publicAdminClassReferences} from './strip-admin-css.mjs';
 
 const ROOT=path.resolve(new URL('..',import.meta.url).pathname);
@@ -280,7 +281,7 @@ function writePortalRobots(target,role){
       'utf8'
     );
     const landingUrls=role==='customer'
-      ?[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].map(slug=>'  <url><loc>'+origin+'/'+slug+'/</loc></url>\n').join('')
+      ?[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).map(slug=>'  <url><loc>'+origin+'/'+slug+'/</loc></url>\n').join('')
       :'';
     fs.writeFileSync(
       path.join(target,'sitemap.xml'),
@@ -689,6 +690,7 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     if(role==='customer')writeBackupBrandingPages(target);
     if(role==='customer')writePublicLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
     if(role==='customer')writeDiscoveryLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
+    if(role==='customer')writeStudioToolPages(target,{origin:'https://tamao.com.br',indexing:true});
     fs.writeFileSync(path.join(target,'_headers'),headers(role),'utf8');
     fs.writeFileSync(path.join(target,'_redirects'),
       role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:'/* /index.html 200\n','utf8');

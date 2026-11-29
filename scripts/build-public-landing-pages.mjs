@@ -317,7 +317,7 @@ function renderLanding(page,origin,indexing){
  <section class="ed-shell ed-last"><div><span class="ed-eyebrow">SEU PRÓXIMO PASSO</span><h2>${esc(page.closing)}</h2></div>${primary}</section>
 </main>
 <footer class="ed-footer"><div class="ed-shell ed-footer-inner">
- <div><a href="/" data-tamao-handoff class="ed-footer-brand">TAMÃO</a><small>Gás, água e essenciais perto de você. Consulte a disponibilidade para sua região.</small></div>
+ <div><a href="/" data-tamao-handoff class="ed-footer-brand">TAMÃO</a> <a href="/ferramentas/">Ferramentas gratuitas</a><small>Gás, água e essenciais perto de você. Consulte a disponibilidade para sua região.</small></div>
  <nav aria-label="Informações e privacidade"><a href="/#contact">Contato</a><a href="/#privacy">Privacidade</a><a href="/#terms">Termos de uso</a></nav>
 </div></footer>
 </body></html>`;

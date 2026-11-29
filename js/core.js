@@ -893,6 +893,7 @@ function siteFooter({adminPortal=false}={}){
     !globalThis.adminPortalRequested?.()&&globalThis.__CHAMA_TEST__!==true
     ?'<nav class="site-footer-editorial" aria-label="Páginas para conhecer o TAMÃO">'+
       '<a href="/como-funciona/">Para quem compra</a>'+
+      '<a href="/ferramentas/">Ferramentas gratuitas</a>'+
       '<a href="/para-revendas/">Para revendas</a>'+
       '<a href="/para-marcas/">Para marcas</a>'+
       '<a href="/indicacoes/">Rede de indicações</a></nav>':'';

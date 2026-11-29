@@ -1,0 +1,58 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const STUDIO_TOOL_SLUGS=Object.freeze(['ferramentas','ferramentas/gerar-qr-code']);
+const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CSS=`
+:root{color-scheme:light;--ink:#102d26;--muted:#526963;--green:#146c51;--border:#dce7e2;--paper:#f6f9f7}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,sans-serif}a{color:var(--green);text-underline-offset:3px}a:focus-visible,button:focus-visible,textarea:focus-visible{outline:3px solid #bc8114;outline-offset:4px}header{background:white;border-bottom:1px solid var(--border)}nav,main,footer{max-width:1050px;margin:auto;padding:18px 24px}nav{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.brand{font-weight:900;letter-spacing:-.06em;font-size:26px;text-decoration:none;color:var(--ink)}.crumb{font-size:.9rem;margin:0 0 24px}.kicker{font-weight:700;text-transform:uppercase;letter-spacing:.13em;font-size:.75rem;color:var(--green)}h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.09;letter-spacing:-.045em;margin:.3em 0 .45em}h2{font-size:1.35rem;line-height:1.3}p{margin:.7em 0}.lead{font-size:1.13rem;color:var(--muted);max-width:700px}.panel{min-width:0;border:1px solid var(--border);border-radius:20px;padding:clamp(18px,4vw,34px);background:white;box-shadow:0 10px 32px #102d2608}.workspace{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:20px;margin:28px 0}.preview{text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:310px}.preview canvas{max-width:100%;height:auto;image-rendering:pixelated;background:white}.preview canvas[hidden]{display:none}label{font-weight:700;display:block;margin-bottom:6px}textarea{width:100%;font:inherit;border:1px solid #9cb5ad;border-radius:10px;padding:12px;min-height:140px;resize:vertical;color:var(--ink);background:#fff}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}button,.cta{background:var(--green);color:#fff;font:inherit;font-weight:700;border:1px solid var(--green);border-radius:10px;padding:11px 18px;cursor:pointer;text-decoration:none;display:inline-block}button.secondary{background:white;color:var(--green)}button:disabled{opacity:.5;cursor:not-allowed}.muted,small{color:var(--muted)}.status{min-height:26px;overflow-wrap:anywhere}.status[data-error=true]{color:#a11d1d}.catalog{margin:28px 0}.tag{display:inline-block;background:#e1f2e9;color:#15523d;font-size:.8rem;font-weight:700;padding:3px 10px;border-radius:100px}footer{font-size:.9rem;color:var(--muted);border-top:1px solid var(--border);margin-top:30px}details{padding:14px 0;border-bottom:1px solid var(--border)}summary{cursor:pointer;font-weight:700}li{margin:6px 0}@media(max-width:700px){.workspace{grid-template-columns:1fr}nav,main,footer{padding:16px}.preview{min-height:250px}button,.cta{min-height:46px}}
+`;
+
+const JS=`(() => {
+'use strict';
+const input=document.getElementById('qr-input'), generate=document.getElementById('qr-generate'),clear=document.getElementById('qr-clear'),download=document.getElementById('qr-download'), canvas=document.getElementById('qr-canvas'), status=document.getElementById('qr-status'), placeholder=document.getElementById('qr-placeholder');
+function message(text,error=false){status.textContent=text;status.dataset.error=String(error);}
+let generation=0;
+function reset(){generation++;canvas.hidden=true;download.disabled=true;placeholder.hidden=false;}
+function make(){
+ reset();
+ const value=input.value;
+ if(!value.trim()){message('Digite um texto ou endereço para gerar o QR Code.',true);input.focus();return;}
+ if(new TextEncoder().encode(value).length>1000){message('Use até 1.000 bytes de texto (letras e emojis podem ocupar mais de um byte).',true);return;}
+ try{
+  qrcode.stringToBytes=s=>Array.from(new TextEncoder().encode(s));
+  const qr=qrcode(0,'M');qr.addData(value,'Byte');qr.make();
+  const modules=qr.getModuleCount(), quiet=4, scale=Math.max(4,Math.floor(640/(modules+quiet*2))), size=(modules+quiet*2)*scale;
+  canvas.width=size;canvas.height=size;const ctx=canvas.getContext('2d');if(!ctx)throw Error('canvas');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);ctx.fillStyle='#000';
+  for(let row=0;row<modules;row++)for(let col=0;col<modules;col++)if(qr.isDark(row,col))ctx.fillRect((col+quiet)*scale,(row+quiet)*scale,scale,scale);
+  canvas.hidden=false;placeholder.hidden=true;download.disabled=false;message('QR Code pronto. Confira com a câmera antes de imprimir.');
+ }catch{message('Não foi possível gerar o código. Reduza o texto e tente novamente.',true);}
+}
+generate.addEventListener('click',make);
+input.addEventListener('input',()=>{reset();message('');});
+clear.addEventListener('click',()=>{input.value='';reset();message('');input.focus();});
+download.addEventListener('click',()=>{if(download.disabled)return;const current=generation;canvas.toBlob(blob=>{if(current!==generation||download.disabled)return;if(!blob){message('Não foi possível salvar a imagem. Tente novamente.',true);return;}const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='qrcode-tamao.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);},'image/png');});
+reset();
+})();`;
+
+const pages=[
+ {slug:'ferramentas',title:'Ferramentas online gratuitas | TAMÃO',desc:'Use ferramentas digitais gratuitas do TAMÃO. Gere QR Codes de texto ou links diretamente no navegador, sem cadastro.',body:`<p class="kicker">TAMÃO Studio · Ferramentas gratuitas</p><h1>Crie, resolva e compartilhe.</h1><p class="lead">Ferramentas digitais para sua vida e seu trabalho, disponíveis onde você estiver. Comece sem cadastro.</p><section class="panel catalog" aria-labelledby="catalog-title"><span class="tag">Disponível gratuitamente</span><h2 id="catalog-title">Gerador de QR Code</h2><p>Transforme um endereço ou texto em um QR Code e baixe a imagem PNG. O conteúdo é processado no seu dispositivo.</p><a class="cta" href="/ferramentas/gerar-qr-code/">Gerar meu QR Code</a></section><p class="muted">O TAMÃO também oferece soluções comerciais e benefícios sujeitos às condições e à disponibilidade local.</p>`},
+ {slug:'ferramentas/gerar-qr-code',title:'Gerador de QR Code grátis online em PNG | TAMÃO',desc:'Crie QR Code estático de texto ou link grátis, sem cadastro e sem enviar seu conteúdo ao servidor. Baixe a imagem PNG para compartilhar ou imprimir.',body:`<p class="kicker">TAMÃO Studio · Gratuito</p><h1>Gerador de QR Code grátis.</h1><p class="lead">Crie um código para seu site, catálogo, convite ou texto. Baixe a imagem PNG e use onde precisar, sem cadastro.</p><noscript><p>Ative JavaScript para gerar o QR Code diretamente no navegador.</p></noscript><div class="workspace"><section class="panel" aria-labelledby="editor-title"><h2 id="editor-title">Seu conteúdo</h2><label for="qr-input">Endereço ou texto</label><textarea id="qr-input" maxlength="1000" placeholder="https://exemplo.com" aria-describedby="qr-help" autocomplete="off" spellcheck="false"></textarea><small id="qr-help">Até 1.000 bytes. O conteúdo não é enviado ao servidor por esta ferramenta. Não inclua senhas ou dados sigilosos.</small><div class="actions"><button type="button" id="qr-generate">Gerar QR Code</button><button type="button" id="qr-clear" class="secondary">Limpar</button></div><p class="status" id="qr-status" role="status" aria-live="polite"></p></section><section class="panel preview" aria-labelledby="preview-title"><h2 id="preview-title">Seu QR Code</h2><p class="muted" id="qr-placeholder">A imagem aparecerá aqui.</p><canvas id="qr-canvas" hidden role="img" aria-label="QR Code gerado"></canvas><button id="qr-download" type="button" disabled>Baixar PNG</button></section></div><section aria-labelledby="use-title"><h2 id="use-title">Como criar um QR Code?</h2><ol><li>Digite ou cole o texto ou endereço que deseja codificar.</li><li>Selecione Gerar QR Code e teste com a câmera do seu celular.</li><li>Baixe a imagem PNG. Preserve a borda branca e o contraste ao imprimir.</li></ol><h2>Perguntas frequentes</h2><details><summary>O QR Code expira?</summary><p>O código estático não depende de uma assinatura do TAMÃO. Se apontar para um site, o endereço precisa continuar funcionando.</p></details><details><summary>Posso usar em materiais comerciais?</summary><p>Sim. Você pode usar a imagem em cartões, catálogos, etiquetas e convites. Verifique se tem direito de divulgar o conteúdo escolhido.</p></details><details><summary>É possível alterar o destino depois?</summary><p>Não neste gerador estático. Para modificar o texto ou endereço, gere um novo código.</p></details><details><summary>É preciso criar conta?</summary><p>Não. A criação e o download desta ferramenta são gratuitos e funcionam no navegador.</p></details></section>`,script:true}
+];
+
+export function writeStudioToolPages(target,{origin='https://tamao.com.br',indexing=false}={}){
+ const url=new URL(origin);
+ if(url.protocol!=='https:'||url.pathname!=='/'||url.username||url.password||url.search||url.hash)throw Error('Studio: origem HTTPS inválida');
+ const base=url.origin;
+ const dir=path.join(target,'ferramentas');fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'studio.css'),CSS,'utf8');
+ fs.writeFileSync(path.join(dir,'qr.js'),JS,'utf8');
+ for(const p of pages){
+  const dest=path.join(target,p.slug);fs.mkdirSync(dest,{recursive:true});
+  const canonical=base+'/'+p.slug+'/';
+  const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#146c51"><title>'+escape(p.title)+'</title><meta name="description" content="'+escape(p.desc)+'"><meta name="robots" content="'+(indexing?'index,follow':'noindex,nofollow,noarchive,nosnippet')+'"><link rel="canonical" href="'+escape(canonical)+'"><meta property="og:type" content="website"><meta property="og:title" content="'+escape(p.title)+'"><meta property="og:description" content="'+escape(p.desc)+'"><meta property="og:url" content="'+escape(canonical)+'"><link rel="stylesheet" href="/ferramentas/studio.css"></head><body><header><nav aria-label="Navegação principal"><a class="brand" href="/">TAMÃO</a><a href="/ferramentas/">Ferramentas gratuitas</a></nav></header><main><p class="crumb"><a href="/">Início</a> / <a href="/ferramentas/">Ferramentas</a>'+(p.script?' / QR Code':'')+'</p>'+p.body+'</main><footer><a href="/">Conheça o TAMÃO</a> · <a href="/ferramentas/">Todas as ferramentas</a><p>Crie com liberdade. Compartilhe com confiança.</p></footer>'+(p.script?'<script src="/js/qr-generator.js" defer></script><script src="/ferramentas/qr.js" defer></script>':'')+'</body></html>';
+  fs.writeFileSync(path.join(dest,'index.html'),html,'utf8');
+ }
+ return STUDIO_TOOL_SLUGS.map(slug=>base+'/'+slug+'/');
+}

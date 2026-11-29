@@ -29,6 +29,9 @@ on:
       - 'js/ads-display.js'
       - 'css/**'
       - 'assets/**'
+      - 'scripts/build-studio-tool-pages.mjs'
+      - 'tests/studio-qr-browser.mjs'
+      - 'js/qr-generator.js'
       - 'scripts/build-public-site.mjs'
       - 'scripts/build-live-portals.mjs'
       - 'scripts/cloudflare-native-routes-v1-1073.mjs'
@@ -107,6 +110,16 @@ jobs:
           done
           cat /tmp/tamao-visual-chrome.log
           exit 1
+
+      - name: Studio QR — actual downloads and independent decoder in Chrome
+        env:
+          TAMAO_VISUAL_BASE: http://127.0.0.1:4179
+          TAMAO_VISUAL_CDP: http://127.0.0.1:9230
+          TAMAO_VISUAL_OUTPUT: public-visual-screenshots
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/tamao-studio-deps --ignore-scripts --no-audit --no-fund --no-save jsqr@1.4.0 pngjs@7.0.0
+          node tests/studio-qr-browser.mjs
 
       - name: Desktop tablet mobile real-browser screenshot and overflow gate
         env:
