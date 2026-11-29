@@ -1,0 +1,92 @@
+// Account workspace, using the same document contract and account controller.
+// Candidate module: activation must follow full local Auth/Edge/browser proof.
+import {createStudioAccountController} from './studio-account-controller-v1.mjs';
+import {validateDocument,MAX_BLOCKS,THEME_KEYS} from './studio-document-v1.mjs';
+const empty=()=>({version:1,theme:'forest',title:'',subtitle:'',blocks:[]});
+const errorText=Object.freeze({
+ LOGIN_REQUIRED:'Entre na sua conta TAMÃO para continuar.',
+ INVALID_SLUG:'Escolha um endereço de 4 a 48 caracteres, sem acentos ou espaços.',
+ SLUG_UNAVAILABLE:'Este endereço não está disponível. Escolha outro.',
+ DRAFT_ALREADY_EXISTS:'Já existe uma criação na conta. Abra a versão salva.',
+ REVISION_CONFLICT:'Outra edição foi salva. Exporte sua criação antes de abrir a versão mais recente.',
+ RETRY_PENDING:'Há um salvamento sem confirmação. Tente novamente ou consulte a versão salva.',
+ RATE_LIMITED:'Aguarde um pouco antes de tentar novamente.',
+ ACCOUNT_CHANGED:'A conta mudou. O editor privado foi encerrado.',
+ UNAVAILABLE:'Não foi possível confirmar a operação. Tente novamente.',
+ LOAD_REQUIRED:'Abra sua criação antes de salvar.'
+});
+const msg=e=>errorText[e?.code]||'Não foi possível concluir. Confira sua conexão e os dados informados.';
+export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestId,confirmDiscard=()=>false}){
+ const node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
+ const button=(txt,run)=>{const e=node('button',txt);e.type='button';e.addEventListener('click',run);return e;};
+ const field=(label,max,area=false)=>{const wrap=node('label',undefined,'input-wrap'),caption=node('span',label),input=node(area?'textarea':'input');input.maxLength=max;input.autocomplete='off';wrap.append(caption,input);return {wrap,input};};
+ let draft=empty(),slug='',disposed=false,dirty=false,loaded=false,serial=0,actor=null;
+ const status=node('p','','notice');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ const summary=node('p','','muted'),editor=node('section',undefined,'card'),blocks=node('div'),preview=node('section',undefined,'card');
+ const controls=node('div',undefined,'actions');
+ const title=field('Nome ou título',90),subtitle=field('Apresentação',180,true),address=field('Endereço reservado',48);
+ const theme=node('select');const themes={forest:'Verde elegante',midnight:'Noite premium',sand:'Editorial natural',ocean:'Azul contemporâneo'};
+ for(const key of THEME_KEYS){const opt=node('option',themes[key]);opt.value=key;theme.append(opt);}
+ const themeLabel=node('label',undefined,'input-wrap');themeLabel.append(node('span','Estilo'),theme);
+ const c=createStudioAccountController({currentAccount,invoke,requestId,onChange:()=>{if(!disposed)update();}});
+ const setStatus=(t)=>{status.textContent=t;};
+ function session(){
+  const a=currentAccount(),next=a?.verified===true?a.id:null;
+  if(actor!==next){actor=next;serial++;draft=empty();slug='';dirty=false;loaded=false;setStatus('');c.reset();hydrate();}
+  return next;
+ }
+ function change(){dirty=true;update();}
+ function hydrate(){
+  title.input.value=draft.title;subtitle.input.value=draft.subtitle;address.input.value=slug;theme.value=draft.theme;renderBlocks();update();
+ }
+ function renderBlocks(){
+  blocks.replaceChildren();
+  draft.blocks.forEach((b,i)=>{
+   const card=node('fieldset',undefined,'card flat');card.append(node('legend',(i+1)+'. '+(b.type==='text'?'Texto':'Link')));
+   const fields=b.type==='text'?[['heading','Título',90],['body','Texto',700,true]]:[['label','Nome do link',90],['url','Endereço HTTPS',500]];
+   for(const [key,label,max,area] of fields){const f=field(label,max,area);f.input.value=b[key];f.input.addEventListener('input',()=>{b[key]=f.input.value;change();});card.append(f.wrap);}
+   const up=button('Subir',()=>{if(i>0){[draft.blocks[i-1],draft.blocks[i]]=[draft.blocks[i],draft.blocks[i-1]];renderBlocks();change();}});up.disabled=i===0;
+   const down=button('Descer',()=>{if(i<draft.blocks.length-1){[draft.blocks[i],draft.blocks[i+1]]=[draft.blocks[i+1],draft.blocks[i]];renderBlocks();change();}});down.disabled=i===draft.blocks.length-1;
+   card.append(up,down,button('Remover',()=>{draft.blocks.splice(i,1);renderBlocks();change();}));blocks.append(card);
+  });
+ }
+ function update(){
+  if(disposed)return;
+  const s=c.getState(),valid=(()=>{try{validateDocument(draft);return true;}catch{return false;}})();
+  const active=Boolean(actor)&&loaded;
+  editor.hidden=!active;preview.hidden=!active;
+  address.input.disabled=!!s.page||s.busy;title.input.disabled=subtitle.input.disabled=theme.disabled=s.busy;
+  blocks.querySelectorAll('input,textarea,button').forEach(e=>{if(e.tagName!=='BUTTON')e.disabled=s.busy;});
+  addText.disabled=addLink.disabled=s.busy||draft.blocks.length>=MAX_BLOCKS;
+  open.disabled=!actor||s.busy;save.disabled=!active||s.busy||s.hasRetry||!valid||(!s.page&&!slug)||(!dirty&&!!s.page);
+  retry.hidden=!s.hasRetry;retry.disabled=s.busy;
+  backup.disabled=!valid||s.busy;
+  summary.textContent=!actor?'Use o acesso da sua conta existente para abrir suas criações.':!loaded?'Abra a criação salva ou comece uma nova.':s.busy?'Operação em andamento…':dirty?'Alterações ainda não salvas.':s.page?'Versão '+s.page.revision+' salva na conta.':'Nova criação, ainda não salva.';
+  preview.dataset.theme=draft.theme;preview.replaceChildren(node('h2',draft.title||'Sua criação'),node('p',draft.subtitle));
+  for(const b of draft.blocks){const card=node('div',undefined,'card flat');if(b.type==='text')card.append(node('h3',b.heading),node('p',b.body));else card.append(node('p',b.label+' ↗'));preview.append(card);}
+ }
+ async function load(){
+  if(!session())return;
+  if((dirty||c.getState().hasRetry)&&!confirmDiscard())return;
+  const lease=++serial;setStatus('');
+  try{const s=await c.load({discardRetry:true});if(disposed||lease!==serial||!session())return;draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;loaded=true;hydrate();setStatus(s.page?'Criação recuperada.':'Você pode criar sua primeira página privada.');}
+  catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
+ }
+ async function persist(replaying=false){
+  if(!session()||!loaded)return;
+  const lease=++serial;setStatus('');
+  try{const s=await (replaying?c.retry():c.save({slug,document:structuredClone(draft)}));if(disposed||lease!==serial||!session())return;draft=structuredClone(s.page.draft);slug=s.page.slug;dirty=false;hydrate();setStatus('Criação salva. Continua privada.');}
+  catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
+ }
+ function add(type){if(c.getState().busy||draft.blocks.length>=MAX_BLOCKS)return;draft.blocks.push(type==='text'?{type,heading:'',body:''}:{type,label:'',url:''});renderBlocks();change();}
+ const addText=button('+ Texto',()=>add('text')),addLink=button('+ Link',()=>add('link'));
+ const open=button('Abrir minha criação',load),save=button('Salvar na conta',()=>persist()),retry=button('Tentar o mesmo salvamento',()=>persist(true));
+ const backup=button('Baixar projeto editável',()=>{try{const d=validateDocument(draft),url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='projeto-tamao.json';root.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch{setStatus('Complete a criação antes de baixar.');}});
+ title.input.addEventListener('input',()=>{draft.title=title.input.value;change();});subtitle.input.addEventListener('input',()=>{draft.subtitle=subtitle.input.value;change();});
+ address.input.addEventListener('input',()=>{slug=address.input.value;change();});theme.addEventListener('change',()=>{draft.theme=theme.value;change();});
+ controls.append(open,save,retry,backup);
+ editor.append(title.wrap,subtitle.wrap,address.wrap,themeLabel,blocks,addText,addLink);
+ root.replaceChildren(summary,controls,status,editor,preview);
+ session();hydrate();
+ return Object.freeze({sync:session,hasUnsaved:()=>dirty||c.getState().hasRetry,dispose(){disposed=true;serial++;c.reset();draft=empty();slug='';root.replaceChildren();}});
+}
