@@ -14,8 +14,8 @@ try{
  assert.equal(studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'1'}),true);
  assert.equal(studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'0'}),false);
  assert.throws(()=>studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'unknown'}));
- buildLivePortals({...env,TAMAO_STUDIO_PRIVATE_ENABLED:'0'},{outputRoot:off});
- buildLivePortals(env,{outputRoot:on});
+ buildLivePortals({...env,TAMAO_STUDIO_PRIVATE_ENABLED:'0',TAMAO_STUDIO_PUBLIC_ENABLED:'0'},{outputRoot:off});
+ buildLivePortals({...env,TAMAO_STUDIO_PUBLIC_ENABLED:'0'},{outputRoot:on});
  for(const [dir,enabled] of [[off,false],[on,true]]){
   for(const role of ['customer','merchant','admin']){
    const base=path.join(dir,role),expected=enabled&&role==='customer';
@@ -33,9 +33,9 @@ try{
   }
  }
 
- // Explicit public candidate build is separate from default private release.
+ // Default official build enables publication. Explicit rollback keeps private editor.
  const publicCandidate=path.join(root,'public-candidate');
- buildLivePortals({...env,TAMAO_STUDIO_PUBLIC_ENABLED:'1'},{outputRoot:publicCandidate});
+ buildLivePortals(env,{outputRoot:publicCandidate});
  for(const role of ['customer','merchant','admin']){
   const base=path.join(publicCandidate,role);
   const bootstrap=fs.readFileSync(path.join(base,'js/bootstrap.js'),'utf8');
@@ -53,6 +53,6 @@ try{
   assert.ok(!fs.existsSync(path.join(normal,'js','studio-moderation-admin-v1.js')));
   assert.doesNotMatch(fs.readFileSync(path.join(normal,'js/bootstrap.js'),'utf8'),/tamaoStudioAdminSync/);
  }
- console.log('STUDIO_PUBLIC_RELEASE_BUILD_OK: customer-only owner controls and route, Admin-only moderation, default disabled and no precache');
+ console.log('STUDIO_PUBLIC_RELEASE_BUILD_OK: customer-only owner controls and route, Admin-only moderation, default enabled, explicit rollback and no precache');
  console.log('STUDIO_PRIVATE_RELEASE_BUILD_OK: versioned on, explicit off switch, customer-only assets, lazy route, no private sitemap or precache');
 }finally{fs.rmSync(root,{recursive:true,force:true});}

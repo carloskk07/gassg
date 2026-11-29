@@ -12,12 +12,13 @@ export const TAMAO_PAGES_FUNCTIONS_OTHER=Object.freeze({
  include:['/__customer_only_native_pages/*'],
  exclude:[]
 });
-// The candidate remains unreachable by default, including native Pages builds.
-// Enable only after the new Edge, moderation UI and no-cache PWA have passed.
+// Release decision: canonical Edge, moderator/owner Chrome, official delivery
+// and post-migration logical restore passed. Explicit 0 rolls back the frontend
+// without deleting any approved snapshots or private drafts.
 export function studioPublicEnabled(env=process.env){
  const flag=env.TAMAO_STUDIO_PUBLIC_ENABLED;
- if(flag===undefined||flag==='0')return false;
- if(flag==='1')return true;
+ if(flag===undefined||flag==='1')return true;
+ if(flag==='0')return false;
  throw Error('TAMAO_STUDIO_PUBLIC_ENABLED must be 0 or 1');
 }
 export function tamaoPagesFunctionsRouting(role,{studioPublic=false}={}){

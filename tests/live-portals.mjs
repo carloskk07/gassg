@@ -413,13 +413,15 @@ for(const {role,path:dir} of built){
   const pageRoutes=JSON.parse(fs.readFileSync(path.join(dir,'_routes.json'),'utf8'));
   assert.equal(pageRoutes.version,1,'Pages Functions route format');
   if(role==='customer'){
-    assert.deepEqual(pageRoutes.include,['/p/*','/agenda/*']);
+    assert.deepEqual(pageRoutes.include,['/p/*','/agenda/*','/criacao','/criacao/*']);
     assert.ok(pageRoutes.exclude.includes('/p/page.js'));
     assert.ok(pageRoutes.exclude.includes('/agenda/exemplo/*'));
     assert.ok(!pageRoutes.include.includes('/*'),'Never bill marketplace startup for native Pages Functions');
   }else{
     assert.ok(!pageRoutes.include.includes('/p/*'));
     assert.ok(!pageRoutes.include.includes('/agenda/*'));
+    assert.ok(!pageRoutes.include.includes('/criacao'));
+    assert.ok(!pageRoutes.include.includes('/criacao/*'));
   }
   const cloudflareRoutes=fs.readFileSync(path.join(dir,'_redirects'),'utf8');
   assert.equal(cloudflareRoutes,role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:'/* /index.html 200\n',

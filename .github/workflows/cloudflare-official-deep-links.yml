@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'tests/cloudflare-official-deep-links-v1-1074.mjs'
+      - 'tests/studio-official-release-preflight.mjs'
+      - 'scripts/cloudflare-functions-routes-v1-1074.mjs'
       - '.github/workflows/cloudflare-official-deep-links.yml'
       - 'scripts/cloudflare-native-routes-v1-1073.mjs'
       - 'scripts/build-cloudflare-portal.mjs'
@@ -20,3 +22,5 @@ jobs:
       - uses: actions/checkout@v6
       - name: Inspect real Cloudflare HTTP outside PWA
         run: node tests/cloudflare-official-deep-links-v1-1074.mjs
+      - name: Studio official Edge and network-only PWA preflight (no publication mutations)
+        run: node tests/studio-official-release-preflight.mjs
