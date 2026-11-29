@@ -21,7 +21,7 @@ async function actor(){
  const created=await post('/auth/v1/admin/users',{email,password,email_confirm:true},{key:service,token:service});
  assert.ok([200,201].includes(created.status));ids.push(created.data.id);
  const login=await post('/auth/v1/token?grant_type=password',{email,password});assert.equal(login.status,200);
- return {id:created.data.id,token:login.data.access_token};
+ return {id:created.data.id,token:login.data.access_token,session:login.data};
 }
 const privateApi=(actor,body)=>post('/functions/v1/studio-private',body,{token:actor.token});
 const publication=(actor,body,origin='https://tamao.com.br')=>post('/functions/v1/studio-publication',body,{token:actor?.token,origin});
@@ -68,5 +68,7 @@ try{
  assert.equal(withdraw.status,200,JSON.stringify(withdraw.data));assert.equal((await view()).status,404);
  assert.equal((await publication(null,reportBody,'')).status,404);
  const denied=await post('/rest/v1/rpc/studio_publication_view_v1',{p_slug:slug},{token:b.token});assert.ok([401,403,404].includes(denied.status));
+ const {testStudioPublicationBrowser}=await import('./isolated-studio-publication-browser.mjs');
+ await testStudioPublicationBrowser({base,anon,a,b,m,sql,slug,publication});
  console.log('STUDIO_PUBLICATION_EDGE_OK: actual Auth, gateway, owner scope, superadmin, queue, snapshot, withdrawal, public quota, direct RPC denied');
 }finally{for(const id of ids)sql("delete from auth.users where id='"+id+"'::uuid");}
