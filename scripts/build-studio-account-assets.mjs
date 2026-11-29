@@ -2,6 +2,15 @@
 // and do not add startup payload or ship these assets to Partner/Admin.
 import fs from 'node:fs';
 import path from 'node:path';
+// Versioned release decision; a build environment may explicitly turn the
+// feature off without dropping saved data or changing the Edge function.
+// Never merge the enablement commit before post-migration recovery is verified.
+export function studioPrivateEnabled(env=process.env){
+ const flag=env.TAMAO_STUDIO_PRIVATE_ENABLED;
+ if(flag===undefined||flag==='1')return true;
+ if(flag==='0')return false;
+ throw Error('TAMAO_STUDIO_PRIVATE_ENABLED must be 0 or 1');
+}
 export function writeStudioAccountAssets(target){
  const dir=path.join(target,'js');
  for(const name of ['studio-document-v1','studio-account-controller-v1','studio-account-workspace-v1']){

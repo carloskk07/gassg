@@ -4,13 +4,18 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import {buildLivePortals} from '../scripts/build-live-portals.mjs';
+import {studioPrivateEnabled} from '../scripts/build-studio-account-assets.mjs';
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-release-'));
 const env={CHAMA_CUSTOMER_ORIGIN:'https://tamao.com.br',CHAMA_MERCHANT_ORIGIN:'https://parceiro.tamao.com.br',CHAMA_ADMIN_ORIGIN:'https://admin.tamao.com.br',CHAMA_TURNSTILE_SITE_KEY:'0x4AAAAAAFNKDvnzxtYQ9WM2',CHAMA_SOURCE_SHA:'studio-release-contract'};
 const modules=['studio-document-v1.js','studio-account-controller-v1.js','studio-account-workspace-v1.js','studio-account-portal-candidate.js','studio-account-route-v1.js'];
 try{
  const off=path.join(root,'off'),on=path.join(root,'on');
- buildLivePortals(env,{outputRoot:off});
- buildLivePortals({...env,TAMAO_STUDIO_PRIVATE_ENABLED:'1'},{outputRoot:on});
+ assert.equal(studioPrivateEnabled({}),true);
+ assert.equal(studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'1'}),true);
+ assert.equal(studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'0'}),false);
+ assert.throws(()=>studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'unknown'}));
+ buildLivePortals({...env,TAMAO_STUDIO_PRIVATE_ENABLED:'0'},{outputRoot:off});
+ buildLivePortals(env,{outputRoot:on});
  for(const [dir,enabled] of [[off,false],[on,true]]){
   for(const role of ['customer','merchant','admin']){
    const base=path.join(dir,role),expected=enabled&&role==='customer';
@@ -27,5 +32,5 @@ try{
    assert.doesNotMatch(html,/<script[^>]+src="[^"]*studio-account/);
   }
  }
- console.log('STUDIO_PRIVATE_RELEASE_BUILD_OK: default off, explicit customer-only assets, lazy route, no private sitemap or precache');
+ console.log('STUDIO_PRIVATE_RELEASE_BUILD_OK: versioned on, explicit off switch, customer-only assets, lazy route, no private sitemap or precache');
 }finally{fs.rmSync(root,{recursive:true,force:true});}
