@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {tamaoPagesFunctionsRouting,studioPublicEnabled} from '../scripts/cloudflare-functions-routes-v1-1074.mjs';
+import {onRequest as cloudflareStudioRequest} from '../functions/criacao/[[path]].js';
 import {createStudioHostedRoute,createStudioPublicReader,STUDIO_PUBLIC_ENDPOINT} from '../scripts/studio-public-route-v1.mjs';
 import {runInNewContext} from 'node:vm';
 import {hostedStudioPage,projectApprovedSnapshot,validatePublicProjection,publicSlug} from '../scripts/studio-hosted-public-v1.mjs';
@@ -90,3 +92,23 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
  const timeoutRoute=createStudioHostedRoute({publicKey:pubKey,timeoutMs:20,fetcher:(_url,{signal})=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('timed out')),{once:true}))});
  assert.equal((await timeoutRoute(new Request('https://tamao.com.br/criacao/'+slug))).status,503);
  console.log('STUDIO_HOSTED_TRANSPORT_OK: fixed upstream, no forwarded session, bounded JSON, timeout, private projection, 404 only for canonical withdrawal');
+
+ // Real routing configuration, including disabled defaults and portal isolation.
+ assert.equal(studioPublicEnabled({}),false);
+ assert.equal(studioPublicEnabled({TAMAO_STUDIO_PUBLIC_ENABLED:'0'}),false);
+ assert.equal(studioPublicEnabled({TAMAO_STUDIO_PUBLIC_ENABLED:'1'}),true);
+ assert.throws(()=>studioPublicEnabled({TAMAO_STUDIO_PUBLIC_ENABLED:'yes'}));
+ const paths=(role,studioPublic)=>JSON.parse(tamaoPagesFunctionsRouting(role,{studioPublic})).include;
+ assert.deepEqual(paths('customer',false),['/p/*','/agenda/*']);
+ assert.deepEqual(paths('customer',true),['/p/*','/agenda/*','/criacao','/criacao/*']);
+ for(const role of ['merchant','admin'])assert.deepEqual(paths(role,true),paths(role,false));
+ const routeSource=readFileSync(new URL('../functions/criacao/[[path]].js',import.meta.url),'utf8');
+ const backend=readFileSync(new URL('../js/backend.js',import.meta.url),'utf8');
+ const key=backend.match(/publishableKey:'(sb_publishable_[A-Za-z0-9_-]+)'/)[1];
+ assert.ok(routeSource.includes("const PUBLIC_KEY='"+key+"';"),'Cloudflare public key must match canonical customer configuration');
+ for(const url of ['https://tamao.com.br/criacao/','https://tamao.com.br/criacao/admin','https://admin.tamao.com.br/criacao/'+slug]){
+  const res=await cloudflareStudioRequest({request:new Request(url)});
+  assert.equal(res.status,404);
+  assert.match(res.headers.get('cache-control'),/no-store/);
+ }
+ console.log('STUDIO_CLOUDFLARE_ROUTE_OK: real route adapter, customer-only release gate, canonical public key and strict origin');
