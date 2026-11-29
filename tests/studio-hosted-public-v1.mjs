@@ -112,3 +112,24 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
   assert.match(res.headers.get('cache-control'),/no-store/);
  }
  console.log('STUDIO_CLOUDFLARE_ROUTE_OK: real route adapter, customer-only release gate, canonical public key and strict origin');
+
+ // Public form is reachable without JS or credentials. A report never
+ // changes page visibility, forwards personal fields, or accepts stale content.
+ const reportCalls=[];
+ const reportRoute=hostedRequest=>hostedStudioPage(hostedRequest,{readApproved:async()=>expected,report:async(...args)=>{reportCalls.push(args);return args[1]===3?true:null;}});
+ const reportUrl='https://tamao.com.br/criacao/'+slug+'/denunciar';
+ const pageWithReport=await reportRoute(new Request('https://tamao.com.br/criacao/'+slug+'/'));
+ assert.match(await pageWithReport.text(),/Denunciar esta página/);
+ const form=await reportRoute(new Request(reportUrl));
+ assert.equal(form.status,200);assert.match(form.headers.get('content-security-policy'),/form-action 'self'/);
+ assert.match(await form.text(),/name="snapshotRevision" value="3"/);
+ const reportPost=(body,origin='https://tamao.com.br')=>reportRoute(new Request(reportUrl,{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body}));
+ assert.equal((await reportPost('snapshotRevision=3&reason=privacy')).status,200);
+ assert.deepEqual(reportCalls,[[slug,3,'privacy']]);
+ assert.equal((await reportPost('snapshotRevision=3&reason=privacy','https://evil.example')).status,403);
+ assert.equal((await reportPost('snapshotRevision=3&reason=privacy&email=x')).status,400);
+ assert.equal((await reportPost('snapshotRevision=3&reason=privacy&reason=fraud')).status,400);
+ assert.equal((await reportPost('snapshotRevision=3&reason='+('x'.repeat(600)))).status,400);
+ assert.equal(reportCalls.length,1);
+ assert.equal((await reportPost('snapshotRevision=2&reason=privacy')).status,404);
+ console.log('STUDIO_REPORT_FORM_OK: no visitor credentials, bounded categories, exact snapshot, origin and input checks');
