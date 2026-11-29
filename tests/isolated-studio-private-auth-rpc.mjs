@@ -16,7 +16,6 @@ const psql=args=>execFileSync('psql',['--host=127.0.0.1','--port=54322','--usern
 const sql=s=>psql(['--command='+s]);
 const q=s=>"'"+String(s).replaceAll("'","''")+"'";
 const identities=[];
-let installed=false;
 async function http(path,{key=anon,token,body,method='POST'}={}){
  const headers={apikey:key,'Content-Type':'application/json'};
  if(token)headers.Authorization='Bearer '+token;
@@ -33,9 +32,8 @@ async function actor(){
 }
 const doc={version:1,theme:'forest',title:'Criação privada CI',subtitle:'',blocks:[]};
 try{
- assert.equal(sql("select to_regclass('public.studio_personal_drafts_v1') is null"),'t');
- psql(['--single-transaction','-f','scripts/studio-private-drafts-candidate.sql']);installed=true;
- sql("notify pgrst, 'reload schema'");
+ assert.equal(sql("select to_regclass('public.studio_personal_drafts_v1') is not null"),'t');
+ assert.equal(sql('select count(*) from public.studio_personal_drafts_v1'),'0');
  const a=await actor(),b=await actor();
  let cacheReady=false;
  for(let i=0;i<20;i++){
@@ -113,6 +111,5 @@ try{
 
  console.log('STUDIO_PRIVATE_AUTH_RPC_OK: actual disposable Auth, PostgREST, quota, concurrent revision, lost ACK, owner isolation, no published content');
 }finally{
- if(installed){sql("drop function public.studio_draft_change_v1(uuid,uuid,text,uuid,bigint,jsonb); drop function public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean); drop function public.studio_draft_owner_v1(uuid); drop table public.studio_personal_drafts_v1; notify pgrst, 'reload schema';");}
  for(const id of identities)sql('delete from auth.users where id='+q(id)+'::uuid');
 }
