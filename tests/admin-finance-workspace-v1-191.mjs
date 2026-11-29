@@ -19,8 +19,8 @@ assert.ok(declaration,'Finance workspace allowlist required');
 const sandbox=vm.createContext({});
 vm.runInContext(declaration[0]+'this.items=ADMIN_FINANCE_WORKSPACES;',sandbox);
 const keys=Array.from(sandbox.items,x=>x.id);
-assert.equal(keys.join('|'),'summary|homologation|billing|reconciliation|operator|policy|lab');
-let role='finance',repaints=0,focuses=[],scrolls=[],liveLoads=0,couponLoads=0,companyLoads=0;
+assert.equal(keys.join('|'),'expenses|summary|homologation|billing|reconciliation|operator|policy|lab');
+let role='finance',repaints=0,focuses=[],scrolls=[],liveLoads=0,couponLoads=0,companyLoads=0,expenseLoads=0;
 const rt={financeWorkspace:'summary'};
 const document={
   getElementById:id=>{
@@ -39,6 +39,9 @@ const ctx=vm.createContext({
   esc:value=>String(value),
   adminCouponCommercialRefresh:async()=>{couponLoads++;},
   adminOperatorFinanceLoadOnDemand:()=>{companyLoads++;},
+  adminExpenseAllowed:()=>['superadmin','finance'].includes(role),
+  adminExpenseState:()=>({data:null,pending:null}),
+  adminExpenseLoad:async()=>{expenseLoads++;},
   adminFinanceLabReadinessFromUi:async()=>{},
   adminFinanceLabLiveReadinessFromUi:async()=>{liveLoads++;},
   adminFinanceLabLiveCancelAutoCheck:()=>{},
@@ -51,9 +54,9 @@ vm.runInContext('const ADMIN_FINANCE_WORKSPACES='+declaration[1]+';\n'
   +'\nthis.current=adminFinanceWorkspaceCurrent;this.nav=adminFinanceWorkspaceNav;this.select=adminSetFinanceWorkspace;',ctx);
 let html=ctx.nav();
 assert.ok(html.includes('CENTRAL FINANCEIRA'));
-for(const label of ['Início','Cobranças','Conciliação','Regras e cupons'])
+for(const label of ['Início','Cobranças','Conciliação','Regras e cupons','Despesas'])
   assert.ok(html.includes(label),'Missing finance work area '+label);
-assert.equal((html.match(/aria-pressed=/g)||[]).length,4);
+assert.equal((html.match(/aria-pressed=/g)||[]).length,5);
 assert.ok(html.includes("aria-pressed='true'"));
 assert.ok(html.includes("adminSetFinanceWorkspace('summary')"));
 assert.ok(!html.includes('adminPerform('),'Navigation must not trigger financial writes');
@@ -64,6 +67,9 @@ assert.equal(focuses.at(-1).id,'admin-finance-switch-billing');
 assert.equal(scrolls.length,1);
 assert.ok(ctx.nav().includes("id='admin-finance-switch-billing'"));
 assert.ok(ctx.nav().includes("class='admin-finance-area active'"));
+ctx.select('expenses');
+assert.equal(rt.financeWorkspace,'expenses');
+assert.equal(expenseLoads,1,'Finance can read expenses on demand');
 ctx.select('reconciliation');
 ctx.select('policy');
 assert.equal(rt.financeWorkspace,'policy');
@@ -87,7 +93,7 @@ assert.equal(couponLoads,1,'opening coupon rules should fetch the MP seller auto
 assert.ok(ctx.nav().includes('CENTRAL FINANCEIRA'));
 assert.ok(ctx.nav().includes('Laboratório'));
 assert.ok(ctx.nav().includes('Testes e Pix'));
-assert.equal((ctx.nav().match(/aria-pressed=/g)||[]).length,7);
+assert.equal((ctx.nav().match(/aria-pressed=/g)||[]).length,8);
 assert.ok(ctx.nav().includes('Empresa / CNPJ'));
 ctx.select('operator');
 assert.equal(rt.financeWorkspace,'operator');
@@ -158,6 +164,7 @@ assert.equal(errors.length,1);
 for(const [name,call] of [
   ['Resumo financeiro','adminFinanceOverview(d)'],
   ['Controle gerencial','adminFinanceManagementView(d)'],
+  ['Despesas operacionais','adminExpenseWorkspaceView()'],
   ['Histórico financeiro','adminFinanceHistoryView()'],
   ['Financeiro por revenda','adminMerchantFinanceView()'],
   ['Pagamentos interrompidos','adminInterruptedSalePaymentWatch(d)'],

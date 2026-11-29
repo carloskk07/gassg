@@ -745,6 +745,10 @@ jobs:
         run: node tests/owner-campaign-batch-ledger-v1-254.mjs
       - name: TAMÃO V1.255 founder marketing costs and immutable correction events
         run: node tests/owner-campaign-marketing-costs-v1-255.mjs
+      - name: ERP operating expense domain and immutable declaration contract
+        run: node tests/operating-expense-contract.mjs
+      - name: ERP operating expense Admin workspace and API guards
+        run: node tests/admin-operating-expense-workspace.mjs
       - name: TAMÃO V1.256 private documentary receipts and signed storage authorization
         run: node tests/owner-campaign-private-receipts-v1-256.mjs
       - name: TAMÃO V1.257 consolidated campaign finance and read-only orphan audit

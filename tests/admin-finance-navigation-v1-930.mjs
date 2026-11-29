@@ -31,7 +31,8 @@ assert.match(html,/Não pague novamente/);
 assert.match(html,/Continuar conferência/);
 assert.match(html,/admin-finance-primary/);
 assert.match(html,/Configurações e ferramentas avançadas/);
-assert.equal((html.match(/id='admin-finance-switch-/g)||[]).length,7);
+assert.equal((html.match(/id='admin-finance-switch-/g)||[]).length,8);
+assert.ok(html.includes("admin-finance-switch-expenses"),'Despesas deve ter acesso próprio');
 assert.ok(html.includes('Empresa / CNPJ'),'A nova área do superadmin deve ser visível');
 assert(html.indexOf("admin-finance-switch-homologation")<
  html.indexOf("admin-finance-secondary"),'real payments must be easy to find');
@@ -52,6 +53,7 @@ role='finance';
 html=context.nav();
 assert(!html.includes('adminFinanceOpenCouponReview()'),
  'coupon shortcut must not be visible to other roles');
+assert.ok(html.includes("admin-finance-switch-expenses"),'Financeiro pode consultar despesas');
 assert(!html.includes("admin-finance-switch-operator"),
  'A preparação da pessoa jurídica não pode aparecer para outros perfis');
 assert(!html.includes("admin-finance-switch-lab"),
