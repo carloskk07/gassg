@@ -16,7 +16,7 @@ const securityHeaders=()=>({
 export function projectApprovedSnapshot(row,slug){
  if(!publicSlug(slug)||!row||row.slug!==slug||row.status!=='approved'||
   !Number.isSafeInteger(row.publishedRevision)||row.publishedRevision<1||
-  row.approvedRevision!==row.publishedRevision||row.withdrawn===true)return null;
+  row.approvedRevision!==row.publishedRevision||row.withdrawn!==false)return null;
  try{return {source:'studio_public_v1',slug,revision:row.publishedRevision,document:validateDocument(row.publishedDocument),indexable:false};}
  catch{return null;}
 }
