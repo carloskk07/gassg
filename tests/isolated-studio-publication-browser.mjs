@@ -70,6 +70,14 @@ export async function testStudioPublicationBrowser({base,anon,a,b,m,sql,slug,pub
    assert.equal(await ev('liveRuntime.session.user.id'),a.id);
    await ev("globalThis.CHAMA_PORTAL_ROLE='customer';go('studio')");
    await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'owner load');
+   await wait('!!document.querySelector(\"link[href*=public-ux]\")?.sheet && !!document.querySelector(\".studio-intro\")','Studio stylesheet');
+   for(const width of [360,1280]){
+    await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width===360});
+    await wait('document.documentElement.scrollWidth<=innerWidth+2','Studio responsive width '+width);
+    assert.equal(await ev('getComputedStyle(document.querySelector(\".studio-intro\")).display'),'grid');
+    assert.ok(await ev('(()=>{const svg=document.querySelector(\".tamao-account-access>summary>svg\");return !svg||svg.getBoundingClientRect().width<=24})()'),'Account icon must not overflow');
+   }
+   await send('Emulation.clearDeviceMetricsOverride');
   };
   const adminRoot='document.querySelector(\'[aria-label="Moderação TAMÃO Studio"]\')';
   const adminFind=label=>'[...('+adminRoot+'?.querySelectorAll("button")||[])].find(b=>b.textContent.trim()==='+JSON.stringify(label)+')';

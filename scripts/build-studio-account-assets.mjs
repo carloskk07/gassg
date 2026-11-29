@@ -40,7 +40,7 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false}={}){
  "      if(typeof globalThis.tamaoStudioPrivateRender==='function'){if(globalThis.tamaoStudioPrivateRender(document.querySelector('#app'),r))return;}\n"+
  "      else if(r==='studio'){const app=document.querySelector('#app');if(app&&!app.querySelector('[data-studio-opening]')){app.innerHTML=shell('<section class=\"page\" data-studio-opening><h1>Minhas criações</h1><p role=\"status\">Abrindo TAMÃO Studio…</p><a href=\"/#club\">Minha conta</a></section>');import('./studio-account-route-v1.js').then(()=>render()).catch(()=>{const box=document.querySelector('[data-studio-opening]');if(box)box.querySelector('p').textContent='Não foi possível abrir o Studio. Recarregue a página para tentar novamente.';});}return;}\n"+
  "    }\n";
- fs.writeFileSync(bootstrap,original.replace(anchor,hook+anchor),'utf8');
+ fs.writeFileSync(bootstrap,original.replace(anchor,anchor+'\n'+hook),'utf8');
  const backend=path.join(dir,'backend.js'),source=fs.readFileSync(backend,'utf8');
  const forget='function liveForgetAccount(){';
  if(source.split(forget).length!==2)throw Error('Studio account reset hook changed');
