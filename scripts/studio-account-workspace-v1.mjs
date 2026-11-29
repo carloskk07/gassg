@@ -24,6 +24,8 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
  const status=node('p','','notice');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const summary=node('p','','muted'),editor=node('section',undefined,'card'),blocks=node('div'),preview=node('section',undefined,'card');
  const workspace=node('div',undefined,'studio-account-grid');
+ Object.assign(workspace.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,340px),1fr))',gap:'20px',alignItems:'start'});
+ Object.assign(editor.style,{minWidth:'0',overflowWrap:'anywhere'});
  const controls=node('div',undefined,'actions');controls.setAttribute('aria-label','Ações da criação');
  const title=field('Nome ou título',90),subtitle=field('Apresentação',180,true),address=field('Endereço reservado',48);
  const theme=node('select');const themes={forest:'Verde elegante',midnight:'Noite premium',sand:'Editorial natural',ocean:'Azul contemporâneo'};
@@ -67,6 +69,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,requestI
   backup.disabled=!valid||s.busy;
   summary.textContent=!actor?'Use o acesso da sua conta existente para abrir suas criações.':!loaded?'Abra a criação salva ou comece uma nova.':s.busy?'Operação em andamento…':s.hasRetry?'Salvamento sem confirmação. Repita a mesma solicitação ou consulte a versão salva.':conflict?'Existe uma versão mais recente. Baixe seu projeto e abra a criação salva.':dirty?'Alterações ainda não salvas.':s.page?'Versão '+s.page.revision+' salva na conta.':'Nova criação, ainda não salva.';
   const colors=previewThemes[draft.theme]||previewThemes.forest;
+  preview.style.borderRadius='20px';preview.style.padding='clamp(16px,4vw,28px)';
   preview.dataset.theme=draft.theme;preview.style.backgroundColor=colors[0];preview.style.color=colors[2];preview.style.minWidth='0';preview.style.overflowWrap='anywhere';
   const previewHeading=node('h2',draft.title||'Sua criação');previewHeading.style.color=colors[2];preview.replaceChildren(previewHeading,node('p',draft.subtitle));
   for(const b of draft.blocks){const card=node('div',undefined,'card flat');card.style.backgroundColor=colors[1];card.style.color=colors[2];card.style.overflowWrap='anywhere';if(b.type==='text')card.append(node('h3',b.heading),node('p',b.body));else card.append(node('p',b.label+' ↗'));preview.append(card);}
