@@ -1,0 +1,24 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+// Only the disposable CI runner calls this script. Never stage a hosted deployment.
+assert.equal(process.env.CI,'true');
+assert.equal(process.env.TAMAO_DISPOSABLE_STUDIO_EDGE,'1');
+assert.equal(process.env.SUPABASE_ACCESS_TOKEN||'','');
+assert.equal(process.env.SUPABASE_DB_PASSWORD||'','');
+const root='supabase/functions';
+const dest=path.join(root,'studio-private');
+assert.ok(!fs.existsSync(dest));
+const config='supabase/config.toml';
+const initial=fs.readFileSync(config,'utf8');
+assert.ok(!initial.includes('[functions.studio-private]'));
+const original=fs.readFileSync('scripts/studio-private-api-v1.mjs','utf8');
+const anchor='../supabase/functions/_shared/domain.js';
+assert.equal(original.split(anchor).length,2);
+for(const name of ['studio-private-api-v1.mjs','studio-document-v1.mjs'])assert.ok(!fs.existsSync(path.join(root,'_shared',name)));
+fs.mkdirSync(dest,{recursive:true});
+fs.copyFileSync('scripts/studio-private-edge-candidate.ts',path.join(dest,'index.ts'));
+fs.copyFileSync('scripts/studio-document-v1.mjs',path.join(root,'_shared','studio-document-v1.mjs'));
+fs.writeFileSync(path.join(root,'_shared','studio-private-api-v1.mjs'),original.replace(anchor,'./domain.js'));
+fs.appendFileSync(config,'\n# Disposable Studio candidate only; Auth validated inside handler.\n[functions.studio-private]\nverify_jwt = false\n');
+console.log('STUDIO_EDGE_STAGED_LOCAL_ONLY');
