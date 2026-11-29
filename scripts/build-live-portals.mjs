@@ -693,7 +693,7 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     if(role==='customer')writeDiscoveryLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
     if(role==='customer')writeStudioToolPages(target,{origin:'https://tamao.com.br',indexing:true});
     // Versioned activation, with an explicit build-time off switch.
-    if(role==='customer'&&studioPrivateEnabled(env))writeStudioAccountAssets(target);
+    if(role==='customer'&&studioPrivateEnabled(env))writeStudioAccountAssets(target,{publicationEnabled:studioPublicEnabled(env)});
     fs.writeFileSync(path.join(target,'_headers'),headers(role),'utf8');
     fs.writeFileSync(path.join(target,'_redirects'),
       role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:'/* /index.html 200\n','utf8');
