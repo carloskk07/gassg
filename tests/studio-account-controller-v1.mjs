@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createStudioModerationController} from '../scripts/studio-moderation-admin-v1.mjs';
 import {createStudioAccountController} from '../scripts/studio-account-controller-v1.mjs';
 const A='10000000-0000-4000-8000-000000000001',B='10000000-0000-4000-8000-000000000002',P='10000000-0000-4000-8000-000000000003';
 const doc={version:1,theme:'forest',title:'Criação privada',subtitle:'',blocks:[]};
@@ -101,3 +102,39 @@ console.log('STUDIO_ACCOUNT_CONTROLLER_OK: load before save, exact replay, confl
  assert.equal(pub.getState().publication,null);assert.equal(pub.getState().page,null);
  await reject(c.publish('submit',{confirmPublic:true}),'PUBLICATION_DISABLED');
  console.log('STUDIO_OWNER_PUBLICATION_OK: consent, shared revision, exact retry, stale read, withdrawal and account isolation');
+
+ // Admin uses only the submitted snapshot, with exact review and request IDs.
+ let moderator={id:A,role:'superadmin',verified:true},moderationError=null,moderationHold=null,moderationReplyInvalid=false;
+ const moderateCalls=[];
+ const entry={documentId:P,slug:'minha-pagina',revision:4,snapshotRevision:3,document:doc,submittedAt:'2026-11-29T00:00:00Z'};
+ const mc=createStudioModerationController({
+  currentAdmin:()=>moderator,requestId:()=>('10000000-0000-4000-8000-'+String(++sequence+1000).padStart(12,'0')),
+  invoke:async(body,{sessionGuard})=>{
+   if(moderationHold)await moderationHold;
+   if(!sessionGuard())throw Object.assign(Error('changed'),{code:'ACCOUNT_CHANGED'});
+   moderateCalls.push(structuredClone(body));
+   if(body.action==='queue')return {source:'studio_publication_queue_v1',items:[moderationReplyInvalid?{...entry,owner_id:'PRIVATE'}:entry]};
+   if(moderationError){const e=moderationError;moderationError=null;throw e;}
+   return {source:'studio_publication_v1',publication:{documentId:P,slug:entry.slug,revision:5,status:{approve:'approved',reject:'rejected',block:'blocked'}[body.action],snapshotRevision:body.action==='approve'?3:null}};
+  }
+ });
+ await reject(mc.decide(P,'approve'),'REVIEW_STALE');
+ assert.equal((await mc.load()).items[0].document.title,doc.title);
+ moderationError=Object.assign(Error('lost response'),{code:'NETWORK'});
+ await reject(mc.decide(P,'approve'),'NETWORK');
+ const decision=moderateCalls.at(-1);
+ assert.equal(decision.snapshotRevision,3);assert.equal(decision.expectedRevision,4);
+ await reject(mc.load(),'RETRY_PENDING');await reject(mc.decide(P,'reject'),'RETRY_PENDING');
+ assert.equal((await mc.retry()).pending,null);assert.deepEqual(moderateCalls.at(-1),decision);
+ assert.equal(mc.getState().items,null);
+ moderationReplyInvalid=true;await reject(mc.load(),'INVALID_RESPONSE');assert.equal(mc.getState().items,null);
+ moderationReplyInvalid=false;await mc.load();
+ moderationError=Object.assign(Error('conflict'),{status:409,code:'REVISION_CONFLICT'});
+ await reject(mc.decide(P,'reject'),'REVISION_CONFLICT');assert.equal(mc.getState().pending,null);assert.equal(mc.getState().items,null);
+ await mc.load();
+ let releaseModeration;moderationHold=new Promise(resolve=>{releaseModeration=resolve;});
+ const inFlightDecision=mc.decide(P,'block');const callsBefore=moderateCalls.length;
+ moderator={id:A,role:'operations',verified:true};mc.sync();releaseModeration();
+ await reject(inFlightDecision,'ACCOUNT_CHANGED');assert.equal(moderateCalls.length,callsBefore);assert.equal(mc.getState().items,null);
+ await reject(mc.load(),'ADMIN_ACCESS_DENIED');
+ console.log('STUDIO_MODERATION_CONTROLLER_OK: submitted snapshot, exact decision retry, stale conflict, private DTO refusal and role revocation');
