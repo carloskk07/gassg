@@ -853,7 +853,7 @@ function runtimeStrip(){
   // Public discovery remains usable during session startup or a temporary
   // backend interruption. Checkout and security warnings retain their gates.
   if(['home','learn','earn','club','refer','merchants','sponsors','privacy','terms','contact',
-      'professionals','rides','stays','advertise','mobility']
+      'professionals','rides','stays','advertise','mobility','studio']
       .includes(route())&&globalThis.liveRuntime?.status!=='unsafe-origin')return '';
   if(globalThis.liveRuntime?.status==='unsafe-origin'){
     return '<div class="demo-strip"><span>ATENDIMENTO INDISPONÍVEL NESTA ORIGEM • use o endereço oficial do TAMÃO</span></div>';

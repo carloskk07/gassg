@@ -18,6 +18,7 @@ const TAMAO_PUBLIC_PAGE_IDENTITY=Object.freeze({
   privacy:['Privacidade — TAMÃO','Veja como o TAMÃO trata dados pessoais e protege sua privacidade.'],
   terms:['Termos de uso — TAMÃO','Consulte as condições de utilização da plataforma TAMÃO.'],
   order:['Escolher produtos — TAMÃO','Monte sua cesta e consulte ofertas e condições para seu endereço antes de confirmar.'],
+  studio:['Minhas criações — TAMÃO Studio','Crie, personalize e salve seus projetos privados. Você escolhe quando solicitar a publicação.'],
   tracking:['Acompanhar meu pedido — TAMÃO','Consulte as etapas registradas do seu pedido TAMÃO.']
 });
 function updatePublicPageIdentity(page){
@@ -238,7 +239,7 @@ function discoveryOwnerRequestModule(){
 }
 /* Page styles load on demand. */
 function tamaoEnsurePublicExperienceStyles(page){
-  if(!['home','order','tracking','learn','club','earn','refer','merchants','sponsors','professionals','rides','stays','mobility','advertise','merchant-join','merchant-team','contact','privacy','terms'].includes(page)||
+  if(!['home','order','tracking','learn','club','earn','refer','merchants','sponsors','professionals','rides','stays','mobility','advertise','merchant-join','merchant-team','contact','privacy','terms','studio'].includes(page)||
      globalThis.adminPortalRequested?.()||
      document.querySelector('link[href*="/css/public-ux.css"]'))return;
   const base=document.querySelector('script[src*="/js/bootstrap.js"]')?.src||'';

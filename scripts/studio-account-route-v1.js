@@ -18,8 +18,11 @@
   const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=text;b.addEventListener('click',action);return b;
  }
  function show(root,text,action,label){
-  const p=document.createElement('p');p.className='notice';p.textContent=text;root.replaceChildren(p);
-  if(action)root.append(makeButton(label,action));
+  const panel=document.createElement('div');panel.className='studio-access-panel';
+  const kicker=document.createElement('span');kicker.className='studio-access-kicker';kicker.textContent='ACESSO À CONTA';
+  const p=document.createElement('p');p.className='studio-access-message';p.setAttribute('role','status');p.textContent=text;panel.append(kicker,p);
+  if(action)panel.append(makeButton(label,action));
+  root.replaceChildren(panel);
  }
  function start(root){
   if(!allowed()||!root?.isConnected||route()!=='studio'||pending)return;
@@ -70,10 +73,10 @@
   let root=app.querySelector('#studio-account-root');
   if(!root){
    close();
-   app.innerHTML=shell('<section class="page"><p class="eyebrow">TAMÃO STUDIO</p><h1>Minhas criações</h1><p>Seu espaço privado para criar, editar e salvar páginas. Nesta etapa, nenhuma criação é publicada na internet.</p><div id="studio-account-root"></div><p><a href="/ferramentas/">Explorar ferramentas gratuitas</a></p></section>');
+   app.innerHTML=shell('<section class="page studio-page"><div class="studio-intro"><div class="studio-intro-copy"><p class="studio-kicker">TAMÃO STUDIO <span>•</span> SEU ESPAÇO CRIATIVO</p><h1>Minhas criações</h1><p class="studio-lead">Crie uma página com a sua identidade, no seu ritmo.</p><p class="studio-description">Seu espaço privado para criar, editar e salvar páginas. Nesta etapa, nenhuma criação é publicada na internet.</p><a class="studio-tools-link" href="/ferramentas/">Explorar ferramentas gratuitas <span aria-hidden="true">→</span></a></div><aside class="studio-intro-aside" aria-label="Recursos do Studio"><p class="studio-aside-label">DO SEU JEITO</p><div><span class="studio-step">01</span><div><strong>Personalize</strong><p>Textos, links e estilos visuais.</p></div></div><div><span class="studio-step">02</span><div><strong>Salve com segurança</strong><p>Seu projeto editável na sua conta.</p></div></div><div><span class="studio-step">03</span><div><strong>Decida o que compartilhar</strong><p>Você controla suas criações.</p></div></div></aside></div><div id="studio-account-root" class="studio-account-surface"></div></section>');
    root=app.querySelector('#studio-account-root');
   }
-  document.title='Minhas criações — TAMÃO Studio';
+  updatePublicPageIdentity('studio');
   if(root)start(root);
   return true;
  };
