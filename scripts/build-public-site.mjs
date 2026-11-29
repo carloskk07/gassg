@@ -3,6 +3,7 @@ import path from 'node:path';
 import {buildRuntimeConfig} from './generate-runtime-config.mjs';
 import {writePublicLandingPages,PUBLIC_LANDING_SLUGS} from './build-public-landing-pages.mjs';
 import {writeDiscoveryLandingPages,DISCOVERY_LANDING_SLUGS} from './build-discovery-landings.mjs';
+import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from './build-studio-tool-pages.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from './cloudflare-native-routes-v1-1073.mjs';
 import {tamaoPagesFunctionsRouting} from './cloudflare-functions-routes-v1-1074.mjs';
 
@@ -129,7 +130,7 @@ function writeSeoPolicy(){
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
       '  <url><loc>'+publicOrigin+'/</loc></url>',
-      ...[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].map(slug=>'  <url><loc>'+publicOrigin+'/'+slug+'/</loc></url>'),
+      ...[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).map(slug=>'  <url><loc>'+publicOrigin+'/'+slug+'/</loc></url>'),
       '</urlset>',
       ''
     ].join('\n'),'utf8');
@@ -141,6 +142,7 @@ function writeSeoPolicy(){
 
 writePublicLandingPages(out,{origin:publicOrigin,indexing:cloudflare&&indexing});
 writeDiscoveryLandingPages(out,{origin:publicOrigin,indexing:cloudflare&&indexing});
+writeStudioToolPages(out,{origin:publicOrigin,indexing:cloudflare&&indexing});
 
 if(cloudflare){
   patchCloudflareIndex();
