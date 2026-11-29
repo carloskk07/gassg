@@ -29,7 +29,7 @@ async function actor(){
  const created=await http('/auth/v1/admin/users',{key:service,token:service,body:{email,password,email_confirm:true}});
  assert.ok([200,201].includes(created.status),'create disposable identity');identities.push(created.data.id);
  const login=await http('/auth/v1/token?grant_type=password',{body:{email,password}});assert.equal(login.status,200);
- return {id:created.data.id,token:login.data.access_token};
+ return {id:created.data.id,token:login.data.access_token,session:login.data};
 }
 const doc={version:1,theme:'forest',title:'Criação privada CI',subtitle:'',blocks:[]};
 try{
@@ -93,6 +93,8 @@ try{
   assert.equal((await edge(b,{action:'save',requestId:randomUUID(),expectedRevision:3,document:doc})).status,404);
   assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where published_document is not null"),'0');
   console.log('STUDIO_PRIVATE_EDGE_OK: real gateway, verified Auth, saved draft, replay, revision conflict, owner isolation, no public routes');
+  const {testStudioBrowser}=await import('./isolated-studio-browser-candidate.mjs');
+  await testStudioBrowser({base,anon,a,b,sql,q});
  }
 
  console.log('STUDIO_PRIVATE_AUTH_RPC_OK: actual disposable Auth, PostgREST, quota, concurrent revision, lost ACK, owner isolation, no published content');
