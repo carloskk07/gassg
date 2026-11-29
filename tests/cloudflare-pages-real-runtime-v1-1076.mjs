@@ -51,6 +51,11 @@ const variants=await comparison.json();
 console.log('STUDIO_WRANGLER_TRANSPORT_COMPARISON: '+JSON.stringify(variants));
 assert.equal(variants[0].label,'minimal');
 assert.equal(variants[0].canonicalMissing,true,'Minimal POST must work in the real runtime');
+for(const label of ['manual','manual-signal']){
+ const variant=variants.find(x=>x.label===label);
+ assert.equal(variant?.canonicalMissing,true,label+' must return canonical 404');
+ assert.equal(variant?.noStore,true,label+' must preserve no-store');
+}
 const studio=await fetch(origin+'/__studio_runtime_probe',{redirect:'manual',signal:AbortSignal.timeout(15000)});
 console.log('STUDIO_WRANGLER_PROBE: status='+studio.status+' diagnostic='+(studio.headers.get('x-tamao-studio-diagnostic')||'none'));
 assert.equal(studio.status,404,'Real Workers transport must receive canonical missing response');

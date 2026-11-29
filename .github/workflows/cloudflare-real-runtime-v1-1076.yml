@@ -48,7 +48,7 @@ jobs:
             if(new URL(context.request.url).searchParams.get('compare')==='1'){
               const base={method:'POST',headers:{'Content-Type':'application/json','Cache-Control':'no-store',apikey:key},body:JSON.stringify({action:'view',slug})};
               const results=[];
-              for(const [label,extra] of [['minimal',{}],['redirect',{redirect:'error'}],['signal',{redirect:'error',signal:new AbortController().signal}],['vendor-cache',{redirect:'error',signal:new AbortController().signal,cf:{cacheEverything:false,cacheTtlByStatus:{'200-599':-1}}}]]){
+              for(const [label,extra] of [['minimal',{}],['legacy-error',{redirect:'error'}],['manual',{redirect:'manual'}],['manual-signal',{redirect:'manual',signal:new AbortController().signal}]]){
                 try{
                   const r=await globalThis.fetch(STUDIO_PUBLIC_ENDPOINT,{...base,...extra});
                   const body=await r.json();
