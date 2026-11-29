@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createStudioHostedRoute,createStudioPublicReader,STUDIO_PUBLIC_ENDPOINT} from '../scripts/studio-public-route-v1.mjs';
 import {runInNewContext} from 'node:vm';
 import {hostedStudioPage,projectApprovedSnapshot,validatePublicProjection,publicSlug} from '../scripts/studio-hosted-public-v1.mjs';
 const slug='minha-criacao',d={version:1,theme:'midnight',title:'<script>alert(1)</script>',subtitle:'Página pessoal',blocks:[{type:'text',heading:'Sobre',body:'<img src=x onerror=alert(1)>'},{type:'link',label:'Contato',url:'https://example.com.br/?a=1&b=2'}]};
@@ -58,3 +59,34 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
  assert.equal(requests.length,4);
  assert.ok(requests.every(x=>x.cache==='no-store'));
  console.log('STUDIO_PUBLIC_PWA_OK: network-only, immediate withdrawal, no CacheStorage and no offline copy');
+
+ // Test the complete candidate transport and renderer with controlled HTTP.
+ const pubKey='sb_publishable_test_only_0123456789';
+ let upstreamCalls=0,upstreamStatus=200,upstreamBody=JSON.stringify(expected),upstreamHeaders={'content-type':'application/json'};
+ const route=createStudioHostedRoute({publicKey:pubKey,fetcher:async(url,options)=>{
+  upstreamCalls++;
+  assert.equal(url,STUDIO_PUBLIC_ENDPOINT);
+  assert.equal(options.method,'POST');
+  assert.deepEqual(options.headers,{'Content-Type':'application/json',apikey:pubKey});
+  assert.deepEqual(JSON.parse(options.body),{action:'view',slug});
+  assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');
+  assert.equal(options.cache,'no-store');
+  return new Response(upstreamBody,{status:upstreamStatus,headers:upstreamHeaders});
+ }});
+ const routed=()=>route(new Request('https://tamao.com.br/criacao/'+slug+'/?secret=ignored',{headers:{Cookie:'private=secret',Authorization:'Bearer private'}}));
+ assert.equal((await routed()).status,200);
+ const called=upstreamCalls;
+ assert.equal((await route(new Request('https://admin.tamao.com.br/criacao/'+slug))).status,404);
+ assert.equal((await route(new Request('https://tamao.com.br/criacao/admin'))).status,404);
+ assert.equal(upstreamCalls,called);
+ upstreamStatus=404;upstreamBody=JSON.stringify({error:'NOT_FOUND'});assert.equal((await routed()).status,404);
+ upstreamBody=JSON.stringify({message:'Function not found'});assert.equal((await routed()).status,503);
+ upstreamStatus=401;assert.equal((await routed()).status,503);
+ upstreamStatus=429;assert.equal((await routed()).status,503);
+ upstreamStatus=200;upstreamBody=JSON.stringify({...expected,owner_id:'PRIVATE'});assert.equal((await routed()).status,503);
+ upstreamBody=' '.repeat(65537);assert.equal((await routed()).status,503);
+ upstreamBody=JSON.stringify(expected);upstreamHeaders={'content-type':'text/html'};assert.equal((await routed()).status,503);
+ assert.throws(()=>createStudioPublicReader({publicKey:'sb_secret_not_a_public_key'}),/PUBLIC_KEY_REQUIRED/);
+ const timeoutRoute=createStudioHostedRoute({publicKey:pubKey,timeoutMs:20,fetcher:(_url,{signal})=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('timed out')),{once:true}))});
+ assert.equal((await timeoutRoute(new Request('https://tamao.com.br/criacao/'+slug))).status,503);
+ console.log('STUDIO_HOSTED_TRANSPORT_OK: fixed upstream, no forwarded session, bounded JSON, timeout, private projection, 404 only for canonical withdrawal');
