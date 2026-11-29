@@ -426,6 +426,10 @@ jobs:
           TAMAO_DISPOSABLE_STUDIO_CANDIDATE: '1'
           TAMAO_DISPOSABLE_STUDIO_EDGE: '1'
         run: node tests/isolated-studio-private-auth-rpc.mjs
+      - name: Studio publication — real Auth, moderator and public Edge
+        env:
+          TAMAO_DISPOSABLE_STUDIO_EDGE: '1'
+        run: node tests/isolated-studio-publication-edge.mjs
       - name: Destroy disposable local containers even on test failure
         if: always()
         run: supabase stop --no-backup || true

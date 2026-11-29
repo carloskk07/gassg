@@ -38,5 +38,16 @@ if(!reviews.length){
 assert.equal(reviews.length,1);
 assert.equal(fs.readFileSync(path.join(migrations,reviews[0]),'utf8'),fs.readFileSync('scripts/studio-publication-reviews-candidate.sql','utf8'));
 console.log('STUDIO_PUBLICATION_MIGRATION='+reviews[0]);
+// Stage the publication adapter exclusively on the isolated stack.
+const pubDest=path.join(root,'studio-publication');
+assert.ok(!fs.existsSync(pubDest));
+assert.ok(!config.includes('[functions.studio-publication]'));
+fs.mkdirSync(pubDest,{recursive:true});
+fs.copyFileSync('scripts/studio-publication-edge-candidate.ts',path.join(pubDest,'index.ts'));
+fs.copyFileSync('scripts/studio-hosted-public-v1.mjs',path.join(root,'_shared/studio-hosted-public-v1.mjs'));
+const publicationApi=fs.readFileSync('scripts/studio-publication-api-v1.mjs','utf8').replace('../supabase/functions/_shared/domain.js','./domain.js');
+fs.writeFileSync(path.join(root,'_shared/studio-publication-api-v1.mjs'),publicationApi);
+fs.appendFileSync('supabase/config.toml','\n[functions.studio-publication]\nverify_jwt = false\n');
+console.log('STUDIO_PUBLICATION_EDGE_STAGED_LOCAL_ONLY');
 writeStudioAccountAssets('.');
 console.log('STUDIO_EDGE_STAGED_LOCAL_ONLY');
