@@ -25,7 +25,8 @@ async function hashedQuota(key:string,limit:number){
 Deno.serve(createStudioPublicationHandler({
  authenticate:async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;},
  quota:async(actor:string)=>{await enforceApiQuota(admin,{userId:actor,actionName:"studio-publication-v1",limit:30,windowSeconds:60});},
- validPublicKey:(key:string)=>key===pub,
+ // Accept only the configured publishable and legacy anon keys, never a service key.
+ validPublicKey:(key:string)=>key.length>0&&(key===pub||key===Deno.env.get("SUPABASE_ANON_KEY")),
  // Global ceiling cannot be bypassed by spoofing network headers. No raw IP stored.
  publicQuota:async(req:Request)=>{
   await hashedQuota("global",600);
