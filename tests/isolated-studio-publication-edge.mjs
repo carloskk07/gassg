@@ -52,8 +52,21 @@ try{
  assert.deepEqual(Object.keys(visible.data).sort(),['source','slug','revision','document','indexable'].sort());
  const saved=await privateApi(a,{action:'save',requestId:randomUUID(),documentId:id,expectedRevision:3,document:{...document,title:'Privado CI'}});assert.equal(saved.status,200,JSON.stringify(saved.data));
  assert.equal((await view()).data.document.title,document.title);
- const withdraw=await publication(a,{action:'withdraw',documentId:id,requestId:randomUUID(),expectedRevision:4});
+ const reportBody={action:'report',slug,snapshotRevision:1,reason:'privacy'};
+ const reported=await publication(null,reportBody,'');assert.equal(reported.status,200,JSON.stringify(reported.data));
+ assert.deepEqual(reported.data,{source:'studio_report_v1',accepted:true});
+ assert.equal((await publication(null,reportBody,'')).status,200);
+ assert.equal((await publication(null,{...reportBody,snapshotRevision:2},'')).status,404);
+ assert.equal((await admin(b,{action:'reports'})).status,403);
+ const reports=await admin(m,{action:'reports'});assert.equal(reports.status,200,JSON.stringify(reports.data));
+ const item=reports.data.items.find(x=>x.documentId===id);assert.deepEqual(item.reasons,['privacy']);assert.equal(item.document.title,document.title);
+ const dismissed=await admin(m,{action:'dismiss_reports',documentId:id,requestId:randomUUID(),expectedRevision:4,snapshotRevision:1});
+ assert.equal(dismissed.status,200,JSON.stringify(dismissed.data));assert.equal(dismissed.data.publication.status,'approved');
+ assert.equal((await view()).status,200);
+ assert.ok(!(await admin(m,{action:'reports'})).data.items.some(x=>x.documentId===id));
+ const withdraw=await publication(a,{action:'withdraw',documentId:id,requestId:randomUUID(),expectedRevision:5});
  assert.equal(withdraw.status,200,JSON.stringify(withdraw.data));assert.equal((await view()).status,404);
+ assert.equal((await publication(null,reportBody,'')).status,404);
  const denied=await post('/rest/v1/rpc/studio_publication_view_v1',{p_slug:slug},{token:b.token});assert.ok([401,403,404].includes(denied.status));
  console.log('STUDIO_PUBLICATION_EDGE_OK: actual Auth, gateway, owner scope, superadmin, queue, snapshot, withdrawal, public quota, direct RPC denied');
 }finally{for(const id of ids)sql("delete from auth.users where id='"+id+"'::uuid");}
