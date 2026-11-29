@@ -1,4 +1,4 @@
--- STUDIO CANDIDATE ONLY: run inside a disposable transaction, not production.
+-- Studio private v1: canonical migration; deploy only after release gates.
 -- One private document per existing Auth identity for the first release.
 -- Only a trusted server may invoke these routines; it must verify the JWT
 -- with Auth and pass the derived owner UUID, never an owner supplied by HTTP.
