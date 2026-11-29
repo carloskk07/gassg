@@ -12,5 +12,17 @@ export const TAMAO_PAGES_FUNCTIONS_OTHER=Object.freeze({
  include:['/__customer_only_native_pages/*'],
  exclude:[]
 });
-export const tamaoPagesFunctionsRouting=role=>
- JSON.stringify(role==='customer'?TAMAO_PAGES_FUNCTIONS_CUSTOMER:TAMAO_PAGES_FUNCTIONS_OTHER,null,2)+'\n';
+// The candidate remains unreachable by default, including native Pages builds.
+// Enable only after the new Edge, moderation UI and no-cache PWA have passed.
+export function studioPublicEnabled(env=process.env){
+ const flag=env.TAMAO_STUDIO_PUBLIC_ENABLED;
+ if(flag===undefined||flag==='0')return false;
+ if(flag==='1')return true;
+ throw Error('TAMAO_STUDIO_PUBLIC_ENABLED must be 0 or 1');
+}
+export function tamaoPagesFunctionsRouting(role,{studioPublic=false}={}){
+ if(typeof studioPublic!=='boolean')throw Error('Invalid Studio public route gate');
+ const base=role==='customer'?TAMAO_PAGES_FUNCTIONS_CUSTOMER:TAMAO_PAGES_FUNCTIONS_OTHER;
+ const routes=role==='customer'&&studioPublic?{...base,include:[...base.include,'/criacao','/criacao/*']}:base;
+ return JSON.stringify(routes,null,2)+'\n';
+}
