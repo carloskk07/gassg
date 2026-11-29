@@ -11,7 +11,7 @@ create table public.studio_publication_reviews_v1(
  last_key uuid not null,
  last_request jsonb not null,
  constraint studio_review_snapshot check (
-  (status in ('pending','approved') and document_id is not null and snapshot_revision between 1 and 9007199254740990
+  (status in ('pending','approved') and document_id is not null and snapshot_revision is not null and snapshot_revision between 1 and 9007199254740990
    and snapshot is not null and jsonb_typeof(snapshot)='object' and octet_length(snapshot::text)<=50000)
   or (status in ('rejected','withdrawn','blocked') and snapshot is null and snapshot_revision is null)),
  constraint studio_review_approval check ((status='approved' and approved_revision is not null and approved_revision=snapshot_revision)
@@ -64,9 +64,10 @@ begin
  or p_expected not between 1 and 9007199254740990 or p_action is null
  or p_action not in ('submit','withdraw','approve','reject','block')
  then raise exception 'INVALID_REQUEST' using errcode='22023';end if;
- if p_action in ('approve','reject','block') and not exists(
-  select 1 from public.platform_admins a where a.user_id=p_actor and a.active is true and a.admin_role='superadmin'
- ) then raise exception 'ADMIN_ACCESS_DENIED' using errcode='42501';end if;
+ if p_action in ('approve','reject','block') then
+  perform 1 from public.platform_admins a where a.user_id=p_actor and a.active is true and a.admin_role='superadmin' for share;
+  if not found then raise exception 'ADMIN_ACCESS_DENIED' using errcode='42501';end if;
+ end if;
  if p_action in ('submit','withdraw') and p_snapshot_revision is not null
  or p_action in ('approve','reject') and (p_snapshot_revision is null or p_snapshot_revision<1)
  or p_action='block' and p_snapshot_revision is not null
