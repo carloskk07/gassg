@@ -40,7 +40,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
   return next;
  }
  function locked(){const s=c.getState();return s.busy||s.hasRetry;}
- function change(){if(locked())return;dirty=true;update();}
+ function change(){if(locked())return;dirty=true;consent.checked=false;update();}
  function hydrate(){
   title.input.value=draft.title;subtitle.input.value=draft.subtitle;address.input.value=slug;theme.value=draft.theme;renderBlocks();update();
  }
@@ -93,14 +93,14 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  async function load(){
   if(!session())return;
   if((dirty||c.getState().hasRetry)&&!confirmDiscard())return;
-  const lease=++serial;setStatus('');
+  const lease=++serial;setStatus('');consent.checked=false;
   try{const s=await c.load({discardRetry:true});if(disposed||lease!==serial||!session())return;draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;loaded=true;hydrate();setStatus(s.page?'Criação recuperada.':'Você pode criar sua primeira página privada.');}
   catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
  }
  async function persist(replaying=false){
   if(!session()||!loaded)return;
   const lease=++serial;setStatus('');const publicationRetry=replaying&&c.getState().publicationRetry;
-  try{const s=await (replaying?c.retry():c.save({slug,document:structuredClone(draft)}));if(disposed||lease!==serial||!session())return;draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;hydrate();consent.checked=false;update();setStatus(publicationRetry?'Solicitação confirmada. Confira a situação da publicação.':s.page?'Criação salva. As alterações não são publicadas automaticamente.':'Criação excluída da conta.');}
+  try{const s=await (replaying?c.retry():c.save({slug,document:structuredClone(draft)}));if(disposed||lease!==serial||!session())return;draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;hydrate();consent.checked=false;update();setStatus(publicationRetry?'Solicitação confirmada. Confira a situação da publicação.':s.page?(s.publicationEnabled?'Criação salva. As alterações não são publicadas automaticamente.':'Criação salva. Continua privada.'):'Criação excluída da conta.');}
   catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
  }
  function add(type){if(locked()||draft.blocks.length>=MAX_BLOCKS)return;draft.blocks.push(type==='text'?{type,heading:'',body:''}:{type,label:'',url:''});renderBlocks();change();}
