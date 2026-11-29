@@ -1,7 +1,6 @@
 \set ON_ERROR_STOP on
--- Local disposable integration only; schema, identities and writes rolled back.
+-- Local disposable integration only; canonical migration is already installed. Writes rolled back.
 begin;
-\ir ../../scripts/studio-private-drafts-candidate.sql
 do $test$
 declare
  a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid();
