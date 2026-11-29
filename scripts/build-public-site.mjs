@@ -4,7 +4,7 @@ import {buildRuntimeConfig} from './generate-runtime-config.mjs';
 import {writePublicLandingPages,PUBLIC_LANDING_SLUGS} from './build-public-landing-pages.mjs';
 import {writeDiscoveryLandingPages,DISCOVERY_LANDING_SLUGS} from './build-discovery-landings.mjs';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from './build-studio-tool-pages.mjs';
-import {writeStudioAccountAssets} from './build-studio-account-assets.mjs';
+import {studioPrivateEnabled,writeStudioAccountAssets} from './build-studio-account-assets.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from './cloudflare-native-routes-v1-1073.mjs';
 import {tamaoPagesFunctionsRouting} from './cloudflare-functions-routes-v1-1074.mjs';
 
@@ -154,7 +154,7 @@ if(cloudflare){
   fs.writeFileSync(path.join(out,'_routes.json'),tamaoPagesFunctionsRouting('customer'),'utf8');
 
   if(liveRuntime){
-    if(process.env.TAMAO_STUDIO_PRIVATE_ENABLED==='1')writeStudioAccountAssets(out);
+    if(studioPrivateEnabled(process.env)&&cloudflare&&indexing)writeStudioAccountAssets(out);
     const runtimeEnv={...process.env,CHAMA_PORTAL_ROLE:'customer'};
     fs.writeFileSync(
       path.join(out,'js','runtime-config.js'),
