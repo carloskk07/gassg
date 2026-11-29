@@ -25,16 +25,16 @@ async function boundedJson(response){
   throw e;
  }finally{reader.releaseLock();}
 }
-export function createStudioPublicReader({publicKey,fetcher=fetch,timeoutMs=2500}={}){
+function createStudioPublicTransport({publicKey,fetcher=fetch,timeoutMs=2500}={}){
  if(typeof publicKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{16,200}$/.test(publicKey))throw Error('STUDIO_PUBLIC_KEY_REQUIRED');
  if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>5000)throw Error('STUDIO_TIMEOUT_INVALID');
- return async slug=>{
-  if(!publicSlug(slug))throw Error('STUDIO_SLUG_INVALID');
+ return async body=>{
+  if(!publicSlug(body.slug))throw Error('STUDIO_SLUG_INVALID');
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
    const response=await fetcher(STUDIO_PUBLIC_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey},
-    body:JSON.stringify({action:'view',slug}),signal:controller.signal,redirect:'error',cache:'no-store',credentials:'omit'});
+    body:JSON.stringify(body),signal:controller.signal,redirect:'error',cache:'no-store',credentials:'omit'});
    if(response.status!==200&&response.status!==404)throw Error('STUDIO_UPSTREAM_UNAVAILABLE');
    const value=await boundedJson(response);
    // A missing Edge Function (gateway 404) is not proof of withdrawal.
@@ -42,14 +42,32 @@ export function createStudioPublicReader({publicKey,fetcher=fetch,timeoutMs=2500
     if(value&&Object.keys(value).length===1&&value.error==='NOT_FOUND')return null;
     throw Error('STUDIO_UPSTREAM_UNAVAILABLE');
    }
-   const document=validatePublicProjection(value,slug);
-   return {source:'studio_public_v1',slug,revision:value.revision,document,indexable:false};
+   return value;
   }finally{clearTimeout(timer);}
+ };
+}
+export function createStudioPublicReader(options){
+ const transport=createStudioPublicTransport(options);
+ return async slug=>{
+  const value=await transport({action:'view',slug});
+  if(value===null)return null;
+  const document=validatePublicProjection(value,slug);
+  return {source:'studio_public_v1',slug,revision:value.revision,document,indexable:false};
+ };
+}
+export function createStudioReportWriter(options){
+ const transport=createStudioPublicTransport(options);
+ return async (slug,snapshotRevision,reason)=>{
+  const value=await transport({action:'report',slug,snapshotRevision,reason});
+  if(value===null)return null;
+  if(!value||Object.keys(value).length!==2||value.source!=='studio_report_v1'||value.accepted!==true)throw Error('STUDIO_REPORT_INVALID');
+  return true;
  };
 }
 // Used by the eventual Pages route; not registered in customer _routes.json
 // until publication/moderation, real integration and recovery gates pass.
 export function createStudioHostedRoute(options){
  const readApproved=createStudioPublicReader(options);
- return request=>hostedStudioPage(request,{readApproved});
+ const report=createStudioReportWriter(options);
+ return request=>hostedStudioPage(request,{readApproved,report});
 }
