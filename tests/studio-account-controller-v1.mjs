@@ -15,6 +15,7 @@ const c=createStudioAccountController({
   calls.push(structuredClone(body));
   if(body.action==='mine')return reply(saved);
   if(transportError){const e=transportError;transportError=null;throw e;}
+  if(body.action==='delete'){saved=null;return reply(null);}
   saved=page(body.document,body.action==='create'?1:body.expectedRevision+1);return reply(saved);
  }
 });
@@ -36,6 +37,10 @@ transportError=Object.assign(Error('conflict'),{code:'REVISION_CONFLICT',status:
 await reject(c.save({document:doc}),'REVISION_CONFLICT');
 assert.equal(c.getState().hasRetry,false);
 await c.load();
+assert.equal((await c.remove()).page,null);
+assert.equal(calls.at(-1).documentId,P);
+assert.equal(calls.at(-1).confirmDelete,true);
+await c.save({slug:'minha-pagina',document:doc});
 let release;hold={promise:new Promise(resolve=>{release=resolve;})};
 const inFlight=c.save({document:doc});
 const count=calls.length;
