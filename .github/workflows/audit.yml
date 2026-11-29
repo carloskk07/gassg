@@ -1189,6 +1189,8 @@ jobs:
         run: node tests/studio-publication-api-v1.mjs
       - name: Studio Premium candidate evidence contract (no financial writes)
         run: node tests/studio-premium-contract-v1.mjs
+      - name: Studio Premium provider evidence candidate (read-only)
+        run: node tests/studio-premium-provider-proof-v1.mjs
       - name: Public benefits-first pages and pre-opening home
         run: node tests/public-benefits-first-v1-405.mjs
       - name: Public storytelling and benefits experience V1.406
