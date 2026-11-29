@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import {execFileSync,spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {startOwnerLocalDemo} from '../scripts/owner-local-demo-server.mjs';
+
+export async function testStudioBrowser({base,anon,a,b,sql,q}){
+ assert.equal(process.env.CI,'true');assert.equal(process.env.TAMAO_DISPOSABLE_STUDIO_EDGE,'1');
+ assert.equal(base,'http://127.0.0.1:54321');
+ const chrome=execFileSync('bash',['-c','command -v google-chrome || command -v chromium || command -v chromium-browser'],{encoding:'utf8'}).trim();
+ const sdkUrl='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js';
+ const sdk=execFileSync('curl',['--fail','--silent','--show-error','--location','--retry','3','--connect-timeout','10','--max-time','60',sdkUrl],{maxBuffer:8*1024*1024,timeout:240000});
+ assert.equal('sha384-'+createHash('sha384').update(sdk).digest('base64'),'sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok');
+ const demo=await startOwnerLocalDemo({api:base,anon,customer:a,merchant:b,admin:b});
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-browser-'));
+ const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+ const child=spawn(chrome,['--headless=new','--no-sandbox','--disable-gpu','--disable-background-networking','--disable-component-update','--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--window-size=1280,900','--user-data-dir='+dir,'about:blank'],{stdio:'ignore'});
+ let ws;
+ try{
+  let target;
+  for(let i=0;i<100&&!target;i++){try{const port=fs.readFileSync(path.join(dir,'DevToolsActivePort'),'utf8').split('\n')[0];target=(await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)}).then(r=>r.json())).find(t=>t.type==='page');}catch{}if(!target)await sleep(200);}
+  assert.ok(target,'Chrome unavailable');ws=new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((ok,fail)=>{const timer=setTimeout(()=>fail(Error('CDP connection timeout')),5000);ws.addEventListener('open',()=>{clearTimeout(timer);ok();},{once:true});ws.addEventListener('error',fail,{once:true});});
+  let seq=0;const pending=new Map();
+  const send=(method,params={})=>new Promise((ok,fail)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);fail(Error('CDP timeout '+method));},30000);pending.set(id,{ok,fail,timer});ws.send(JSON.stringify({id,method,params}));});
+  ws.addEventListener('message',event=>{
+   const m=JSON.parse(String(event.data));
+   if(m.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:true}).catch(()=>{});
+   if(m.method==='Fetch.requestPaused'){
+    const req=m.params.request,url=new URL(req.url),requestId=m.params.requestId;
+    if(req.url===sdkUrl&&req.method==='GET'){void send('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript; charset=utf-8'},{name:'Access-Control-Allow-Origin',value:'*'},{name:'Cache-Control',value:'no-store'}],body:sdk.toString('base64')}).catch(()=>{});return;}
+    const allowed=url.protocol==='http:'&&url.hostname==='127.0.0.1'&&['4179','4180','4181','54321'].includes(url.port);
+    void send(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId}:{requestId,errorReason:'BlockedByClient'}).catch(()=>{});
+   }
+   const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);m.error?p.fail(Error(m.error.message)):p.ok(m.result);
+  });
+  const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true});if(r.exceptionDetails)throw Error('Studio browser evaluation failed: '+r.exceptionDetails.text);return r.result?.value;};
+  async function wait(expression,label){for(let i=0;i<240;i++){try{if(await ev(expression))return;}catch{}await sleep(250);}throw Error('Studio browser timeout '+label);}
+  const find=label=>'[...document.querySelectorAll("#studio-test-root button")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+')';
+  async function click(label){const f=find(label);await wait('!!('+f+')&&!('+f+').disabled&&!('+f+').hidden',label);await ev('('+f+').click()');}
+  const contains=t=>'document.querySelector("#studio-test-root")?.innerText.includes('+JSON.stringify(t)+')';
+  await send('Page.enable');await send('Runtime.enable');await send('Fetch.enable',{patterns:[{urlPattern:'http*://*',requestStage:'Request'}]});
+  await send('Page.navigate',{url:'http://127.0.0.1:4179/#club'});
+  await wait('typeof liveReady==="function"&&liveReady()','existing customer session');
+  assert.equal(await ev('liveRuntime.session.user.id'),a.id);
+  await ev('import("/js/studio-account-portal-candidate.js")');
+  assert.equal(await ev("(()=>{const root=document.createElement('section');root.id='studio-test-root';root.className='shell page';document.body.append(root);return tamaoStudioAccountCandidateMount(root)})()"),true);
+  await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'loaded');
+  assert.equal(await ev('document.querySelector("#studio-test-root input").value'),'Edge CI');
+  for(const width of [360,390,1280]){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});
+   await wait('innerWidth==='+width,'viewport');
+   assert.ok(await ev('document.querySelector("#studio-test-root").scrollWidth<=innerWidth+1'),'workspace overflow '+width);
+  }
+  await ev("(()=>{const e=document.querySelector('#studio-test-root select');e.value='midnight';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+  assert.equal(await ev('document.querySelector("#studio-test-root [data-theme=midnight]").style.backgroundColor'),'rgb(14, 22, 38)');
+  const title='Criação privada Chrome CI';
+  await ev("(()=>{const e=document.querySelector('#studio-test-root input');e.value="+JSON.stringify(title)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  await click('Salvar na conta');await wait(contains('Criação salva. Continua privada.'),'save confirmation');
+  assert.equal(sql("select draft->>'title' from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),title);
+  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where published_document is not null"),'0');
+  // Commit then drop the acknowledgement: retry must replay exactly one revision.
+  await ev("(()=>{const original=globalThis.chamaFetch;let dropped=false;globalThis.chamaFetch=async(input,init,...rest)=>{const res=await original(input,init,...rest);if(!dropped&&String(input).endsWith('/functions/v1/studio-private')&&JSON.parse(init?.body||'{}').action==='save'){if(!res.ok)throw Error('Local write rejected');dropped=true;throw Error('Synthetic lost ACK after commit')}return res;}})()");
+  const retryTitle='Criação com confirmação interrompida CI';
+  await ev("(()=>{const e=document.querySelector('#studio-test-root input');e.value="+JSON.stringify(retryTitle)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  await click('Salvar na conta');await wait(contains('Salvamento sem confirmação'),'lost ACK');
+  assert.equal(await ev('document.querySelector("#studio-test-root input").disabled'),true);
+  const revision=sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid");
+  assert.equal(sql("select draft->>'title' from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),retryTitle);
+  await click('Tentar o mesmo salvamento');await wait(contains('Criação salva. Continua privada.'),'exact replay');
+  assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),revision);
+  assert.equal(await ev('document.querySelector("#studio-test-root input").disabled'),false);
+  await ev('tamaoStudioAccountCandidateClose()');
+  assert.equal(await ev('document.querySelector("#studio-test-root").childElementCount'),0);
+  console.log('STUDIO_PRIVATE_BROWSER_OK: actual existing customer session, Chrome workspace, real Edge save, private persisted document, responsive widths, teardown');
+ }finally{ws?.close();child.kill('SIGTERM');await Promise.race([new Promise(ok=>child.once('exit',ok)),sleep(2000)]);if(child.exitCode===null)child.kill('SIGKILL');await demo.close();fs.rmSync(dir,{recursive:true,force:true});}
+}
