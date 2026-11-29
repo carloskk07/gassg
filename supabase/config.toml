@@ -151,3 +151,7 @@ verify_jwt = false
 # and a server-side rate limit. The privileged database RPC stays service-only.
 [functions.operator-public-identity]
 verify_jwt = false
+
+# Studio private v1 — bearer checked via Auth.getUser inside the function.
+[functions.studio-private]
+verify_jwt = false
