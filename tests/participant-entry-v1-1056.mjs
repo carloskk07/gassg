@@ -28,7 +28,7 @@ assert.equal((menu.match(/class="tamao-account-entry(?: tamao-account-entry-prim
 assert.doesNotMatch(menu,/admin\.tamao\.com\.br|Administraç|superadmin|painel administrativo/i,
  'Admin não deve estar na navegação pública');
 assert.match(core,/accountAccess=adminPortal\|\|merchantPortal\|\|testDemo\?'':/);
-assert.match(bootstrap,/'privacy','terms'\]\.includes\(page\)/);
+assert.match(bootstrap,/'privacy','terms','studio'\]\.includes\(page\)/);
 assert.match(css,/@media\(max-width:759px\)/);
 assert.match(css,/@media\(max-width:390px\)/);
 assert.match(css,/tamao-account-entry:focus-visible/);
