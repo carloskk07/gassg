@@ -1,0 +1,45 @@
+\set ON_ERROR_STOP on
+begin;
+\ir ../../scripts/studio-premium-ledger-candidate.sql
+\ir ../../scripts/studio-extra-projects-candidate.sql
+do $test$
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; p uuid:=gen_random_uuid(); k uuid:=gen_random_uuid(); sk uuid:=gen_random_uuid(); dk uuid:=gen_random_uuid(); x uuid;
+ doc jsonb:='{"version":1,"theme":"forest","title":"Projeto adicional CI","subtitle":"","blocks":[]}'::jsonb;
+ newer jsonb:='{"version":1,"theme":"ocean","title":"Atualizado CI","subtitle":"","blocks":[]}'::jsonb;
+ v jsonb; fn regprocedure;
+begin
+ if not (select relrowsecurity from pg_class where oid='public.studio_extra_projects_candidate_v1'::regclass) or has_table_privilege('anon','public.studio_extra_projects_candidate_v1','SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('authenticated','public.studio_extra_projects_candidate_v1','SELECT,INSERT,UPDATE,DELETE') then raise exception 'EXTRA_RLS_ACL';end if;
+ for fn in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname like 'studio_extra_%_candidate_v1' loop
+  if has_function_privilege('anon',fn::oid,'EXECUTE') or has_function_privilege('authenticated',fn::oid,'EXECUTE') or not has_function_privilege('service_role',fn::oid,'EXECUTE') then raise exception 'EXTRA_RPC_ACL';end if;
+ end loop;
+ insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
+ select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b]) uid;
+ insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days) values(f,'studio_extra_projects','fixture-v1','fixture-terms',1990,30);
+ update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true;
+ execute 'set local role service_role';
+ begin perform public.studio_extra_write_candidate_v1(a,p,'create',k,null,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_ACCESS_REQUIRED' then raise;end if;end;
+ o:=public.studio_premium_intent_candidate_v1(a,gen_random_uuid(),f,'fixture-terms');
+ perform public.studio_premium_apply_candidate_v1(o,a,'fixture-pay','fixture-event','deliver',1990);
+ v:=public.studio_extra_write_candidate_v1(a,p,'create',k,null,doc);
+ if v->'draft'<>doc or (v->>'revision')::bigint<>1 or public.studio_extra_write_candidate_v1(a,p,'create',k,null,doc)<>v then raise exception 'EXTRA_CREATE_REPLAY';end if;
+ if public.studio_extra_read_candidate_v1(b,p) is not null or public.studio_extra_list_candidate_v1(b)<>'[]'::jsonb then raise exception 'EXTRA_OWNER_ISOLATION';end if;
+ begin perform public.studio_extra_write_candidate_v1(b,p,'save',gen_random_uuid(),1,newer);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_NOT_FOUND' then raise;end if;end;
+ v:=public.studio_extra_write_candidate_v1(a,p,'save',sk,1,newer);
+ if v->'draft'<>newer or (v->>'revision')::bigint<>2 or public.studio_extra_write_candidate_v1(a,p,'save',sk,1,newer)<>v then raise exception 'EXTRA_SAVE_REPLAY';end if;
+ begin perform public.studio_extra_write_candidate_v1(a,p,'save',gen_random_uuid(),1,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_REVISION_CONFLICT' then raise;end if;end;
+ for i in 1..3 loop
+  x:=gen_random_uuid();perform public.studio_extra_write_candidate_v1(a,x,'create',gen_random_uuid(),null,doc);
+ end loop;
+ if jsonb_array_length(public.studio_extra_list_candidate_v1(a))<>4 then raise exception 'EXTRA_CAP_COUNT';end if;
+ begin perform public.studio_extra_write_candidate_v1(a,gen_random_uuid(),'create',gen_random_uuid(),null,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_CAPACITY' then raise;end if;end;
+ perform public.studio_premium_apply_candidate_v1(o,a,'fixture-pay','fixture-refund','reverse',1990);
+ if public.studio_extra_read_candidate_v1(a,p)->'draft'<>newer then raise exception 'EXTRA_CONTENT_LOST';end if;
+ begin perform public.studio_extra_write_candidate_v1(a,p,'save',gen_random_uuid(),2,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_ACCESS_REQUIRED' then raise;end if;end;
+ if public.studio_extra_write_candidate_v1(a,p,'delete',dk,2,null) is not null or public.studio_extra_write_candidate_v1(a,p,'delete',dk,2,null) is not null or public.studio_extra_read_candidate_v1(a,p) is not null then raise exception 'EXTRA_DELETE_REPLAY';end if;
+ if exists(select 1 from public.studio_extra_projects_candidate_v1 where id=p and draft is not null) then raise exception 'EXTRA_DELETED_CONTENT_RETAINED';end if;
+ begin perform public.studio_extra_write_candidate_v1(a,p,'create',k,null,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_EXISTS' then raise;end if;end;
+ if exists(select 1 from public.studio_personal_drafts_v1 where owner_id in(a,b)) then raise exception 'FREE_PROJECT_MUTATED';end if;
+ execute 'reset role';
+ raise notice 'STUDIO_EXTRA_PROJECTS_CANDIDATE_OK: real private persistence, entitlement gate, owner scope, revision and replay, bounded capacity, refund blocks writes without content loss, delete after refund';
+end $test$;
+rollback;
