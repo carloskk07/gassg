@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {writeStudioAccountAssets} from './build-studio-account-assets.mjs';
 // Only the disposable CI runner admits loopback. Production uses the committed
 // Edge files and migration unchanged; the source mirrors are byte-checked here.
@@ -26,5 +27,16 @@ const canonical=fs.readdirSync(migrations).filter(n=>/^\d{14}_studio_private_v1\
 assert.deepEqual(canonical,['20261129162159_studio_private_v1.sql']);
 assert.equal(fs.readFileSync(path.join(migrations,canonical[0]),'utf8'),fs.readFileSync('scripts/studio-private-drafts-candidate.sql','utf8'));
 console.log('STUDIO_CANONICAL_MIGRATION='+canonical[0]);
+// Generate the hosted-public candidate migration only in disposable CI.
+let reviews=fs.readdirSync(migrations).filter(n=>/^\d{14}_studio_publication_v1\.sql$/.test(n));
+if(!reviews.length){
+ execFileSync('supabase',['migration','new','studio_publication_v1'],{stdio:'inherit',timeout:30000});
+ reviews=fs.readdirSync(migrations).filter(n=>/^\d{14}_studio_publication_v1\.sql$/.test(n));
+ assert.equal(reviews.length,1);
+ fs.copyFileSync('scripts/studio-publication-reviews-candidate.sql',path.join(migrations,reviews[0]));
+}
+assert.equal(reviews.length,1);
+assert.equal(fs.readFileSync(path.join(migrations,reviews[0]),'utf8'),fs.readFileSync('scripts/studio-publication-reviews-candidate.sql','utf8'));
+console.log('STUDIO_PUBLICATION_MIGRATION='+reviews[0]);
 writeStudioAccountAssets('.');
 console.log('STUDIO_EDGE_STAGED_LOCAL_ONLY');
