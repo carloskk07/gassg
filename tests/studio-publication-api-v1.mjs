@@ -10,10 +10,13 @@ const handler=createStudioPublicationHandler({
  quota:async who=>{calls.push(['quota',who]);if(quotaDenied)throw Error('PRIVATE');},
  validPublicKey:k=>k==='publishable',
  publicQuota:async()=>{calls.push(['publicQuota']);if(quotaDenied)throw Error('PRIVATE');},
+ reportQuota:async()=>{calls.push(['reportQuota']);},
+ report:async(slug,revision,reason)=>{calls.push(['report',slug,revision,reason]);return {source:'studio_report_v1',accepted:true};},
+ readReports:async who=>{if(who!==m)studioPublicationRpcError({code:'42501',message:'ADMIN_ACCESS_DENIED'});return [{documentId:id,slug,revision:3,snapshotRevision:1,document,submittedAt:'2026-11-29T00:00:00Z',reasons:['privacy']}];},
  readOwner:async who=>{calls.push(['mine',who]);return row();},
  readPublic:async s=>{calls.push(['view',s]);return view;},
  readQueue:async who=>{calls.push(['queue',who]);if(who!==m)studioPublicationRpcError({code:'42501',message:'ADMIN_ACCESS_DENIED'});return [{documentId:id,slug,revision:2,snapshotRevision:1,document,submittedAt:'2026-11-29T00:00:00Z'}];},
- change:async x=>{calls.push(['change',x]);if(['approve','reject','block'].includes(x.p_action)&&x.p_actor!==m)studioPublicationRpcError({code:'42501',message:'ADMIN_ACCESS_DENIED'});return row(x.p_action==='submit'?'pending':x.p_action==='approve'?'approved':x.p_action==='reject'?'rejected':x.p_action==='block'?'blocked':'withdrawn',x.p_expected+1,x.p_action==='submit'?x.p_expected:x.p_action==='approve'?x.p_snapshot_revision:null);}
+ change:async x=>{calls.push(['change',x]);if(['approve','reject','block','dismiss_reports'].includes(x.p_action)&&x.p_actor!==m)studioPublicationRpcError({code:'42501',message:'ADMIN_ACCESS_DENIED'});return row(x.p_action==='submit'?'pending':['approve','dismiss_reports'].includes(x.p_action)?'approved':x.p_action==='reject'?'rejected':x.p_action==='block'?'blocked':'withdrawn',x.p_expected+1,x.p_action==='submit'?x.p_expected:['approve','dismiss_reports'].includes(x.p_action)?x.p_snapshot_revision:null);}
 });
 async function post(body,{token='owner',origin='https://tamao.com.br',key='publishable'}={}){
  const headers={'Content-Type':'application/json',apikey:key};if(origin)headers.Origin=origin;if(token)headers.Authorization='Bearer '+token;
@@ -54,6 +57,18 @@ assert.equal((await post({action:'mine'},publicOptions)).status,400);
 assert.equal((await post({action:'view',slug,owner_id:a},publicOptions)).status,400);
 view={...view,owner_id:a};assert.equal((await post({action:'view',slug},publicOptions)).status,503);
 view=null;assert.equal((await post({action:'view',slug},publicOptions)).status,404);
+const reportBody={action:'report',slug,snapshotRevision:1,reason:'privacy'};
+assert.deepEqual((await post(reportBody,publicOptions)).data,{source:'studio_report_v1',accepted:true});
+assert.deepEqual(calls.slice(-3),[['publicQuota'],['reportQuota'],['report',slug,1,'privacy']]);
+assert.equal((await post({...reportBody,reason:'arbitrary text'},publicOptions)).status,400);
+assert.equal((await post({...reportBody,email:'private@example.com'},publicOptions)).status,400);
+assert.equal((await post({...reportBody,snapshotRevision:0},publicOptions)).status,400);
+assert.equal((await post({action:'reports'},publicOptions)).status,400);
+assert.equal((await post({action:'reports'},{origin:'https://admin.tamao.com.br'})).status,403);
+assert.equal((await post({action:'reports'},{token:'admin',origin:'https://admin.tamao.com.br'})).data.items[0].reasons[0],'privacy');
+const dismiss={action:'dismiss_reports',documentId:id,requestId:key,expectedRevision:3,snapshotRevision:1};
+assert.equal((await post(dismiss,{origin:'https://admin.tamao.com.br'})).status,403);
+assert.equal((await post(dismiss,{token:'admin',origin:'https://admin.tamao.com.br'})).data.publication.status,'approved');
 quotaDenied=true;assert.equal((await post({action:'view',slug},publicOptions)).status,503);
 assert.equal((await post({action:'mine'})).status,503);
 console.log('STUDIO_PUBLICATION_API_OK: owner/auth scope, administrative origin and RPC authority, exact bodies, consent, projection, public quota and failure closed');
