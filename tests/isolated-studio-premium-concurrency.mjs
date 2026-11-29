@@ -1,0 +1,61 @@
+// Only the ephemeral CI PostgreSQL cluster; no production connection string.
+import assert from 'node:assert/strict';
+import {execFileSync,spawn} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+assert.equal(process.env.CI,'true');
+assert.equal(process.env.TAMAO_DISPOSABLE_PREMIUM_LEDGER,'1');
+const db='studio_premium_ci_'+randomUUID().replaceAll('-','');
+const params=database=>['--host=127.0.0.1','--port=54322','--username=postgres','--dbname='+database,'--no-psqlrc','-v','ON_ERROR_STOP=1','-qAt'];
+const env={...process.env,PGPASSWORD:'postgres',PGOPTIONS:'-c statement_timeout=15000'};
+const run=(sql,database=db)=>execFileSync('psql',[...params(database),'-c',sql],{encoding:'utf8',env,timeout:20000}).trim();
+const concurrent=sql=>new Promise((resolve,reject)=>{
+ const child=spawn('psql',[...params(db),'-c',sql],{env,stdio:['ignore','pipe','pipe']});
+ let out='',err='';
+ const timer=setTimeout(()=>{child.kill('SIGKILL');reject(Error('Concurrent psql timeout'));},22000);
+ child.stdout.on('data',v=>out+=v);child.stderr.on('data',v=>err+=v);
+ child.on('error',e=>{clearTimeout(timer);reject(e);});
+ child.on('close',code=>{clearTimeout(timer);resolve({code,out:out.trim(),err:err.trim()});});
+});
+const q=x=>"'"+x+"'";
+const owner=randomUUID(),other=randomUUID(),offer=randomUUID(),key=randomUUID();
+const intent=(o,k)=>'select public.studio_premium_intent_candidate_v1('+[o,k,offer,'fixture-terms'].map(q).join(',')+')';
+const event=(order,o,p,e,action,cents)=>'select public.studio_premium_apply_candidate_v1('+[order,o,p,e,action].map(q).join(',')+','+cents+')';
+const tx=sql=>'begin; set local role service_role; '+sql+'; select pg_sleep(0.2); commit;';
+const scalar=sql=>run(sql);
+let created=false;
+try{
+ run('create database '+db,'postgres');created=true;
+ run('create schema auth; create table auth.users(id uuid primary key);');
+ execFileSync('psql',[...params(db),'-f',fileURLToPath(new URL('../scripts/studio-premium-ledger-candidate.sql',import.meta.url))],{env,timeout:20000,stdio:'pipe'});
+ run("insert into auth.users values ("+q(owner)+"),("+q(other)+"); insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days) values("+q(offer)+",'studio_extra_projects','fixture','fixture-terms',1000,30); update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true;");
+ const intents=await Promise.all([concurrent(tx(intent(owner,key))),concurrent(tx(intent(owner,key)))]);
+ assert.ok(intents.every(x=>x.code===0),JSON.stringify(intents));
+ const order=intents[0].out.trim();assert.match(order,/^[0-9a-f-]{36}$/);assert.equal(intents[1].out.trim(),order);
+ assert.equal(scalar('select count(*) from public.studio_premium_orders_candidate_v1'),'1');
+ const first=event(order,owner,'pay-first','event-first','deliver',1000);
+ const replay=await Promise.all([concurrent(tx(first)),concurrent(tx(first))]);
+ assert.ok(replay.every(x=>x.code===0),JSON.stringify(replay));
+ assert.deepEqual(replay.map(x=>x.out.trim()).sort(),['applied','replayed']);
+ assert.equal(scalar('select count(*) from public.studio_premium_grants_candidate_v1'),'1');
+ assert.equal(scalar('select count(*) from public.studio_premium_events_candidate_v1'),'1');
+ const o2=scalar('set role service_role; '+intent(owner,randomUUID())),o3=scalar('set role service_role; '+intent(other,randomUUID()));
+ const samePayment=await Promise.all([concurrent(tx(event(o2,owner,'pay-race','event-race-a','deliver',1000))),concurrent(tx(event(o3,other,'pay-race','event-race-b','deliver',1000)))]);
+ assert.equal(samePayment.filter(x=>x.code===0).length,1);
+ assert.match(samePayment.find(x=>x.code!==0).err,/duplicate key value violates unique constraint/);
+ assert.equal(scalar("select count(*) from public.studio_premium_grants_candidate_v1 where provider_payment_id='pay-race'"),'1');
+ assert.equal(scalar("select count(*) from public.studio_premium_events_candidate_v1 where provider_payment_id='pay-race'"),'1');
+ const o4=scalar('set role service_role; '+intent(owner,randomUUID())),o5=scalar('set role service_role; '+intent(other,randomUUID()));
+ const sameEvent=await Promise.all([concurrent(tx(event(o4,owner,'pay-a','same-event','deliver',1000))),concurrent(tx(event(o5,other,'pay-b','same-event','deliver',1000)))]);
+ assert.equal(sameEvent.filter(x=>x.code===0).length,1);
+ assert.equal(scalar("select count(*) from public.studio_premium_events_candidate_v1 where event_id='same-event'"),'1');
+ assert.equal(scalar("select count(*) from public.studio_premium_grants_candidate_v1 where provider_payment_id in ('pay-a','pay-b')"),'1');
+ const o6=scalar('set role service_role; '+intent(owner,randomUUID()));
+ const collision=await Promise.all([concurrent(tx(event(o6,owner,'pay-final','event-deliver','deliver',1000))),concurrent(tx(event(o6,owner,'pay-final','event-refund','reverse',1000)))]);
+ assert.equal(collision[1].code,0,JSON.stringify(collision));
+ if(collision[0].code!==0)assert.match(collision[0].err,/PREMIUM_ALREADY_DELIVERED/);
+ assert.equal(scalar("select state||':'||reversed_cents from public.studio_premium_grants_candidate_v1 where order_id="+q(o6)),'revoked:1000');
+ console.log('STUDIO_PREMIUM_CONCURRENCY_OK: two connections, exact intent/event replay, cross-order payment/event collision rollback, delivery/refund race terminal reversal');
+}finally{
+ if(created)run('drop database '+db,'postgres');
+}
