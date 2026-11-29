@@ -119,17 +119,20 @@ end
 $$;
 revoke all on function public.studio_draft_change_v1(uuid,uuid,text,uuid,bigint,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.studio_draft_change_v1(uuid,uuid,text,uuid,bigint,jsonb) to service_role;
--- Keep backup permission limited to reading. Existing backup login is optional
--- in disposable test stacks; no new login, password or BYPASSRLS is created.
+-- Both deployed backup readers already have BYPASSRLS. Do not create
+-- roles, policies referencing environment-specific roles, or new BYPASSRLS.
+-- Role-independent policies/catalog remain restorable with --no-owner --no-acl.
 do $backup$
+declare reader text;
 begin
- if exists(select 1 from pg_catalog.pg_roles where rolname='tamao_backup') then
-  grant select on public.studio_personal_drafts_v1 to tamao_backup;
-  create policy studio_drafts_backup_read on public.studio_personal_drafts_v1 for select to tamao_backup using (true);
-  revoke insert,update,delete,truncate,references,trigger on public.studio_personal_drafts_v1 from tamao_backup;
-  revoke execute on function public.studio_draft_owner_v1(uuid) from tamao_backup;
-  revoke execute on function public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean) from tamao_backup;
-  revoke execute on function public.studio_draft_change_v1(uuid,uuid,text,uuid,bigint,jsonb) from tamao_backup;
- end if;
+ foreach reader in array array['tamao_backup','supabase_read_only_user'] loop
+  if exists(select 1 from pg_catalog.pg_roles where rolname=reader) then
+   execute format('grant select on public.studio_personal_drafts_v1 to %I',reader);
+   execute format('revoke insert,update,delete,truncate,references,trigger on public.studio_personal_drafts_v1 from %I',reader);
+   execute format('revoke execute on function public.studio_draft_owner_v1(uuid) from %I',reader);
+   execute format('revoke execute on function public.studio_draft_write_v1(uuid,text,uuid,bigint,text,jsonb,boolean) from %I',reader);
+   execute format('revoke execute on function public.studio_draft_change_v1(uuid,uuid,text,uuid,bigint,jsonb) from %I',reader);
+  end if;
+ end loop;
 end
 $backup$;
