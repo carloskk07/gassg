@@ -30,6 +30,7 @@ on:
       - 'css/**'
       - 'assets/**'
       - 'scripts/build-studio-tool-pages.mjs'
+      - 'scripts/studio-card-tool.mjs'
       - 'tests/studio-qr-browser.mjs'
       - 'js/qr-generator.js'
       - 'scripts/build-public-site.mjs'
