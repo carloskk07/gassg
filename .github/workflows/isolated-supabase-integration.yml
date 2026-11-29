@@ -418,6 +418,9 @@ jobs:
       - name: Studio private draft persistence candidate — disposable rollback only
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-private-drafts-candidate.sql
+      - name: Studio publication and moderation transaction — disposable rollback only
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-publication-reviews-candidate.sql
       - name: Studio private API — real local Auth, RPC, quota and concurrent revisions
         env:
           TAMAO_DISPOSABLE_STUDIO_CANDIDATE: '1'
