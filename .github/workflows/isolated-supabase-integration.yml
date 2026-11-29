@@ -424,6 +424,10 @@ jobs:
       - name: Studio Premium ledger candidate — disposable rollback only
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-premium-ledger-candidate.sql
+      - name: Studio Premium ledger — independent concurrent connections in disposable database
+        env:
+          TAMAO_DISPOSABLE_PREMIUM_LEDGER: '1'
+        run: node tests/isolated-studio-premium-concurrency.mjs
       - name: Studio private API — real local Auth, RPC, quota and concurrent revisions
         env:
           TAMAO_DISPOSABLE_STUDIO_CANDIDATE: '1'
