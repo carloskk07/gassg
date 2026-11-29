@@ -41,7 +41,10 @@ export function createStudioPublicationHandler({authenticate,quota,publicQuota,v
    // No arbitrary browser origin, no client-supplied actor and no direct RPC.
    const token=req.headers.get('Authorization')||'';
    const key=req.headers.get('apikey')||'';
-   if(!token){
+   // The gateway may synthesize a Bearer token from the public API key.
+   // Only exact configured public keys qualify; no decoded/unverified JWT claims.
+   const publicBearer=token.startsWith('Bearer ')&&validPublicKey(token.slice(7));
+   if(!token||publicBearer){
     if(!validPublicKey(key))fail('LOGIN_REQUIRED',401);
     // A fixed server-side quota is required even if network headers are spoofed.
     await publicQuota(req);
