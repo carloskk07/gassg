@@ -14,6 +14,8 @@
   epoch++;current?.dispose();current=null;
  }
  globalThis.tamaoStudioAccountCandidateClose=close;
+ globalThis.tamaoStudioAccountHasUnsaved=()=>current?.hasUnsaved()===true;
+ globalThis.tamaoStudioAccountSync=()=>current?.sync();
  globalThis.tamaoStudioAccountCandidateMount=async root=>{
   close();const lease=epoch;
   if(!root||!valid())throw Error('STUDIO_ACCOUNT_UNAVAILABLE');
