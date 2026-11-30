@@ -63,6 +63,10 @@ jobs:
         env:
           TAMAO_DISPOSABLE_STUDIO_EDGE: '1'
         run: node scripts/stage-studio-private-edge-local.mjs
+      - name: Stage additional Studio Edge only in disposable checkout
+        env:
+          TAMAO_DISPOSABLE_EXTRA_EDGE: '1'
+        run: node scripts/stage-studio-extra-edge-local.mjs
       - name: Boot ephemeral Postgres using canonical baseline followed by migrations
         run: |
           # This project predates migration-managed bootstrap. The repo's
@@ -443,6 +447,10 @@ jobs:
         env:
           TAMAO_DISPOSABLE_STUDIO_EDGE: '1'
         run: node tests/isolated-studio-publication-edge.mjs
+      - name: Studio Premium extra projects — real disposable Auth Edge and receipt revocation
+        env:
+          TAMAO_DISPOSABLE_EXTRA_EDGE: '1'
+        run: node tests/isolated-studio-extra-edge-candidate.mjs
       - name: Destroy disposable local containers even on test failure
         if: always()
         run: supabase stop --no-backup || true

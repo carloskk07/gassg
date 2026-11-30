@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+assert.equal(process.env.CI,'true');
+assert.equal(process.env.TAMAO_DISPOSABLE_EXTRA_EDGE,'1');
+assert.equal(process.env.SUPABASE_ACCESS_TOKEN||'','');
+assert.equal(process.env.SUPABASE_DB_PASSWORD||'','');
+const vars=Object.fromEntries(execFileSync('supabase',['status','-o','env'],{encoding:'utf8',timeout:30000}).split('\n').map(l=>{const m=l.match(/^([A-Z_]+)=(.*)$/);return m?[m[1],m[2].replace(/^["']|["']$/g,'')]:null}).filter(Boolean));
+const base=(vars.API_URL||vars.SUPABASE_URL||'').replace(/\/$/,'');
+const anon=vars.ANON_KEY||vars.SUPABASE_ANON_KEY||'',service=vars.SERVICE_ROLE_KEY||vars.SUPABASE_SERVICE_ROLE_KEY||'';
+assert.match(base,/^http:\/\/(?:127\.0\.0\.1|localhost):54321$/);assert.ok(anon.length>25&&service.length>25);
+const psql=args=>execFileSync('psql',['--host=127.0.0.1','--port=54322','--username=postgres','--dbname=postgres','--no-psqlrc','--set=ON_ERROR_STOP=1','--tuples-only','--no-align','--quiet',...args],{encoding:'utf8',env:{...process.env,PGPASSWORD:'postgres'},timeout:45000}).trim();
+const sql=s=>psql(['--command='+s]);
+const q=s=>"'"+String(s).replaceAll("'","''")+"'";
+async function http(path,{key=anon,token,body,method='POST',origin}={}){
+ const headers={apikey:key,'Content-Type':'application/json'};
+ if(token)headers.Authorization='Bearer '+token;if(origin)headers.Origin=origin;
+ const res=await fetch(base+path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(30000)});
+ return {status:res.status,data:await res.json().catch(()=>null),cache:res.headers.get('cache-control')};
+}
+async function rpc(name,args){const r=await http('/rest/v1/rpc/'+name,{key:service,token:service,body:args});assert.equal(r.status,200,'local RPC '+name);return r.data;}
+async function actor(){
+ const email='studio-extra-ci-'+randomUUID()+'@example.org',password='Local!'+randomUUID();
+ const created=await http('/auth/v1/admin/users',{key:service,token:service,body:{email,password,email_confirm:true}});
+ assert.ok([200,201].includes(created.status),'create disposable identity');
+ const login=await http('/auth/v1/token?grant_type=password',{body:{email,password}});assert.equal(login.status,200);
+ return {id:created.data.id,token:login.data.access_token};
+}
+const doc={version:1,theme:'forest',title:'Projeto privado CI',subtitle:'',blocks:[]};
+const edge=(actor,body,origin='https://tamao.com.br')=>http('/functions/v1/studio-extra-candidate',{token:actor?.token,body,origin});
+assert.equal(sql("select to_regclass('public.studio_extra_projects_candidate_v1') is null"),'t');
+psql(['--single-transaction','-f','scripts/studio-premium-ledger-candidate.sql','-f','scripts/studio-premium-receipt-bridge-candidate.sql','-f','scripts/studio-extra-projects-candidate.sql']);
+sql("notify pgrst, 'reload schema'");
+const a=await actor(),b=await actor();
+let ready=false;
+for(let i=0;i<30;i++){
+ const r=await http('/rest/v1/rpc/studio_extra_list_candidate_v1',{key:service,token:service,body:{p_owner:a.id}});
+ if(r.status===200){ready=true;break;}await new Promise(ok=>setTimeout(ok,500));
+}
+assert.ok(ready,'disposable PostgREST schema not ready');
+assert.equal((await edge(null,{action:'list'})).status,401);
+assert.equal((await edge({token:'invalid-token'},{action:'list'})).status,401);
+assert.equal((await edge(a,{action:'list'},'https://evil.example')).status,403);
+const empty=await edge(a,{action:'list'});assert.equal(empty.status,200);assert.equal(empty.cache,'private, no-store');assert.deepEqual(empty.data.projects,[]);
+const id=randomUUID(),create={action:'create',projectId:id,requestId:randomUUID(),document:doc};
+assert.equal((await edge(a,create)).status,403);
+const offer=randomUUID();
+sql("insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days) values("+q(offer)+",'studio_extra_projects','fixture-edge','fixture-terms',1990,30); update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true");
+const order=await rpc('studio_premium_intent_candidate_v1',{p_owner:a.id,p_key:randomUUID(),p_offer:offer,p_terms:'fixture-terms'});
+const ref=await rpc('studio_premium_anchor_candidate_v1',{p_order:order,p_owner:a.id,p_seller:'123456789'});
+const paidAt=sql("select clock_timestamp()");
+const evidence={p_order:order,p_owner:a.id,p_reference:ref,p_seller:'123456789',p_payment:'1234567890',p_event:'a'.repeat(64),p_currency:'BRL',p_amount:1990,p_status:'confirmed',p_reversed:0,p_disputed:false,p_confirmed:paidAt};
+assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',evidence),'confirmed');
+assert.equal((await edge(a,create)).status,403,'receipt alone must not grant access');
+// Synthetic independently delivered grant only, not a real payment.
+assert.equal(await rpc('studio_premium_apply_candidate_v1',{p_order:order,p_owner:a.id,p_payment:'1234567890',p_event:'fixture-edge-delivery',p_action:'deliver',p_amount:1990}),'applied');
+const first=await edge(a,create);assert.equal(first.status,200);assert.equal(first.data.project.revision,1);assert.deepEqual(await edge(a,create),first);
+assert.deepEqual((await edge(b,{action:'list'})).data.projects,[]);
+assert.equal((await edge(b,{action:'read',projectId:id})).status,404);
+assert.equal((await edge(a,{action:'list',ownerId:b.id})).status,400);
+const save=title=>({action:'save',projectId:id,requestId:randomUUID(),expectedRevision:1,document:{...doc,title}});
+assert.equal((await edge(b,save('Outro titular'))).status,404);
+const race=await Promise.all([edge(a,save('A')),edge(a,save('B'))]);assert.deepEqual(race.map(x=>x.status).sort((x,y)=>x-y),[200,409]);
+const saved=await edge(a,{action:'read',projectId:id});assert.equal(saved.status,200);assert.equal(saved.data.project.revision,2);
+assert.equal(Object.hasOwn(saved.data.project,'owner_id'),false);
+const unauthorized=await http('/rest/v1/rpc/studio_extra_list_candidate_v1',{token:b.token,body:{p_owner:a.id}});
+assert.ok([401,403,404].includes(unauthorized.status),'direct browser RPC denied');
+assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'b'.repeat(64),p_status:'refunded',p_reversed:1990}),'revoked');
+assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'c'.repeat(64)}),'revoked');
+assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
+assert.equal((await edge(a,{...save('Bloqueado'),expectedRevision:2})).status,403);
+assert.equal((await edge(a,{...create,projectId:randomUUID(),requestId:randomUUID()})).status,403);
+const del={action:'delete',projectId:id,requestId:randomUUID(),expectedRevision:2,confirmDelete:true};
+assert.equal((await edge(a,{...del,confirmDelete:false})).status,400);
+assert.equal((await edge(b,del)).status,404);
+assert.deepEqual((await edge(a,del)).data.project,null);
+assert.deepEqual((await edge(a,del)).data.project,null);
+assert.equal((await edge(a,{action:'read',projectId:id})).status,404);
+assert.deepEqual((await edge(a,{action:'list'})).data.projects,[]);
+assert.equal(sql("select count(*) from public.studio_extra_projects_candidate_v1 where id="+q(id)+" and deleted and draft is null"),'1');
+console.log('STUDIO_EXTRA_REAL_EDGE_CANDIDATE_OK: real local Auth and gateway, private RPC ACL, receipt gate, concurrent revision, refund read-only, stale approval denied, delete replay');
+// Entire stack is destroyed by the always-run CI teardown. Financial test
+// records have restrictive FKs, so no production-style user cleanup here.
