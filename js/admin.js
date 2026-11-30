@@ -6072,14 +6072,14 @@ function adminFinanceWorkflowDirectory(){
     const action=e.task?"adminOpenTask('"+e.task+"')":"adminSetFinanceWorkspace('"+e.workspace+"')";
     return '<button type="button" class="admin-finance-area" onclick="'+action+'"><strong>'+esc(e.title)+'</strong><small>'+esc(e.detail)+'</small></button>';
   }).join('');
-  return '<section class="section" aria-label="Mapa da controladoria"><div class="section-head"><div>'+
-    '<span class="section-kicker">ERP • CONTROLADORIA INTEGRADA</span><h2>Todos os caminhos do financeiro</h2>'+
+  return '<section class="section" aria-label="Mapa da controladoria"><details id="admin-finance-related-areas" class="admin-finance-related-areas"><summary>Outras áreas e integrações financeiras</summary><div class="section-head"><div>'+
+    '<span class="section-kicker">ERP • CONTROLADORIA INTEGRADA</span><h2>Controles relacionados</h2>'+
     '<p>Acesse os controles oficiais existentes, sem cadastrar valores novamente nem misturar fontes financeiras.</p></div></div>'+
     '<div class="admin-finance-areas" role="group" aria-label="Áreas financeiras integradas">'+cards+'</div>'+
     '<details><summary>O que ainda não é um demonstrativo contábil completo?</summary>'+
     '<p>Os controles atuais distinguem taxas geradas, cobranças, créditos, benefícios, aportes e despesas de divulgação declaradas. Uma despesa declarada não comprova liquidação bancária.</p>'+
     '<p>Saldo bancário livre, despesas gerais, impostos e lucro líquido exigem fontes completas e conciliação próprias. Nenhum desses totais deve ser inferido somando os indicadores parciais deste painel.</p>'+
-    '</details></section>';
+    '</details></details></section>';
 }
 
 function adminFinanceManagementSnapshot(d){
@@ -8813,9 +8813,9 @@ function adminFinanceWorkspaceNav(){
  const superadmin=adminCurrentRole()==='superadmin';
  const visible=ADMIN_FINANCE_WORKSPACES.filter(item=>
   !['lab','homologation','operator'].includes(item.id)||superadmin);
- const primary=['summary','homologation','billing','reconciliation','operator','expenses']
+ const primary=['summary','billing','reconciliation','expenses','homologation']
   .map(id=>visible.find(item=>item.id===id)).filter(Boolean);
- const advanced=['policy','lab']
+ const advanced=['policy','operator','lab']
   .map(id=>visible.find(item=>item.id===id)).filter(Boolean);
  const actor=String(adminRuntime.session?.user?.id||'');
  const real=adminRuntime.financeReal;
@@ -8836,8 +8836,8 @@ function adminFinanceWorkspaceNav(){
   </button>`;
  return `<section class='admin-finance-workspace-nav' aria-label='Navegação interna do Financeiro'>
    <div class='section-head'><div><span class='section-kicker'>CENTRAL FINANCEIRA</span>
-    <h2>Encontre o que precisa</h2>
-    <p>Escolha uma tarefa. Consultar pagamentos não emite novo Pix.</p></div></div>
+    <h2>Gestão financeira</h2>
+    <p>Área atual: <strong>${esc(visible.find(item=>item.id===selected)?.label||'Início')}</strong>. Consultas não emitem novo Pix.</p></div></div>
    ${superadmin?`<div class='admin-finance-shortcut'>
      <div><strong>${unsettled?'Pix já pago: conferir valor líquido':
        covered?'Pix já pago: cupons financiados':'Consultar pagamento de cupons'}</strong>
@@ -8846,7 +8846,7 @@ function adminFinanceWorkspaceNav(){
        'Consulte a fatura e os cupons da sua conta, sem emitir outra cobrança.'}</p></div>
      <button type='button' class='secondary' onclick='adminFinanceOpenCouponReview()'>${unsettled?'Continuar conferência':covered?'Ver recibo e benefícios':'Abrir cupons pagos'}</button>
     </div>`:''}
-   <nav class='admin-finance-areas admin-finance-primary ${superadmin?'has-operator':''}' aria-label='Tarefas principais do Financeiro'>
+   <nav class='admin-finance-areas admin-finance-primary admin-finance-focus-primary' aria-label='Tarefas principais do Financeiro'>
     ${primary.map(button).join('')}
    </nav>
    ${advanced.length?`<details class='admin-finance-secondary' ${advanced.some(x=>x.id===selected)?'open':''}>
@@ -13207,9 +13207,9 @@ function adminPage(){
     ${adminFinanceRenderPart('Resumo financeiro',()=>adminFinanceOverview(d))}
     ${adminFinanceRenderPart('Controle gerencial',()=>adminFinanceManagementView(d))}
     ${adminFinanceRenderPart('Studio Premium',()=>adminStudioPremiumView())}
-    ${adminFinanceRenderPart('Mapa da controladoria',()=>adminFinanceWorkflowDirectory())}
     ${adminFinanceRenderPart('Histórico financeiro',()=>adminFinanceHistoryView())}
     ${adminFinanceRenderPart('Financeiro por revenda',()=>adminMerchantFinanceView())}
+    ${adminFinanceRenderPart('Mapa da controladoria',()=>adminFinanceWorkflowDirectory())}
 `):'';
   const financeBillingContent=(sectionActive('finance')&&financeSelection==='billing')?(`
     ${adminFinanceRenderPart('Pagamentos interrompidos',()=>adminInterruptedSalePaymentWatch(d))}
