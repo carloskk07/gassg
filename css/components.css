@@ -516,3 +516,12 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid #4cae80!important
 .admin-finance-related-areas>summary:focus-visible{outline:2px solid var(--brand);outline-offset:4px}
 .admin-finance-related-areas[open]>.section-head{margin-top:16px}
 @media(max-width:340px){.admin-finance-workspace-nav .admin-finance-focus-primary{grid-template-columns:minmax(0,1fr)}}
+
+/* Admin Business — decision-first overview. Compact reading, no change to money or data. */
+.admin-overview-pulse .admin-exec-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+.admin-overview-pulse .admin-exec-kpi{min-height:108px;padding:14px;grid-template-columns:32px minmax(0,1fr);gap:9px}
+.admin-overview-pulse .admin-exec-kpi strong{font-variant-numeric:tabular-nums;line-height:1.15}
+.admin-overview-pulse .admin-exec-kpi small,.admin-overview-pulse .admin-exec-kpi p{overflow-wrap:anywhere}
+.admin-overview-pulse .admin-exec-kpi:after{display:none}
+.admin-overview-pulse .section-head{flex-wrap:wrap}
+@media(max-width:420px){.admin-overview-pulse .admin-exec-grid{grid-template-columns:minmax(0,1fr)}.admin-overview-pulse .admin-exec-kpi{min-height:0;padding:12px}}

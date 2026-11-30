@@ -104,3 +104,29 @@ for(const token of ['.admin-executive-focus','.admin-executive-focus--stale',
 assert.ok(audit.includes('node tests/admin-executive-focus-v1-349.mjs'),
  'CI must execute executive priority regression');
 console.log('TAMÃO V1.349 PASS — priority, stale evidence, role isolation, keyboard and navigation.');
+
+const metricCtx=vm.createContext({adminMoney:n=>'R$ '+(n/100).toFixed(2)});
+vm.runInContext(['adminOverviewMetricInt','adminOverviewMetricCount','adminOverviewMetricMoney','adminOverviewMetricRate'].map(cut).join('\n')+
+ '\nthis.count=adminOverviewMetricCount;this.money=adminOverviewMetricMoney;this.rate=adminOverviewMetricRate;',metricCtx);
+for(const invalid of [null,undefined,'',false,true,-1,1.2,NaN,Infinity,Number.MAX_SAFE_INTEGER+1,'unknown']){
+ assert.equal(metricCtx.count(invalid),'—');
+ assert.equal(metricCtx.money(invalid),'—');
+}
+assert.equal(metricCtx.count(0),'0');
+assert.equal(metricCtx.money(0),'R$ 0.00');
+assert.equal(metricCtx.money('1200'),'R$ 12.00');
+for(const invalid of [null,undefined,'',false,-0.1,1.1,NaN,Infinity,'invalid'])assert.equal(metricCtx.rate(invalid),'—');
+assert.equal(metricCtx.rate(0),'0%');
+assert.equal(metricCtx.rate('0.75'),'75%');
+assert.equal(metricCtx.rate(1),'100%');
+const overview=panel.slice(panel.indexOf('const overviewContent='),panel.indexOf('const ordersContent='));
+assert.ok(overview.indexOf('adminAttentionCenter(d)')<overview.indexOf('Resultados do negócio'));
+assert.ok(overview.indexOf('Resultados do negócio')<overview.indexOf('Atalhos de trabalho'));
+assert.ok(overview.includes('adminOverviewMetricMoney(metrics.gmvCents30d)'));
+assert.ok(overview.includes('adminOverviewMetricMoney(metrics.platformFeeGeneratedCents30d)'));
+assert.ok(overview.includes('não são recebimentos'));
+assert.ok(overview.includes("Array.isArray(d.controlOrders)&&adminRoleCanSection('orders')"));
+assert.ok(overview.includes("Array.isArray(d.merchants)&&adminRoleCanSection('partners')"));
+assert.ok(overview.includes("Array.isArray(d.incidents)&&adminRoleCanSection('incidents')"));
+assert.ok(overview.includes('adminLaunchWorklist(d)')&&overview.includes('adminGovernanceView()'));
+console.log('Admin Business: executive evidence, missing values, true zero, role context and priority ordering passed.');

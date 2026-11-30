@@ -42,7 +42,7 @@ assert.ok(admin.includes('<kbd class="admin-search-shortcut">Ctrl K</kbd>')
   'busca precisa se comportar visualmente como command palette');
 
 assert.ok(admin.includes('admin-exec-grid')
-  &&admin.includes('Receita TAMÃO 30d')
+  &&admin.includes('Taxas TAMÃO geradas · 30 dias')
   &&admin.includes('Pedidos ativos')
   &&admin.includes('Revendas ativas')
   &&admin.includes("label:'Financeiro'")
