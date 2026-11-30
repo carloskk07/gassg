@@ -505,3 +505,14 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid #4cae80!important
 .admin-business-group-toggle{min-width:0}
 .admin-business-group-toggle>span:first-child{flex:1 1 0;min-width:0;overflow-wrap:anywhere;white-space:normal}
 @media(max-width:380px){.admin-business-group-toggle{gap:5px;padding:9px 7px}.admin-business-group-tools{gap:4px}.admin-business-attention{width:16px;height:16px;font-size:10px}.admin-business-chevron{font-size:18px}}
+
+/* Admin Business — focused financial navigation. */
+.admin-finance-workspace-nav .admin-finance-focus-primary{grid-template-columns:repeat(auto-fit,minmax(min(100%,126px),1fr));gap:8px}
+.admin-finance-workspace-nav .admin-finance-focus-primary .admin-finance-area{min-width:0;min-height:60px;padding:9px 11px;gap:3px}
+.admin-finance-workspace-nav .admin-finance-focus-primary .admin-finance-area.active{padding:8px 10px}
+.admin-finance-workspace-nav .admin-finance-focus-primary .admin-finance-area strong,.admin-finance-workspace-nav .admin-finance-focus-primary .admin-finance-area small{overflow-wrap:anywhere}
+.admin-finance-related-areas{border:1px solid var(--line);border-radius:14px;padding:14px}
+.admin-finance-related-areas>summary{cursor:pointer;font-weight:800;line-height:1.4}
+.admin-finance-related-areas>summary:focus-visible{outline:2px solid var(--brand);outline-offset:4px}
+.admin-finance-related-areas[open]>.section-head{margin-top:16px}
+@media(max-width:340px){.admin-finance-workspace-nav .admin-finance-focus-primary{grid-template-columns:minmax(0,1fr)}}
