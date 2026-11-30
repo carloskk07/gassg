@@ -428,7 +428,7 @@ Deno.serve(async req=>{
   // Existing private cron authorization has already succeeded. Never run
   // the Studio hook during inspection/recheck or from a public endpoint.
   // Its explicit environment gates are checked before any Studio DB read.
-  const studioNet=await runStudioCronCandidate({
+  const studioNet=()=>runStudioCronCandidate({
    getEnv:(key:string)=>Deno.env.get(key),
    client,
    providerGet:async(path:string,verifiedToken:string)=>{
@@ -485,7 +485,7 @@ Deno.serve(async req=>{
     }catch{/* Report list is required; never request under uncertain coverage. */}
    }
    return json({ok:true,checked:0,registered:0,review:0,waiting:0,
-     reportConfiguration,reportBackfill,providerReportQueue,platformNet,studioNet});
+     reportConfiguration,reportBackfill,providerReportQueue,platformNet,studioNet:await studioNet()});
   }
   const reports=await discoverReleaseReports(mpToken);
   // No POST to MP: a missing report may be a disabled account-wide schedule
@@ -543,7 +543,7 @@ Deno.serve(async req=>{
    else waiting++;
   }
   return json({ok:true,checked:invoices.length,registered,review,waiting,reportCorrelation,
-    reportConfiguration,reportBackfill,platformNet,studioNet,
+    reportConfiguration,reportBackfill,platformNet,studioNet:await studioNet(),
     providerReportQueue:{pendingAccountReports:reports.pending,
       failedAccountReports:reports.blocked,source:reports.source,
       coverageComplete:reports.complete,reason:reports.reason}});
