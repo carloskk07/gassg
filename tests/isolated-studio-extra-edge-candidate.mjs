@@ -162,7 +162,7 @@ console.log('STUDIO_EXTRA_REAL_EDGE_CANDIDATE_OK: real local Auth and gateway, p
 
  // Last disposable test: use the identical previously rollback-tested S4
  // candidate modules, real JWTs and role changes. No hosted installation.
- psql(['--single-transaction','-f','scripts/studio-premium-net-candidate.sql','-f','scripts/studio-premium-realization-candidate.sql','-f','scripts/studio-premium-network-source-candidate.sql','-f','scripts/studio-premium-network-pool-candidate.sql','-f','scripts/studio-premium-admin-candidate.sql','-f','scripts/studio-premium-release-backup-candidate.sql']);
+ psql(['--single-transaction','-f','scripts/studio-premium-net-candidate.sql','-f','scripts/studio-premium-realization-candidate.sql','-f','scripts/studio-premium-network-source-candidate.sql','-f','scripts/studio-premium-network-pool-candidate.sql','-f','scripts/studio-premium-admin-candidate.sql','-f','scripts/studio-premium-direct-recurring-candidate.sql','-f','scripts/studio-premium-release-backup-candidate.sql']);
  const finance=await actor();
  sql("insert into public.platform_admins(user_id,admin_role,active) values("+q(finance.id)+",'finance',true); notify pgrst, 'reload schema'");
  const adminEdge=(identity,body={days:30},origin='https://admin.tamao.com.br')=>http('/functions/v1/studio-premium-admin-candidate',{token:identity?.token,body,origin});
