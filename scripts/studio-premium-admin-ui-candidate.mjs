@@ -17,7 +17,11 @@ const fields=[
  ['Fundo em validação','pool','pendingMicrocents',microMoney,'Ainda indisponível para resgate'],
  ['Fundo sem beneficiários','pool','unallocatedMicrocents',microMoney,'Sem participação elegível na janela'],
  ['Fundo revertido','pool','reversedMicrocents',microMoney,'Histórico de reversões'],
- ['Disponível para saque','pool','availableCents',money,'Resgate do Studio desativado']
+ ['Disponível para saque','pool','availableCents',money,'Resgate do fundo Studio desativado'],
+ ['Comissões diretas acumuladas','direct','historicalCents',money,'Histórico bruto de benefícios, inclusive reversões'],
+ ['Comissões diretas pendentes','direct','pendingCents',money,'Separadas do fundo coletivo'],
+ ['Comissões diretas revertidas','direct','reversedCents',money,'Histórico de estornos e revisões'],
+ ['Comissões diretas resgatáveis','direct','availableCents',money,'Resgate de comissão Studio desativado']
 ];
 const queues=[['Aguardando líquido','awaitingRelease'],['Aguardando entrega','awaitingDelivery'],['Período em andamento','awaitingCompletion'],['Aguardando nova conferência','awaitingRecheck'],['Em revisão ou bloqueados','reviewOrBlocked']];
 export function mountStudioPremiumAdmin(root,{enabled=false,currentAccount,invoke}={}){
@@ -46,11 +50,12 @@ export function mountStudioPremiumAdmin(root,{enabled=false,currentAccount,invok
  const queueHeading=el('h3','Etapas de conferência'),queueList=el('dl'),queueValues=[];
  for(const [name,key] of queues){const dt=el('dt',name),dd=el('dd','—');dd.style.fontVariantNumeric='tabular-nums';queueList.append(dt,dd);queueValues.push({key,dd});}
  const gatesHeading=el('h3','Controles operacionais'),gates=el('ul'),gateValues=[];
- for(const [key,name] of Object.entries({checkout:'Checkout',delivery:'Entrega',net:'Conciliação do líquido',realization:'Realização financeira',pool:'Fundo coletivo',redemption:'Resgate Studio',directCommission:'Comissão direta Studio'})){const li=el('li',name+' —');gates.append(li);gateValues.push({key,name,li});}
- output.append(grid,queueHeading,queueList,gatesHeading,gates);
+ for(const [key,name] of Object.entries({checkout:'Checkout',delivery:'Entrega',net:'Conciliação do líquido',realization:'Realização financeira',pool:'Fundo coletivo',redemption:'Resgate Studio',directCommission:'Liberação comercial da comissão direta Studio'})){const li=el('li',name+' —');gates.append(li);gateValues.push({key,name,li});}
+ const directPolicy=el('p','','muted');directPolicy.setAttribute('role','status');
+ output.append(grid,el('h3','Política de comissão direta'),directPolicy,queueHeading,queueList,gatesHeading,gates);
  section.append(heading,intro,controls,status,output);root.replaceChildren(section);
  let disposed=false,epoch=0;
- function clear(){output.hidden=true;for(const x of values)x.value.textContent='—';for(const x of queueValues)x.dd.textContent='—';for(const x of gateValues)x.li.textContent=x.name+' —';}
+ function clear(){output.hidden=true;directPolicy.textContent='';for(const x of values)x.value.textContent='—';for(const x of queueValues)x.dd.textContent='—';for(const x of gateValues)x.li.textContent=x.name+' —';}
  const actor=()=>{const a=currentAccount?.();return typeof a?.id==='string'&&['finance','superadmin'].includes(a.role)?a.id:null;};
  async function refresh(){
   if(disposed)return;
@@ -64,6 +69,8 @@ export function mountStudioPremiumAdmin(root,{enabled=false,currentAccount,invok
    const data=validateStudioPremiumAdminSummary(payload,days);
    if(!data)throw Error('INVALID_SUMMARY');
    for(const x of values)x.value.textContent=x.format(data[x.group][x.key]);
+   const p=data.direct.policy;
+   directPolicy.textContent=(p.accrualEnabled?'Apuração habilitada':'Apuração desativada')+' · '+(p.configured?'Percentual configurado: '+new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(p.inviterBps/100)+'%':'Percentual não definido')+' · Prazo mínimo: '+p.maturityDays+' dias · '+(p.termsApproved?'Termos registrados':'Termos pendentes')+' · Resgate bloqueado.';
    for(const x of queueValues)x.dd.textContent=integer.format(data.orders[x.key]);
    for(const x of gateValues)x.li.textContent=x.name+': '+(data.controls[x.key]?'Habilitado':'Desativado');
    status.textContent='Pedidos de '+date(data.from)+' até '+date(data.to)+' (horário de Brasília).';

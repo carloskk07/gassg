@@ -2,7 +2,7 @@
 -- No owner identities, payment references, PSP report bytes or wallet mutations.
 create function public.studio_premium_admin_summary_candidate_v1(p_actor uuid,p_days integer default 30)
 returns jsonb language plpgsql stable security definer set search_path=pg_catalog as $admin$
-declare v_controls jsonb;v_orders jsonb;v_pool jsonb;v_start timestamptz;v_now timestamptz:=statement_timestamp();
+declare v_controls jsonb;v_orders jsonb;v_pool jsonb;v_direct jsonb;v_policy jsonb;v_start timestamptz;v_now timestamptz:=statement_timestamp();
 begin
  if not exists(select 1 from public.platform_admins where user_id=p_actor and active and admin_role in ('superadmin','finance')) then
   raise exception 'STUDIO_PREMIUM_ADMIN_DENIED' using errcode='42501';
@@ -44,8 +44,19 @@ begin
  into v_pool from public.network_fee_package_sources_v1_1030 s
  join public.studio_premium_orders_candidate_v1 o on o.id=s.source_id
  where s.kind='studio_premium' and o.created_at>=v_start and o.created_at<=v_now;
+ -- Direct commission records are never part of the collective fund or cash balance.
+ select jsonb_build_object('configured',inviter_bps is not null,'accrualEnabled',enabled,
+ 'inviterBps',inviter_bps,'maturityDays',maturity_days,'termsApproved',terms_approved_at is not null and terms_reference is not null)
+ into strict v_policy from public.studio_premium_direct_policy_candidate_v1 where singleton;
+ select jsonb_build_object('awards',count(*),'historicalCents',coalesce(sum(a.bonus_cents),0),
+ 'pendingCents',coalesce(sum(a.bonus_cents) filter(where a.state='pending'),0),
+ 'reversedCents',coalesce(sum(a.bonus_cents) filter(where a.state='reversed'),0),
+ 'availableCents',0,'policy',v_policy)
+ into v_direct from public.studio_premium_direct_awards_candidate_v1 a
+ join public.studio_premium_orders_candidate_v1 o on o.id=a.order_id
+ where o.created_at>=v_start and o.created_at<=v_now;
  return jsonb_build_object('source','studio_premium_admin_candidate_v1','readOnly',true,'moneyMoved',false,
- 'periodBasis','order_created_at','from',v_start,'to',v_now,'controls',v_controls,'orders',v_orders,'pool',v_pool,
+ 'periodBasis','order_created_at','from',v_start,'to',v_now,'controls',v_controls,'orders',v_orders,'pool',v_pool,'direct',v_direct,
  'currency','BRL','microcentsPerCent',1000000,'notBankBalance',true);
 end $admin$;
 revoke all on function public.studio_premium_admin_summary_candidate_v1(uuid,integer) from public,anon,authenticated,service_role;
