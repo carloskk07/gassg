@@ -183,6 +183,13 @@ begin
  v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o2,a,'123456789','1234567891',ref2,1990,1969,paid2,repeat('b',64),'mp-release:tamao-fixture.csv:1234567891');
  if v_admin_summary->>'direct' is distinct from 'awaiting_maturity' then raise exception 'STUDIO_BENEFIT_RECHECK_PREMATURE';end if;
  execute 'reset role';
+ -- A new effective date must not silently qualify an older purchase.
+ update public.studio_premium_direct_policy_candidate_v1 set effective_after=clock_timestamp();
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o2,a,'123456789','1234567891',ref2,1990,1969,paid2,repeat('b',64),'mp-release:tamao-fixture.csv:1234567891');
+ if v_admin_summary->>'direct' is distinct from 'policy_review' then raise exception 'STUDIO_BENEFIT_RECHECK_RETROACTIVE';end if;
+ execute 'reset role';
+ update public.studio_premium_direct_policy_candidate_v1 set effective_after=paid_at-interval '3 days';
  -- Only the disposable fixture moves maturity into the past.
  update public.studio_premium_direct_awards_candidate_v1 set maturity_at=clock_timestamp()-interval '1 second' where order_id=o2;
  execute 'set local role service_role';
