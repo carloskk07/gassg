@@ -95,6 +95,22 @@ begin
  or exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and (user_id not in (b,c,d) or inviter_microcents<>0 or equal_microcents not in (65666666,65666667)))
  or (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and equal_microcents=65666667)<>2
  then raise exception 'STUDIO_POOL_CONSERVATION';end if;
+ if not exists(select 1 from public.studio_premium_pool_policy_snapshot_candidate_v1 where order_id=o and terms_reference='fixture-pool-terms' and maturity_days=7 and maturity_at>=recorded_at+interval '7 days') then raise exception 'STUDIO_POOL_POLICY_SNAPSHOT';end if;
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');
+ if v_admin_summary->>'pool' is distinct from 'awaiting_maturity' or v_admin_summary->>'redemptionAuthorized' is distinct from 'false' then raise exception 'STUDIO_POOL_PREMATURE';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=false;
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');
+ if v_admin_summary->>'pool' is distinct from 'policy_paused' then raise exception 'STUDIO_POOL_PAUSED';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=true,pool_terms_reference='fixture-pool-new-terms';
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');
+ if v_admin_summary->>'pool' is distinct from 'policy_review' then raise exception 'STUDIO_POOL_CHANGED_TERMS';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set pool_terms_reference='fixture-pool-terms';
  begin update public.network_fee_package_sources_v1_1030 set state='eligible',matured_at=clock_timestamp() where kind='studio_premium' and source_id=o;raise exception 'UNEXPECTED_SUCCESS';exception when check_violation then null;end;
  execute 'set local role service_role';
  begin perform public.studio_premium_admin_summary_candidate_v1(b,90);raise exception 'UNEXPECTED_SUCCESS';exception when insufficient_privilege then null;end;
