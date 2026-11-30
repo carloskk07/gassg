@@ -5,7 +5,7 @@ create function public.studio_premium_reconcile_page_candidate_v1(p_phase text,p
 returns jsonb language plpgsql stable security definer set search_path=pg_catalog as $page$
 declare v_items jsonb;v_more boolean;v_cursor uuid;v_controls public.studio_premium_controls_candidate_v1%rowtype;
 begin
- if p_phase is null or p_phase not in ('net','realization','benefits') or p_limit is null or p_limit not between 1 and 2 then
+ if p_phase is null or p_phase not in ('net','realization','allocation','benefits') or p_limit is null or p_limit not between 1 and 2 then
   raise exception 'STUDIO_RECONCILE_PAGE_INVALID' using errcode='22023';
  end if;
  select * into strict v_controls from public.studio_premium_controls_candidate_v1 where singleton;
@@ -25,6 +25,13 @@ begin
    and (g.order_id is null or (g.state='active' and g.reversed_cents=0 and g.provider_payment_id=r.provider_payment_id))
    and ((p_phase='net' and n.order_id is null)
     or (p_phase='realization' and n.order_id is not null and z.order_id is null and g.state='active' and g.expires_at<=statement_timestamp())
+    or (p_phase='allocation' and z.order_id is not null and (
+      (v_controls.pool_enabled and o.created_at>=v_controls.pool_effective_after
+       and ((z.realized_at at time zone 'America/Sao_Paulo')::date+1)::timestamp at time zone 'America/Sao_Paulo'<=statement_timestamp()
+       and not exists(select 1 from public.network_fee_package_sources_v1_1030 s where s.kind='studio_premium' and s.source_id=o.id))
+      or (exists(select 1 from public.studio_premium_direct_policy_candidate_v1 p where p.singleton and p.enabled and o.created_at>=p.effective_after)
+       and not exists(select 1 from public.studio_premium_direct_awards_candidate_v1 a where a.order_id=o.id)
+       and public.studio_premium_network_source_candidate_v1(o.id)->>'inviterId' is not null)))
     or (p_phase='benefits' and z.order_id is not null and (
       exists(select 1 from public.studio_premium_direct_awards_candidate_v1 a where a.order_id=o.id and a.state='pending')
       or exists(select 1 from public.network_fee_package_sources_v1_1030 s where s.kind='studio_premium' and s.source_id=o.id and s.state='pending'))))
