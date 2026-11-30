@@ -265,6 +265,28 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  assert.equal(realizationCalls,1);
  console.log('STUDIO_PREMIUM_REALIZATION_RECHECK_OK: independent gates, exact fresh proof, no initial observation or adverse/transport result can realize');
 
+
+ // A benefit recheck can only use fresh exact PSP and CSV proof of an
+ // existing realized source. Never issue a new payment or authorize cash.
+ let benefitCalls=0;
+ const benefitArgs={...netArgs,benefitRecheckEnabled:true};
+ const benefitDeps={...realizationDeps,recheckBenefits:async proof=>{
+  assert.deepEqual(proof,lastProof);assert.equal(proof.p_report_sha,verifiedHash);
+  benefitCalls++;
+  return {state:'proof_rechecked',direct:'ready_for_release_review',pool:'terms_required',moneyMoved:false,redemptionAuthorized:false};
+ }};
+ assert.deepEqual(await reconcileStudioNetCandidate(benefitArgs,benefitDeps),{state:'proof_rechecked',direct:'ready_for_release_review',pool:'terms_required',moneyMoved:false,redemptionAuthorized:false});
+ assert.equal(benefitCalls,1);
+ assert.deepEqual(await reconcileStudioNetCandidate({...benefitArgs,realizationEnabled:true},benefitDeps),{state:'review'});
+ assert.deepEqual(await reconcileStudioNetCandidate(benefitArgs,{...benefitDeps,loadContext:async()=>netContext}),{state:'unavailable'});
+ assert.deepEqual(await reconcileStudioNetCandidate(benefitArgs,{...benefitDeps,record:async()=> 'recorded'}),{state:'review'});
+ assert.deepEqual(await reconcileStudioNetCandidate(benefitArgs,{...benefitDeps,getCsv:async()=>{throw Error('transport');}}),{state:'provider_unavailable'});
+ assert.deepEqual(await reconcileStudioNetCandidate(benefitArgs,{...benefitDeps,providerGet:async()=>({...studio.payments[0],transaction_amount_refunded:0.01})}),{state:'review'});
+ assert.equal(benefitCalls,1);
+ assert.deepEqual(await reconcileStudioNetCandidate(benefitArgs,{...benefitDeps,recheckBenefits:async()=>({state:'proof_rechecked',direct:'ready_for_release_review',pool:'terms_required',moneyMoved:false,redemptionAuthorized:true})}),{state:'review'});
+ assert.deepEqual(await reconcileStudioNetCandidate(benefitArgs,{...benefitDeps,recheckBenefits:async()=>({state:'proof_rechecked',direct:'paid',pool:'terms_required',moneyMoved:false,redemptionAuthorized:false})}),{state:'review'});
+ console.log('STUDIO_PREMIUM_BENEFIT_PROVIDER_RECHECK_OK: exact replay, exclusive mode, adverse proof blocked, no release or fabricated state');
+
  // Studio Admin remains a default-disabled, strictly sanitized read-only route.
  {
  const {createStudioPremiumAdminHandler,validateStudioPremiumAdminSummary}=await import('../supabase/functions/_shared/studio-premium-admin-api-candidate-v1.mjs');
