@@ -4,6 +4,9 @@ import {runStudioReconcileCycleCandidate} from './studio-premium-reconcile-page-
 import {verifyPremiumPlatformAccount} from './studio-premium-platform-account-candidate-v1.mjs';
 const phases=['net','realization','allocation','benefits'];
 const unavailable=()=>({source:'studio_premium_reconcile_candidate',state:'unavailable',checked:0,moneyMoved:false,redemptionAuthorized:false});
+/**
+ * @param {{getEnv?:(key:string)=>string|undefined,client?:any,providerGet?:(path:string,token:string)=>Promise<any>,getReports?:(query:any,token:string)=>Promise<any>,getCsv?:(name:string,token:string)=>Promise<string>,inspect?:boolean,nowMs?:number,fetchImpl?:typeof fetch}} options
+ */
 export async function runStudioCronCandidate({getEnv,client,providerGet,getReports,getCsv,inspect=false,nowMs=Date.now(),fetchImpl}={}){
  const base={source:'studio_premium_reconcile_candidate',state:'disabled',checked:0,moneyMoved:false,redemptionAuthorized:false};
  if(inspect!==false||typeof getEnv!=='function'||getEnv('STUDIO_PREMIUM_CRON_ENABLED')!=='true'||getEnv('STUDIO_PREMIUM_PROVIDER_READ_ENABLED')!=='true')return base;
