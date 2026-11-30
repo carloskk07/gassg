@@ -25,6 +25,12 @@ assert.equal(model.view('people','Pessoas e empresas',['','']),'','hide groups w
 model.adminRuntime.section='partners';
 assert.match(model.view('people','Pessoas e empresas',['<button>Revendas</button>']),/aria-expanded="true"/);
 assert.match(model.view('growth','Crescimento',['<button>Campanhas</button>']),/aria-expanded="false"/);
+assert.match(model.view('growth','Crescimento',['<button><span class="admin-nav-badge">2</span>Campanhas</button>']),/aria-label="Há itens que exigem atenção"/);
+assert.doesNotMatch(model.view('growth','Crescimento',['<button>Campanhas</button>']),/admin-business-attention/);
+assert.match(admin,/if\(adminBusinessNavLastSection!==adminRuntime\.section\)\{/);
+assert.match(admin,/adminBusinessNavLastSection=adminRuntime\.section/);
+assert.match(css,/\.admin-business-attention\{/);
+
 const panels={},triggers={};
 for(const key of ['people','growth']){
  panels[key]={hidden:key!=='people'};
