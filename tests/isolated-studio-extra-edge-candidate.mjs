@@ -51,14 +51,43 @@ const id=randomUUID(),create={action:'create',projectId:id,requestId:randomUUID(
 assert.equal((await edge(a,create)).status,403);
 const offer=randomUUID();
 sql("insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days) values("+q(offer)+",'studio_extra_projects','fixture-edge','fixture-terms',1990,30); update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true");
+
+ // Real gateway and Auth, but deliberately no real provider POST. The
+ // request claims once, even with simultaneous authenticated requests.
+ const checkoutOrder=await rpc('studio_premium_intent_candidate_v1',{p_owner:a.id,p_key:randomUUID(),p_offer:offer,p_terms:'fixture-terms'});
+ await rpc('studio_premium_anchor_candidate_v1',{p_order:checkoutOrder,p_owner:a.id,p_seller:'123456789'});
+ const checkoutBody={action:'request',orderId:checkoutOrder};
+ const checkoutEdge=(actor,body,origin='https://tamao.com.br')=>http('/functions/v1/studio-premium-checkout-candidate',{token:actor?.token,body,origin});
+ assert.equal((await checkoutEdge(null,checkoutBody)).status,401);
+ assert.equal((await checkoutEdge({token:'invalid-token'},checkoutBody)).status,401);
+ assert.equal((await checkoutEdge(a,checkoutBody,'https://evil.example')).status,403);
+ assert.equal((await checkoutEdge(a,{...checkoutBody,ownerId:b.id})).status,400);
+ const foreign=await checkoutEdge(b,checkoutBody);
+ assert.equal(foreign.status,200);assert.equal(foreign.data.state,'review');
+ assert.equal(sql("select count(*) from public.studio_premium_issuance_claims_candidate_v1 where order_id="+q(checkoutOrder)),'0');
+ const forbidden=await http('/rest/v1/rpc/studio_premium_claim_issuance_candidate_v1',{token:b.token,body:{p_order:checkoutOrder,p_owner:a.id,p_seller:'123456789'}});
+ assert.ok([401,403,404].includes(forbidden.status));
+ const attempt=await Promise.all([checkoutEdge(a,checkoutBody),checkoutEdge(a,checkoutBody)]);
+ for(const r of attempt){assert.equal(r.status,200);assert.equal(r.data.state,'recover');assert.equal(r.cache,'private, no-store');}
+ assert.equal(sql("select count(*) from public.studio_premium_issuance_claims_candidate_v1 where order_id="+q(checkoutOrder)),'1');
+ assert.equal((await checkoutEdge(a,checkoutBody)).data.state,'recover');
+ const recoveredCheckout=await checkoutEdge(a,{action:'recover',orderId:checkoutOrder});
+ assert.equal(recoveredCheckout.status,200);assert.equal(recoveredCheckout.data.state,'recover');
+ assert.equal(sql("select count(*) from public.studio_premium_receipts_candidate_v1 where order_id="+q(checkoutOrder)),'0');
+ assert.equal(sql("select count(*) from public.studio_premium_grants_candidate_v1 where order_id="+q(checkoutOrder)),'0');
+ console.log('STUDIO_PREMIUM_REAL_AUTH_CHECKOUT_OK: real Auth, gateway, quota, owner isolation, atomic one-shot claim, no real PSP network or fabricated receipt');
+
 const order=await rpc('studio_premium_intent_candidate_v1',{p_owner:a.id,p_key:randomUUID(),p_offer:offer,p_terms:'fixture-terms'});
 const ref=await rpc('studio_premium_anchor_candidate_v1',{p_order:order,p_owner:a.id,p_seller:'123456789'});
 const paidAt=sql("select clock_timestamp()");
 const evidence={p_order:order,p_owner:a.id,p_reference:ref,p_seller:'123456789',p_payment:'1234567890',p_event:'a'.repeat(64),p_currency:'BRL',p_amount:1990,p_status:'confirmed',p_reversed:0,p_disputed:false,p_confirmed:paidAt};
 assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',evidence),'confirmed');
+const confirmedStatus=await checkoutEdge(a,{action:'recover',orderId:order});assert.equal(confirmedStatus.status,200);assert.deepEqual(confirmedStatus.data,{source:'studio_premium_checkout_candidate_v1',state:'payment_confirmed'});
+assert.equal((await checkoutEdge(b,{action:'recover',orderId:order})).data.state,'review');
 assert.equal((await edge(a,create)).status,403,'receipt alone must not grant access');
 // Synthetic independently delivered grant only, not a real payment.
 assert.equal(await rpc('studio_premium_apply_candidate_v1',{p_order:order,p_owner:a.id,p_payment:'1234567890',p_event:'fixture-edge-delivery',p_action:'deliver',p_amount:1990}),'applied');
+const activeStatus=await checkoutEdge(a,{action:'recover',orderId:order});assert.deepEqual(activeStatus.data,{source:'studio_premium_checkout_candidate_v1',state:'access_active'});
 const first=await edge(a,create);assert.equal(first.status,200);assert.equal(first.data.project.revision,1);assert.deepEqual(await edge(a,create),first);
 assert.deepEqual((await edge(b,{action:'list'})).data.projects,[]);
 assert.equal((await edge(b,{action:'read',projectId:id})).status,404);
@@ -76,6 +105,7 @@ assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
 const {testExtraRealBrowser}=await import('./isolated-studio-extra-workspace-real-browser.mjs');
 await testExtraRealBrowser({base,anon,a,b,id,revoke:async()=>{assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'b'.repeat(64),p_status:'refunded',p_reversed:1990}),'revoked');}});
 assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'c'.repeat(64)}),'revoked');
+const reversedStatus=await checkoutEdge(a,{action:'recover',orderId:order});assert.deepEqual(reversedStatus.data,{source:'studio_premium_checkout_candidate_v1',state:'reversed'});
 assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
 const preserved=await edge(a,{action:'list'});
 assert.equal(preserved.status,200);assert.equal(preserved.data.projects.length,1);

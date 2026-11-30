@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {createServer} from 'node:http';
+import {execFileSync,spawn} from 'node:child_process';
+// Real Chromium + local synthetic adapter. No production session or network.
+assert.equal(process.env.CI,'true');
+const chrome=execFileSync('bash',['-c','command -v google-chrome || command -v chromium || command -v chromium-browser'],{encoding:'utf8'}).trim();
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'studio-extra-chrome-'));
+const html="<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Checkout CI</title><style>*{box-sizing:border-box}body{font:16px system-ui;margin:12px}button,textarea{font:inherit;max-width:100%;min-height:42px}button{white-space:normal;margin:4px}.card{border:1px solid #aaa;border-radius:14px}[hidden]{display:none!important}</style><main id=\"app\"></main><script type=\"module\">\nimport {mountPremiumCheckout} from '/scripts/studio-premium-checkout-ui-candidate.mjs';\nconst a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002',orderId='10000000-0000-4000-8000-000000000003';\nlet actor={id:a,verified:true},allow=false,mode='normal',release;\nglobalThis.calls=[];globalThis.copied='';\nconst tlv=(tag,v)=>tag+String(v.length).padStart(2,'0')+v;\nconst raw='000201010212'+tlv('26',tlv('00','br.gov.bcb.pix')+tlv('25','pix.example.invalid/fixture'))+'520400005303986540519.905802BR'+tlv('59','FIXTURE')+tlv('60','SAO GABRIEL')+'6304';\nlet crc=65535;for(const byte of new TextEncoder().encode(raw)){crc^=byte<<8;for(let j=0;j<8;j++)crc=((crc<<1)^((crc&32768)?4129:0))&65535;}\nconst code=raw+crc.toString(16).toUpperCase().padStart(4,'0');globalThis.fixtureCode=code;\nconst reply=(state,extra={})=>({source:'studio_premium_checkout_candidate_v1',state,...extra});\nconst invoke=async(body,owner)=>{calls.push({body,owner});if(mode==='delay')await new Promise(ok=>release=ok);if(mode==='paid')return reply('not_payable');if(['payment_confirmed','access_active','access_expired','held','reversed'].includes(mode))return reply(mode);if(mode==='expired')return reply('payable',{pix:{copyPaste:code,expiresAt:new Date(Date.now()-1000).toISOString(),grossCents:1990}});return body.action==='request'?reply('recover'):reply('payable',{pix:{copyPaste:code,expiresAt:new Date(Date.now()+60000).toISOString(),grossCents:1990}});};\nconst mount=mountPremiumCheckout(document.querySelector('#app'),{enabled:true,currentAccount:()=>actor,orderId,invoke,confirmAction:()=>allow,copyText:async v=>{globalThis.copied=v;}});\nglobalThis.approve=()=>{allow=true;};globalThis.setMode=v=>{mode=v;};globalThis.release=()=>release?.();globalThis.switchAccount=()=>{actor={id:b,verified:true};mount.refresh();};globalThis.dispose=()=>mount.dispose();globalThis.ready=true;\n</script></html>";
+const allowed=new Set(['studio-premium-checkout-ui-candidate.mjs','studio-premium-checkout-client-candidate.mjs']);
+const server=createServer((req,res)=>{
+ if(req.method!=='GET'){res.writeHead(405);return res.end();}
+ if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(html);}
+ if(req.url==='/js/qr-generator.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync('js/qr-generator.js'));}
+ const file=req.url?.split('/').at(-1);
+ if(req.url==='/scripts/'+file&&allowed.has(file)){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync('scripts/'+file));}
+ res.writeHead(404);res.end();
+});
+await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+const url='http://127.0.0.1:'+server.address().port;
+const child=spawn(chrome,['--headless=new','--no-sandbox','--disable-gpu','--disable-background-networking','--disable-component-update','--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+root,'about:blank'],{stdio:'ignore'});
+const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+let ws;
+try{
+ let target;
+ for(let i=0;i<100&&!target;i++){try{const port=fs.readFileSync(path.join(root,'DevToolsActivePort'),'utf8').split('\n')[0];target=(await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)}).then(r=>r.json())).find(t=>t.type==='page');}catch{}if(!target)await sleep(200);}
+ assert.ok(target);ws=new WebSocket(target.webSocketDebuggerUrl);
+ await new Promise((ok,fail)=>{const t=setTimeout(()=>fail(Error('CDP connection timeout')),5000);ws.addEventListener('open',()=>{clearTimeout(t);ok();},{once:true});ws.addEventListener('error',fail,{once:true});});
+ let seq=0;const pending=new Map();
+ const send=(method,params={})=>new Promise((ok,fail)=>{const id=++seq,t=setTimeout(()=>{pending.delete(id);fail(Error('CDP timeout '+method));},15000);pending.set(id,{ok,fail,t});ws.send(JSON.stringify({id,method,params}));});
+ ws.addEventListener('message',event=>{const m=JSON.parse(String(event.data));const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.t);m.error?p.fail(Error(m.error.message)):p.ok(m.result);});
+ const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+ const wait=async(expression)=>{for(let i=0;i<100;i++){try{if(await ev(expression))return;}catch{}await sleep(100);}throw Error('workspace wait '+expression);};
+ const find=label=>'[...document.querySelectorAll("#app button")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+')';
+ const click=async label=>{const f=find(label);await wait('!!('+f+')&&!('+f+').disabled');await ev('('+f+').click()');};
+ const input=async(index,value)=>ev('(()=>{const e=document.querySelectorAll("#app input,#app textarea")['+index+'];e.focus();e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("input",{bubbles:true}))})()');
+ await send('Page.enable');await send('Runtime.enable');await send('Page.navigate',{url});await wait('globalThis.ready===true');
+
+ await click('Gerar Pix');await sleep(100);assert.equal(await ev('calls.length'),0);
+ await ev('approve()');await click('Gerar Pix');await wait('document.querySelector("canvas").width>0&&document.querySelector("canvas").style.display==="block"');
+ assert.equal(await ev('document.querySelector("textarea").value'),await ev('fixtureCode'));
+ assert.equal(await ev('calls.filter(x=>x.body.action==="request").length'),1);
+ assert.equal(await ev('('+find('Gerar Pix')+').disabled'),true);
+ assert.ok(await ev('document.querySelector("#app").innerText.includes("Aguardando pagamento Pix")'));
+ await click('Copiar código Pix');await wait('copied===fixtureCode');
+ for(const width of [320,390,1280]){await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});await wait('innerWidth==='+width);assert.ok(await ev('document.documentElement.scrollWidth<=innerWidth+1'),'checkout overflow '+width);}
+ await ev('setMode("expired")');await click('Consultar cobrança');await wait('document.querySelector("#app").innerText.includes("prazo desta cobrança terminou")');
+ assert.equal(await ev('document.querySelector("textarea").value'),'');assert.equal(await ev('document.querySelector("canvas").width'),0);
+ await ev('setMode("paid")');await click('Consultar cobrança');await wait('document.querySelector("#app").innerText.includes("Isso não confirma a entrega")');
+ for(const [state,label] of [['payment_confirmed','Aguardando liberação do benefício'],['access_active','Benefício Premium ativo'],['access_expired','A validade do benefício terminou'],['held','Benefício suspenso'],['reversed','Pagamento revertido']]){
+  await ev('setMode('+JSON.stringify(state)+')');await click('Consultar cobrança');await wait('document.querySelector("#app").innerText.includes('+JSON.stringify(label)+')');
+  assert.equal(await ev('document.querySelector("textarea").value'),'');assert.equal(await ev('document.querySelector("canvas").width'),0);
+ }
+ await ev('setMode("delay")');await click('Consultar cobrança');await wait('document.querySelector("#app").innerText.includes("Consultando")');
+ await ev('switchAccount()');await ev('release()');await sleep(200);
+ assert.equal(await ev('document.querySelector("textarea").value'),'');assert.equal(await ev('document.querySelector("canvas").width'),0);
+ await ev('dispose()');assert.equal(await ev('document.querySelector("#app").children.length'),0);
+ console.log('STUDIO_PREMIUM_CHECKOUT_CHROME_OK: real local QR, explicit consent, copy, 320/390/1280, expiry, no inferred delivery, stale session and teardown');
+}finally{ws?.close();child.kill('SIGTERM');await Promise.race([new Promise(ok=>child.once('exit',ok)),sleep(2000)]);if(child.exitCode===null)child.kill('SIGKILL');await new Promise(ok=>server.close(ok));fs.rmSync(root,{recursive:true,force:true});}
