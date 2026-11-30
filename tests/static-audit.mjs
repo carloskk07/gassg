@@ -1950,6 +1950,42 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
     assert.ok(sql.includes("a.admin_role='superadmin'")&&sql.includes('SELF_APPROVAL_DENIED')&&
       sql.includes('security invoker set search_path=pg_catalog'),
       'Studio publication exige autorização transacional e funções invoker');
+  }else if(['studio-extra','studio-premium-admin','studio-premium-checkout'].includes(entry.name)){
+    // Official Studio adapters delegate parsing to versioned shared handlers.
+    // Audit the actual imported module and the identity-bound quota before parsing.
+    const contracts={
+      'studio-extra':{module:'studio-extra-api-candidate-v1.mjs',factory:'createStudioExtraHandler',actor:'owner',limit:60,bytes:50000,quotaCall:'await quota(owner)',gate:'enabled:enabled("STUDIO_EXTRA_ENABLED")'},
+      'studio-premium-admin':{module:'studio-premium-admin-api-candidate-v1.mjs',factory:'createStudioPremiumAdminHandler',actor:'actor',limit:30,bytes:1024,quotaCall:'await quota(user.id)',gate:'enabled:enabled("STUDIO_PREMIUM_ADMIN_ENABLED")'},
+      'studio-premium-checkout':{module:'studio-premium-checkout-api-candidate-v1.mjs',factory:'createStudioPremiumCheckoutHandler',actor:'owner',limit:30,bytes:2048,quotaCall:'await quota(ownerId)',gate:'enabled:enabled("STUDIO_PREMIUM_CHECKOUT_ROUTE_ENABLED")'}
+    };
+    const c=contracts[entry.name];
+    const handler=read('supabase/functions/_shared/'+c.module);
+    const bounded='await readJsonBody(req,{maxBytes:'+c.bytes+'})';
+    const quota='enforceApiQuota(admin,{userId:'+c.actor+',actionName:"'+entry.name+'-v1",limit:'+c.limit+',windowSeconds:60})';
+    assert.ok(source.includes('from "../_shared/'+c.module+'"')&&
+      source.includes('Deno.serve('+c.factory+'({')&&source.includes('auth.auth.getUser(token)')&&
+      source.includes(quota)&&source.includes(c.gate)&&
+      source.includes('Deno.env.get(key)==="true"'),
+      entry.name+' exige handler real, identidade verificada, quota e gate fechado por padrão');
+    assert.ok(handler.includes("import {readJsonBody,DomainError} from './domain.js'")&&
+      handler.includes(bounded)&&handler.includes(c.quotaCall)&&
+      handler.indexOf(c.quotaCall)<handler.indexOf(bounded)&&
+      handler.includes('user.is_anonymous!==false')&&handler.includes('email_confirmed_at')&&
+      !/\breq\.(?:json|text|arrayBuffer)\s*\(/.test(handler)&&
+      !/\breq\.(?:json|text|arrayBuffer)\s*\(/.test(source),
+      entry.name+' exige autenticação, quota e leitura limitada no módulo efetivamente chamado');
+    assert.ok(handler.includes("'Cache-Control':'private, no-store'")&&
+      handler.includes("'X-Robots-Tag':'noindex, nofollow'")&&
+      handler.includes("req.method!=='POST'")&&handler.includes("error:'ORIGIN_NOT_ALLOWED'"),
+      entry.name+' exige privacidade, origem e método restritos');
+    if(entry.name==='studio-premium-checkout'){
+      assert.ok(source.includes('checkoutEnabled:false,reconcileEnabled:false,deliveryEnabled:false')&&
+        source.includes('readEnabled:enabled("STUDIO_PREMIUM_PROVIDER_READ_ENABLED")')&&
+        source.includes('throw Error("STUDIO_ISSUANCE_DISABLED")')&&
+        source.includes('options.method!=="GET"')&&source.includes('redirect:"error"')&&
+        source.includes('fetch("https://api.mercadopago.com"+path'),
+        'Studio checkout oficial inicial deve manter emissão, conciliação e entrega bloqueadas');
+    }
   }else if(entry.name==='studio-private'){
     // The Edge adapter delegates bounded parsing to a versioned shared handler.
     // Validate the actual imported module and its canonical source, not a comment
