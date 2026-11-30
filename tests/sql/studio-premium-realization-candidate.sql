@@ -1,6 +1,6 @@
 -- Called only in the release-package disposable transaction, after empty ACL proof.
 do $test$
-declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb; v_full_statement jsonb; v_page_statement jsonb; v_page integer; v_lease jsonb; v_old_token uuid; v_new_token uuid; o2 uuid; ref2 text; paid2 timestamptz; o_late uuid;
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb; v_full_statement jsonb; v_page_statement jsonb; v_page integer; v_lease jsonb; v_old_token uuid; v_new_token uuid; o2 uuid; ref2 text; paid2 timestamptz; o_late uuid; o_late_key uuid:=gen_random_uuid(); o_ineligible uuid; o_future uuid;
 begin
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b,c,d,excluded_admin,outside_member]) uid;
@@ -277,12 +277,26 @@ begin
  raise notice 'STUDIO_ALLOCATION_RECHECK_OK: replay safe, refund excluded, no redemption';
  -- New order without referral: late backdated binding must not change snapshot.
  execute 'set local role service_role';
- o_late:=public.studio_premium_intent_candidate_v1(outside_member,gen_random_uuid(),f,'fixture-terms');
+ o_late:=public.studio_premium_intent_candidate_v1(outside_member,o_late_key,f,'fixture-terms');
  execute 'reset role';
  insert into public.network_module_invite_bindings_v1_1041(referred_user_id,inviter_user_id,inviter_kind,referral_code,bound_at)
  values(outside_member,b,'customer','FIXTURE456',clock_timestamp()-interval '35 days');
  if not exists(select 1 from public.studio_premium_attribution_candidate_v1 where order_id=o_late and buyer_id=outside_member and state='unattributed' and inviter_id is null) then raise exception 'STUDIO_ATTRIBUTION_LATE_BACKDATE';end if;
  if not exists(select 1 from public.studio_premium_attribution_candidate_v1 where order_id=o2 and buyer_id=a and inviter_id=b and state='bound') then raise exception 'STUDIO_ATTRIBUTION_RECURRING';end if;
+ execute 'set local role service_role';
+ if public.studio_premium_intent_candidate_v1(outside_member,o_late_key,f,'fixture-terms') is distinct from o_late then raise exception 'STUDIO_ATTRIBUTION_ORDER_REPLAY';end if;
+ execute 'reset role';
+ if (select count(*) from public.studio_premium_attribution_candidate_v1 where order_id=o_late and state='unattributed')<>1 then raise exception 'STUDIO_ATTRIBUTION_REPLAY_CHANGED';end if;
+ insert into public.network_module_invite_bindings_v1_1041(referred_user_id,inviter_user_id,inviter_kind,referral_code,bound_at)
+ values(c,excluded_admin,'customer','FIXTURE789',clock_timestamp()-interval '1 day'),
+ (d,b,'customer','FIXTURE890',clock_timestamp()+interval '1 day');
+ execute 'set local role service_role';
+ o_ineligible:=public.studio_premium_intent_candidate_v1(c,gen_random_uuid(),f,'fixture-terms');
+ o_future:=public.studio_premium_intent_candidate_v1(d,gen_random_uuid(),f,'fixture-terms');
+ execute 'reset role';
+ if not exists(select 1 from public.studio_premium_attribution_candidate_v1 where order_id=o_ineligible and state='ineligible' and inviter_id is null)
+ or not exists(select 1 from public.studio_premium_attribution_candidate_v1 where order_id=o_future and state='unattributed' and inviter_id is null)
+ then raise exception 'STUDIO_ATTRIBUTION_ELIGIBILITY';end if;
  raise notice 'STUDIO_ATTRIBUTION_OK: order snapshot, no redirection, no backdated eligibility, recurring purchase preserved';
  raise notice 'STUDIO_CURSOR_OK: claim, busy, expiration, stale fencing, durable progress and cycle reset';
  raise notice 'STUDIO_WORKER_PAGE_OK: bounded server selection, phase isolation, cursor, refund excluded';
