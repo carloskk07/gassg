@@ -41,7 +41,7 @@ export function createPremiumCheckoutClient({enabled=false,currentAccount,invoke
  }
  return {
   getState(){sync();return snapshot();},
-  async request({confirmed=false}={}){if(confirmed!==true)throw fault('CONFIRM_REQUIRED');await run('request');if(state==='recover')return run('recover');return snapshot();},
+  async request({confirmed=false}={}){if(confirmed!==true)throw fault('CONFIRM_REQUIRED');const owner=sync(),lease=epoch;await run('request');if(sync()!==owner||epoch!==lease)throw fault('ACCOUNT_CHANGED');if(state==='recover')return run('recover');return snapshot();},
   recover:()=>run('recover'),
   dispose(){disposed=true;epoch++;actor=null;pix=null;busy=false;attempted=false;state='idle';}
  };
