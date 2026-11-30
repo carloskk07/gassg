@@ -3960,6 +3960,7 @@ function adminBillingViewsPlaceholder(){
  return '<section class="section"><p role="status" class="muted">Carregando relatórios financeiros…</p></section>';
 }
 let adminBusinessNavOpenGroup='';
+let adminBusinessNavLastSection='';
 let adminAdsWorkspaceTab='campaigns';
 let adminIndependentAdsPane='campaigns';
 // Independent Rede financial controls; do not mix with prelaunch CRM counts
@@ -4350,11 +4351,12 @@ function adminBusinessNavGroupView(key,label,items){
  const body=items.filter(Boolean).join('');
  if(!body)return '';
  const current=adminBusinessGroupForSection(adminRuntime.section)===key;
+ const attention=body.includes('class="admin-nav-badge"');
  const opened=(adminBusinessNavOpenGroup||adminBusinessGroupForSection(adminRuntime.section))===key;
  return '<div class="admin-business-group'+(current?' admin-business-group-current':'')+'">'+
   '<button type="button" class="admin-business-group-toggle" data-admin-group-toggle="'+key+
   '" aria-expanded="'+opened+'" aria-controls="admin-business-group-'+key+'" onclick="adminBusinessNavToggle(\''+key+'\')">'+
-  '<span>'+esc(label)+'</span><span class="admin-business-chevron" aria-hidden="true">›</span></button>'+
+  '<span>'+esc(label)+'</span><span class="admin-business-group-tools">'+(attention?'<span class="admin-business-attention" title="Há itens que exigem atenção" aria-label="Há itens que exigem atenção">!</span>':'')+'<span class="admin-business-chevron" aria-hidden="true">›</span></span></button>'+
   '<div class="admin-business-group-panel" data-admin-group-panel="'+key+'" id="admin-business-group-'+key+'"'+(opened?'':' hidden')+'>'+body+'</div></div>';
 }
 function adminAdsSetWorkspaceTab(tab){
@@ -13299,6 +13301,11 @@ function adminPage(){
 
   const sectionMeta=adminSectionMeta(adminRuntime.section);
   const operationMode=String(d.launchReadiness?.operationMode||(d.launchReadiness?.commerceEnabled?'LIVE':'PRELAUNCH')).toUpperCase();
+  // Deep links and role fallback can change section without adminSetSection.
+  if(adminBusinessNavLastSection!==adminRuntime.section){
+    adminBusinessNavLastSection=adminRuntime.section;
+    adminBusinessNavOpenGroup=adminBusinessGroupForSection(adminRuntime.section);
+  }
   const menu=`
     <nav class="admin-sidebar admin-business-nav" aria-label="Áreas administrativas">
       ${adminMenuButton('overview','Central de comando','⌂')}
