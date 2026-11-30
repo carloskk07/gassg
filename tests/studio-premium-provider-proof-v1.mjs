@@ -57,3 +57,32 @@ for(const badIdentity of [{...identity,id:123456788},{...identity,id:90071992547
 }
 for(const fetchImpl of [async()=>{throw Error('network');},async()=>({ok:false}),async()=>({ok:true,text:async()=>'<html>'}),async()=>({ok:true,text:async()=> 'x'.repeat(20001)})])assert.deepEqual(await verifyPremiumPlatformAccount(envReader(env),{fetchImpl}),{kind:'review'});
 console.log('STUDIO_PREMIUM_PLATFORM_ACCOUNT_OK: explicit seller, fail closed, no fallback, Brazil and live identity, no token in serialized evidence');
+
+import {requestPremiumPixCandidate as checkout} from '../supabase/functions/_shared/studio-premium-checkout-candidate-v1.mjs';
+const fresh={...expected,createdAt:new Date(Date.now()-120000).toISOString()};
+const checkoutContext={expected:fresh,receiptState:'absent',grantState:'absent',reversedCents:0};
+const checkoutReq={checkoutEnabled:true,readEnabled:true,orderId:expected.id,ownerId:expected.ownerId};
+let checkoutPosts=[],claimCalls=0,claimed=false;
+const checkoutDeps={loadContext:async()=>checkoutContext,verifyAccount:async()=>({kind:'verified',account}),
+ loadIdentity:async()=>({id:expected.ownerId,confirmed:true,anonymous:false,email:'fixture@example.org'}),
+ provider:{fetchPayment:async(path,opt)=>{assert.equal(opt.method,'GET');assert.match(path,/\/search\?/);return {ok:true,body:{paging:{total:0,offset:0},results:[]}};},readJson:async r=>r.body},
+ claim:async args=>{claimCalls++;assert.deepEqual(args,{p_order:expected.id,p_owner:expected.ownerId,p_seller:expected.sellerId});if(claimed)return 'existing';claimed=true;return 'acquired';},
+ post:async(path,opt)=>{checkoutPosts.push({path,opt});throw Error('fixture ambiguous timeout');}};
+assert.deepEqual(await checkout({...checkoutReq,checkoutEnabled:false},{}),{kind:'disabled'});
+assert.deepEqual(await checkout(checkoutReq,{...checkoutDeps,loadContext:async()=>({...checkoutContext,expected:{...fresh,ownerId:expected.id}})}),{kind:'review'});
+assert.deepEqual(await checkout(checkoutReq,{...checkoutDeps,loadIdentity:async()=>({id:expected.ownerId,confirmed:false})}),{kind:'review'});
+assert.deepEqual(await checkout(checkoutReq,{...checkoutDeps,loadContext:async()=>({...checkoutContext,receiptState:'pending'})}),{kind:'recover'});
+assert.deepEqual(await checkout(checkoutReq,{...checkoutDeps,verifyAccount:async()=>({kind:'review'})}),{kind:'review'});
+assert.equal(claimCalls,0);
+assert.deepEqual(await checkout(checkoutReq,{...checkoutDeps,provider:{...checkoutDeps.provider,fetchPayment:async()=>({ok:false})}}),{kind:'recover'});
+assert.equal(claimCalls,0);
+const both=await Promise.all([checkout(checkoutReq,checkoutDeps),checkout(checkoutReq,checkoutDeps)]);
+assert.deepEqual(both,[{kind:'recover'},{kind:'recover'}]);assert.equal(checkoutPosts.length,1);
+assert.equal(checkoutPosts[0].path,'/v1/payments');assert.equal(checkoutPosts[0].opt.method,'POST');
+assert.equal(checkoutPosts[0].opt.idempotencyKey,'studio-premium-v1-'+expected.id);
+assert.equal(checkoutPosts[0].opt.body.transaction_amount,19.9);assert.equal(checkoutPosts[0].opt.body.external_reference,expected.reference);
+assert.equal(checkoutPosts[0].opt.body.date_of_expiration,new Date(Date.parse(fresh.createdAt)+86400000).toISOString());
+assert.deepEqual(await checkout(checkoutReq,checkoutDeps),{kind:'recover'});assert.equal(checkoutPosts.length,1);
+await assert.rejects(checkout(checkoutReq,{...checkoutDeps,claim:async()=>{throw Error('claim uncertain');}}),/claim uncertain/);
+assert.equal(checkoutPosts.length,1);
+console.log('STUDIO_PREMIUM_PIX_CHECKOUT_CANDIDATE_OK: gates, verified owner and seller, search before claim, one POST in concurrent fixture, uncertain claim/POST recover without duplicate');
