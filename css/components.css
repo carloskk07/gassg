@@ -500,3 +500,8 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid #4cae80!important
 
 .admin-business-group-tools{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex:none}
 .admin-business-attention{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#fff1d1;color:#805800;font-size:12px;font-weight:850}
+
+/* Keep the attention marker inside the narrowest supported viewport. */
+.admin-business-group-toggle{min-width:0}
+.admin-business-group-toggle>span:first-child{flex:1 1 0;min-width:0;overflow-wrap:anywhere;white-space:normal}
+@media(max-width:380px){.admin-business-group-toggle{gap:5px;padding:9px 7px}.admin-business-group-tools{gap:4px}.admin-business-attention{width:16px;height:16px;font-size:10px}.admin-business-chevron{font-size:18px}}
