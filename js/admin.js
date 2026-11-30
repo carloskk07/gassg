@@ -13036,6 +13036,25 @@ function adminExecutiveNextDecisionView(d,role,now=Date.now(),syncedAt=null){
       esc(next.label)+' <span aria-hidden="true">→</span></button></section>';
 }
 
+// Executive metrics must distinguish a confirmed zero from missing or invalid evidence.
+function adminOverviewMetricInt(value){
+ if(typeof value!=='number'&&!(typeof value==='string'&&/^\d+$/.test(value)))return null;
+ const n=Number(value);
+ return Number.isSafeInteger(n)&&n>=0?n:null;
+}
+function adminOverviewMetricCount(value){
+ const n=adminOverviewMetricInt(value);
+ return n===null?'—':String(n);
+}
+function adminOverviewMetricMoney(value){
+ const n=adminOverviewMetricInt(value);
+ return n===null?'—':adminMoney(n);
+}
+function adminOverviewMetricRate(value){
+ if(typeof value!=='number'&&!(typeof value==='string'&&/^\d+(?:\.\d+)?$/.test(value)))return '—';
+ const n=Number(value);
+ return Number.isFinite(n)&&n>=0&&n<=1?Math.round(n*100)+'%':'—';
+}
 function adminPage(){
   if(typeof document!=='undefined'&&typeof document.title==='string')
     document.title='Acesso ao Admin — TAMÃO';
@@ -13117,7 +13136,21 @@ function adminPage(){
   const overviewContent=(sectionActive('overview'))?(`
     ${adminExecutiveNextDecisionView(d,currentRole,Date.now(),adminRuntime.lastSyncAt)}
     ${adminAttentionCenter(d)}
-    <details class="admin-overview-quick-navigation"><summary>Atalhos de trabalho <small>Pedidos, Financeiro, Publicidade e Revendas</small></summary>
+    <section class="section admin-overview-pulse">
+      <div class="section-head"><div><span class="section-kicker">NEGÓCIO • 30 DIAS</span><h2>Resultados do negócio</h2><p>Vendas liquidadas e taxas geradas são medidas diferentes. Não representam lucro nem saldo bancário. — indica dado não confirmado.</p></div><span class="admin-data-freshness">Atualizado ${esc(adminRelativeTime(adminRuntime.lastSyncAt))}</span></div>
+      <div class="admin-exec-grid">
+        ${adminExecutiveKpi({icon:'R$',label:'Vendas liquidadas · 30 dias',value:adminOverviewMetricMoney(metrics.gmvCents30d),detail:adminOverviewMetricCount(metrics.settledOrders30d)+' pedidos liquidados',tone:'money'})}
+        ${adminExecutiveKpi({icon:'T',label:'Taxas TAMÃO geradas · 30 dias',value:adminOverviewMetricMoney(metrics.platformFeeGeneratedCents30d),detail:'Taxas apuradas; não são recebimentos',tone:'money'})}
+        ${adminExecutiveKpi({icon:'↗',label:'Pedidos ativos',value:Array.isArray(d.controlOrders)&&adminRoleCanSection('orders')?String(controlOrders.filter(o=>!['DELIVERED','SETTLED','CANCELLED'].includes(o.status)).length):'—',detail:Array.isArray(d.controlOrders)&&adminRoleCanSection('orders')?activeOrderAttention+' em risco ou atraso nos registros carregados':'Consulta não disponível neste perfil',tone:activeOrderAttention?'warning':'neutral'})}
+        ${adminExecutiveKpi({icon:'◇',label:'Revendas ativas',value:Array.isArray(d.merchants)&&adminRoleCanSection('partners')?String(active.length):'—',detail:Array.isArray(d.merchants)&&adminRoleCanSection('partners')?partnerAttention+' pendência(s) nos registros carregados':'Consulta não disponível neste perfil',tone:partnerAttention?'warning':'neutral'})}
+        ${adminExecutiveKpi({icon:'₿',label:'Financeiro',value:adminRoleCanSection('finance')&&actionableFinanceCount>0?String(actionableFinanceCount):'—',detail:adminRoleCanSection('finance')?(actionableFinanceCount>0?'Sinais que exigem revisão nos registros carregados':'Consulte a fila financeira para confirmar pendências'):'Consulta não disponível neste perfil',tone:actionableFinanceCount?'danger':'neutral'})}
+        ${adminExecutiveKpi({icon:'!',label:'Incidentes',value:Array.isArray(d.incidents)&&adminRoleCanSection('incidents')?String(incidentAttention):'—',detail:Array.isArray(d.incidents)&&adminRoleCanSection('incidents')?(incidentAttention?'Abertos nos registros carregados':'Nenhum aberto nos registros carregados'):'Consulta não disponível neste perfil',tone:Array.isArray(d.incidents)&&adminRoleCanSection('incidents')?(incidentAttention?'danger':'good'):'neutral'})}
+      </div>
+    </section>
+    ${adminLaunchWorklist(d)}
+    ${adminGovernanceView()}
+    ${currentRole==='superadmin'?adminLaunchControl(d.launchReadiness||{}):''}
+    <details class="admin-overview-quick-navigation"><summary>Atalhos de trabalho <small>Acessos conforme seu perfil</small></summary>
     <section class="section admin-quick-actions" aria-label="Acesso rápido">
       <div class="section-head"><div><span class="section-kicker">SEM COMPLICAÇÃO</span><h2>O que você quer fazer?</h2>
       <p>Escolha uma área. Consultas não precisam de formulários nem confirmações.</p></div></div>
@@ -13130,31 +13163,17 @@ function adminPage(){
         ${adminRoleCanSection('growth')?'<button type="button" onclick="adminQuickGo(\'growth\')"><strong>Crescimento</strong><small>Clientes, cupons e indicações</small></button>':''}
       </div>
     </section></details>
-    <section class="section admin-overview-pulse">
-      <div class="section-head"><div><span class="section-kicker">NEGÓCIO • 30 DIAS</span><h2>Pulso da operação</h2><p>Indicadores server-side calculados apenas sobre fatos liquidados e estados reais do pedido.</p></div><span class="admin-data-freshness">Atualizado ${esc(adminRelativeTime(adminRuntime.lastSyncAt))}</span></div>
-      <div class="admin-exec-grid">
-        ${adminExecutiveKpi({icon:'R$',label:'GMV 30d',value:adminMoney(metrics.gmvCents30d),detail:Number(metrics.settledOrders30d||0)+' pedidos liquidados',tone:'money'})}
-        ${adminExecutiveKpi({icon:'T',label:'Receita TAMÃO 30d',value:adminMoney(metrics.platformFeeGeneratedCents30d),detail:'taxa da plataforma gerada',tone:'money'})}
-        ${adminExecutiveKpi({icon:'↗',label:'Pedidos ativos',value:String(controlOrders.filter(o=>!['DELIVERED','SETTLED','CANCELLED'].includes(o.status)).length),detail:activeOrderAttention+' em risco ou atraso',tone:activeOrderAttention?'warning':'neutral'})}
-        ${adminExecutiveKpi({icon:'◇',label:'Revendas ativas',value:String(active.length),detail:partnerAttention+' pendência(s) de parceiro',tone:partnerAttention?'warning':'neutral'})}
-        ${adminExecutiveKpi({icon:'₿',label:'Financeiro',value:String(actionableFinanceCount),detail:'item(ns) exigem decisão',tone:actionableFinanceCount?'danger':'neutral'})}
-        ${adminExecutiveKpi({icon:'!',label:'Incidentes',value:String(incidentAttention),detail:incidentAttention?'aberto(s) agora':'nenhum incidente aberto',tone:incidentAttention?'danger':'good'})}
-      </div>
-    </section>
-    ${adminLaunchWorklist(d)}
-    ${adminGovernanceView()}
-    ${currentRole==='superadmin'?adminLaunchControl(d.launchReadiness||{}):''}
     <details class="admin-overview-extra"><summary>Publicação e indicadores complementares <small>Consulte quando precisar aprofundar a análise</small></summary><div class="admin-overview-extra-body">
     ${adminReleaseHub(d)}
     <section class="section admin-secondary-metrics"><div class="section-head"><div><span class="section-kicker">QUALIDADE & RETENÇÃO</span><h2>Indicadores de sustentação</h2></div></div><div class="merchant-kpis">
-      <div class="kpi"><span class="label">Ticket médio</span><strong>${adminMoney(metrics.averageTicketCents30d)}</strong></div>
-      <div class="kpi"><span class="label">Clientes recorrentes</span><strong>${metrics.repeatRate30d==null?'—':Math.round(Number(metrics.repeatRate30d)*100)+'%'}</strong><small>${Number(metrics.repeatCustomers30d||0)} de ${Number(metrics.activeCustomers30d||0)} ativos</small></div>
-      <div class="kpi"><span class="label">Cancelamentos</span><strong>${metrics.cancellationRate30d==null?'—':Math.round(Number(metrics.cancellationRate30d)*100)+'%'}</strong><small>${Number(metrics.cancelledOrders30d||0)} de ${Number(metrics.createdOrders30d||0)} pedidos</small></div>
-      <div class="kpi"><span class="label">Pontualidade 90d</span><strong>${metrics.onTimeRate90d==null?'—':Math.round(Number(metrics.onTimeRate90d)*100)+'%'}</strong></div>
-      <div class="kpi"><span class="label">Cashback 30d</span><strong>${adminMoney(metrics.cashbackGrantedCents30d)}</strong></div>
-      <div class="kpi"><span class="label">Atendimentos abertos</span><strong>${Number(metrics.openSupportCases||openSupportCases.length)}</strong></div>
-      <div class="kpi"><span class="label">Cadastros pendentes</span><strong>${pending.length}</strong></div>
-      <div class="kpi"><span class="label">Taxas a receber</span><strong>${adminMoney(openFees)}</strong></div>
+      <div class="kpi"><span class="label">Ticket médio</span><strong>${adminOverviewMetricMoney(metrics.averageTicketCents30d)}</strong></div>
+      <div class="kpi"><span class="label">Clientes recorrentes</span><strong>${adminOverviewMetricRate(metrics.repeatRate30d)}</strong><small>${adminOverviewMetricCount(metrics.repeatCustomers30d)} de ${adminOverviewMetricCount(metrics.activeCustomers30d)} ativos</small></div>
+      <div class="kpi"><span class="label">Cancelamentos</span><strong>${adminOverviewMetricRate(metrics.cancellationRate30d)}</strong><small>${adminOverviewMetricCount(metrics.cancelledOrders30d)} de ${adminOverviewMetricCount(metrics.createdOrders30d)} pedidos</small></div>
+      <div class="kpi"><span class="label">Pontualidade 90d</span><strong>${adminOverviewMetricRate(metrics.onTimeRate90d)}</strong></div>
+      <div class="kpi"><span class="label">Cashback 30d</span><strong>${adminOverviewMetricMoney(metrics.cashbackGrantedCents30d)}</strong></div>
+      <div class="kpi"><span class="label">Atendimentos abertos</span><strong>${adminRoleCanSection('orders')?adminOverviewMetricCount(metrics.openSupportCases):'—'}</strong></div>
+      <div class="kpi"><span class="label">Cadastros pendentes</span><strong>${Array.isArray(d.applications)&&adminRoleCanSection('partners')?String(pending.length):'—'}</strong></div>
+      <div class="kpi"><span class="label">Taxas a receber na consulta</span><strong>${Array.isArray(d.finance?.receivables)&&adminRoleCanSection('finance')?adminOverviewMetricMoney(openFees):'—'}</strong></div>
     </div></section></div></details>`):'';
 
   const ordersContent=(sectionActive('orders'))?(`
