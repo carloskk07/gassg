@@ -44,6 +44,7 @@ const ctx=vm.createContext({
   adminExpenseLoad:async()=>{expenseLoads++;},
   adminFinanceLabReadinessFromUi:async()=>{},
   adminFinanceLabLiveReadinessFromUi:async()=>{liveLoads++;},
+  adminStudioPremiumClear:()=>{},
   adminFinanceLabLiveCancelAutoCheck:()=>{},
   adminFinanceLabLiveVisible:()=>false,
   requestAnimationFrame:fn=>fn(),document
@@ -230,5 +231,50 @@ assert.match(renderedTriage,/Conferência sem procurar registros/);
 assert.match(renderedLab,/Testar sem entrar em uma revenda/);
 assert.match(renderedLab,/TEST_ORDER_123456/);
 assert.doesNotMatch(renderedTriage+renderedLab,/indisponível.*diagnóstico no console/);
+
+// Studio summary uses the exact server DTO validator; no blind zero balances.
+const studioServer=read('supabase/functions/_shared/studio-premium-admin-api-candidate-v1.mjs');
+const validatorSource=studioServer.slice(studioServer.indexOf('const integer='),studioServer.indexOf('/** @param')).trim()
+ .replace('export function validateStudioPremiumAdminSummary(x,days){','function validateStudioPremiumAdminSummary(x,days){');
+assert.ok(src.includes(validatorSource.split('\n').map(l=>' '+l).join('\n')),'Studio browser and server DTO validation must stay aligned');
+assert.ok(src.includes("adminFinanceRenderPart('Studio Premium',()=>adminStudioPremiumView())"));
+assert.ok(extract('adminPurgeSensitiveReads').includes('adminStudioPremiumClear()'));
+assert.ok(extract('adminSignOut').includes('adminStudioPremiumClear()'));
+const studioId='12345678-1234-4123-8123-123456789012';
+const studioRt={section:'finance',session:{user:{id:studioId}},data:{currentAdmin:{admin_role:'finance'}}};
+const requestLog=[];
+let workspace='summary',mode='closed',pendingResolve;
+const studioContext=vm.createContext({
+ adminRuntime:studioRt,adminReady:()=>true,adminRoleCanSection:(_,role)=>['finance','superadmin'].includes(role),
+ adminFinanceWorkspaceCurrent:()=>workspace,adminAccessToken:async()=> 'test-token',render:()=>{},
+ CHAMA_BACKEND:{url:'https://example.invalid',publishableKey:'public-test'},
+ chamaFetch:async(url,init)=>{requestLog.push({url,init});if(mode==='pending')return new Promise(resolve=>{pendingResolve=resolve;});return {status:503,ok:false};},
+ esc:s=>String(s).replaceAll('<','&lt;'),adminMoney:n=>'R$ '+(n/100).toFixed(2),formatDateTime:v=>v
+});
+vm.runInContext(['adminStudioPremiumValidate','adminStudioPremiumActor','adminStudioPremiumClear','adminStudioPremiumState','adminStudioPremiumLoad','adminStudioPremiumView'].map(name=>{
+ const f=extract(name);return name==='adminStudioPremiumLoad'?'async '+f:f;
+}).join('\n')+'\nthis.view=adminStudioPremiumView;this.load=adminStudioPremiumLoad;this.clear=adminStudioPremiumClear;',studioContext);
+assert.match(studioContext.view(),/Receitas e benefícios do Studio/);
+assert.doesNotMatch(studioContext.view(),/R\$ 0,00/);
+assert.equal(requestLog.length,0);
+await studioContext.load(30);
+assert.match(studioContext.view(),/Nenhum valor foi confirmado/);
+assert.equal(requestLog.length,1);
+assert.equal(requestLog[0].url,'https://example.invalid/functions/v1/studio-premium-admin');
+assert.deepEqual(JSON.parse(requestLog[0].init.body),{days:30});
+assert.equal(requestLog[0].init.cache,'no-store');
+await studioContext.load(6);assert.equal(requestLog.length,1);
+studioRt.data.currentAdmin.admin_role='operations';
+assert.equal(studioContext.view(),'');
+await studioContext.load(30);assert.equal(requestLog.length,1);
+studioRt.data.currentAdmin.admin_role='superadmin';mode='pending';
+const inflight=studioContext.load(90);
+await Promise.resolve();await Promise.resolve();
+assert.equal(requestLog.length,2);
+studioRt.session={user:{id:'22345678-1234-4123-8123-123456789012'}};
+studioContext.clear();pendingResolve({status:503,ok:false});
+await inflight;
+assert.doesNotMatch(studioContext.view(),/Nenhum valor foi confirmado/);
+workspace='billing';assert.equal(studioContext.view(),'');
 
 console.log('V1.191+918 passed: Finance workspaces, protected homologation, RBAC, focus, no payments on navigation, mobile layout.');
