@@ -287,6 +287,30 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  assert.deepEqual(await reconcileStudioNetCandidate(benefitArgs,{...benefitDeps,recheckBenefits:async()=>({state:'proof_rechecked',direct:'paid',pool:'terms_required',moneyMoved:false,redemptionAuthorized:false})}),{state:'review'});
  console.log('STUDIO_PREMIUM_BENEFIT_PROVIDER_RECHECK_OK: exact replay, exclusive mode, adverse proof blocked, no release or fabricated state');
 
+
+ // One server-selected page per invocation. Invalid or unordered pages fail
+ // before the provider is contacted; no customer identifiers in diagnostics.
+ const {runStudioReconcilePageCandidate}=await import('../supabase/functions/_shared/studio-premium-reconcile-page-candidate-v1.mjs');
+ const workRow={orderId:netArgs.orderId,ownerId:netOwner};
+ const workerDeps={...realizationDeps,loadPage:async p=>{assert.deepEqual(p,{p_phase:'net',p_after:null,p_limit:2});return {phase:'net',enabled:true,items:[workRow],hasMore:false,nextCursor:null};}};
+ const workerResult=await runStudioReconcilePageCandidate({enabled:true,phase:'net'},workerDeps);
+ assert.equal(workerResult.checked,1);assert.equal(workerResult.counts.replayed,1);assert.equal(workerResult.moneyMoved,false);
+ assert.equal(JSON.stringify(workerResult).includes(netOwner),false);
+ assert.equal((await runStudioReconcilePageCandidate({enabled:false,phase:'net'})).checked,0);
+ const badPages=[
+  {phase:'net',enabled:true,items:[workRow,workRow],hasMore:false,nextCursor:null},
+  {phase:'net',enabled:true,items:[workRow],hasMore:true,nextCursor:workRow.orderId},
+  {phase:'net',enabled:true,items:[workRow,workRow,workRow],hasMore:false,nextCursor:null}
+ ];
+ const beforeWork=netReads;
+ for(const page of badPages)await assert.rejects(()=>runStudioReconcilePageCandidate({enabled:true,phase:'net'},{...workerDeps,loadPage:async()=>page}));
+ assert.equal(netReads,beforeWork);
+ const workRow2={orderId:'ffffffff-ffff-4fff-8fff-ffffffffffff',ownerId:netOwner};
+ const secondPage=await runStudioReconcilePageCandidate({enabled:true,phase:'net'},{...workerDeps,loadPage:async()=>({phase:'net',enabled:true,items:[workRow,workRow2],hasMore:true,nextCursor:workRow2.orderId}),loadContext:async()=>null});
+ assert.equal(secondPage.checked,2);assert.equal(secondPage.counts.unavailable,2);assert.equal(secondPage.nextCursor,workRow2.orderId);
+ await assert.rejects(()=>runStudioReconcilePageCandidate({enabled:true,phase:'net',after:workRow.orderId},{...workerDeps,loadPage:async()=>({phase:'net',enabled:true,items:[workRow],hasMore:false,nextCursor:null})}));
+ console.log('STUDIO_WORKER_BOUNDED_PAGE_OK: strict database page, no duplicate processing, aggregate-only diagnostics');
+
  // Studio Admin remains a default-disabled, strictly sanitized read-only route.
  {
  const {createStudioPremiumAdminHandler,validateStudioPremiumAdminSummary}=await import('../supabase/functions/_shared/studio-premium-admin-api-candidate-v1.mjs');

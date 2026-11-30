@@ -243,6 +243,13 @@ begin
  execute 'reset role';
  if exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o2) then raise exception 'STUDIO_POOL_LATE_VISIT_REWRITE';end if;
  update public.studio_premium_controls_candidate_v1 set pool_enabled=false;
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_reconcile_page_candidate_v1('benefits',null,2);
+ if v_admin_summary->>'enabled' is distinct from 'true' or jsonb_array_length(v_admin_summary->'items')<>1 or v_admin_summary#>>'{items,0,orderId}' is distinct from o2::text or v_admin_summary#>>'{items,0,ownerId}' is distinct from a::text or v_admin_summary->>'hasMore' is distinct from 'false' then raise exception 'STUDIO_WORKER_BENEFITS_SELECTION';end if;
+ if jsonb_array_length(public.studio_premium_reconcile_page_candidate_v1('benefits',o2,2)->'items')<>0 or jsonb_array_length(public.studio_premium_reconcile_page_candidate_v1('net',null,2)->'items')<>0 or jsonb_array_length(public.studio_premium_reconcile_page_candidate_v1('realization',null,2)->'items')<>0 then raise exception 'STUDIO_WORKER_PHASE_SELECTION';end if;
+ begin perform public.studio_premium_reconcile_page_candidate_v1('benefits',null,3);raise exception 'UNEXPECTED_SUCCESS';exception when invalid_parameter_value then null;end;
+ execute 'reset role';
+ raise notice 'STUDIO_WORKER_PAGE_OK: bounded server selection, phase isolation, cursor, refund excluded';
  raise notice 'STUDIO_POOL_EMPTY_WINDOW_OK: unallocated reserve conserved, immutable snapshot, no duplicate or retroactive participant';
  raise notice 'STUDIO_BENEFIT_RECHECK_OK: terminal refund, paused policy, maturity deadline, fresh proof and no redemption';
  raise notice 'STUDIO_MEMBER_STATEMENT_OK: own recurring and collective entries, exact states, no cashback or payout';
