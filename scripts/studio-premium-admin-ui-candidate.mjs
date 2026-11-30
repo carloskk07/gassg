@@ -49,16 +49,16 @@ export function mountStudioPremiumAdmin(root,{enabled=false,currentAccount,invok
  for(const [key,name] of Object.entries({checkout:'Checkout',delivery:'Entrega',net:'Conciliação do líquido',realization:'Realização financeira',pool:'Fundo coletivo',redemption:'Resgate Studio',directCommission:'Comissão direta Studio'})){const li=el('li',name+' —');gates.append(li);gateValues.push({key,name,li});}
  output.append(grid,queueHeading,queueList,gatesHeading,gates);
  section.append(heading,intro,controls,status,output);root.replaceChildren(section);
- let disposed=false,epoch=0,busy=false;
+ let disposed=false,epoch=0;
  function clear(){output.hidden=true;for(const x of values)x.value.textContent='—';for(const x of queueValues)x.dd.textContent='—';for(const x of gateValues)x.li.textContent=x.name+' —';}
  const actor=()=>{const a=currentAccount?.();return typeof a?.id==='string'&&['finance','superadmin'].includes(a.role)?a.id:null;};
  async function refresh(){
   if(disposed)return;
-  const id=actor(),lease=++epoch,days=Number(select.value);clear();busy=true;button.disabled=true;
-  if(!id){status.textContent='Acesso restrito à administração financeira.';busy=false;button.disabled=false;return;}
+  const id=actor(),lease=++epoch,days=Number(select.value);seen=id;clear();button.disabled=true;
+  if(!id){status.textContent='Acesso restrito à administração financeira.';button.disabled=false;return;}
   status.textContent='Conferindo indicadores…';
   try{
-   const payload=await invoke({days});
+   const payload=await invoke({days},id);
    if(disposed||epoch!==lease)return;
    if(actor()!==id){clear();status.textContent='Sessão alterada. Atualize a consulta.';return;}
    const data=validateStudioPremiumAdminSummary(payload,days);
@@ -69,13 +69,13 @@ export function mountStudioPremiumAdmin(root,{enabled=false,currentAccount,invok
    status.textContent='Pedidos de '+date(data.from)+' até '+date(data.to)+' (horário de Brasília).';
    output.hidden=false;
   }catch{if(!disposed&&epoch===lease){clear();status.textContent='Não foi possível confirmar os indicadores. Atualize a consulta.';}}
-  finally{if(!disposed&&epoch===lease){busy=false;button.disabled=false;}}
+  finally{if(!disposed&&epoch===lease){button.disabled=false;}}
  }
  button.addEventListener('click',refresh);select.addEventListener('change',refresh);
  // Host must call refresh on identity/role change; also clear immediately
  // when the next frame observes a changed account, without any network polling.
  let seen=actor();
- function identityChanged(){const id=actor();if(id!==seen){seen=id;epoch++;busy=false;clear();button.disabled=false;status.textContent='Sessão alterada. Atualize a consulta.';}}
+ function identityChanged(){const id=actor();if(id!==seen){seen=id;epoch++;clear();button.disabled=false;status.textContent='Sessão alterada. Atualize a consulta.';}}
  const timer=setInterval(identityChanged,250);
- return Object.freeze({refresh,dispose(){if(disposed)return;disposed=true;epoch++;clearInterval(timer);clear();section.remove();}});
+ return Object.freeze({refresh,identityChanged,dispose(){if(disposed)return;disposed=true;epoch++;clearInterval(timer);clear();section.remove();}});
 }
