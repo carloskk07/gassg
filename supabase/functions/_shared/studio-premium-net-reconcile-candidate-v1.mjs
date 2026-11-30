@@ -29,9 +29,11 @@ export async function reconcileStudioNetCandidate({enabled,orderId,ownerId}={},d
    const recorded=await deps.record({...args,p_seller:account.sellerId,p_payment:e.providerPaymentId,p_reference:r.external_reference,p_gross:r.gross_cents,p_net:e.netCents,p_release:e.releaseDate,p_report_sha:await digest(e.reportCsv),p_evidence_reference:e.evidenceReference});
    return result(['recorded','replayed','blocked','review','disabled'].includes(recorded)?recorded:'review');
   }
-  // Re-observation of changed immutable report is contradictory evidence,
-  // unlike temporary provider unavailability or incomplete report coverage.
-  if(read.status==='requires_review'&&read.reason==='PLATFORM_RELEASE_STORED_REPORT_CHANGED'&&r.recorded_report_sha256){
+  // Every contradictory re-observation of an existing verified receipt
+  // blocks eligibility durably: changed report, remote status, amount,
+  // seller or correlation conflict. A network exception or incomplete
+  // discovery is retryable and does not erase historical proof.
+  if(read.status==='requires_review'&&/^[a-f0-9]{64}$/.test(r.recorded_report_sha256||'')){
    const flagged=await deps.flagReview({...args,p_payment:r.provider_payment_id,p_report_sha:r.recorded_report_sha256});
    return result(flagged==='review'?'review':'unavailable');
   }
