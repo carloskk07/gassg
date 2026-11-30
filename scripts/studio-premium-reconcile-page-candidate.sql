@@ -44,3 +44,20 @@ begin
 end $page$;
 revoke all on function public.studio_premium_reconcile_page_candidate_v1(text,uuid,integer) from public,anon,authenticated,service_role;
 grant execute on function public.studio_premium_reconcile_page_candidate_v1(text,uuid,integer) to service_role;
+
+-- Allocation is a separate server-only step after fresh, exact realized proof.
+create function public.studio_premium_allocate_rechecked_candidate_v1(
+ p_order uuid,p_owner uuid,p_seller text,p_payment text,p_reference text,p_gross integer,p_net integer,p_release timestamptz,p_report_sha text,p_evidence_reference text)
+returns jsonb language plpgsql security definer set search_path=pg_catalog as $allocate$
+declare v_direct jsonb;v_pool jsonb;
+begin
+ if p_order is null or p_owner is null then return jsonb_build_object('state','unavailable','moneyMoved',false,'redemptionAuthorized',false);end if;
+ perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||p_order::text,0));
+ if public.studio_premium_realization_status_candidate_v1(p_order,p_owner) is distinct from 'realized' then return jsonb_build_object('state','unavailable','moneyMoved',false,'redemptionAuthorized',false);end if;
+ if public.studio_premium_realize_candidate_v1(p_order,p_owner,p_seller,p_payment,p_reference,p_gross,p_net,p_release,p_report_sha,p_evidence_reference) is distinct from 'replayed' then return jsonb_build_object('state','review','moneyMoved',false,'redemptionAuthorized',false);end if;
+ v_pool:=public.studio_premium_pool_allocate_candidate_v1(p_order);
+ v_direct:=public.studio_premium_direct_allocate_candidate_v1(p_order);
+ return jsonb_build_object('state','allocation_checked','pool',v_pool->>'state','direct',v_direct->>'state','moneyMoved',false,'redemptionAuthorized',false);
+end $allocate$;
+revoke all on function public.studio_premium_allocate_rechecked_candidate_v1(uuid,uuid,text,text,text,integer,integer,timestamptz,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.studio_premium_allocate_rechecked_candidate_v1(uuid,uuid,text,text,text,integer,integer,timestamptz,text,text) to service_role;
