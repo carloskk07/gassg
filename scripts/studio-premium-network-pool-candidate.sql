@@ -19,7 +19,7 @@ alter table public.network_fee_package_sources_v1_1030
 create function public.studio_premium_pool_allocate_candidate_v1(p_order uuid)
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $pool$
 declare s jsonb; previous public.network_fee_package_sources_v1_1030%rowtype;
- v_members uuid[]; v_count integer; v_pool bigint; v_share bigint; v_i integer; v_written integer:=0;
+ v_members uuid[]; v_count integer; v_pool bigint; v_written integer:=0; v_allocated numeric;
  v_buyer uuid; v_close timestamptz; v_earned timestamptz;
 begin
  if p_order is null then return jsonb_build_object('state','unavailable','moneyMoved',false);end if;
@@ -58,14 +58,21 @@ begin
  v_count:=coalesce(array_length(v_members,1),0);
  insert into public.network_fee_package_sources_v1_1030(kind,source_id,buyer_user_id,merchant_id,credit_entry_id,gross_cents,net_cents,fee_credit_cents,pool_microcents,attributed_at,closed_at,receipt_reference,state,referrer_user_id)
  values('studio_premium',p_order,v_buyer,null,null,(s->>'grossCents')::bigint,(s->>'realizedNetCents')::bigint,(s->>'grossCents')::bigint,v_pool,v_earned,v_close,s->>'receiptReference',case when v_count>0 then 'pending' else 'unallocated' end,null);
- for v_i in 1..v_count loop
-  v_share:=v_pool/v_count+case when v_i<=mod(v_pool,v_count) then 1 else 0 end;
-  if v_share>0 then
-   insert into public.network_fee_package_awards_v1_1030(kind,source_id,user_id,equal_microcents,inviter_microcents)
-    values('studio_premium',p_order,v_members[v_i],v_share,0);
-   v_written:=v_written+1;
-  end if;
- end loop;
+ -- A single set-based insert conserves integer microcents, including
+ -- cases where a very small pool cannot grant a positive share to everyone.
+ if v_count>0 then
+  insert into public.network_fee_package_awards_v1_1030(kind,source_id,user_id,equal_microcents,inviter_microcents)
+  select 'studio_premium',p_order,q.user_id,q.share,0
+  from (select m.user_id,v_pool/v_count+case when m.ordinal<=mod(v_pool,v_count) then 1 else 0 end as share
+        from unnest(v_members) with ordinality as m(user_id,ordinal)) q
+  where q.share>0;
+  get diagnostics v_written=row_count;
+ end if;
+ select coalesce(sum(equal_microcents+inviter_microcents),0) into v_allocated
+ from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=p_order;
+ if v_allocated<>case when v_count>0 then v_pool else 0 end or v_written<>least(v_count::bigint,v_pool) then
+  raise exception 'STUDIO_POOL_CONSERVATION';
+ end if;
  return jsonb_build_object('state',case when v_count>0 then 'pending' else 'unallocated' end,'awards',v_written,'moneyMoved',false,'redemptionAuthorized',false);
 end $pool$;
 revoke all on function public.studio_premium_pool_allocate_candidate_v1(uuid) from public,anon,authenticated,service_role;
