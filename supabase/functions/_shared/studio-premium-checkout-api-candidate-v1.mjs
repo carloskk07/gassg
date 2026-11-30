@@ -8,6 +8,7 @@ const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const allowedOrigins=new Set(['https://tamao.com.br','https://www.tamao.com.br']);
 const safeStates=new Set(['disabled','review','recover','expired','not_payable','payment_confirmed','access_active','access_expired','held','reversed']);
 const persistedStates=new Set(['payment_confirmed','access_active','access_expired','held','reversed','review']);
+/** @param {{enabled?:boolean,readEnabled?:boolean,checkoutEnabled?:boolean,reconcileEnabled?:boolean,deliveryEnabled?:boolean,authenticate?:(token:string)=>Promise<any>,quota?:(owner:string)=>Promise<void>,adapters?:Record<string,any>}} options */
 export function createStudioPremiumCheckoutHandler({enabled=false,readEnabled=false,checkoutEnabled=false,reconcileEnabled=false,deliveryEnabled=false,authenticate,quota,adapters}={}){
  return async req=>{
   const origin=req.headers.get('Origin');

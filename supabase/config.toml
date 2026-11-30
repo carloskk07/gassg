@@ -159,3 +159,13 @@ verify_jwt = false
 # Handler verifies permanent confirmed sessions and limits public-key actions.
 [functions.studio-publication]
 verify_jwt = false
+
+# Studio hosted routes use Auth.getUser and independent server gates.
+[functions.studio-premium-admin]
+verify_jwt = false
+
+[functions.studio-extra]
+verify_jwt = false
+
+[functions.studio-premium-checkout]
+verify_jwt = false

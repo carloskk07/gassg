@@ -26,6 +26,7 @@ export function validateStudioPremiumAdminSummary(x,days){
  p.sources>o.orders||p.redeemableMicrocents!==0||p.availableCents!==0||p.pendingMicrocents+p.unallocatedMicrocents+p.reversedMicrocents!==p.historicalMicrocents)return null;
  return x;
 }
+/** @param {{enabled?:boolean,authenticate?:(token:string)=>Promise<any>,quota?:(actor:string)=>Promise<void>,loadSummary?:(args:{p_actor:string,p_days:number})=>Promise<any>}} options */
 export function createStudioPremiumAdminHandler({enabled=false,authenticate,quota,loadSummary}={}){
  return async req=>{
   const origin=req.headers.get('Origin');
