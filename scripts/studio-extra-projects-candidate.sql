@@ -92,3 +92,46 @@ returns jsonb language sql stable security invoker set search_path=pg_catalog as
 $$;
 revoke all on function public.studio_extra_validate_candidate_v1(jsonb),public.studio_extra_write_candidate_v1(uuid,uuid,text,uuid,bigint,jsonb),public.studio_extra_read_candidate_v1(uuid,uuid),public.studio_extra_list_candidate_v1(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.studio_extra_validate_candidate_v1(jsonb),public.studio_extra_write_candidate_v1(uuid,uuid,text,uuid,bigint,jsonb),public.studio_extra_read_candidate_v1(uuid,uuid),public.studio_extra_list_candidate_v1(uuid) to service_role;
+
+-- Product-specific provisioning candidate. Only the implemented extra-project
+-- capability is eligible. Browser cannot call; no caller-supplied payment,
+-- amount, duration, event or status. Receipt is not a delivery by itself.
+-- The grant is the actual authorization used by the private workspace.
+create function public.studio_extra_deliver_candidate_v1(p_order uuid,p_owner uuid)
+returns text language plpgsql security invoker set search_path=pg_catalog as $$
+declare o public.studio_premium_orders_candidate_v1%rowtype;
+ f public.studio_premium_offers_candidate_v1%rowtype;
+ r public.studio_premium_receipts_candidate_v1%rowtype;
+ g public.studio_premium_grants_candidate_v1%rowtype;
+ v_now timestamptz;
+begin
+ if p_order is null or p_owner is null then return 'unavailable';end if;
+ perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||p_order::text,0));
+ select * into o from public.studio_premium_orders_candidate_v1 where id=p_order and owner_id=p_owner;
+ if not found then return 'unavailable';end if;
+ select * into strict f from public.studio_premium_offers_candidate_v1 where id=o.offer_id;
+ if f.product_key<>'studio_extra_projects' then return 'unavailable';end if;
+ select * into r from public.studio_premium_receipts_candidate_v1 where order_id=p_order;
+ select * into g from public.studio_premium_grants_candidate_v1 where order_id=p_order;
+ if g.order_id is not null then
+  if g.state<>'active' or g.reversed_cents<>0 then return 'blocked';end if;
+  if r.order_id is null or r.state<>'confirmed' or r.reversed_cents<>0 or r.provider_payment_id<>g.provider_payment_id then return 'blocked';end if;
+  v_now:=clock_timestamp();
+  if g.expires_at<=v_now then return 'expired';end if;
+  if g.delivered_at>v_now then return 'blocked';end if;
+  return 'already_delivered';
+ end if;
+ if not exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and checkout_enabled and delivery_enabled) then return 'disabled';end if;
+ if r.order_id is null or r.state='pending' then return 'awaiting_confirmation';end if;
+ if r.state<>'confirmed' or r.reversed_cents<>0 or r.confirmed_at is null then return 'blocked';end if;
+ if public.studio_premium_apply_candidate_v1(p_order,p_owner,r.provider_payment_id,'studio-extra-delivery-v1:'||p_order::text,'deliver',f.price_cents)<>'applied' then
+  raise exception 'STUDIO_EXTRA_DELIVERY_UNCONFIRMED';
+ end if;
+ if not exists(select 1 from public.studio_premium_grants_candidate_v1 where order_id=p_order and state='active' and provider_payment_id=r.provider_payment_id and reversed_cents=0)
+ or not public.studio_premium_active_candidate_v1(p_owner,'studio_extra_projects') then
+  raise exception 'STUDIO_EXTRA_DELIVERY_UNCONFIRMED';
+ end if;
+ return 'delivered';
+end $$;
+revoke all on function public.studio_extra_deliver_candidate_v1(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.studio_extra_deliver_candidate_v1(uuid,uuid) to service_role;

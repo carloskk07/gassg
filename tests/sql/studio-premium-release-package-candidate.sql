@@ -16,7 +16,7 @@ begin
   if t<>'studio_premium_controls_candidate_v1' then execute format('select count(*) from public.%I',t) into n;if n<>0 then raise exception 'PREMIUM_RELEASE_NOT_EMPTY %',t;end if;end if;
  end loop;
  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in
- ('studio_premium_intent_candidate_v1','studio_premium_apply_candidate_v1','studio_premium_active_candidate_v1','studio_premium_require_receipt_candidate_v1','studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1','studio_extra_validate_candidate_v1','studio_extra_write_candidate_v1','studio_extra_read_candidate_v1','studio_extra_list_candidate_v1','studio_premium_context_candidate_v1')
+ ('studio_premium_intent_candidate_v1','studio_premium_apply_candidate_v1','studio_premium_active_candidate_v1','studio_premium_require_receipt_candidate_v1','studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1','studio_extra_validate_candidate_v1','studio_extra_write_candidate_v1','studio_extra_read_candidate_v1','studio_extra_list_candidate_v1','studio_premium_context_candidate_v1','studio_extra_deliver_candidate_v1')
  loop
   funcs:=funcs+1;
   if not has_function_privilege('service_role',f,'EXECUTE') then raise exception 'PREMIUM_SERVICE_RPC_MISSING %',f;end if;
@@ -26,7 +26,7 @@ begin
    end if;
   end loop;
  end loop;
- if funcs<>11 then raise exception 'PREMIUM_RPC_COUNT %',funcs;end if;
+ if funcs<>12 then raise exception 'PREMIUM_RPC_COUNT %',funcs;end if;
  if has_table_privilege('service_role','public.studio_premium_controls_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') or has_table_privilege('service_role','public.studio_premium_offers_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'PREMIUM_GATE_OR_OFFER_MUTABLE';end if;
- raise notice 'STUDIO_PREMIUM_RELEASE_PACKAGE_OK: 9 RLS tables, 11 service-only RPCs, both gates closed, zero offers or customer records, backup ACL';
+ raise notice 'STUDIO_PREMIUM_RELEASE_PACKAGE_OK: 9 RLS tables, 12 service-only RPCs, both gates closed, zero offers or customer records, backup ACL';
 end $proof$;
