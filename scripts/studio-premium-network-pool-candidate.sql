@@ -1,7 +1,11 @@
 -- Disposable Studio candidate only. Reuse the existing collective fund ledger,
 -- not a second wallet. Studio entries are pending/unallocated/reversed ONLY.
 -- Maturity, terms, redemption and public statement labeling are separate gates.
-alter table public.studio_premium_controls_candidate_v1 add column pool_enabled boolean not null default false;
+alter table public.studio_premium_controls_candidate_v1 add column pool_enabled boolean not null default false,
+ add column pool_effective_after timestamptz,
+ add column pool_terms_approved_at timestamptz,
+ add column pool_terms_reference text check(pool_terms_reference is null or (length(pool_terms_reference) between 12 and 160 and pool_terms_reference !~ '[<>]')),
+ add constraint studio_pool_prospective_policy_candidate check(not pool_enabled or (pool_effective_after is not null and pool_terms_approved_at is not null and pool_terms_reference is not null and pool_effective_after>=pool_terms_approved_at));
 alter table public.network_fee_package_sources_v1_1030
  drop constraint network_fee_package_sources_v1_1030_kind_check,
  drop constraint network_fee_package_sources_v1_1030_check1;
@@ -20,7 +24,8 @@ create function public.studio_premium_pool_allocate_candidate_v1(p_order uuid)
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $pool$
 declare s jsonb; previous public.network_fee_package_sources_v1_1030%rowtype;
  v_members uuid[]; v_count integer; v_pool bigint; v_written integer:=0; v_allocated numeric;
- v_buyer uuid; v_close timestamptz; v_earned timestamptz;
+ v_buyer uuid; v_close timestamptz; v_earned timestamptz; v_order_at timestamptz;
+ v_policy public.studio_premium_controls_candidate_v1%rowtype;
 begin
  if p_order is null then return jsonb_build_object('state','unavailable','moneyMoved',false);end if;
  perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||p_order::text,0));
@@ -39,10 +44,13 @@ begin
   end if;
   return jsonb_build_object('state','replayed','moneyMoved',false);
  end if;
- if not exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and pool_enabled and realization_enabled and net_enabled) then
+ select * into strict v_policy from public.studio_premium_controls_candidate_v1 where singleton for share;
+ if not (v_policy.pool_enabled and v_policy.realization_enabled and v_policy.net_enabled) then
   return jsonb_build_object('state','disabled','moneyMoved',false);
  end if;
  if s is null then return jsonb_build_object('state','unavailable','moneyMoved',false);end if;
+ select created_at into strict v_order_at from public.studio_premium_orders_candidate_v1 where id=p_order;
+ if v_order_at<v_policy.pool_effective_after or v_order_at<v_policy.pool_terms_approved_at then return jsonb_build_object('state','outside_policy','moneyMoved',false);end if;
  if s->>'windowClosed' is distinct from 'true' then return jsonb_build_object('state','awaiting_close','moneyMoved',false);end if;
  v_pool:=(s->>'poolMicrocents')::bigint;v_buyer:=(s->>'buyerId')::uuid;
  v_close:=(s->>'closedAt')::timestamptz;v_earned:=(s->>'earnedAt')::timestamptz;
