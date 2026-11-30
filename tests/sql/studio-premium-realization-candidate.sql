@@ -30,6 +30,11 @@ begin
  update public.studio_premium_grants_candidate_v1 set delivered_at=paid_at,expires_at=paid_at+interval '30 days' where order_id=o;
  completed:=paid_at+interval '30 days';
  execute 'set local role service_role';
+ if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'review' then raise exception 'PREMIUM_REALIZATION_INCONSISTENT_DELIVERY_TIME';end if;
+ execute 'reset role';
+ -- Simulate the corresponding historical delivery event, only in rollback.
+ update public.studio_premium_events_candidate_v1 set created_at=paid_at where order_id=o and action='deliver';
+ execute 'set local role service_role';
  if public.studio_premium_realization_status_candidate_v1(o,a) is distinct from 'awaiting_recheck' then raise exception 'PREMIUM_REALIZATION_NEEDS_RECHECK';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'realized' then raise exception 'PREMIUM_REALIZATION_RECORD';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'replayed' then raise exception 'PREMIUM_REALIZATION_REPLAY';end if;
