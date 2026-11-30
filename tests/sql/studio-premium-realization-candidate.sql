@@ -62,7 +62,15 @@ begin
  execute 'set local role service_role';
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'disabled' then raise exception 'STUDIO_POOL_GATE';end if;
  execute 'reset role';
- update public.studio_premium_controls_candidate_v1 set pool_enabled=true;
+ begin
+  update public.studio_premium_controls_candidate_v1 set pool_enabled=true;
+  raise exception 'UNEXPECTED_SUCCESS';
+ exception when check_violation then null;end;
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=true,pool_effective_after=clock_timestamp(),pool_terms_approved_at=clock_timestamp()-interval '1 second',pool_terms_reference='fixture-pool-terms';
+ execute 'set local role service_role';
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'outside_policy' then raise exception 'STUDIO_POOL_RETROACTIVE';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set pool_effective_after=paid_at-interval '3 days',pool_terms_approved_at=paid_at-interval '3 days';
  execute 'set local role service_role';
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'awaiting_close' then raise exception 'STUDIO_POOL_WINDOW';end if;
  execute 'reset role';
@@ -87,6 +95,22 @@ begin
  or exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and (user_id not in (b,c,d) or inviter_microcents<>0 or equal_microcents not in (65666666,65666667)))
  or (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and equal_microcents=65666667)<>2
  then raise exception 'STUDIO_POOL_CONSERVATION';end if;
+ if not exists(select 1 from public.studio_premium_pool_policy_snapshot_candidate_v1 where order_id=o and terms_reference='fixture-pool-terms' and maturity_days=7 and maturity_at>=recorded_at+interval '7 days') then raise exception 'STUDIO_POOL_POLICY_SNAPSHOT';end if;
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');
+ if v_admin_summary->>'pool' is distinct from 'awaiting_maturity' or v_admin_summary->>'redemptionAuthorized' is distinct from 'false' then raise exception 'STUDIO_POOL_PREMATURE';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=false;
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');
+ if v_admin_summary->>'pool' is distinct from 'policy_paused' then raise exception 'STUDIO_POOL_PAUSED';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=true,pool_terms_reference='fixture-pool-new-terms';
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');
+ if v_admin_summary->>'pool' is distinct from 'policy_review' then raise exception 'STUDIO_POOL_CHANGED_TERMS';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set pool_terms_reference='fixture-pool-terms';
  begin update public.network_fee_package_sources_v1_1030 set state='eligible',matured_at=clock_timestamp() where kind='studio_premium' and source_id=o;raise exception 'UNEXPECTED_SUCCESS';exception when check_violation then null;end;
  execute 'set local role service_role';
  begin perform public.studio_premium_admin_summary_candidate_v1(b,90);raise exception 'UNEXPECTED_SUCCESS';exception when insufficient_privilege then null;end;
@@ -197,6 +221,29 @@ begin
  if v_admin_summary->>'state' is distinct from 'proof_rechecked' or v_admin_summary->>'direct' is distinct from 'ready_for_release_review' or v_admin_summary->>'moneyMoved' is distinct from 'false' or v_admin_summary->>'redemptionAuthorized' is distinct from 'false' or not exists(select 1 from public.studio_premium_direct_awards_candidate_v1 where order_id=o2 and state='pending') then raise exception 'STUDIO_BENEFIT_RECHECK_READY';end if;
  execute 'reset role';
  update public.studio_premium_direct_policy_candidate_v1 set enabled=false;
+ -- A closed window without eligible members must be frozen as unallocated.
+ -- Only disposable fixture visits are removed; never modify live history.
+ delete from public.network_member_visits_v1_1030 where user_id in(a,b,c,d,excluded_admin,outside_member);
+ update public.studio_premium_realization_candidate_v1 set realized_at=service_completed_at where order_id=o2;
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=true;
+ v_close:=(public.studio_premium_network_source_candidate_v1(o2)->>'closedAt')::timestamptz;
+ execute 'set local role service_role';
+ if public.studio_premium_pool_allocate_candidate_v1(o2)->>'state' is distinct from 'unallocated' then raise exception 'STUDIO_POOL_EMPTY_WINDOW';end if;
+ if public.studio_premium_pool_allocate_candidate_v1(o2)->>'state' is distinct from 'replayed' then raise exception 'STUDIO_POOL_EMPTY_REPLAY';end if;
+ execute 'reset role';
+ if not exists(select 1 from public.network_fee_package_sources_v1_1030 where kind='studio_premium' and source_id=o2 and state='unallocated' and pool_microcents=196900000)
+ or exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o2)
+ or not exists(select 1 from public.studio_premium_pool_policy_snapshot_candidate_v1 where order_id=o2)
+ then raise exception 'STUDIO_POOL_EMPTY_CONSERVATION';end if;
+ -- Even a later-arriving historical visit cannot rewrite an allocated window.
+ insert into public.network_member_visits_v1_1030(user_id,visit_hour,last_visit_at,portal)
+ values(b,date_trunc('hour',v_close-interval '1 hour'),v_close-interval '1 hour','customer');
+ execute 'set local role service_role';
+ if public.studio_premium_pool_allocate_candidate_v1(o2)->>'state' is distinct from 'replayed' then raise exception 'STUDIO_POOL_LATE_VISIT_REPLAY';end if;
+ execute 'reset role';
+ if exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o2) then raise exception 'STUDIO_POOL_LATE_VISIT_REWRITE';end if;
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=false;
+ raise notice 'STUDIO_POOL_EMPTY_WINDOW_OK: unallocated reserve conserved, immutable snapshot, no duplicate or retroactive participant';
  raise notice 'STUDIO_BENEFIT_RECHECK_OK: terminal refund, paused policy, maturity deadline, fresh proof and no redemption';
  raise notice 'STUDIO_MEMBER_STATEMENT_OK: own recurring and collective entries, exact states, no cashback or payout';
  raise notice 'STUDIO_DIRECT_RECURRING_OK: same buyer, independent receipts, delivered service, no duplicate, first refund does not block later qualified purchase';

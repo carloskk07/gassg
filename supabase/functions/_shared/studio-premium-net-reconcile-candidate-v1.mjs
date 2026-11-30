@@ -35,7 +35,7 @@ export async function reconcileStudioNetCandidate({enabled,realizationEnabled=fa
     const checked=await deps.recheckBenefits(proof);
     if(!checked||checked.moneyMoved!==false||checked.redemptionAuthorized!==false)return result('review');
     if(checked.state!=='proof_rechecked')return result(['blocked','disabled','review','unavailable','not_allocated'].includes(checked.state)?checked.state:'review');
-    if(!['not_allocated','reversed','review','policy_paused','policy_review','awaiting_maturity','ready_for_release_review'].includes(checked.direct)||!['not_allocated','reversed','review','unallocated','terms_required'].includes(checked.pool))return result('review');
+    if(!['not_allocated','reversed','review','policy_paused','policy_review','awaiting_maturity','ready_for_release_review'].includes(checked.direct)||!['not_allocated','reversed','review','unallocated','terms_required','policy_paused','policy_review','awaiting_maturity','ready_for_release_review'].includes(checked.pool))return result('review');
     return Object.freeze({state:'proof_rechecked',direct:checked.direct,pool:checked.pool,moneyMoved:false,redemptionAuthorized:false});
    }
    // Only a successful fresh independent report + PSP observation can reach
