@@ -144,3 +144,26 @@ for(const state of ['payment_confirmed','access_active','access_expired','held',
 const foreignStatus=await createStudioPremiumCheckoutHandler({...apiOptions,adapters:{loadStatus:async()=>null}})(apiRequest(validBody));
 assert.deepEqual(await foreignStatus.json(),{source:'studio_premium_checkout_candidate_v1',state:'review'});
 console.log('STUDIO_PREMIUM_STATUS_DTO_OK: confirmed receipt distinct from active grant, no QR after held or reversed, owner-scoped status');
+
+ // A status read is repeated after the provider GET: concurrent delivery,
+ // suspension or reversal wins over a stale, previously payable QR.
+ for(const state of ['payment_confirmed','access_active','held','reversed']){
+  let reads=0;
+  const raceApi=createStudioPremiumCheckoutHandler({...apiOptions,adapters:{...apiOptions.adapters,loadStatus:async()=>++reads===1?'awaiting_payment':state}});
+  const r=await raceApi(apiRequest(validBody));assert.equal(r.status,200);assert.deepEqual(await r.json(),{source:'studio_premium_checkout_candidate_v1',state});assert.equal(reads,2);
+ }
+ let persisted='awaiting_payment',records=0,deliveries=0;
+ const approved={...pending,status:'approved',status_detail:'accredited',date_approved:new Date(Date.now()-30000).toISOString()};
+ const liveAdapters={...apiOptions.adapters,
+  loadStatus:async()=>persisted,
+  provider:{...recoverDeps.provider,fetchPayment:async(path,opts)=>{assert.equal(opts.method,'GET');return {ok:true,body:path.includes('/search?')?listing:approved};}},
+  record:async args=>{assert.equal(args.p_order,expected.id);assert.equal(args.p_owner,expected.ownerId);assert.equal(args.p_status,'confirmed');records++;persisted='payment_confirmed';return 'confirmed';},
+  deliver:async args=>{assert.deepEqual(args,{p_order:expected.id,p_owner:expected.ownerId});deliveries++;persisted='access_active';return 'delivered';}
+ };
+ let liveApi=createStudioPremiumCheckoutHandler({...apiOptions,adapters:liveAdapters,reconcileEnabled:true});
+ let liveResult=await liveApi(apiRequest(validBody));assert.equal(liveResult.status,200);assert.deepEqual(await liveResult.json(),{source:'studio_premium_checkout_candidate_v1',state:'payment_confirmed'});assert.equal(records,1);assert.equal(deliveries,0);
+ liveApi=createStudioPremiumCheckoutHandler({...apiOptions,adapters:liveAdapters,reconcileEnabled:true,deliveryEnabled:true});
+ liveResult=await liveApi(apiRequest(validBody));assert.equal(liveResult.status,200);assert.deepEqual(await liveResult.json(),{source:'studio_premium_checkout_candidate_v1',state:'access_active'});assert.equal(records,2);assert.equal(deliveries,1);
+ persisted='reversed';liveResult=await liveApi(apiRequest(validBody));assert.deepEqual(await liveResult.json(),{source:'studio_premium_checkout_candidate_v1',state:'reversed'});assert.equal(records,2);assert.equal(deliveries,1);
+ persisted=null;liveResult=await liveApi(apiRequest(validBody));assert.deepEqual(await liveResult.json(),{source:'studio_premium_checkout_candidate_v1',state:'review'});assert.equal(records,2);assert.equal(deliveries,1);
+ console.log('STUDIO_PREMIUM_GATED_LIVE_RECOVERY_OK: stale QR suppression, confirmed receipt, explicit delivery gate, terminal reversal, foreign order denied');
