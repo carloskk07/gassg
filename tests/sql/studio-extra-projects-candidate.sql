@@ -22,13 +22,15 @@ begin
  free_id:=(free_project->>'id')::uuid;
  begin perform public.studio_extra_write_candidate_v1(a,p,'create',k,null,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_ACCESS_REQUIRED' then raise;end if;end;
  o:=public.studio_premium_intent_candidate_v1(a,gen_random_uuid(),f,'fixture-terms');
+ if public.studio_extra_deliver_candidate_v1(o,b)<>'unavailable' or public.studio_extra_deliver_candidate_v1(o,a)<>'awaiting_confirmation' then raise exception 'EXTRA_DELIVERY_BINDING';end if;
  ref:=public.studio_premium_anchor_candidate_v1(o,a,'123456789');
  paid_at:=clock_timestamp();
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at)<>'confirmed' then raise exception 'EXTRA_RECEIPT';end if;
  begin perform public.studio_extra_write_candidate_v1(a,p,'create',k,null,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_ACCESS_REQUIRED' then raise;end if;end;
- -- Fixture only: the paid right is granted through the receipt-enforced
- -- ledger. Actual product provisioning/PSP still needs an authenticated Edge.
- perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-event','deliver',1990);
+ -- Product-specific delivery uses only the persisted canonical receipt.
+ if public.studio_extra_deliver_candidate_v1(o,a)<>'delivered' then raise exception 'EXTRA_DELIVERY_FAILED';end if;
+ if public.studio_extra_deliver_candidate_v1(o,a)<>'already_delivered' then raise exception 'EXTRA_DELIVERY_REPLAY';end if;
+ if (select count(*) from public.studio_premium_events_candidate_v1 where order_id=o and action='deliver')<>1 then raise exception 'EXTRA_DELIVERY_DUPLICATE';end if;
  v:=public.studio_extra_write_candidate_v1(a,p,'create',k,null,doc);
  if v->'draft'<>doc or (v->>'revision')::bigint<>1 or public.studio_extra_write_candidate_v1(a,p,'create',k,null,doc)<>v then raise exception 'EXTRA_CREATE_REPLAY';end if;
  if public.studio_extra_read_candidate_v1(b,p) is not null or public.studio_extra_list_candidate_v1(b)<>'[]'::jsonb then raise exception 'EXTRA_OWNER_ISOLATION';end if;
@@ -43,6 +45,7 @@ begin
  begin perform public.studio_extra_write_candidate_v1(a,gen_random_uuid(),'create',gen_random_uuid(),null,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_CAPACITY' then raise;end if;end;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('b',64),'BRL',1990,'refunded',1990,false,paid_at)<>'revoked' then raise exception 'EXTRA_REFUND';end if;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('c',64),'BRL',1990,'confirmed',0,false,paid_at)<>'revoked' then raise exception 'EXTRA_STALE_CONFIRMATION';end if;
+ if public.studio_extra_deliver_candidate_v1(o,a)<>'blocked' then raise exception 'EXTRA_DELIVERY_AFTER_REFUND';end if;
  if public.studio_extra_read_candidate_v1(a,p)->'draft'<>newer then raise exception 'EXTRA_CONTENT_LOST';end if;
  begin perform public.studio_extra_write_candidate_v1(a,p,'save',gen_random_uuid(),2,doc);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'STUDIO_EXTRA_ACCESS_REQUIRED' then raise;end if;end;
  -- A STABLE reader inside the same expression as VOLATILE writes can
