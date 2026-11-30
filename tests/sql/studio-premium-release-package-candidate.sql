@@ -2,7 +2,7 @@
 do $proof$
 declare t text; r text; f regprocedure; n int:=0; funcs int:=0;
 begin
- if not exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and not checkout_enabled and not delivery_enabled and not net_enabled and not realization_enabled and not pool_enabled) or (select count(*) from public.studio_premium_controls_candidate_v1)<>1 then raise exception 'PREMIUM_RELEASE_GATE_OPEN';end if;
+ if not exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and not checkout_enabled and not delivery_enabled and not net_enabled and not realization_enabled and not pool_enabled and pool_effective_after is null and pool_terms_approved_at is null and pool_terms_reference is null) or (select count(*) from public.studio_premium_controls_candidate_v1)<>1 then raise exception 'PREMIUM_RELEASE_GATE_OPEN';end if;
  foreach t in array array['studio_premium_controls_candidate_v1','studio_premium_offers_candidate_v1','studio_premium_orders_candidate_v1','studio_premium_grants_candidate_v1','studio_premium_events_candidate_v1','studio_premium_receipt_anchors_candidate_v1','studio_premium_receipts_candidate_v1','studio_premium_receipt_events_candidate_v1','studio_extra_projects_candidate_v1','studio_premium_issuance_claims_candidate_v1','studio_premium_net_candidate_v1','studio_premium_net_review_candidate_v1','studio_premium_realization_candidate_v1','studio_premium_direct_policy_candidate_v1','studio_premium_direct_awards_candidate_v1'] loop
   if not exists(select 1 from pg_class c join pg_namespace s on s.oid=c.relnamespace where s.nspname='public' and c.relname=t and c.relrowsecurity) then raise exception 'PREMIUM_RLS_MISSING %',t;end if;
   foreach r in array array['anon','authenticated'] loop
