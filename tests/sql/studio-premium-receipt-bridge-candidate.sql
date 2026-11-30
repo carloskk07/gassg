@@ -8,7 +8,7 @@ begin
  foreach t in array array['studio_premium_receipt_anchors_candidate_v1','studio_premium_receipts_candidate_v1','studio_premium_receipt_events_candidate_v1','studio_premium_issuance_claims_candidate_v1'] loop
   if not (select relrowsecurity from pg_class where oid=('public.'||t)::regclass) or has_table_privilege('anon','public.'||t,'SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('authenticated','public.'||t,'SELECT,INSERT,UPDATE,DELETE') then raise exception 'PREMIUM_RECEIPT_ACL';end if;
  end loop;
- for fn in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in ('studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1','studio_premium_context_candidate_v1','studio_premium_claim_issuance_candidate_v1') loop
+ for fn in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in ('studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1','studio_premium_context_candidate_v1','studio_premium_claim_issuance_candidate_v1','studio_premium_checkout_status_candidate_v1') loop
   if has_function_privilege('anon',fn::oid,'EXECUTE') or has_function_privilege('authenticated',fn::oid,'EXECUTE') or not has_function_privilege('service_role',fn::oid,'EXECUTE') then raise exception 'PREMIUM_RECEIPT_RPC_ACL';end if;
  end loop;
  if has_table_privilege('service_role','public.studio_premium_receipt_anchors_candidate_v1','UPDATE') or has_table_privilege('service_role','public.studio_premium_receipt_events_candidate_v1','UPDATE,DELETE') then raise exception 'PREMIUM_RECEIPT_IMMUTABILITY';end if;
@@ -34,6 +34,7 @@ begin
  if public.studio_premium_claim_issuance_candidate_v1(o,b,'123456789')<>'unavailable' or public.studio_premium_claim_issuance_candidate_v1(o,a,'123456788')<>'unavailable' then raise exception 'PREMIUM_CLAIM_BINDING';end if;
  if public.studio_premium_claim_issuance_candidate_v1(o,a,'123456789')<>'acquired' then raise exception 'PREMIUM_CLAIM_FIRST';end if;
  if public.studio_premium_claim_issuance_candidate_v1(o,a,'123456789')<>'existing' or (select count(*) from public.studio_premium_issuance_claims_candidate_v1 where order_id=o)<>1 then raise exception 'PREMIUM_CLAIM_REPLAY';end if;
+ if public.studio_premium_checkout_status_candidate_v1(o,b) is not null or public.studio_premium_checkout_status_candidate_v1(o,a) is distinct from 'awaiting_payment' then raise exception 'PREMIUM_STATUS_OWNER';end if;
  paid_at:=clock_timestamp();
  -- No receipt, no active entitlement, even through the existing candidate RPC.
  begin perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-no-receipt','deliver',1990);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_CONFIRMED_RECEIPT_REQUIRED' then raise;end if;end;
@@ -45,6 +46,7 @@ begin
  if public.studio_premium_context_candidate_v1(o,a)#>>'{receiptState}' is distinct from 'confirmed'
  or public.studio_premium_context_candidate_v1(o,a)#>>'{grantState}' is distinct from 'absent'
  or public.studio_premium_context_candidate_v1(o,a)#>>'{expected,providerPaymentId}' is distinct from '1234567890' then raise exception 'PREMIUM_CONTEXT_RECEIPT';end if;
+ if public.studio_premium_checkout_status_candidate_v1(o,a) is distinct from 'payment_confirmed' then raise exception 'PREMIUM_STATUS_CONFIRMATION';end if;
  if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') or exists(select 1 from public.studio_premium_grants_candidate_v1 where order_id=o) then raise exception 'PREMIUM_RECEIPT_FALSE_DELIVERY';end if;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at)<>'replayed' then raise exception 'PREMIUM_RECEIPT_REPLAY';end if;
  begin perform public.studio_premium_record_receipt_candidate_v1(o2,b,ref2,'123456789','1234567890',repeat('b',64),'BRL',1990,'confirmed',0,false,paid_at);raise exception 'UNEXPECTED_SUCCESS';exception when unique_violation then null;end;
@@ -53,6 +55,7 @@ begin
  -- that the actual product is delivered in production.
  perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-independent-delivery','deliver',1990);
  if not public.studio_premium_active_candidate_v1(a,'studio_extra_projects') then raise exception 'PREMIUM_TEST_DELIVERY';end if;
+ if public.studio_premium_checkout_status_candidate_v1(o,a) is distinct from 'access_active' then raise exception 'PREMIUM_STATUS_DELIVERED';end if;
  execute 'reset role';
  update public.studio_premium_controls_candidate_v1 set checkout_enabled=false,delivery_enabled=false;
  execute 'set local role service_role';
@@ -64,6 +67,7 @@ begin
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('9',64),'BRL',1990,'pending',0,false,null)<>'replayed' then raise exception 'PREMIUM_OLD_PENDING_REPLAY';end if;
  if not public.studio_premium_active_candidate_v1(a,'studio_extra_projects') then raise exception 'PREMIUM_OLD_PENDING_MUTATED';end if;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('8',64),'BRL',1990,'pending',0,false,null)<>'held' then raise exception 'PREMIUM_CONTRADICTORY_PENDING';end if;
+ if public.studio_premium_checkout_status_candidate_v1(o,a) is distinct from 'held' then raise exception 'PREMIUM_STATUS_HELD';end if;
  if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') or (select reversed_cents from public.studio_premium_receipts_candidate_v1 where order_id=o)<>0 then raise exception 'PREMIUM_CONTRADICTION_NOT_REFUND';end if;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('c',64),'BRL',1990,'review_required',100,false,paid_at)<>'held' then raise exception 'PREMIUM_RECEIPT_HOLD';end if;
  if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') then raise exception 'PREMIUM_HOLD_ACCESS';end if;
@@ -76,6 +80,7 @@ begin
  if public.studio_premium_context_candidate_v1(o,a)#>>'{receiptState}' is distinct from 'revoked'
  or public.studio_premium_context_candidate_v1(o,a)#>>'{grantState}' is distinct from 'revoked'
  or public.studio_premium_context_candidate_v1(o,a)#>>'{reversedCents}' is distinct from '1990' then raise exception 'PREMIUM_CONTEXT_REVERSED';end if;
+ if public.studio_premium_checkout_status_candidate_v1(o,a) is distinct from 'reversed' or public.studio_premium_checkout_status_candidate_v1(o2,b) is distinct from 'reversed' then raise exception 'PREMIUM_STATUS_REVERSED';end if;
  if (select delivered_at from public.studio_premium_grants_candidate_v1 where order_id=o2) is not null or public.studio_premium_active_candidate_v1(b,'studio_extra_projects') then raise exception 'PREMIUM_EARLY_FALSE_DELIVERY';end if;
  execute 'reset role';
  raise notice 'STUDIO_PREMIUM_RECEIPT_BRIDGE_OK: immutable seller and reference, unique payment, exact replay, no grant without exact confirmed receipt, confirmation separate from delivery, hold with gates closed, cumulative terminal reversal, stale evidence denied';
