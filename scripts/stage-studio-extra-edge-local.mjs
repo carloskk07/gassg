@@ -22,3 +22,13 @@ fs.mkdirSync(checkoutDest);
 fs.copyFileSync('scripts/studio-premium-checkout-edge-candidate.ts',checkoutDest+'/index.ts');
 fs.appendFileSync(config,'\n[functions.studio-premium-checkout-candidate]\nverify_jwt = false\n');
 console.log('STUDIO_PREMIUM_CHECKOUT_EDGE_STAGED_DISPOSABLE_ONLY');
+
+const reconciliationDest='supabase/functions/studio-premium-reconcile-candidate';
+assert.ok(!fs.existsSync(reconciliationDest));
+assert.ok(!raw.includes('[functions.studio-premium-reconcile-candidate]'));
+const checkoutSource=fs.readFileSync('scripts/studio-premium-checkout-edge-candidate.ts','utf8');
+assert.ok(checkoutSource.includes('const reconcileFixture=false;'));
+fs.mkdirSync(reconciliationDest);
+fs.writeFileSync(reconciliationDest+'/index.ts',checkoutSource.replace('const reconcileFixture=false;','const reconcileFixture=true;'));
+fs.appendFileSync(config,'\n[functions.studio-premium-reconcile-candidate]\nverify_jwt = false\n');
+console.log('STUDIO_PREMIUM_RECONCILIATION_STAGED_DISPOSABLE_ONLY');
