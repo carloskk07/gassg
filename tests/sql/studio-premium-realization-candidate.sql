@@ -171,6 +171,25 @@ begin
  v_admin_summary:=public.network_member_benefit_statement_v1_1045(b,'cashback',1,25);
  if exists(select 1 from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin' like 'Studio Premium%') then raise exception 'STUDIO_MEMBER_STATEMENT_CATEGORY';end if;
  execute 'reset role';
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');
+ if v_admin_summary->>'state' is distinct from 'blocked' or v_admin_summary->>'redemptionAuthorized' is distinct from 'false' then raise exception 'STUDIO_BENEFIT_RECHECK_REFUND';end if;
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o2,a,'123456789','1234567891',ref2,1990,1969,paid2,repeat('b',64),'mp-release:tamao-fixture.csv:1234567891');
+ if v_admin_summary->>'state' is distinct from 'proof_rechecked' or v_admin_summary->>'direct' is distinct from 'policy_paused' then raise exception 'STUDIO_BENEFIT_RECHECK_PAUSE';end if;
+ execute 'reset role';
+ update public.studio_premium_direct_policy_candidate_v1 set enabled=true;
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o2,a,'123456789','1234567891',ref2,1990,1969,paid2,repeat('b',64),'mp-release:tamao-fixture.csv:1234567891');
+ if v_admin_summary->>'direct' is distinct from 'awaiting_maturity' then raise exception 'STUDIO_BENEFIT_RECHECK_PREMATURE';end if;
+ execute 'reset role';
+ -- Only the disposable fixture moves maturity into the past.
+ update public.studio_premium_direct_awards_candidate_v1 set maturity_at=clock_timestamp()-interval '1 second' where order_id=o2;
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_benefit_recheck_candidate_v1(o2,a,'123456789','1234567891',ref2,1990,1969,paid2,repeat('b',64),'mp-release:tamao-fixture.csv:1234567891');
+ if v_admin_summary->>'state' is distinct from 'proof_rechecked' or v_admin_summary->>'direct' is distinct from 'ready_for_release_review' or v_admin_summary->>'moneyMoved' is distinct from 'false' or v_admin_summary->>'redemptionAuthorized' is distinct from 'false' or not exists(select 1 from public.studio_premium_direct_awards_candidate_v1 where order_id=o2 and state='pending') then raise exception 'STUDIO_BENEFIT_RECHECK_READY';end if;
+ execute 'reset role';
+ update public.studio_premium_direct_policy_candidate_v1 set enabled=false;
+ raise notice 'STUDIO_BENEFIT_RECHECK_OK: terminal refund, paused policy, maturity deadline, fresh proof and no redemption';
  raise notice 'STUDIO_MEMBER_STATEMENT_OK: own recurring and collective entries, exact states, no cashback or payout';
  raise notice 'STUDIO_DIRECT_RECURRING_OK: same buyer, independent receipts, delivered service, no duplicate, first refund does not block later qualified purchase';
  raise notice 'STUDIO_PREMIUM_REALIZATION_CANDIDATE_OK: closed gate, exact owner, net, product delivery, full duration, fresh proof replay, immutable history after refund';
