@@ -1,3 +1,41 @@
+-- Freeze attribution in the same transaction as the first order insertion.
+-- Existing orders without a snapshot cannot earn direct commissions; no backfill.
+create table public.studio_premium_attribution_candidate_v1(
+ order_id uuid primary key references public.studio_premium_orders_candidate_v1(id) on delete restrict,
+ buyer_id uuid not null references auth.users(id) on delete restrict,
+ inviter_id uuid references auth.users(id) on delete restrict,
+ state text not null check(state in ('bound','unattributed','conflict','ineligible')),
+ captured_at timestamptz not null default clock_timestamp(),
+ check((state='bound')=(inviter_id is not null)),
+ check(inviter_id is null or inviter_id<>buyer_id)
+);
+alter table public.studio_premium_attribution_candidate_v1 enable row level security;
+revoke all on public.studio_premium_attribution_candidate_v1 from public,anon,authenticated,service_role;
+grant select on public.studio_premium_attribution_candidate_v1 to service_role;
+create function public.studio_premium_capture_attribution_candidate_v1()
+returns trigger language plpgsql security definer set search_path=pg_catalog as $capture$
+declare r uuid;b uuid;v_inviter uuid;v_state text;v_now timestamptz:=clock_timestamp();
+begin
+ -- Do not trust a caller-supplied timestamp as the upper attribution bound.
+ select referrer_user_id into r from public.referrals where referred_user_id=new.owner_id and created_at<=least(new.created_at,v_now);
+ select inviter_user_id into b from public.network_module_invite_bindings_v1_1041 where referred_user_id=new.owner_id and bound_at<=least(new.created_at,v_now);
+ v_inviter:=coalesce(r,b);
+ if r is not null and b is not null and r<>b then v_state:='conflict';v_inviter:=null;
+ elsif v_inviter is null then v_state:='unattributed';
+ elsif v_inviter=new.owner_id or not exists(select 1 from auth.users u where u.id=v_inviter and not u.is_anonymous and u.deleted_at is null
+ and (u.email_confirmed_at is not null or u.phone_confirmed_at is not null)
+ and (u.banned_until is null or u.banned_until<=v_now))
+ or exists(select 1 from public.platform_admins a where a.user_id=v_inviter and a.active) then v_state:='ineligible';v_inviter:=null;
+ else v_state:='bound';end if;
+ insert into public.studio_premium_attribution_candidate_v1(order_id,buyer_id,inviter_id,state,captured_at)
+ values(new.id,new.owner_id,v_inviter,v_state,v_now);
+ return new;
+end $capture$;
+revoke all on function public.studio_premium_capture_attribution_candidate_v1() from public,anon,authenticated,service_role;
+create trigger studio_premium_capture_attribution_candidate
+ after insert on public.studio_premium_orders_candidate_v1
+ for each row execute function public.studio_premium_capture_attribution_candidate_v1();
+
 -- Disposable candidate: read-only bridge to the existing Rede, not an award.
 -- Preserve historical realization, validate current eligibility and distinguish
 -- the 10% collective reserve from a direct commission policy not yet activated.
@@ -7,17 +45,13 @@ returns jsonb language sql stable security definer set search_path=pg_catalog as
  select o.id,o.owner_id,o.created_at,f.price_cents,n.net_cents,n.evidence_reference,
  z.service_completed_at,z.realized_at,
  ((z.realized_at at time zone 'America/Sao_Paulo')::date+1)::timestamp at time zone 'America/Sao_Paulo' as closed_at,
- case when r.referrer_user_id is not null and b.inviter_user_id is not null
- and r.referrer_user_id<>b.inviter_user_id then null
- else coalesce(case when r.created_at<=o.created_at then r.referrer_user_id end,
- case when b.bound_at<=o.created_at then b.inviter_user_id end) end as inviter
+ case when a.state='bound' then a.inviter_id end as inviter
  from public.studio_premium_orders_candidate_v1 o
  join public.studio_premium_offers_candidate_v1 f on f.id=o.offer_id
  join public.studio_premium_net_candidate_v1 n on n.order_id=o.id
  join public.studio_premium_realization_candidate_v1 z on z.order_id=o.id and z.realized_net_cents=n.net_cents
  join auth.users u on u.id=o.owner_id and u.is_anonymous=false and u.deleted_at is null and u.email_confirmed_at is not null
- left join public.referrals r on r.referred_user_id=o.owner_id
- left join public.network_module_invite_bindings_v1_1041 b on b.referred_user_id=o.owner_id
+ left join public.studio_premium_attribution_candidate_v1 a on a.order_id=o.id and a.buyer_id=o.owner_id
  where o.id=p_order and f.product_key='studio_extra_projects'
  and n.net_cents>0 and n.net_cents<=f.price_cents and n.gross_cents=f.price_cents
  and z.realized_at<=clock_timestamp()
