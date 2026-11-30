@@ -428,26 +428,31 @@ Deno.serve(async req=>{
   // Existing private cron authorization has already succeeded. Never run
   // the Studio hook during inspection/recheck or from a public endpoint.
   // Its explicit environment gates are checked before any Studio DB read.
-  const studioNet=()=>runStudioCronCandidate({
-   getEnv:(key:string)=>Deno.env.get(key),
-   client,
-   providerGet:async(path:string,verifiedToken:string)=>{
-    const response=await mercadoPagoFetch(path,{accessToken:verifiedToken,method:'GET',timeoutMs:8000});
+  const studioNet=()=>{
+   // Count actual HTTP requests, including nested report-search pagination.
+   // Deadline applies to response bodies too; never modify legacy adapters.
+   const deadline=Date.now()+25000;
+   let requests=0;
+   const read=async(path:string,verifiedToken:string)=>{
+    const remaining=deadline-Date.now();
+    if(++requests>12||remaining<=0)throw Error('STUDIO_NET_HTTP_BUDGET');
+    if(!/^\/v1\/(payments\/[1-9][0-9]{4,19}|account\/release_report\/(search\?[^#]+|[A-Za-z0-9][A-Za-z0-9._-]{7,140}\.csv))$/.test(path))
+     throw Error('STUDIO_NET_PATH');
+    const response=await fetch('https://api.mercadopago.com'+path,{
+     method:'GET',redirect:'error',
+     headers:{Authorization:'Bearer '+verifiedToken,Accept:'application/json'},
+     signal:AbortSignal.timeout(Math.min(8000,remaining))
+    });
     if(!response.ok)throw Error('STUDIO_NET_PROVIDER_UNAVAILABLE');
-    return readMercadoPagoJson(response);
-   },
-   getReports:(invoice:any,verifiedToken:string)=>discoverInvoiceReleaseReports(invoice,async(path:string)=>{
-    const response=await mercadoPagoFetch(path,{accessToken:verifiedToken,method:'GET',timeoutMs:8000});
-    if(!response.ok)throw Error('STUDIO_NET_REPORT_SEARCH_UNAVAILABLE');
-    return readMercadoPagoJson(response);
-   }),
-   getCsv:async(name:string,verifiedToken:string)=>{
-    const response=await mercadoPagoFetch('/v1/account/release_report/'+encodeURIComponent(name),{
-     accessToken:verifiedToken,method:'GET',timeoutMs:8000});
-    if(!response.ok)throw Error('STUDIO_NET_CSV_UNAVAILABLE');
-    return limitedCsv(response);
-   }
-  });
+    return response;
+   };
+   return runStudioCronCandidate({
+    getEnv:(key:string)=>Deno.env.get(key),client,
+    providerGet:async(path:string,verifiedToken:string)=>readMercadoPagoJson(await read(path,verifiedToken)),
+    getReports:(invoice:any,verifiedToken:string)=>discoverInvoiceReleaseReports(invoice,async(path:string)=>readMercadoPagoJson(await read(path,verifiedToken))),
+    getCsv:async(name:string,verifiedToken:string)=>limitedCsv(await read('/v1/account/release_report/'+encodeURIComponent(name),verifiedToken))
+   });
+  };
   const {data:invoices,error:pendingError}=await client.rpc(
    "clube_coupon_net_auto_pending_v1_931",{p_limit:MAX_INVOICES});
   if(pendingError||!Array.isArray(invoices)||invoices.length>MAX_INVOICES)
