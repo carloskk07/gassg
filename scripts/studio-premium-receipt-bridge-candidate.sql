@@ -198,3 +198,29 @@ begin
 end $$;
 revoke all on function public.studio_premium_claim_issuance_candidate_v1(uuid,uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.studio_premium_claim_issuance_candidate_v1(uuid,uuid,text) to service_role;
+
+-- Minimal owner-scoped status: no PSP identifiers, seller, email or raw receipt.
+-- Financial confirmation and active access are independently evidenced.
+create function public.studio_premium_checkout_status_candidate_v1(p_order uuid,p_owner uuid)
+returns text language sql volatile security invoker set search_path=pg_catalog as $
+ with instant as materialized (select clock_timestamp() as at)
+ select case
+  when r.state='revoked' or g.state='revoked' or greatest(coalesce(r.reversed_cents,0),coalesce(g.reversed_cents,0))=f.price_cents then 'reversed'
+  when r.state='held' or g.state='held' or greatest(coalesce(r.reversed_cents,0),coalesce(g.reversed_cents,0))>0 then 'held'
+  when g.order_id is not null and (r.order_id is null or r.state<>'confirmed' or r.provider_payment_id<>g.provider_payment_id or r.confirmed_at is null or g.delivered_at is null or g.expires_at is null or g.delivered_at<r.confirmed_at or g.delivered_at>i.at) then 'review'
+  when r.state='confirmed' and g.state='active' and g.expires_at<=i.at then 'access_expired'
+  when r.state='confirmed' and g.state='active' and g.expires_at>i.at then 'access_active'
+  when r.state='confirmed' and g.order_id is null and r.confirmed_at is not null then 'payment_confirmed'
+  when r.state='pending' and g.order_id is null then 'awaiting_payment'
+  when r.order_id is null and g.order_id is null then 'awaiting_payment'
+  else 'review' end
+ from public.studio_premium_orders_candidate_v1 o
+ join public.studio_premium_offers_candidate_v1 f on f.id=o.offer_id
+ join public.studio_premium_receipt_anchors_candidate_v1 a on a.order_id=o.id
+ left join public.studio_premium_receipts_candidate_v1 r on r.order_id=o.id
+ left join public.studio_premium_grants_candidate_v1 g on g.order_id=o.id
+ cross join instant i
+ where o.id=p_order and o.owner_id=p_owner and f.product_key='studio_extra_projects'
+$;
+revoke all on function public.studio_premium_checkout_status_candidate_v1(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.studio_premium_checkout_status_candidate_v1(uuid,uuid) to service_role;
