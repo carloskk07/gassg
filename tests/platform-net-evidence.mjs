@@ -331,6 +331,24 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  assert.equal((await runStudioReconcileCycleCandidate({enabled:true,phase:'net'},{...cycleDeps,finish:async()=> 'stale'})).state,'stale');
  const allocationCycle=await runStudioReconcileCycleCandidate({enabled:true,phase:'allocation'},{...allocationDeps,claim:async()=>({state:'claimed',phase:'allocation',token:leaseToken,after:null}),loadPage:async p=>{assert.equal(p.p_phase,'allocation');return {phase:'allocation',enabled:true,items:[workRow],hasMore:false,nextCursor:null};},finish:async p=>{assert.equal(p.p_phase,'allocation');return 'saved';}});
  assert.equal(allocationCycle.state,'completed');assert.equal(allocationCycle.counts.allocation_checked,1);assert.equal(allocationCycle.redemptionAuthorized,false);
+ const {runStudioCronCandidate}=await import('../supabase/functions/_shared/studio-premium-cron-adapter-candidate-v1.mjs');
+ const cronEnv=k=>['STUDIO_PREMIUM_CRON_ENABLED','STUDIO_PREMIUM_PROVIDER_READ_ENABLED'].includes(k)?'true':undefined;
+ const cronPhases=['net','realization','allocation','benefits'];
+ let cronReads=0,cronRpc=[],cronPhase=null,cronNetOnly=false;
+ let cronRows=cronPhases.map(phase=>({phase,lease_until:null,last_completed_at:null}));
+ const cronClient={from(name){cronReads++;return {select(){return {eq(){return {single:async()=>({data:{net_enabled:true,realization_enabled:!cronNetOnly},error:null})};},limit:async()=>({data:cronRows,error:null})};}};},async rpc(name,p){cronRpc.push(name);if(name==='studio_premium_reconcile_claim_candidate_v1'){cronPhase=p.p_phase;return {data:{state:'claimed',phase:cronPhase,token:leaseToken,after:null}};}if(name==='studio_premium_reconcile_page_candidate_v1'){assert.equal(p.p_phase,cronPhase);assert.equal(p.p_limit,2);return {data:{phase:cronPhase,enabled:true,items:[],hasMore:false,nextCursor:null}};}if(name==='studio_premium_reconcile_finish_candidate_v1'){assert.equal(p.p_phase,cronPhase);return {data:'saved'};}throw Error('UNEXPECTED_RPC');}};
+ const cronDeps={getEnv:cronEnv,client:cronClient,fetchImpl:async()=>{throw Error('EMPTY_PAGE_PROVIDER_ACCESS');}};
+ assert.equal((await runStudioCronCandidate({...cronDeps,inspect:true})).state,'disabled');
+ assert.equal((await runStudioCronCandidate({...cronDeps,getEnv:()=>undefined})).state,'disabled');
+ assert.equal(cronReads,0);
+ let cronResult=await runStudioCronCandidate(cronDeps);
+ assert.equal(cronResult.state,'completed');assert.equal(cronPhase,'net');assert.equal(cronResult.checked,0);assert.equal(cronRpc.length,3);assert.equal(JSON.stringify(cronResult).includes(leaseToken),false);
+ cronRows[0].last_completed_at=new Date().toISOString();cronRpc=[];
+ cronResult=await runStudioCronCandidate(cronDeps);assert.equal(cronPhase,'realization');assert.equal(cronRpc.length,3);
+ cronNetOnly=true;cronRpc=[];await runStudioCronCandidate(cronDeps);assert.equal(cronPhase,'net');assert.equal(cronRpc.length,3);
+ cronRows[0].lease_until=new Date(Date.now()+60000).toISOString();cronRpc=[];assert.equal((await runStudioCronCandidate(cronDeps)).state,'busy');assert.equal(cronRpc.length,0);
+ cronRows=[cronRows[0],cronRows[0]];assert.equal((await runStudioCronCandidate(cronDeps)).state,'unavailable');assert.equal(cronRpc.length,0);
+ console.log('STUDIO_CRON_ADAPTER_OK: default closed, inspection isolated, one phase, fair rotation, lease and empty page');
  console.log('STUDIO_WORKER_BOUNDED_PAGE_OK: strict database page, no duplicate processing, aggregate-only diagnostics');
 
  // Studio Admin remains a default-disabled, strictly sanitized read-only route.
