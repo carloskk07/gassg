@@ -288,6 +288,17 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  console.log('STUDIO_PREMIUM_BENEFIT_PROVIDER_RECHECK_OK: exact replay, exclusive mode, adverse proof blocked, no release or fabricated state');
 
 
+ // Allocation requires independent exact proof and cannot release funds.
+ let allocationCalls=0;
+ const allocationArgs={...netArgs,allocationEnabled:true};
+ const allocationDeps={...realizationDeps,allocateBenefits:async proof=>{assert.deepEqual(proof,lastProof);allocationCalls++;return {state:'allocation_checked',pool:'pending',direct:'pending',moneyMoved:false,redemptionAuthorized:false};}};
+ assert.deepEqual(await reconcileStudioNetCandidate(allocationArgs,allocationDeps),{state:'allocation_checked'});
+ assert.deepEqual(await reconcileStudioNetCandidate({...allocationArgs,benefitRecheckEnabled:true},allocationDeps),{state:'review'});
+ assert.deepEqual(await reconcileStudioNetCandidate(allocationArgs,{...allocationDeps,loadContext:async()=>netContext}),{state:'unavailable'});
+ assert.deepEqual(await reconcileStudioNetCandidate(allocationArgs,{...allocationDeps,providerGet:async()=>({...studio.payments[0],transaction_amount_refunded:0.01})}),{state:'review'});
+ assert.equal(allocationCalls,1);
+ assert.deepEqual(await reconcileStudioNetCandidate(allocationArgs,{...allocationDeps,allocateBenefits:async()=>({state:'allocation_checked',pool:'pending',direct:'pending',moneyMoved:false,redemptionAuthorized:true})}),{state:'review'});
+ console.log('STUDIO_WORKER_ALLOCATION_OK: fresh proof, exclusive phase, no redemption');
  // One server-selected page per invocation. Invalid or unordered pages fail
  // before the provider is contacted; no customer identifiers in diagnostics.
  const {runStudioReconcilePageCandidate,runStudioReconcileCycleCandidate}=await import('../supabase/functions/_shared/studio-premium-reconcile-page-candidate-v1.mjs');
