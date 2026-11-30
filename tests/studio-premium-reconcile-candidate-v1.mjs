@@ -18,3 +18,23 @@ available=true;body={...payment,status:'refunded',status_detail:'refunded',trans
 body=payment;recordError=Object.assign(Error('conflict'),{code:'PREMIUM_RECEIPT_DATE_CONFLICT'});assert.deepEqual(await run(args,deps),{kind:'held_for_review'});assert.equal(holds.length,5);
 recordError=Error('transport');await assert.rejects(run(args,deps),/transport/);
 console.log('STUDIO_PREMIUM_RECONCILE_CANDIDATE_OK: verified GET to exact receipt, local review hold separate from refund, deterministic observation replay, no delivery or revenue');
+
+import {reconcilePersistedPremiumCandidate as persisted} from '../supabase/functions/_shared/studio-premium-reconcile-candidate-v1.mjs';
+let loads=0,verifications=0;
+const context={expected,receiptState:'confirmed',grantState:'active',reversedCents:0};
+const request={readEnabled:true,orderId:expected.id,ownerId:expected.ownerId};
+recordError=null;body=payment;available=true;
+const adapter={...deps,loadContext:async p=>{loads++;assert.deepEqual(p,{p_order:expected.id,p_owner:expected.ownerId});return context;},verifyAccount:async()=>{verifications++;return {kind:'verified',account};}};
+assert.deepEqual(await persisted({...request,readEnabled:false},adapter),{kind:'disabled'});assert.equal(loads,0);
+assert.deepEqual(await persisted({...request,orderId:'bad'},adapter),{kind:'review'});assert.equal(loads,0);
+assert.deepEqual(await persisted(request,{...adapter,loadContext:async()=>null}),{kind:'review'});assert.equal(verifications,0);
+assert.deepEqual(await persisted(request,{...adapter,loadContext:async()=>({...context,expected:{...expected,ownerId:expected.id}})}),{kind:'review'});assert.equal(verifications,0);
+assert.deepEqual(await persisted(request,{...adapter,loadContext:async()=>({...context,reversedCents:1991})}),{kind:'review'});
+assert.deepEqual(await persisted(request,{...adapter,verifyAccount:async()=>({kind:'review'})}),{kind:'review'});
+// Use a historical fixture whose timestamps are always before the test clock.
+const historical={...expected,createdAt:'2020-01-01T00:00:00Z'};
+body={...payment,date_created:'2020-01-01T00:01:00Z',date_approved:'2020-01-01T00:02:00Z'};
+const before=records.length;
+assert.deepEqual(await persisted({...request,expected:{grossCents:1},account:{verifiedPlatform:false}},{...adapter,loadContext:async()=>({...context,expected:historical})}),{kind:'recorded'});
+assert.equal(records.length,before+1);assert.equal(records.at(-1).p_amount,1990);assert.equal(records.at(-1).p_owner,expected.ownerId);
+console.log('STUDIO_PREMIUM_PERSISTED_CONTEXT_OK: trusted identifiers, restricted snapshot, independently verified account and server observation');
