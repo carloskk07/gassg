@@ -135,3 +135,30 @@ begin
 end $$;
 revoke all on function public.studio_premium_anchor_candidate_v1(uuid,uuid,text),public.studio_premium_record_receipt_candidate_v1(uuid,uuid,text,text,text,text,text,integer,text,integer,boolean,timestamptz) from public,anon,authenticated,service_role;
 grant execute on function public.studio_premium_anchor_candidate_v1(uuid,uuid,text),public.studio_premium_record_receipt_candidate_v1(uuid,uuid,text,text,text,text,text,integer,text,integer,boolean,timestamptz) to service_role;
+
+
+-- Single MVCC snapshot from persisted intent, immutable offer, anchor and
+-- receipt/grant. Trusted service role only; no browser authority or write.
+-- Distinguish the provider's receipt state from an independent local hold.
+-- A subsequent write must recheck bindings under its own order lock.
+create function public.studio_premium_context_candidate_v1(p_order uuid,p_owner uuid)
+returns jsonb language sql stable security invoker set search_path=pg_catalog as $$
+ select jsonb_build_object(
+  'expected',jsonb_build_object('id',o.id,'ownerId',o.owner_id,'productKey',f.product_key,
+    'policyVersion',f.policy_version,'reference',a.external_reference,'currency','BRL',
+    'grossCents',f.price_cents,'sellerId',a.seller_id,
+    'createdAt',to_char(o.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'providerPaymentId',r.provider_payment_id),
+  'receiptState',coalesce(r.state,'absent'),
+  'grantState',coalesce(g.state,'absent'),
+  'reversedCents',greatest(coalesce(r.reversed_cents,0),coalesce(g.reversed_cents,0)))
+ from public.studio_premium_orders_candidate_v1 o
+ join public.studio_premium_offers_candidate_v1 f on f.id=o.offer_id
+ join public.studio_premium_receipt_anchors_candidate_v1 a on a.order_id=o.id
+ left join public.studio_premium_receipts_candidate_v1 r on r.order_id=o.id
+ left join public.studio_premium_grants_candidate_v1 g on g.order_id=o.id
+ where o.id=p_order and o.owner_id=p_owner
+ and (g.order_id is null or (r.order_id is not null and r.provider_payment_id=g.provider_payment_id));
+$$;
+revoke all on function public.studio_premium_context_candidate_v1(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.studio_premium_context_candidate_v1(uuid,uuid) to service_role;

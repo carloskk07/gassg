@@ -47,3 +47,21 @@ export async function reconcilePremiumReceiptCandidate({readEnabled,expected,acc
   throw err;
  }
 }
+
+// Private orchestrator: only identifiers supplied by the trusted caller.
+// All financial bindings and receipt state are loaded together by the
+// restricted context RPC. No client-controlled payment or offer fields.
+// An account is freshly verified by the server adapter before use.
+export async function reconcilePersistedPremiumCandidate({readEnabled,orderId,ownerId}={},deps={}){
+ if(readEnabled!==true)return state('disabled');
+ if(!uuid(orderId)||!uuid(ownerId))return state('review');
+ if(typeof deps.loadContext!=='function'||typeof deps.verifyAccount!=='function')throw Error('PREMIUM_CONTEXT_UNAVAILABLE');
+ const context=await deps.loadContext({p_order:orderId,p_owner:ownerId});
+ if(!context||!validBinding(context.expected)||context.expected.id!==orderId||context.expected.ownerId!==ownerId)return state('review');
+ if(!['absent','active','held','revoked'].includes(context.grantState)||!Number.isSafeInteger(context.reversedCents)||context.reversedCents<0||context.reversedCents>context.expected.grossCents)return state('review');
+ const verified=await deps.verifyAccount();
+ if(verified?.kind!=='verified'||verified.account?.verifiedPlatform!==true||verified.account.sellerId!==context.expected.sellerId)return state('review');
+ // Observation generated here, never accepted from a webhook or caller.
+ return reconcilePremiumReceiptCandidate({readEnabled:true,expected:context.expected,account:verified.account,
+  observedAt:new Date().toISOString(),observationId:crypto.randomUUID(),receiptState:context.receiptState},deps);
+}
