@@ -148,6 +148,19 @@ begin
  v_admin_summary:=public.studio_premium_admin_summary_candidate_v1(excluded_admin,90);
  if v_admin_summary#>>'{direct,awards}' is distinct from '2' or v_admin_summary#>>'{direct,historicalCents}' is distinct from '78' or v_admin_summary#>>'{direct,pendingCents}' is distinct from '39' or v_admin_summary#>>'{direct,reversedCents}' is distinct from '39' or v_admin_summary#>>'{direct,availableCents}' is distinct from '0' or v_admin_summary#>>'{direct,policy,accrualEnabled}' is distinct from 'false' or v_admin_summary#>>'{direct,policy,inviterBps}' is distinct from '200' then raise exception 'STUDIO_DIRECT_ADMIN_TOTALS';end if;
  execute 'reset role';
+ execute 'set local role service_role';
+ v_admin_summary:=public.network_member_benefit_statement_v1_1045(b,'rede',1,25);
+ if (select count(*) from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin'='Studio Premium · indicação direta')<>2
+ or (select count(*) from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin'='Studio Premium · indicação direta' and i->>'status'='pending' and i->>'amountCents'='39')<>1
+ or (select count(*) from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin'='Studio Premium · indicação direta' and i->>'status'='reversed' and i->>'amountCents'='39')<>1
+ or (select count(*) from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin'='Studio Premium · fundo coletivo' and i->>'status'='reversed')<>1
+ or v_admin_summary->>'moneyMoved' is distinct from 'false' then raise exception 'STUDIO_MEMBER_STATEMENT';end if;
+ v_admin_summary:=public.network_member_benefit_statement_v1_1045(a,'rede',1,25);
+ if exists(select 1 from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin' like 'Studio Premium%') then raise exception 'STUDIO_MEMBER_STATEMENT_OWNER_SCOPE';end if;
+ v_admin_summary:=public.network_member_benefit_statement_v1_1045(b,'cashback',1,25);
+ if exists(select 1 from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin' like 'Studio Premium%') then raise exception 'STUDIO_MEMBER_STATEMENT_CATEGORY';end if;
+ execute 'reset role';
+ raise notice 'STUDIO_MEMBER_STATEMENT_OK: own recurring and collective entries, exact states, no cashback or payout';
  raise notice 'STUDIO_DIRECT_RECURRING_OK: same buyer, independent receipts, delivered service, no duplicate, first refund does not block later qualified purchase';
  raise notice 'STUDIO_PREMIUM_REALIZATION_CANDIDATE_OK: closed gate, exact owner, net, product delivery, full duration, fresh proof replay, immutable history after refund';
 end $test$;
