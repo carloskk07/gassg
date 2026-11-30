@@ -19,7 +19,9 @@ export function mountPremiumCheckout(root,{enabled=false,currentAccount,invoke,o
  canvas.setAttribute('role','img');canvas.setAttribute('aria-label','QR Code Pix da cobrança verificada');
  Object.assign(canvas.style,{width:'min(100%, 280px)',height:'auto',background:'#fff',display:'block',margin:'16px auto'});
  Object.assign(code.style,{width:'100%',boxSizing:'border-box',overflowWrap:'anywhere'});
- Object.assign(shell.style,{maxWidth:'640px',margin:'0 auto',padding:'24px',boxSizing:'border-box',overflowWrap:'anywhere'});
+ Object.assign(shell.style,{maxWidth:'640px',margin:'0 auto',padding:'clamp(16px, 4vw, 32px)',boxSizing:'border-box',overflowWrap:'anywhere',borderRadius:'20px'});
+ Object.assign(panel.style,{border:'1px solid var(--border, #d7dedc)',borderRadius:'16px',padding:'16px',margin:'16px 0',minWidth:'0'});
+ Object.assign(amount.style,{fontSize:'clamp(24px, 6vw, 36px)',margin:'0 0 8px',fontVariantNumeric:'tabular-nums'});
  let c,disposed=false,qrLease=0,qrKey='',renderedActor=null,polls=0;
  const button=(txt,fn)=>{const b=el('button',txt);b.type='button';b.addEventListener('click',fn);return b;};
  async function task(fn){try{notice.textContent='';await fn();}catch{if(!disposed)notice.textContent='Não foi possível confirmar a operação. Consulte a cobrança novamente.';}}
@@ -53,7 +55,8 @@ export function mountPremiumCheckout(root,{enabled=false,currentAccount,invoke,o
   }).catch(()=>{if(!disposed&&lease===qrLease){clearQr();notice.textContent='QR Code indisponível. Use o Pix copia e cola.';}});
  }
  panel.append(amount,expiry,canvas,el('p','Escaneie no aplicativo do banco ou copie o código abaixo.'),code,copy,el('p','Confira o recebedor e o valor antes de pagar.','muted'));
- shell.append(el('h2','Pagamento Studio Premium'),el('p','Pix • cobrança vinculada à sua conta','muted'),status,panel,request,check,notice);root.append(shell);
+ const controls=el('div',undefined,'actions');Object.assign(controls.style,{display:'flex',flexWrap:'wrap',gap:'8px'});for(const b of [request,check,copy])Object.assign(b.style,{minHeight:'44px',maxWidth:'100%',whiteSpace:'normal'});controls.append(request,check);
+ shell.append(el('h2','Pagamento Studio Premium'),el('p','Pix • cobrança vinculada à sua conta','muted'),status,panel,controls,notice);root.append(shell);
  c=createPremiumCheckoutClient({enabled,currentAccount,invoke,orderId,onChange:render});render(c.getState());
  const timer=setInterval(()=>{if(!disposed){const s=c.getState();if(s.actor&&!s.busy&&['payable','recover'].includes(s.state)&&!document.hidden&&polls<20){polls++;task(()=>c.recover());}}},15000);
  const expiryTimer=setInterval(()=>{if(!disposed)c.getState();},1000);
