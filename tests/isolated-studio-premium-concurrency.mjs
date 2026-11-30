@@ -55,6 +55,18 @@ try{
  assert.equal(collision[1].code,0,JSON.stringify(collision));
  if(collision[0].code!==0)assert.match(collision[0].err,/PREMIUM_ALREADY_DELIVERED/);
  assert.equal(scalar("select state||':'||reversed_cents from public.studio_premium_grants_candidate_v1 where order_id="+q(o6)),'revoked:1000');
+ // Install the receipt bridge after the legacy ledger-only fixture checks.
+ execFileSync('psql',[...params(db),'-f',fileURLToPath(new URL('../scripts/studio-premium-receipt-bridge-candidate.sql',import.meta.url))],{env,timeout:20000,stdio:'pipe'});
+ const pixOrder=scalar('set role service_role; '+intent(owner,randomUUID()));
+ scalar("set role service_role; select public.studio_premium_anchor_candidate_v1("+[pixOrder,owner,'123456789'].map(q).join(',')+")");
+ const claim="select public.studio_premium_claim_issuance_candidate_v1("+[pixOrder,owner,'123456789'].map(q).join(',')+")";
+ const claims=await Promise.all([concurrent(tx(claim)),concurrent(tx(claim))]);
+ assert.ok(claims.every(x=>x.code===0),JSON.stringify(claims));
+ assert.deepEqual(claims.map(x=>x.out.trim()).sort(),['acquired','existing']);
+ assert.equal(scalar('select count(*) from public.studio_premium_issuance_claims_candidate_v1 where order_id='+q(pixOrder)),'1');
+ assert.equal(scalar('set role service_role; '+claim),'existing');
+ assert.equal(scalar('select count(*) from public.studio_premium_receipts_candidate_v1 where order_id='+q(pixOrder)),'0');
+ console.log('STUDIO_PREMIUM_ISSUANCE_CONCURRENCY_OK: one durable authorization across two PostgreSQL connections; no fake payment');
  console.log('STUDIO_PREMIUM_CONCURRENCY_OK: two connections, exact intent/event replay, cross-order payment/event collision rollback, delivery/refund race terminal reversal');
 }finally{
  if(created)run('drop database '+db,'postgres');
