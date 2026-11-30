@@ -79,10 +79,14 @@ begin
  if (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>1
  or not exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and user_id=b and equal_microcents=197000000 and inviter_microcents=0) then raise exception 'STUDIO_POOL_CONSERVATION';end if;
  begin update public.network_fee_package_sources_v1_1030 set state='eligible',matured_at=clock_timestamp() where kind='studio_premium' and source_id=o;raise exception 'UNEXPECTED_SUCCESS';exception when check_violation then null;end;
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=false;
  execute 'set local role service_role';
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('2',64),'BRL',1990,'refunded',1990,false,paid_at) is distinct from 'revoked' then raise exception 'PREMIUM_REALIZATION_REFUND';end if;
  if public.studio_premium_realization_status_candidate_v1(o,a) is distinct from 'blocked' or (select count(*) from public.studio_premium_realization_candidate_v1 where order_id=o)<>1 then raise exception 'PREMIUM_REALIZATION_HISTORY';end if;
  if public.studio_premium_network_source_candidate_v1(o) is not null then raise exception 'PREMIUM_NETWORK_REVERSED_SOURCE';end if;
+ execute 'reset role';
+ if not exists(select 1 from public.network_fee_package_sources_v1_1030 where kind='studio_premium' and source_id=o and state='reversed' and reversed_at is not null) or (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>1 then raise exception 'STUDIO_POOL_ATOMIC_REVERSAL';end if;
+ execute 'set local role service_role';
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'reversed' then raise exception 'STUDIO_POOL_REVERSE';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'blocked' then raise exception 'PREMIUM_REALIZATION_TERMINAL';end if;
  execute 'reset role';
