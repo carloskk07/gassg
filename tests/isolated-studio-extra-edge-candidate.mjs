@@ -82,9 +82,12 @@ const ref=await rpc('studio_premium_anchor_candidate_v1',{p_order:order,p_owner:
 const paidAt=sql("select clock_timestamp()");
 const evidence={p_order:order,p_owner:a.id,p_reference:ref,p_seller:'123456789',p_payment:'1234567890',p_event:'a'.repeat(64),p_currency:'BRL',p_amount:1990,p_status:'confirmed',p_reversed:0,p_disputed:false,p_confirmed:paidAt};
 assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',evidence),'confirmed');
+const confirmedStatus=await checkoutEdge(a,{action:'recover',orderId:order});assert.equal(confirmedStatus.status,200);assert.deepEqual(confirmedStatus.data,{source:'studio_premium_checkout_candidate_v1',state:'payment_confirmed'});
+assert.equal((await checkoutEdge(b,{action:'recover',orderId:order})).data.state,'review');
 assert.equal((await edge(a,create)).status,403,'receipt alone must not grant access');
 // Synthetic independently delivered grant only, not a real payment.
 assert.equal(await rpc('studio_premium_apply_candidate_v1',{p_order:order,p_owner:a.id,p_payment:'1234567890',p_event:'fixture-edge-delivery',p_action:'deliver',p_amount:1990}),'applied');
+const activeStatus=await checkoutEdge(a,{action:'recover',orderId:order});assert.deepEqual(activeStatus.data,{source:'studio_premium_checkout_candidate_v1',state:'access_active'});
 const first=await edge(a,create);assert.equal(first.status,200);assert.equal(first.data.project.revision,1);assert.deepEqual(await edge(a,create),first);
 assert.deepEqual((await edge(b,{action:'list'})).data.projects,[]);
 assert.equal((await edge(b,{action:'read',projectId:id})).status,404);
@@ -102,6 +105,7 @@ assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
 const {testExtraRealBrowser}=await import('./isolated-studio-extra-workspace-real-browser.mjs');
 await testExtraRealBrowser({base,anon,a,b,id,revoke:async()=>{assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'b'.repeat(64),p_status:'refunded',p_reversed:1990}),'revoked');}});
 assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'c'.repeat(64)}),'revoked');
+const reversedStatus=await checkoutEdge(a,{action:'recover',orderId:order});assert.deepEqual(reversedStatus.data,{source:'studio_premium_checkout_candidate_v1',state:'reversed'});
 assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
 const preserved=await edge(a,{action:'list'});
 assert.equal(preserved.status,200);assert.equal(preserved.data.projects.length,1);
