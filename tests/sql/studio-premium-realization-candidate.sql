@@ -268,6 +268,14 @@ begin
  if public.studio_premium_reconcile_finish_candidate_v1('benefits',(v_lease->>'token')::uuid,o2,null,false) is distinct from 'saved' then raise exception 'STUDIO_CURSOR_WRAP';end if;
  execute 'reset role';
  if not exists(select 1 from public.studio_premium_reconcile_cursor_candidate_v1 where phase='benefits' and after_order_id is null and lease_token is null and completed_cycles=1) or exists(select 1 from public.studio_premium_reconcile_cursor_candidate_v1 where phase<>'benefits' and (completed_cycles<>0 or after_order_id is not null)) then raise exception 'STUDIO_CURSOR_PHASE_ISOLATION';end if;
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_allocate_rechecked_candidate_v1(o2,a,'123456789','1234567891',ref2,1990,1969,paid2,repeat('b',64),'mp-release:tamao-fixture.csv:1234567891');
+ if v_admin_summary->>'state' is distinct from 'allocation_checked' or v_admin_summary->>'direct' is distinct from 'replayed' or v_admin_summary->>'pool' is distinct from 'replayed' or v_admin_summary->>'redemptionAuthorized' is distinct from 'false' then raise exception 'STUDIO_ALLOCATION_RECHECK_REPLAY';end if;
+ v_admin_summary:=public.studio_premium_allocate_rechecked_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');
+ if v_admin_summary->>'state' is distinct from 'unavailable' then raise exception 'STUDIO_ALLOCATION_RECHECK_REFUND';end if;
+ if jsonb_array_length(public.studio_premium_reconcile_page_candidate_v1('allocation',null,2)->'items')<>0 then raise exception 'STUDIO_ALLOCATION_COMPLETED_SELECTION';end if;
+ execute 'reset role';
+ raise notice 'STUDIO_ALLOCATION_RECHECK_OK: replay safe, refund excluded, no redemption';
  raise notice 'STUDIO_CURSOR_OK: claim, busy, expiration, stale fencing, durable progress and cycle reset';
  raise notice 'STUDIO_WORKER_PAGE_OK: bounded server selection, phase isolation, cursor, refund excluded';
  raise notice 'STUDIO_POOL_EMPTY_WINDOW_OK: unallocated reserve conserved, immutable snapshot, no duplicate or retroactive participant';
