@@ -1,9 +1,9 @@
 // Server-only disposable worker. One bounded page per phase per invocation.
 // Cursor storage and production scheduler are separate deployment concerns.
 import {reconcileStudioNetCandidate} from './studio-premium-net-reconcile-candidate-v1.mjs';
-const phases=['net','realization','benefits'];
+const phases=['net','realization','allocation','benefits'];
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
-const states=new Set(['disabled','review','unavailable','recorded','replayed','blocked','awaiting_release','awaiting_delivery','awaiting_completion','realized','provider_unavailable','awaiting_report','coverage_incomplete','requires_review','reversed','proof_rechecked','not_allocated']);
+const states=new Set(['disabled','review','unavailable','recorded','replayed','blocked','awaiting_release','awaiting_delivery','awaiting_completion','realized','provider_unavailable','awaiting_report','coverage_incomplete','requires_review','reversed','proof_rechecked','not_allocated','allocation_checked']);
 export async function runStudioReconcilePageCandidate({enabled=false,phase,after=null}={},deps={}){
  const summary={phase:phases.includes(phase)?phase:null,enabled:enabled===true,checked:0,counts:{},nextCursor:after,hasMore:false,moneyMoved:false,redemptionAuthorized:false};
  if(enabled!==true)return {...summary,nextCursor:null};
@@ -18,7 +18,7 @@ export async function runStudioReconcilePageCandidate({enabled=false,phase,after
  if(page.hasMore?(page.items.length!==2||page.nextCursor!==previous):page.nextCursor!==null)throw Error('STUDIO_WORKER_CURSOR');
  if(!page.enabled)return {...summary,enabled:false,nextCursor:null};
  for(const item of page.items){
-  const r=await reconcileStudioNetCandidate({enabled:true,realizationEnabled:phase==='realization',benefitRecheckEnabled:phase==='benefits',orderId:item.orderId,ownerId:item.ownerId},deps);
+  const r=await reconcileStudioNetCandidate({enabled:true,realizationEnabled:phase==='realization',benefitRecheckEnabled:phase==='benefits',allocationEnabled:phase==='allocation',orderId:item.orderId,ownerId:item.ownerId},deps);
   const state=states.has(r?.state)?r.state:'review';
   summary.counts[state]=(summary.counts[state]||0)+1;
   summary.checked++;
