@@ -35,12 +35,15 @@ begin
  -- Simulate the corresponding historical delivery event, only in rollback.
  update public.studio_premium_events_candidate_v1 set created_at=paid_at where order_id=o and action='deliver';
  execute 'set local role service_role';
+ if public.studio_premium_network_source_candidate_v1(o) is not null then raise exception 'PREMIUM_NETWORK_PREMATURE';end if;
  if public.studio_premium_realization_status_candidate_v1(o,a) is distinct from 'awaiting_recheck' then raise exception 'PREMIUM_REALIZATION_NEEDS_RECHECK';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'realized' then raise exception 'PREMIUM_REALIZATION_RECORD';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'replayed' then raise exception 'PREMIUM_REALIZATION_REPLAY';end if;
  if public.studio_premium_realization_status_candidate_v1(o,a) is distinct from 'realized' or public.studio_premium_realization_status_candidate_v1(o,b) is not null or (select count(*) from public.studio_premium_realization_candidate_v1 where order_id=o and realized_net_cents=1970 and service_completed_at=completed)<>1 then raise exception 'PREMIUM_REALIZATION_PROJECTION';end if;
+ if public.studio_premium_network_source_candidate_v1(o)#>>'{poolMicrocents}' is distinct from '197000000' or public.studio_premium_network_source_candidate_v1(o)#>>'{directCommissionAuthorized}' is distinct from 'false' or public.studio_premium_network_source_candidate_v1(o)#>>'{allocationAuthorized}' is distinct from 'false' then raise exception 'PREMIUM_NETWORK_SOURCE';end if;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('2',64),'BRL',1990,'refunded',1990,false,paid_at) is distinct from 'revoked' then raise exception 'PREMIUM_REALIZATION_REFUND';end if;
  if public.studio_premium_realization_status_candidate_v1(o,a) is distinct from 'blocked' or (select count(*) from public.studio_premium_realization_candidate_v1 where order_id=o)<>1 then raise exception 'PREMIUM_REALIZATION_HISTORY';end if;
+ if public.studio_premium_network_source_candidate_v1(o) is not null then raise exception 'PREMIUM_NETWORK_REVERSED_SOURCE';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'blocked' then raise exception 'PREMIUM_REALIZATION_TERMINAL';end if;
  execute 'reset role';
  raise notice 'STUDIO_PREMIUM_REALIZATION_CANDIDATE_OK: closed gate, exact owner, net, product delivery, full duration, fresh proof replay, immutable history after refund';
