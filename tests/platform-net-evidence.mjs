@@ -305,6 +305,10 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  const beforeWork=netReads;
  for(const page of badPages)await assert.rejects(()=>runStudioReconcilePageCandidate({enabled:true,phase:'net'},{...workerDeps,loadPage:async()=>page}));
  assert.equal(netReads,beforeWork);
+ const workRow2={orderId:'ffffffff-ffff-4fff-8fff-ffffffffffff',ownerId:netOwner};
+ const secondPage=await runStudioReconcilePageCandidate({enabled:true,phase:'net'},{...workerDeps,loadPage:async()=>({phase:'net',enabled:true,items:[workRow,workRow2],hasMore:true,nextCursor:workRow2.orderId}),loadContext:async()=>null});
+ assert.equal(secondPage.checked,2);assert.equal(secondPage.counts.unavailable,2);assert.equal(secondPage.nextCursor,workRow2.orderId);
+ await assert.rejects(()=>runStudioReconcilePageCandidate({enabled:true,phase:'net',after:workRow.orderId},{...workerDeps,loadPage:async()=>({phase:'net',enabled:true,items:[workRow],hasMore:false,nextCursor:null})}));
  console.log('STUDIO_WORKER_BOUNDED_PAGE_OK: strict database page, no duplicate processing, aggregate-only diagnostics');
 
  // Studio Admin remains a default-disabled, strictly sanitized read-only route.
