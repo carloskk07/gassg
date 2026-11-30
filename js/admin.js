@@ -419,7 +419,7 @@ async function adminSendLogin(email){
 }
 
 async function adminSignOut(){
-  adminStudioPremiumClear();
+  adminRuntime.studioPremiumSummary=null;
   // Revoke every in-flight privileged read before the asynchronous sign-out.
   adminRuntime.refreshSeq++;
   adminRuntime.refreshPending=0;
@@ -685,7 +685,7 @@ function adminLoginFromUi(){
 
 
 function adminPurgeSensitiveReads(){
-  adminStudioPremiumClear();
+  adminRuntime.studioPremiumSummary=null;
   adminRuntime.searchRequest=null;
   adminRuntime.searchPending=false;
   adminRuntime.searchQuery='';
@@ -4487,7 +4487,7 @@ function adminSetSection(section){
   const requested=allowed.includes(String(section||''))?String(section):'overview';
   const next=adminRoleCanSection(requested)?requested:adminFirstSectionForRole();
   adminRuntime.section=next;
-  if(next!=='finance')adminStudioPremiumClear();
+  if(next!=='finance')adminRuntime.studioPremiumSummary=null;
   if(next!=='finance')adminFinanceLabLiveCancelAutoCheck();
   if(['prospects','enablement','catalog','activations','discovery','incidents','audit','system'].includes(next))
     adminAdvancedNavOpen=true;
@@ -8827,7 +8827,7 @@ function adminSetFinanceWorkspace(workspace){
   if(!ADMIN_FINANCE_WORKSPACES.some(item=>item.id===key)
     ||(['lab','homologation','operator'].includes(key)&&adminCurrentRole()!=='superadmin'))return;
   adminRuntime.financeWorkspace=key;
-  if(key!=='summary')adminStudioPremiumClear();
+  if(key!=='summary')adminRuntime.studioPremiumSummary=null;
   adminFinanceLabLiveCancelAutoCheck();
   render();
   if(key==='expenses'&&adminExpenseAllowed()&&!adminExpenseState().data&&!adminExpenseState().pending)void adminExpenseLoad(0);
