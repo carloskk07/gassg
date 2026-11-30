@@ -20,17 +20,17 @@ export function mountPremiumCheckout(root,{enabled=false,currentAccount,invoke,o
  Object.assign(canvas.style,{width:'min(100%, 280px)',height:'auto',background:'#fff',display:'block',margin:'16px auto'});
  Object.assign(code.style,{width:'100%',boxSizing:'border-box',overflowWrap:'anywhere'});
  Object.assign(shell.style,{maxWidth:'640px',margin:'0 auto',padding:'24px',boxSizing:'border-box',overflowWrap:'anywhere'});
- let c,disposed=false,qrLease=0,qrKey='',renderedActor=null;
+ let c,disposed=false,qrLease=0,qrKey='',renderedActor=null,polls=0;
  const button=(txt,fn)=>{const b=el('button',txt);b.type='button';b.addEventListener('click',fn);return b;};
  async function task(fn){try{notice.textContent='';await fn();}catch{if(!disposed)notice.textContent='Não foi possível confirmar a operação. Consulte a cobrança novamente.';}}
- const request=button('Gerar Pix',()=>task(async()=>{if(await confirmAction('Confirma a solicitação de Pix para este pedido?'))await c.request({confirmed:true});}));
- const check=button('Consultar cobrança',()=>task(()=>c.recover()));
+ const request=button('Gerar Pix',()=>task(async()=>{const owner=c.getState().actor;if(owner&&await confirmAction('Confirma a solicitação de Pix para este pedido?')&&c.getState().actor===owner)await c.request({confirmed:true});}));
+ const check=button('Consultar cobrança',()=>task(()=>{polls=0;return c.recover();}));
  const copy=button('Copiar código Pix',()=>task(async()=>{const s=c.getState();if(!s.pix||s.state!=='payable')return;await copyText(s.pix.copyPaste);if(!disposed&&c.getState().actor===s.actor&&c.getState().pix?.copyPaste===s.pix.copyPaste)notice.textContent='Código copiado. Confira o recebedor e o valor no aplicativo do seu banco.';}));
  const messages={idle:'Consulte ou gere a cobrança vinculada ao seu pedido.',loading:'Consultando com segurança…',disabled:'Checkout indisponível no momento.',review:'Não foi possível confirmar a cobrança. Consulte novamente, sem gerar outro Pix.',recover:'A cobrança ainda está em recuperação. Consulte novamente.',expired:'O prazo desta cobrança terminou. Não utilize o código anterior.',not_payable:'Não há Pix pendente disponível. Isso não confirma a entrega do benefício.',payable:'Aguardando pagamento Pix'};
  function clearQr(){qrLease++;qrKey='';canvas.width=canvas.height=0;canvas.style.display='none';}
  function render(s){
   if(disposed)return;
-  if(renderedActor!==s.actor){renderedActor=s.actor;notice.textContent='';clearQr();}
+  if(renderedActor!==s.actor){renderedActor=s.actor;polls=0;notice.textContent='';clearQr();}
   status.textContent=!s.actor?'Entre na sua conta TAMÃO para continuar.':messages[s.state]||messages.review;
   request.disabled=!s.actor||s.busy||s.attempted||!['idle','disabled'].includes(s.state);
   check.disabled=!s.actor||s.busy;
@@ -55,7 +55,7 @@ export function mountPremiumCheckout(root,{enabled=false,currentAccount,invoke,o
  panel.append(amount,expiry,canvas,el('p','Escaneie no aplicativo do banco ou copie o código abaixo.'),code,copy,el('p','Confira o recebedor e o valor antes de pagar.','muted'));
  shell.append(el('h2','Pagamento Studio Premium'),el('p','Pix • cobrança vinculada à sua conta','muted'),status,panel,request,check,notice);root.append(shell);
  c=createPremiumCheckoutClient({enabled,currentAccount,invoke,orderId,onChange:render});render(c.getState());
- const timer=setInterval(()=>{if(!disposed){const s=c.getState();if(s.actor&&!s.busy&&['payable','recover'].includes(s.state)&&!document.hidden)task(()=>c.recover());}},15000);
+ const timer=setInterval(()=>{if(!disposed){const s=c.getState();if(s.actor&&!s.busy&&['payable','recover'].includes(s.state)&&!document.hidden&&polls<20){polls++;task(()=>c.recover());}}},15000);
  const expiryTimer=setInterval(()=>{if(!disposed)c.getState();},1000);
  return {refresh:()=>render(c.getState()),dispose(){disposed=true;clearInterval(timer);clearInterval(expiryTimer);c.dispose();clearQr();code.value='';shell.remove();}};
 }
