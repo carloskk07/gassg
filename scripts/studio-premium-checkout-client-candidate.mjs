@@ -3,7 +3,7 @@
 // seller, amount, owner or provider payment IDs in the request body.
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const fault=code=>Object.assign(Error(code),{code});
-const known=new Set(['disabled','review','recover','expired','not_payable']);
+const known=new Set(['disabled','review','recover','expired','not_payable','payment_confirmed','access_active','access_expired','held','reversed']);
 export function createPremiumCheckoutClient({enabled=false,currentAccount,invoke,orderId,onChange=()=>{},now=Date.now}={}){
  let actor=null,epoch=0,busy=false,disposed=false,attempted=false,state='idle',pix=null;
  const snapshot=()=>({actor,orderId,busy,attempted,state,pix:pix?{...pix}:null});
@@ -27,7 +27,7 @@ export function createPremiumCheckoutClient({enabled=false,currentAccount,invoke
   if(!sync())throw fault('LOGIN_REQUIRED');
   if(busy)throw fault('BUSY');
   const owner=actor,lease=epoch;
-  if(action==='request'){if(attempted||pix||['not_payable','expired','review','recover'].includes(state))throw fault('RECOVER_ONLY');attempted=true;}
+  if(action==='request'){if(attempted||pix||['not_payable','expired','review','recover','payment_confirmed','access_active','access_expired','held','reversed'].includes(state))throw fault('RECOVER_ONLY');attempted=true;}
   busy=true;pix=null;state='loading';emit();
   try{
    const result=await invoke({action,orderId},owner);
