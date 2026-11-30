@@ -35,3 +35,25 @@ calls=[];const none={...deps,fetchPayment:async(path,opts)=>{calls.push(path);as
 assert.deepEqual(await readPremiumProviderEvidence(arg,none),{kind:'none'});assert.equal(calls.length,1);
 assert.deepEqual(await readPremiumProviderEvidence(arg,{...deps,fetchPayment:async()=>({ok:false})}),{kind:'review'});
 console.log('STUDIO_PREMIUM_PROVIDER_PROOF_OK: disabled read, unique recovery, verified account and Pix binding, exact refund and status, deterministic evidence, no delivery or revenue');
+
+import {verifyPremiumPlatformAccount} from '../supabase/functions/_shared/studio-premium-platform-account-candidate-v1.mjs';
+const env={STUDIO_PREMIUM_PROVIDER_READ_ENABLED:'true',STUDIO_PREMIUM_MP_SELLER_ID:expected.sellerId,MERCADOPAGO_ACCESS_TOKEN:account.token};
+const envReader=(values)=>name=>values[name];
+let lookupCount=0;
+const identity={id:123456789,site_id:'MLB',tags:[]};
+const lookup=async(url,options)=>{
+ lookupCount++;assert.equal(url,'https://api.mercadolibre.com/users/me');assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.headers.Authorization,'Bearer '+account.token);
+ return {ok:true,text:async()=>JSON.stringify(identity)};
+};
+for(const values of [{...env,STUDIO_PREMIUM_PROVIDER_READ_ENABLED:undefined},{...env,STUDIO_PREMIUM_PROVIDER_READ_ENABLED:'false'}])assert.deepEqual(await verifyPremiumPlatformAccount(envReader(values),{fetchImpl:lookup}),{kind:'disabled'});
+for(const values of [{...env,STUDIO_PREMIUM_MP_SELLER_ID:undefined},{...env,STUDIO_PREMIUM_MP_SELLER_ID:'0123456'},{...env,MERCADOPAGO_ACCESS_TOKEN:undefined,ADS_MP_ACCESS_TOKEN:account.token},{...env,MERCADOPAGO_ACCESS_TOKEN:'TEST-invalid'}])assert.deepEqual(await verifyPremiumPlatformAccount(envReader(values),{fetchImpl:lookup}),{kind:'review'});
+assert.equal(lookupCount,0);
+const verified=await verifyPremiumPlatformAccount(envReader(env),{fetchImpl:lookup});
+assert.equal(verified.kind,'verified');assert.equal(verified.account.verifiedPlatform,true);assert.equal(verified.account.sellerId,expected.sellerId);assert.equal(verified.account.token,account.token);assert.equal(JSON.stringify(verified).includes(account.token),false);
+assert.equal(lookupCount,1);
+assert.deepEqual(await readPremiumProviderEvidence({...arg,account:verified.account},deps),good);
+for(const badIdentity of [{...identity,id:123456788},{...identity,id:9007199254740992},{...identity,site_id:'MLA'},{...identity,tags:['test_user']},{...identity,tags:undefined}]){
+ assert.deepEqual(await verifyPremiumPlatformAccount(envReader(env),{fetchImpl:async()=>({ok:true,text:async()=>JSON.stringify(badIdentity)})}),{kind:'review'});
+}
+for(const fetchImpl of [async()=>{throw Error('network');},async()=>({ok:false}),async()=>({ok:true,text:async()=>'<html>'}),async()=>({ok:true,text:async()=> 'x'.repeat(20001)})])assert.deepEqual(await verifyPremiumPlatformAccount(envReader(env),{fetchImpl}),{kind:'review'});
+console.log('STUDIO_PREMIUM_PLATFORM_ACCOUNT_OK: explicit seller, fail closed, no fallback, Brazil and live identity, no token in serialized evidence');
