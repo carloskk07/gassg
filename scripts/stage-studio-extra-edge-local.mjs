@@ -32,3 +32,11 @@ fs.mkdirSync(reconciliationDest);
 fs.writeFileSync(reconciliationDest+'/index.ts',checkoutSource.replace('const reconcileFixture=false;','const reconcileFixture=true;'));
 fs.appendFileSync(config,'\n[functions.studio-premium-reconcile-candidate]\nverify_jwt = false\n');
 console.log('STUDIO_PREMIUM_RECONCILIATION_STAGED_DISPOSABLE_ONLY');
+
+const adminDest='supabase/functions/studio-premium-admin-candidate';
+assert.ok(!fs.existsSync(adminDest));
+assert.ok(!raw.includes('[functions.studio-premium-admin-candidate]'));
+fs.mkdirSync(adminDest);
+fs.copyFileSync('scripts/studio-premium-admin-edge-candidate.ts',adminDest+'/index.ts');
+fs.appendFileSync(config,'\n[functions.studio-premium-admin-candidate]\nverify_jwt = false\n');
+console.log('STUDIO_PREMIUM_ADMIN_EDGE_STAGED_DISPOSABLE_ONLY');

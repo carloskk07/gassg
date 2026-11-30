@@ -159,3 +159,39 @@ assert.equal(sql("select count(*) from public.studio_extra_projects_candidate_v1
 console.log('STUDIO_EXTRA_REAL_EDGE_CANDIDATE_OK: real local Auth and gateway, private RPC ACL, receipt gate, concurrent revision, refund read-only, stale approval denied, free project remains editable, direct write denied, delete replay');
 // Entire stack is destroyed by the always-run CI teardown. Financial test
 // records have restrictive FKs, so no production-style user cleanup here.
+
+ // Last disposable test: use the identical previously rollback-tested S4
+ // candidate modules, real JWTs and role changes. No hosted installation.
+ psql(['--single-transaction','-f','scripts/studio-premium-net-candidate.sql','-f','scripts/studio-premium-realization-candidate.sql','-f','scripts/studio-premium-network-source-candidate.sql','-f','scripts/studio-premium-network-pool-candidate.sql','-f','scripts/studio-premium-admin-candidate.sql','-f','scripts/studio-premium-release-backup-candidate.sql']);
+ const finance=await actor();
+ sql("insert into public.platform_admins(user_id,admin_role,active) values("+q(finance.id)+",'finance',true); notify pgrst, 'reload schema'");
+ const adminEdge=(identity,body={days:30},origin='https://admin.tamao.com.br')=>http('/functions/v1/studio-premium-admin-candidate',{token:identity?.token,body,origin});
+ let adminReady=false;
+ for(let i=0;i<30;i++){
+  const r=await http('/rest/v1/rpc/studio_premium_admin_summary_candidate_v1',{key:service,token:service,body:{p_actor:finance.id,p_days:30}});
+  if(r.status===200){adminReady=true;break;}await new Promise(ok=>setTimeout(ok,500));
+ }
+ assert.ok(adminReady,'disposable Admin schema ready');
+ assert.equal((await adminEdge(null)).status,401);
+ assert.equal((await adminEdge({token:'invalid-token'})).status,401);
+ assert.equal((await adminEdge(finance,{days:30},'https://evil.example')).status,403);
+ assert.equal((await adminEdge(a)).status,403);
+ assert.equal((await adminEdge(a,{days:30,p_actor:finance.id})).status,400);
+ assert.equal((await adminEdge(finance,{days:91})).status,400);
+ const report=await adminEdge(finance);
+ assert.equal(report.status,200);assert.equal(report.cache,'private, no-store');
+ assert.equal(report.data.readOnly,true);assert.equal(report.data.moneyMoved,false);
+ assert.equal(report.data.orders.orders,3);
+ assert.equal(report.data.orders.orderedGrossCents,5970);
+ assert.equal(report.data.orders.reversedGrossCents,3980);
+ assert.equal(report.data.orders.confirmedOrders,0);
+ assert.equal(report.data.orders.currentlyRealizedNetCents,0);
+ assert.equal(report.data.pool.availableCents,0);
+ assert.equal(report.data.controls.redemption,false);
+ assert.equal(report.data.controls.directCommission,false);
+ assert.ok(!JSON.stringify(report.data).includes(a.id)&&!JSON.stringify(report.data).includes(b.id)&&!JSON.stringify(report.data).includes('1234567890'));
+ const directAdmin=await http('/rest/v1/rpc/studio_premium_admin_summary_candidate_v1',{token:finance.token,body:{p_actor:finance.id,p_days:30}});
+ assert.ok([401,403,404].includes(directAdmin.status),'direct finance browser RPC denied');
+ sql("update public.platform_admins set active=false where user_id="+q(finance.id));
+ assert.equal((await adminEdge(finance)).status,403,'same JWT after role revocation denied');
+ console.log('STUDIO_PREMIUM_ADMIN_REAL_EDGE_OK: real JWT, gateway, quota, finance role, no direct RPC, immediate role revocation and verified aggregate readback');

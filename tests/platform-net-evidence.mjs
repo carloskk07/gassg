@@ -264,3 +264,41 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  assert.deepEqual(await reconcileStudioNetCandidate(realizationArgs,{...realizationDeps,providerGet:async()=>({...studio.payments[0],transaction_amount_refunded:0.01})}),{state:'review'});
  assert.equal(realizationCalls,1);
  console.log('STUDIO_PREMIUM_REALIZATION_RECHECK_OK: independent gates, exact fresh proof, no initial observation or adverse/transport result can realize');
+
+ // Studio Admin remains a default-disabled, strictly sanitized read-only route.
+ {
+ const {createStudioPremiumAdminHandler,validateStudioPremiumAdminSummary}=await import('../supabase/functions/_shared/studio-premium-admin-api-candidate-v1.mjs');
+ const actor='33333333-3333-4333-8333-333333333333';
+ const now=Date.now();
+ const summary={source:'studio_premium_admin_candidate_v1',readOnly:true,moneyMoved:false,periodBasis:'order_created_at',
+ from:new Date(now-30*86400000).toISOString(),to:new Date(now).toISOString(),currency:'BRL',microcentsPerCent:1000000,notBankBalance:true,
+ controls:{checkout:false,delivery:false,net:false,realization:false,pool:false,redemption:false,directCommission:false},
+ orders:{orders:1,orderedGrossCents:1990,confirmedOrders:1,confirmedGrossCents:1990,historicalVerifiedNetCents:1970,historicalRealizedNetCents:1970,currentlyRealizedNetCents:1970,blockedRealizedNetCents:0,reversedGrossCents:0,awaitingRelease:0,awaitingDelivery:0,awaitingCompletion:0,awaitingRecheck:0,reviewOrBlocked:0},
+ pool:{sources:1,historicalMicrocents:197000000,pendingMicrocents:197000000,unallocatedMicrocents:0,reversedMicrocents:0,redeemableMicrocents:0,availableCents:0}};
+ let reads=0,authCalls=0;
+ const deps={enabled:true,authenticate:async()=>{authCalls++;return {id:actor,is_anonymous:false,email_confirmed_at:new Date(now-1000).toISOString()};},quota:async id=>assert.equal(id,actor),loadSummary:async args=>{reads++;assert.deepEqual(args,{p_actor:actor,p_days:30});return summary;}};
+ const req=(body={days:30},origin='https://admin.tamao.com.br',token='Bearer fixture.token')=>new Request('https://example.invalid/admin',{method:'POST',headers:{Origin:origin,Authorization:token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ assert.equal((await createStudioPremiumAdminHandler({...deps,enabled:false})(req())).status,503);
+ assert.equal((await createStudioPremiumAdminHandler(deps)(req({days:30},'https://evil.example'))).status,403);
+ assert.equal((await createStudioPremiumAdminHandler(deps)(req({days:30},'https://admin.tamao.com.br',''))).status,401);
+ assert.equal(authCalls,0);
+ assert.equal((await createStudioPremiumAdminHandler(deps)(req({days:30,actor}))).status,400);
+ assert.equal(reads,0);
+ assert.equal((await createStudioPremiumAdminHandler({...deps,loadSummary:async()=>{throw {code:'42501'};}})(req())).status,403);
+ const response=await createStudioPremiumAdminHandler(deps)(req());
+ assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');
+ assert.deepEqual(await response.json(),summary);assert.equal(reads,1);
+ for(const bad of [
+ {...summary,ownerId:actor},{...summary,orders:{...summary.orders,paymentId:'secret'}},
+ {...summary,pool:{...summary.pool,availableCents:1}},
+ {...summary,pool:{...summary.pool,pendingMicrocents:197000001}},
+ {...summary,orders:{...summary.orders,currentlyRealizedNetCents:1971}},
+ {...summary,controls:{...summary.controls,redemption:true}},
+ {...summary,pool:{...summary.pool,pendingMicrocents:Number.MAX_SAFE_INTEGER+1}}
+ ]){
+ assert.equal(validateStudioPremiumAdminSummary(bad,30),null);
+ const rejected=await createStudioPremiumAdminHandler({...deps,loadSummary:async()=>bad})(req());
+ assert.equal(rejected.status,503);assert.deepEqual(await rejected.json(),{error:'UNAVAILABLE'});
+ }
+ console.log('STUDIO_PREMIUM_ADMIN_API_CANDIDATE_OK: auth, actor binding, no cache, strict totals, no PII or redemption');
+ }

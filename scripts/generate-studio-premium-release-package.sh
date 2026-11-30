@@ -27,6 +27,8 @@ trap 'rm -f "$file"' EXIT
  printf '\n'
  cat scripts/studio-premium-network-pool-candidate.sql
  printf '\n'
+ cat scripts/studio-premium-admin-candidate.sql
+ printf '\n'
  cat scripts/studio-premium-release-backup-candidate.sql
 } > "$file"
 # Test exact bytes without persisting the migration or any fixture role.

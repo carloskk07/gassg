@@ -9,13 +9,15 @@ assert.equal(process.env.CI,'true');
 const chrome=execFileSync('bash',['-c','command -v google-chrome || command -v chromium || command -v chromium-browser'],{encoding:'utf8'}).trim();
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'studio-extra-chrome-'));
 const html="<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Checkout CI</title><style>*{box-sizing:border-box}body{font:16px system-ui;margin:12px}button,textarea{font:inherit;max-width:100%;min-height:42px}button{white-space:normal;margin:4px}.card{border:1px solid #aaa;border-radius:14px}[hidden]{display:none!important}</style><main id=\"app\"></main><script type=\"module\">\nimport {mountPremiumCheckout} from '/scripts/studio-premium-checkout-ui-candidate.mjs';\nconst a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002',orderId='10000000-0000-4000-8000-000000000003';\nlet actor={id:a,verified:true},allow=false,mode='normal',release;\nglobalThis.calls=[];globalThis.copied='';\nconst tlv=(tag,v)=>tag+String(v.length).padStart(2,'0')+v;\nconst raw='000201010212'+tlv('26',tlv('00','br.gov.bcb.pix')+tlv('25','pix.example.invalid/fixture'))+'520400005303986540519.905802BR'+tlv('59','FIXTURE')+tlv('60','SAO GABRIEL')+'6304';\nlet crc=65535;for(const byte of new TextEncoder().encode(raw)){crc^=byte<<8;for(let j=0;j<8;j++)crc=((crc<<1)^((crc&32768)?4129:0))&65535;}\nconst code=raw+crc.toString(16).toUpperCase().padStart(4,'0');globalThis.fixtureCode=code;\nconst reply=(state,extra={})=>({source:'studio_premium_checkout_candidate_v1',state,...extra});\nconst invoke=async(body,owner)=>{calls.push({body,owner});if(mode==='delay')await new Promise(ok=>release=ok);if(mode==='paid')return reply('not_payable');if(['payment_confirmed','access_active','access_expired','held','reversed'].includes(mode))return reply(mode);if(mode==='expired')return reply('payable',{pix:{copyPaste:code,expiresAt:new Date(Date.now()-1000).toISOString(),grossCents:1990}});return body.action==='request'?reply('recover'):reply('payable',{pix:{copyPaste:code,expiresAt:new Date(Date.now()+60000).toISOString(),grossCents:1990}});};\nconst mount=mountPremiumCheckout(document.querySelector('#app'),{enabled:true,currentAccount:()=>actor,orderId,invoke,confirmAction:()=>allow,copyText:async v=>{globalThis.copied=v;}});\nglobalThis.approve=()=>{allow=true;};globalThis.setMode=v=>{mode=v;};globalThis.release=()=>release?.();globalThis.switchAccount=()=>{actor={id:b,verified:true};mount.refresh();};globalThis.dispose=()=>mount.dispose();globalThis.ready=true;\n</script></html>";
-const allowed=new Set(['studio-premium-checkout-ui-candidate.mjs','studio-premium-checkout-client-candidate.mjs']);
+const allowed=new Set(['studio-premium-checkout-ui-candidate.mjs','studio-premium-checkout-client-candidate.mjs','studio-premium-admin-ui-candidate.mjs']);
+const sharedAllowed=new Set(['studio-premium-admin-api-candidate-v1.mjs','domain.js']);
 const server=createServer((req,res)=>{
  if(req.method!=='GET'){res.writeHead(405);return res.end();}
  if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(html);}
  if(req.url==='/js/qr-generator.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync('js/qr-generator.js'));}
  const file=req.url?.split('/').at(-1);
  if(req.url==='/scripts/'+file&&allowed.has(file)){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync('scripts/'+file));}
+ if(req.url==='/supabase/functions/_shared/'+file&&sharedAllowed.has(file)){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync('supabase/functions/_shared/'+file));}
  res.writeHead(404);res.end();
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -57,5 +59,42 @@ try{
  await ev('switchAccount()');await ev('release()');await sleep(200);
  assert.equal(await ev('document.querySelector("textarea").value'),'');assert.equal(await ev('document.querySelector("canvas").width'),0);
  await ev('dispose()');assert.equal(await ev('document.querySelector("#app").children.length'),0);
+
+ await ev(`(async()=>{
+ const {mountStudioPremiumAdmin}=await import('/scripts/studio-premium-admin-ui-candidate.mjs');
+ let a={id:'10000000-0000-4000-8000-000000000001',role:'finance'},mode='normal',resolve;
+ globalThis.adminCalls=[];
+ const fixture=days=>{const now=Date.now();return {source:'studio_premium_admin_candidate_v1',readOnly:true,moneyMoved:false,periodBasis:'order_created_at',from:new Date(now-days*86400000).toISOString(),to:new Date(now).toISOString(),currency:'BRL',microcentsPerCent:1000000,notBankBalance:true,
+ controls:{checkout:false,delivery:false,net:false,realization:false,pool:false,redemption:false,directCommission:false},
+ orders:{orders:1,orderedGrossCents:1990,confirmedOrders:1,confirmedGrossCents:1990,historicalVerifiedNetCents:1970,historicalRealizedNetCents:1970,currentlyRealizedNetCents:1970,blockedRealizedNetCents:0,reversedGrossCents:0,awaitingRelease:0,awaitingDelivery:0,awaitingCompletion:0,awaitingRecheck:0,reviewOrBlocked:0},
+ pool:{sources:1,historicalMicrocents:197000000,pendingMicrocents:197000000,unallocatedMicrocents:0,reversedMicrocents:0,redeemableMicrocents:0,availableCents:0}};};
+ const invoke=async(body,id)=>{adminCalls.push({body,id});if(mode==='delay')await new Promise(ok=>resolve=ok);const data=fixture(body.days);if(mode==='invalid')data.pool.availableCents=1;return data;};
+ const root=document.querySelector('#app');
+ mountStudioPremiumAdmin(root,{enabled:false,currentAccount:()=>a,invoke});
+ if(root.children.length)throw Error('disabled route mounted');
+ const admin=mountStudioPremiumAdmin(root,{enabled:true,currentAccount:()=>a,invoke});
+ globalThis.adminRefresh=()=>admin.refresh();
+ globalThis.adminMode=v=>{mode=v;};
+ globalThis.adminRelease=()=>resolve?.();
+ globalThis.adminSwitch=(role,id)=>{a={id,role};admin.identityChanged();};
+ globalThis.adminDispose=()=>admin.dispose();
+ })()`);
+ await ev('adminRefresh()');await wait('document.querySelector("#app").innerText.includes("19,70")');
+ assert.equal(await ev('adminCalls[0].body.days'),30);
+ assert.equal(await ev('adminCalls[0].id'),'10000000-0000-4000-8000-000000000001');
+ for(const width of [320,390,1280]){await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});await wait('innerWidth==='+width);assert.ok(await ev('document.documentElement.scrollWidth<=innerWidth+1'),'admin overflow '+width);}
+ await ev('(()=>{const s=document.querySelector("#app select");s.value="7";s.dispatchEvent(new Event("change"))})()');
+ await wait('adminCalls.length===2&&document.querySelector("#app").innerText.includes("19,70")');
+ assert.equal(await ev('adminCalls[1].body.days'),7);
+ await ev('adminMode("invalid")');await ev('adminRefresh()');await wait('document.querySelector("#app").innerText.includes("Não foi possível confirmar")');
+ assert.equal(await ev('document.querySelector("#app").innerText.includes("19,70")'),false);
+ await ev('adminMode("delay")');await ev('void adminRefresh()');await wait('document.querySelector("#app").innerText.includes("Conferindo indicadores")');
+ await ev('adminSwitch("customer","10000000-0000-4000-8000-000000000002")');await ev('adminRelease()');await sleep(300);
+ assert.equal(await ev('document.querySelector("#app").innerText.includes("19,70")'),false);
+ await ev('adminRefresh()');assert.ok(await ev('document.querySelector("#app").innerText.includes("Acesso restrito")'));assert.equal(await ev('adminCalls.length'),4);
+ await ev('adminSwitch("finance","10000000-0000-4000-8000-000000000002")');await ev('adminMode("normal")');await ev('adminRefresh()');await wait('document.querySelector("#app").innerText.includes("19,70")');
+ assert.equal(await ev('adminCalls.at(-1).id'),'10000000-0000-4000-8000-000000000002');
+ await ev('adminDispose()');assert.equal(await ev('document.querySelector("#app").children.length'),0);
+ console.log('STUDIO_PREMIUM_ADMIN_CHROME_OK: real local browser, three viewports, period selection, invalid totals, role and identity fencing, disabled mount, teardown');
  console.log('STUDIO_PREMIUM_CHECKOUT_CHROME_OK: real local QR, explicit consent, copy, 320/390/1280, expiry, no inferred delivery, stale session and teardown');
 }finally{ws?.close();child.kill('SIGTERM');await Promise.race([new Promise(ok=>child.once('exit',ok)),sleep(2000)]);if(child.exitCode===null)child.kill('SIGKILL');await new Promise(ok=>server.close(ok));fs.rmSync(root,{recursive:true,force:true});}

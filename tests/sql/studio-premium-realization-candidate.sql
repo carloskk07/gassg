@@ -1,6 +1,6 @@
 -- Called only in the release-package disposable transaction, after empty ACL proof.
 do $test$
-declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz;
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb;
 begin
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b,c,d,excluded_admin,outside_member]) uid;
@@ -88,6 +88,11 @@ begin
  or (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and equal_microcents=65666667)<>2
  then raise exception 'STUDIO_POOL_CONSERVATION';end if;
  begin update public.network_fee_package_sources_v1_1030 set state='eligible',matured_at=clock_timestamp() where kind='studio_premium' and source_id=o;raise exception 'UNEXPECTED_SUCCESS';exception when check_violation then null;end;
+ execute 'set local role service_role';
+ begin perform public.studio_premium_admin_summary_candidate_v1(b,90);raise exception 'UNEXPECTED_SUCCESS';exception when insufficient_privilege then null;end;
+ v_admin_summary:=public.studio_premium_admin_summary_candidate_v1(excluded_admin,90);
+ if v_admin_summary#>>'{orders,currentlyRealizedNetCents}' is distinct from '1970' or v_admin_summary#>>'{pool,pendingMicrocents}' is distinct from '197000000' or v_admin_summary#>>'{pool,availableCents}' is distinct from '0' or v_admin_summary#>>'{controls,redemption}' is distinct from 'false' or v_admin_summary::text like '%'||a::text||'%' or v_admin_summary::text like '%1234567890%' then raise exception 'STUDIO_ADMIN_SUMMARY';end if;
+ execute 'reset role';
  update public.studio_premium_controls_candidate_v1 set pool_enabled=false;
  execute 'set local role service_role';
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('2',64),'BRL',1990,'refunded',1990,false,paid_at) is distinct from 'revoked' then raise exception 'PREMIUM_REALIZATION_REFUND';end if;
@@ -96,6 +101,8 @@ begin
  execute 'reset role';
  if not exists(select 1 from public.network_fee_package_sources_v1_1030 where kind='studio_premium' and source_id=o and state='reversed' and reversed_at is not null) or (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>3 then raise exception 'STUDIO_POOL_ATOMIC_REVERSAL';end if;
  execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_admin_summary_candidate_v1(excluded_admin,90);
+ if v_admin_summary#>>'{orders,currentlyRealizedNetCents}' is distinct from '0' or v_admin_summary#>>'{orders,blockedRealizedNetCents}' is distinct from '1970' or v_admin_summary#>>'{pool,reversedMicrocents}' is distinct from '197000000' or v_admin_summary#>>'{pool,availableCents}' is distinct from '0' then raise exception 'STUDIO_ADMIN_REVERSAL';end if;
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'reversed' then raise exception 'STUDIO_POOL_REVERSE';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'blocked' then raise exception 'PREMIUM_REALIZATION_TERMINAL';end if;
  execute 'reset role';
