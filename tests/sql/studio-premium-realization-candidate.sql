@@ -1,10 +1,10 @@
 -- Called only in the release-package disposable transaction, after empty ACL proof.
 do $test$
-declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin uuid:=gen_random_uuid(); v_admin_summary jsonb;
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb;
 begin
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
- select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b,v_admin]) uid;
- insert into public.platform_admins(user_id,admin_role,active) values(v_admin,'finance',true);
+ select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b,c,d,excluded_admin,outside_member]) uid;
+ insert into public.platform_admins(user_id,admin_role,active) values(excluded_admin,'finance',true);
  insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days)
  values(f,'studio_extra_projects','realization-fixture','fixture-terms',1990,30);
  update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true,net_enabled=true;
@@ -71,18 +71,26 @@ begin
  v_close:=(public.studio_premium_network_source_candidate_v1(o)->>'closedAt')::timestamptz;
  insert into public.network_member_visits_v1_1030(user_id,visit_hour,last_visit_at,portal)
  values(a,date_trunc('hour',v_close-interval '2 hours'),v_close-interval '2 hours','customer'),
- (b,date_trunc('hour',v_close-interval '1 hour'),v_close-interval '1 hour','customer');
+ (b,date_trunc('hour',v_close-interval '1 hour'),v_close-interval '1 hour','customer'),
+ (b,date_trunc('hour',v_close-interval '3 hours'),v_close-interval '3 hours','customer'),
+ (c,date_trunc('hour',v_close-interval '1 hour'),v_close-interval '1 hour','customer'),
+ (d,date_trunc('hour',v_close-interval '4 hours'),v_close-interval '4 hours','customer'),
+ (excluded_admin,date_trunc('hour',v_close-interval '1 hour'),v_close-interval '1 hour','customer'),
+ (outside_member,date_trunc('hour',v_close-interval '24 hours'),v_close-interval '24 hours','customer');
  execute 'set local role service_role';
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'pending' then raise exception 'STUDIO_POOL_ALLOCATE';end if;
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'replayed' then raise exception 'STUDIO_POOL_REPLAY';end if;
  if public.network_source_redeemable_v1_1155('studio_premium') then raise exception 'STUDIO_POOL_REDEMPTION_GATE';end if;
  execute 'reset role';
- if (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>1
- or not exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and user_id=b and equal_microcents=197000000 and inviter_microcents=0) then raise exception 'STUDIO_POOL_CONSERVATION';end if;
+ if (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>3
+ or (select sum(equal_microcents) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>197000000
+ or exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and (user_id not in (b,c,d) or inviter_microcents<>0 or equal_microcents not in (65666666,65666667)))
+ or (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and equal_microcents=65666667)<>2
+ then raise exception 'STUDIO_POOL_CONSERVATION';end if;
  begin update public.network_fee_package_sources_v1_1030 set state='eligible',matured_at=clock_timestamp() where kind='studio_premium' and source_id=o;raise exception 'UNEXPECTED_SUCCESS';exception when check_violation then null;end;
  execute 'set local role service_role';
  begin perform public.studio_premium_admin_summary_candidate_v1(b,90);raise exception 'UNEXPECTED_SUCCESS';exception when insufficient_privilege then null;end;
- v_admin_summary:=public.studio_premium_admin_summary_candidate_v1(v_admin,90);
+ v_admin_summary:=public.studio_premium_admin_summary_candidate_v1(excluded_admin,90);
  if v_admin_summary#>>'{orders,currentlyRealizedNetCents}' is distinct from '1970' or v_admin_summary#>>'{pool,pendingMicrocents}' is distinct from '197000000' or v_admin_summary#>>'{pool,availableCents}' is distinct from '0' or v_admin_summary#>>'{controls,redemption}' is distinct from 'false' or v_admin_summary::text like '%'||a::text||'%' or v_admin_summary::text like '%1234567890%' then raise exception 'STUDIO_ADMIN_SUMMARY';end if;
  execute 'reset role';
  update public.studio_premium_controls_candidate_v1 set pool_enabled=false;
@@ -91,9 +99,9 @@ begin
  if public.studio_premium_realization_status_candidate_v1(o,a) is distinct from 'blocked' or (select count(*) from public.studio_premium_realization_candidate_v1 where order_id=o)<>1 then raise exception 'PREMIUM_REALIZATION_HISTORY';end if;
  if public.studio_premium_network_source_candidate_v1(o) is not null then raise exception 'PREMIUM_NETWORK_REVERSED_SOURCE';end if;
  execute 'reset role';
- if not exists(select 1 from public.network_fee_package_sources_v1_1030 where kind='studio_premium' and source_id=o and state='reversed' and reversed_at is not null) or (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>1 then raise exception 'STUDIO_POOL_ATOMIC_REVERSAL';end if;
+ if not exists(select 1 from public.network_fee_package_sources_v1_1030 where kind='studio_premium' and source_id=o and state='reversed' and reversed_at is not null) or (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>3 then raise exception 'STUDIO_POOL_ATOMIC_REVERSAL';end if;
  execute 'set local role service_role';
- v_admin_summary:=public.studio_premium_admin_summary_candidate_v1(v_admin,90);
+ v_admin_summary:=public.studio_premium_admin_summary_candidate_v1(excluded_admin,90);
  if v_admin_summary#>>'{orders,currentlyRealizedNetCents}' is distinct from '0' or v_admin_summary#>>'{orders,blockedRealizedNetCents}' is distinct from '1970' or v_admin_summary#>>'{pool,reversedMicrocents}' is distinct from '197000000' or v_admin_summary#>>'{pool,availableCents}' is distinct from '0' then raise exception 'STUDIO_ADMIN_REVERSAL';end if;
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'reversed' then raise exception 'STUDIO_POOL_REVERSE';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'blocked' then raise exception 'PREMIUM_REALIZATION_TERMINAL';end if;
