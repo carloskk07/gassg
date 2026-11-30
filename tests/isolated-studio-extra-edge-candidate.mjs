@@ -77,6 +77,38 @@ sql("insert into public.studio_premium_offers_candidate_v1(id,product_key,policy
  assert.equal(sql("select count(*) from public.studio_premium_grants_candidate_v1 where order_id="+q(checkoutOrder)),'0');
  console.log('STUDIO_PREMIUM_REAL_AUTH_CHECKOUT_OK: real Auth, gateway, quota, owner isolation, atomic one-shot claim, no real PSP network or fabricated receipt');
 
+
+ // Separate local-only provider fixtures, never in candidate migrations.
+ // PostgreSQL supplies immutable order binding, and the Edge invokes
+ // canonical verification, receipt recording and product delivery itself.
+ sql("create table public.studio_premium_ci_provider_fixture(payment_id text primary key,reference text not null,payload jsonb not null); alter table public.studio_premium_ci_provider_fixture enable row level security; revoke all on public.studio_premium_ci_provider_fixture from public,anon,authenticated,service_role; grant select on public.studio_premium_ci_provider_fixture to service_role; notify pgrst, 'reload schema'");
+ const liveOrder=await rpc('studio_premium_intent_candidate_v1',{p_owner:b.id,p_key:randomUUID(),p_offer:offer,p_terms:'fixture-terms'});
+ const liveRef=await rpc('studio_premium_anchor_candidate_v1',{p_order:liveOrder,p_owner:b.id,p_seller:'123456789'});
+ const liveBody={action:'recover',orderId:liveOrder};
+ const liveEdge=(actor,body)=>http('/functions/v1/studio-premium-reconcile-candidate',{token:actor?.token,body,origin:'https://tamao.com.br'});
+ const created=new Date().toISOString();
+ const remote={id:'1234567898',external_reference:liveRef,collector_id:123456789,transaction_amount:19.90,currency_id:'BRL',payment_method_id:'pix',live_mode:true,date_created:created,date_approved:created,status:'approved',status_detail:'accredited',transaction_amount_refunded:0};
+ sql("insert into public.studio_premium_ci_provider_fixture(payment_id,reference,payload) values("+q(remote.id)+","+q(liveRef)+","+q(JSON.stringify(remote))+"::jsonb)");
+ let fixtureReady=false;
+ for(let i=0;i<30;i++){
+  const r=await http('/rest/v1/studio_premium_ci_provider_fixture?select=payment_id',{key:service,token:service,method:'GET'});
+  if(r.status===200){fixtureReady=true;break;}await new Promise(ok=>setTimeout(ok,500));
+ }
+ assert.ok(fixtureReady,'disposable provider fixture schema ready');
+ assert.equal((await liveEdge(a,liveBody)).data.state,'review');
+ assert.equal(sql("select count(*) from public.studio_premium_receipts_candidate_v1 where order_id="+q(liveOrder)),'0');
+ const reconciled=await liveEdge(b,liveBody);
+ assert.equal(reconciled.status,200);assert.deepEqual(reconciled.data,{source:'studio_premium_checkout_candidate_v1',state:'access_active'});
+ assert.equal((await liveEdge(b,liveBody)).data.state,'access_active');
+ assert.equal(sql("select count(*) from public.studio_premium_grants_candidate_v1 where order_id="+q(liveOrder)+" and state='active'"),'1');
+ assert.equal(sql("select count(*) from public.studio_premium_receipt_events_candidate_v1 where order_id="+q(liveOrder)),'1');
+ sql("update public.studio_premium_ci_provider_fixture set payload="+q(JSON.stringify({...remote,status:'refunded',status_detail:'refunded',transaction_amount_refunded:19.9}))+"::jsonb where payment_id="+q(remote.id));
+ assert.equal((await liveEdge(b,liveBody)).data.state,'reversed');
+ assert.equal(sql("select count(*) from public.studio_premium_grants_candidate_v1 where order_id="+q(liveOrder)+" and state='revoked' and reversed_cents=1990"),'1');
+ sql("update public.studio_premium_ci_provider_fixture set payload="+q(JSON.stringify(remote))+"::jsonb where payment_id="+q(remote.id));
+ assert.equal((await liveEdge(b,liveBody)).data.state,'reversed');
+ console.log('STUDIO_PREMIUM_REAL_AUTH_RECONCILIATION_OK: local PSP fixture, real JWT and gateway, receipt, product-specific grant, exact replay and terminal refund');
+
 const order=await rpc('studio_premium_intent_candidate_v1',{p_owner:a.id,p_key:randomUUID(),p_offer:offer,p_terms:'fixture-terms'});
 const ref=await rpc('studio_premium_anchor_candidate_v1',{p_order:order,p_owner:a.id,p_seller:'123456789'});
 const paidAt=sql("select clock_timestamp()");

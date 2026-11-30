@@ -3,11 +3,12 @@
 // The caller cannot supply a payment ID, seller, price, identity or flags.
 import {readJsonBody,DomainError} from './domain.js';
 import {requestPremiumPixCandidate,recoverPremiumPixCandidate,validatePremiumPixCode} from './studio-premium-checkout-candidate-v1.mjs';
+import {reconcileAndDeliverExtraCandidate} from './studio-premium-reconcile-candidate-v1.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const allowedOrigins=new Set(['https://tamao.com.br','https://www.tamao.com.br']);
 const safeStates=new Set(['disabled','review','recover','expired','not_payable','payment_confirmed','access_active','access_expired','held','reversed']);
 const persistedStates=new Set(['payment_confirmed','access_active','access_expired','held','reversed','review']);
-export function createStudioPremiumCheckoutHandler({enabled=false,readEnabled=false,checkoutEnabled=false,authenticate,quota,adapters}={}){
+export function createStudioPremiumCheckoutHandler({enabled=false,readEnabled=false,checkoutEnabled=false,reconcileEnabled=false,deliveryEnabled=false,authenticate,quota,adapters}={}){
  return async req=>{
   const origin=req.headers.get('Origin');
   const allowed=!origin||allowedOrigins.has(origin);
@@ -30,13 +31,34 @@ export function createStudioPremiumCheckoutHandler({enabled=false,readEnabled=fa
    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==2||!Object.hasOwn(body,'action')||!Object.hasOwn(body,'orderId')||!uuid(body.orderId)||!['request','recover'].includes(body.action))return reply({error:'INVALID_REQUEST'},400);
    const args={orderId:body.orderId,ownerId,readEnabled:true,checkoutEnabled};
    const deps={...adapters,loadIdentity:async id=>id===ownerId?{id:ownerId,confirmed:true,anonymous:false,email:user.email}:null};
+   const stateReply=state=>reply({source:'studio_premium_checkout_candidate_v1',state});
+   const statusArgs={p_order:body.orderId,p_owner:ownerId};
+   const loadStatus=()=>adapters.loadStatus(statusArgs);
    if(body.action==='recover'){
     if(typeof adapters?.loadStatus!=='function')throw Error('PREMIUM_STATUS_ADAPTER_UNAVAILABLE');
-    const status=await adapters.loadStatus({p_order:body.orderId,p_owner:ownerId});
-    if(persistedStates.has(status))return reply({source:'studio_premium_checkout_candidate_v1',state:status});
-    if(status!=='awaiting_payment')return reply({source:'studio_premium_checkout_candidate_v1',state:'review'});
+    let status=await loadStatus();
+    // A foreign or inconsistent order never triggers provider reads or writes.
+    if(status!=='awaiting_payment'&&!persistedStates.has(status))return stateReply('review');
+    if(reconcileEnabled===true&&status!=='review'&&status!=='reversed'){
+     // Server flags only. The orchestrator independently verifies the seller,
+     // reads canonical PSP evidence, records idempotently and optionally
+     // delivers the actual product under its own transactional DB guards.
+     const observed=await reconcileAndDeliverExtraCandidate({readEnabled:true,deliveryEnabled:deliveryEnabled===true,orderId:body.orderId,ownerId},deps);
+     status=await loadStatus();
+     if(!['recorded','held_for_review','none'].includes(observed?.kind))return stateReply(status==='reversed'||status==='held'?status:'review');
+     if(observed.kind==='none'&&status!=='awaiting_payment')return stateReply(status==='reversed'||status==='held'?status:'review');
+    }
+    if(persistedStates.has(status))return stateReply(status);
+    if(status!=='awaiting_payment')return stateReply('review');
    }
    const result=body.action==='request'?await requestPremiumPixCandidate(args,deps):await recoverPremiumPixCandidate(args,deps);
+   // Re-read persisted status after asynchronous PSP work. A concurrent
+   // confirmation, hold or reversal must suppress the previously read QR.
+   if(body.action==='recover'){
+    const current=await loadStatus();
+    if(persistedStates.has(current))return stateReply(current);
+    if(current!=='awaiting_payment')return stateReply('review');
+   }
    if(safeStates.has(result?.kind))return reply({source:'studio_premium_checkout_candidate_v1',state:result.kind});
    if(body.action==='recover'&&result?.kind==='payable'&&Number.isSafeInteger(result.grossCents)&&result.grossCents>0&&result.grossCents<=1_000_000_000&&validatePremiumPixCode(result.copyPaste,result.grossCents)&&typeof result.expiresAt==='string'&&Number.isFinite(Date.parse(result.expiresAt))&&Date.parse(result.expiresAt)>Date.now()){
     return reply({source:'studio_premium_checkout_candidate_v1',state:'payable',pix:{copyPaste:result.copyPaste,expiresAt:result.expiresAt,grossCents:result.grossCents}});
