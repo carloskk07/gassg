@@ -3,5 +3,6 @@
 // Do not forward visitor credentials or permit an environment-supplied URL.
 import {createStudioHostedRoute} from '../../scripts/studio-public-route-v1.mjs';
 const PUBLIC_KEY='sb_publishable_3FLGyrWHrUZ5vQc59Iowug_pekOZ9u_';
-const route=createStudioHostedRoute({publicKey:PUBLIC_KEY});
+// Allow bounded upstream cold-start latency; still fail closed and never cache.
+const route=createStudioHostedRoute({publicKey:PUBLIC_KEY,timeoutMs:5000});
 export function onRequest(context){return route(context.request);}
