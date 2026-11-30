@@ -8,6 +8,8 @@ declare v_source jsonb; v_realization text; v_direct text:='not_allocated';v_poo
  a public.studio_premium_direct_awards_candidate_v1%rowtype;
  s public.network_fee_package_sources_v1_1030%rowtype;
  p public.studio_premium_direct_policy_candidate_v1%rowtype;
+ c public.studio_premium_controls_candidate_v1%rowtype;
+ h public.studio_premium_pool_policy_snapshot_candidate_v1%rowtype;
  v_now timestamptz;v_awards numeric;v_order_created timestamptz;
 begin
  if p_order is null or p_owner is null then return jsonb_build_object('state','unavailable','moneyMoved',false,'redemptionAuthorized',false);end if;
@@ -44,14 +46,20 @@ begin
     else 'ready_for_release_review' end;
  end if;
  if s.source_id is not null then
+  select * into strict c from public.studio_premium_controls_candidate_v1 where singleton for share;
+  select * into h from public.studio_premium_pool_policy_snapshot_candidate_v1 where order_id=p_order;
   select coalesce(sum(equal_microcents+inviter_microcents),0) into v_awards from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=p_order;
   v_pool:=case when s.state='reversed' then 'reversed'
     when s.buyer_user_id is distinct from p_owner or s.net_cents is distinct from (v_source->>'realizedNetCents')::bigint
       or s.receipt_reference is distinct from v_source->>'receiptReference'
       or s.pool_microcents is distinct from (v_source->>'poolMicrocents')::bigint
       or v_awards<>(case when s.state='unallocated' then 0 else s.pool_microcents end) then 'review'
+    when h.order_id is null or h.closed_at is distinct from s.closed_at then 'review'
     when s.state='unallocated' then 'unallocated'
-    else 'terms_required' end;
+    when not c.pool_enabled then 'policy_paused'
+    when c.pool_terms_reference is distinct from h.terms_reference or c.pool_effective_after is distinct from h.effective_after or c.pool_terms_approved_at is distinct from h.terms_approved_at or c.pool_maturity_days is distinct from h.maturity_days or v_order_created<h.effective_after then 'policy_review'
+    when h.maturity_at>v_now then 'awaiting_maturity'
+    else 'ready_for_release_review' end;
  end if;
  return jsonb_build_object('state','proof_rechecked','direct',v_direct,'pool',v_pool,'moneyMoved',false,'redemptionAuthorized',false);
 end $recheck$;
