@@ -65,3 +65,31 @@ export async function reconcilePersistedPremiumCandidate({readEnabled,orderId,ow
  return reconcilePremiumReceiptCandidate({readEnabled:true,expected:context.expected,account:verified.account,
   observedAt:new Date().toISOString(),observationId:crypto.randomUUID(),receiptState:context.receiptState},deps);
 }
+
+// Server-only composition; caller gates must originate from trusted server
+// configuration. The product-specific RPC independently checks both DB gates,
+// owner, offer, receipt, reversals and current grant under the order lock.
+// A replay or confirmed payment alone never means the feature was delivered.
+export async function reconcileAndDeliverExtraCandidate({readEnabled,deliveryEnabled,orderId,ownerId}={},deps={}){
+ let product=null,confirmed=false;
+ const result=await reconcilePersistedPremiumCandidate({readEnabled,orderId,ownerId},{
+  ...deps,
+  loadContext:async args=>{
+   if(typeof deps.loadContext!=='function')throw Error('PREMIUM_CONTEXT_UNAVAILABLE');
+   const context=await deps.loadContext(args);
+   product=context?.expected?.productKey??null;
+   return context;
+  },
+  record:async args=>{
+   if(typeof deps.record!=='function')throw Error('PREMIUM_RECEIPT_RECORD_UNAVAILABLE');
+   const recorded=await deps.record(args);
+   confirmed=args.p_status==='confirmed'&&args.p_reversed===0&&args.p_disputed===false&&['confirmed','replayed'].includes(recorded);
+   return recorded;
+  }
+ });
+ if(result.kind!=='recorded'||deliveryEnabled!==true||!confirmed||product!=='studio_extra_projects')return result;
+ if(typeof deps.deliver!=='function')throw Error('STUDIO_EXTRA_DELIVERY_UNAVAILABLE');
+ const delivered=await deps.deliver({p_order:orderId,p_owner:ownerId});
+ if(!['delivered','already_delivered','expired','blocked','disabled','awaiting_confirmation','unavailable'].includes(delivered))throw Error('STUDIO_EXTRA_DELIVERY_UNCONFIRMED');
+ return Object.freeze({kind:'recorded',delivery:delivered});
+}
