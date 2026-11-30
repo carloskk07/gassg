@@ -2,6 +2,7 @@
 begin;
 \ir ../../scripts/studio-premium-ledger-candidate.sql
 \ir ../../scripts/studio-premium-receipt-bridge-candidate.sql
+\ir ../../scripts/studio-premium-net-candidate.sql
 do $test$
 declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; o2 uuid; ref text; ref2 text; t text; fn regprocedure; paid_at timestamptz;
 begin
@@ -36,6 +37,8 @@ begin
  if public.studio_premium_claim_issuance_candidate_v1(o,a,'123456789')<>'existing' or (select count(*) from public.studio_premium_issuance_claims_candidate_v1 where order_id=o)<>1 then raise exception 'PREMIUM_CLAIM_REPLAY';end if;
  if public.studio_premium_checkout_status_candidate_v1(o,b) is not null or public.studio_premium_checkout_status_candidate_v1(o,a) is distinct from 'awaiting_payment' then raise exception 'PREMIUM_STATUS_OWNER';end if;
  paid_at:=clock_timestamp();
+ if public.studio_premium_net_status_candidate_v1(o,a) is distinct from 'awaiting_confirmation' or public.studio_premium_net_status_candidate_v1(o,b) is not null then raise exception 'PREMIUM_NET_STATUS_OWNER';end if;
+ if public.studio_premium_record_net_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'disabled' then raise exception 'PREMIUM_NET_GATE';end if;
  -- No receipt, no active entitlement, even through the existing candidate RPC.
  begin perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-no-receipt','deliver',1990);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_CONFIRMED_RECEIPT_REQUIRED' then raise;end if;end;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('9',64),'BRL',1990,'pending',0,false,null)<>'pending' then raise exception 'PREMIUM_PENDING_RECEIPT';end if;
@@ -48,6 +51,18 @@ begin
  or public.studio_premium_context_candidate_v1(o,a)#>>'{expected,providerPaymentId}' is distinct from '1234567890' then raise exception 'PREMIUM_CONTEXT_RECEIPT';end if;
  if public.studio_premium_checkout_status_candidate_v1(o,a) is distinct from 'payment_confirmed' then raise exception 'PREMIUM_STATUS_CONFIRMATION';end if;
  if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') or exists(select 1 from public.studio_premium_grants_candidate_v1 where order_id=o) then raise exception 'PREMIUM_RECEIPT_FALSE_DELIVERY';end if;
+ if public.studio_premium_net_status_candidate_v1(o,a) is distinct from 'awaiting_release' then raise exception 'PREMIUM_NET_CONFIRMATION_NOT_RELEASE';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set net_enabled=true;
+ execute 'set local role service_role';
+ begin perform public.studio_premium_record_net_candidate_v1(o,b,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_NET_BINDING' then raise;end if;end;
+ begin perform public.studio_premium_record_net_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at-interval '1 second',repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_NET_CHRONOLOGY' then raise;end if;end;
+ if public.studio_premium_record_net_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'recorded' then raise exception 'PREMIUM_NET_RECORD';end if;
+ if public.studio_premium_record_net_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'replayed' then raise exception 'PREMIUM_NET_REPLAY';end if;
+ if public.studio_premium_net_status_candidate_v1(o,a) is distinct from 'net_verified' or public.studio_premium_active_candidate_v1(a,'studio_extra_projects') then raise exception 'PREMIUM_NET_NOT_DELIVERY';end if;
+ if public.studio_premium_record_net_candidate_v1(o,a,'123456789','1234567890',ref,1990,1969,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'review' then raise exception 'PREMIUM_NET_CONFLICT';end if;
+ if public.studio_premium_record_net_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'review' or public.studio_premium_net_status_candidate_v1(o,a) is distinct from 'review' or (select net_cents from public.studio_premium_net_candidate_v1 where order_id=o)<>1970 then raise exception 'PREMIUM_NET_IMMUTABLE_REVIEW';end if;
+ if has_table_privilege('service_role','public.studio_premium_net_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') or has_table_privilege('authenticated','public.studio_premium_net_candidate_v1','SELECT') then raise exception 'PREMIUM_NET_ACL';end if;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('a',64),'BRL',1990,'confirmed',0,false,paid_at)<>'replayed' then raise exception 'PREMIUM_RECEIPT_REPLAY';end if;
  begin perform public.studio_premium_record_receipt_candidate_v1(o2,b,ref2,'123456789','1234567890',repeat('b',64),'BRL',1990,'confirmed',0,false,paid_at);raise exception 'UNEXPECTED_SUCCESS';exception when unique_violation then null;end;
  begin perform public.studio_premium_apply_candidate_v1(o,a,'1234567899','fixture-wrong-payment','deliver',1990);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_CONFIRMED_RECEIPT_REQUIRED' then raise;end if;end;
@@ -81,6 +96,7 @@ begin
  or public.studio_premium_context_candidate_v1(o,a)#>>'{grantState}' is distinct from 'revoked'
  or public.studio_premium_context_candidate_v1(o,a)#>>'{reversedCents}' is distinct from '1990' then raise exception 'PREMIUM_CONTEXT_REVERSED';end if;
  if public.studio_premium_checkout_status_candidate_v1(o,a) is distinct from 'reversed' or public.studio_premium_checkout_status_candidate_v1(o2,b) is distinct from 'reversed' then raise exception 'PREMIUM_STATUS_REVERSED';end if;
+ if public.studio_premium_net_status_candidate_v1(o,a) is distinct from 'blocked' or (select net_cents from public.studio_premium_net_candidate_v1 where order_id=o)<>1970 then raise exception 'PREMIUM_NET_REVERSED_HISTORY';end if;
  if (select delivered_at from public.studio_premium_grants_candidate_v1 where order_id=o2) is not null or public.studio_premium_active_candidate_v1(b,'studio_extra_projects') then raise exception 'PREMIUM_EARLY_FALSE_DELIVERY';end if;
  execute 'reset role';
  raise notice 'STUDIO_PREMIUM_RECEIPT_BRIDGE_OK: immutable seller and reference, unique payment, exact replay, no grant without exact confirmed receipt, confirmation separate from delivery, hold with gates closed, cumulative terminal reversal, stale evidence denied';
