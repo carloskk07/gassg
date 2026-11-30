@@ -1,6 +1,6 @@
 -- Called only in the release-package disposable transaction, after empty ACL proof.
 do $test$
-declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb; v_full_statement jsonb; v_page_statement jsonb; v_page integer; o2 uuid; ref2 text; paid2 timestamptz;
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb; v_full_statement jsonb; v_page_statement jsonb; v_page integer; v_lease jsonb; v_old_token uuid; v_new_token uuid; o2 uuid; ref2 text; paid2 timestamptz;
 begin
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b,c,d,excluded_admin,outside_member]) uid;
@@ -249,6 +249,34 @@ begin
  if jsonb_array_length(public.studio_premium_reconcile_page_candidate_v1('benefits',o2,2)->'items')<>0 or jsonb_array_length(public.studio_premium_reconcile_page_candidate_v1('net',null,2)->'items')<>0 or jsonb_array_length(public.studio_premium_reconcile_page_candidate_v1('realization',null,2)->'items')<>0 then raise exception 'STUDIO_WORKER_PHASE_SELECTION';end if;
  begin perform public.studio_premium_reconcile_page_candidate_v1('benefits',null,3);raise exception 'UNEXPECTED_SUCCESS';exception when invalid_parameter_value then null;end;
  execute 'reset role';
+ execute 'set local role service_role';
+ v_lease:=public.studio_premium_reconcile_claim_candidate_v1('benefits');
+ if v_lease->>'state' is distinct from 'claimed' or v_lease->>'after' is not null then raise exception 'STUDIO_CURSOR_CLAIM';end if;
+ v_old_token:=(v_lease->>'token')::uuid;
+ if public.studio_premium_reconcile_claim_candidate_v1('benefits')->>'state' is distinct from 'busy' then raise exception 'STUDIO_CURSOR_DOUBLE_CLAIM';end if;
+ if public.studio_premium_reconcile_finish_candidate_v1('benefits',gen_random_uuid(),null,o2,true) is distinct from 'stale' then raise exception 'STUDIO_CURSOR_WRONG_TOKEN';end if;
+ execute 'reset role';
+ update public.studio_premium_reconcile_cursor_candidate_v1 set lease_until=clock_timestamp()-interval '1 second' where phase='benefits';
+ execute 'set local role service_role';
+ v_lease:=public.studio_premium_reconcile_claim_candidate_v1('benefits');
+ v_new_token:=(v_lease->>'token')::uuid;
+ if v_lease->>'state' is distinct from 'claimed' or v_new_token=v_old_token then raise exception 'STUDIO_CURSOR_RECLAIM';end if;
+ if public.studio_premium_reconcile_finish_candidate_v1('benefits',v_old_token,null,o2,true) is distinct from 'stale' then raise exception 'STUDIO_CURSOR_STALE_WORKER';end if;
+ if public.studio_premium_reconcile_finish_candidate_v1('benefits',v_new_token,null,o2,true) is distinct from 'saved' then raise exception 'STUDIO_CURSOR_SAVE';end if;
+ v_lease:=public.studio_premium_reconcile_claim_candidate_v1('benefits');
+ if v_lease->>'after' is distinct from o2::text then raise exception 'STUDIO_CURSOR_RESTORE';end if;
+ if public.studio_premium_reconcile_finish_candidate_v1('benefits',(v_lease->>'token')::uuid,o2,null,false) is distinct from 'saved' then raise exception 'STUDIO_CURSOR_WRAP';end if;
+ execute 'reset role';
+ if not exists(select 1 from public.studio_premium_reconcile_cursor_candidate_v1 where phase='benefits' and after_order_id is null and lease_token is null and completed_cycles=1) or exists(select 1 from public.studio_premium_reconcile_cursor_candidate_v1 where phase<>'benefits' and (completed_cycles<>0 or after_order_id is not null)) then raise exception 'STUDIO_CURSOR_PHASE_ISOLATION';end if;
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_allocate_rechecked_candidate_v1(o2,a,'123456789','1234567891',ref2,1990,1969,paid2,repeat('b',64),'mp-release:tamao-fixture.csv:1234567891');
+ if v_admin_summary->>'state' is distinct from 'allocation_checked' or v_admin_summary->>'direct' is distinct from 'replayed' or v_admin_summary->>'pool' is distinct from 'replayed' or v_admin_summary->>'redemptionAuthorized' is distinct from 'false' then raise exception 'STUDIO_ALLOCATION_RECHECK_REPLAY';end if;
+ v_admin_summary:=public.studio_premium_allocate_rechecked_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890');
+ if v_admin_summary->>'state' is distinct from 'unavailable' then raise exception 'STUDIO_ALLOCATION_RECHECK_REFUND';end if;
+ if jsonb_array_length(public.studio_premium_reconcile_page_candidate_v1('allocation',null,2)->'items')<>0 then raise exception 'STUDIO_ALLOCATION_COMPLETED_SELECTION';end if;
+ execute 'reset role';
+ raise notice 'STUDIO_ALLOCATION_RECHECK_OK: replay safe, refund excluded, no redemption';
+ raise notice 'STUDIO_CURSOR_OK: claim, busy, expiration, stale fencing, durable progress and cycle reset';
  raise notice 'STUDIO_WORKER_PAGE_OK: bounded server selection, phase isolation, cursor, refund excluded';
  raise notice 'STUDIO_POOL_EMPTY_WINDOW_OK: unallocated reserve conserved, immutable snapshot, no duplicate or retroactive participant';
  raise notice 'STUDIO_BENEFIT_RECHECK_OK: terminal refund, paused policy, maturity deadline, fresh proof and no redemption';

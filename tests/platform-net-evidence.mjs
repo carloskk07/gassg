@@ -288,9 +288,20 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  console.log('STUDIO_PREMIUM_BENEFIT_PROVIDER_RECHECK_OK: exact replay, exclusive mode, adverse proof blocked, no release or fabricated state');
 
 
+ // Allocation requires independent exact proof and cannot release funds.
+ let allocationCalls=0;
+ const allocationArgs={...netArgs,allocationEnabled:true};
+ const allocationDeps={...realizationDeps,allocateBenefits:async proof=>{assert.deepEqual(proof,lastProof);allocationCalls++;return {state:'allocation_checked',pool:'pending',direct:'pending',moneyMoved:false,redemptionAuthorized:false};}};
+ assert.deepEqual(await reconcileStudioNetCandidate(allocationArgs,allocationDeps),{state:'allocation_checked'});
+ assert.deepEqual(await reconcileStudioNetCandidate({...allocationArgs,benefitRecheckEnabled:true},allocationDeps),{state:'review'});
+ assert.deepEqual(await reconcileStudioNetCandidate(allocationArgs,{...allocationDeps,loadContext:async()=>netContext}),{state:'unavailable'});
+ assert.deepEqual(await reconcileStudioNetCandidate(allocationArgs,{...allocationDeps,providerGet:async()=>({...studio.payments[0],transaction_amount_refunded:0.01})}),{state:'review'});
+ assert.equal(allocationCalls,1);
+ assert.deepEqual(await reconcileStudioNetCandidate(allocationArgs,{...allocationDeps,allocateBenefits:async()=>({state:'allocation_checked',pool:'pending',direct:'pending',moneyMoved:false,redemptionAuthorized:true})}),{state:'review'});
+ console.log('STUDIO_WORKER_ALLOCATION_OK: fresh proof, exclusive phase, no redemption');
  // One server-selected page per invocation. Invalid or unordered pages fail
  // before the provider is contacted; no customer identifiers in diagnostics.
- const {runStudioReconcilePageCandidate}=await import('../supabase/functions/_shared/studio-premium-reconcile-page-candidate-v1.mjs');
+ const {runStudioReconcilePageCandidate,runStudioReconcileCycleCandidate}=await import('../supabase/functions/_shared/studio-premium-reconcile-page-candidate-v1.mjs');
  const workRow={orderId:netArgs.orderId,ownerId:netOwner};
  const workerDeps={...realizationDeps,loadPage:async p=>{assert.deepEqual(p,{p_phase:'net',p_after:null,p_limit:2});return {phase:'net',enabled:true,items:[workRow],hasMore:false,nextCursor:null};}};
  const workerResult=await runStudioReconcilePageCandidate({enabled:true,phase:'net'},workerDeps);
@@ -309,6 +320,17 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  const secondPage=await runStudioReconcilePageCandidate({enabled:true,phase:'net'},{...workerDeps,loadPage:async()=>({phase:'net',enabled:true,items:[workRow,workRow2],hasMore:true,nextCursor:workRow2.orderId}),loadContext:async()=>null});
  assert.equal(secondPage.checked,2);assert.equal(secondPage.counts.unavailable,2);assert.equal(secondPage.nextCursor,workRow2.orderId);
  await assert.rejects(()=>runStudioReconcilePageCandidate({enabled:true,phase:'net',after:workRow.orderId},{...workerDeps,loadPage:async()=>({phase:'net',enabled:true,items:[workRow],hasMore:false,nextCursor:null})}));
+ const leaseToken='44444444-4444-4444-8444-444444444444';
+ let cycleSaves=0;
+ const cycleDeps={...workerDeps,claim:async()=>({state:'claimed',phase:'net',token:leaseToken,after:null}),finish:async p=>{assert.deepEqual(p,{p_phase:'net',p_token:leaseToken,p_after:null,p_next:null,p_more:false});cycleSaves++;return 'saved';}};
+ const cycle=await runStudioReconcileCycleCandidate({enabled:true,phase:'net'},cycleDeps);
+ assert.equal(cycle.state,'completed');assert.equal(cycle.checked,1);assert.equal(JSON.stringify(cycle).includes(leaseToken),false);assert.equal(cycleSaves,1);
+ assert.equal((await runStudioReconcileCycleCandidate({enabled:true,phase:'net'},{...cycleDeps,claim:async()=>({state:'busy'})})).state,'busy');
+ await assert.rejects(()=>runStudioReconcileCycleCandidate({enabled:true,phase:'net'},{...cycleDeps,loadPage:async()=>{throw Error('interruption');}}));
+ assert.equal(cycleSaves,1);
+ assert.equal((await runStudioReconcileCycleCandidate({enabled:true,phase:'net'},{...cycleDeps,finish:async()=> 'stale'})).state,'stale');
+ const allocationCycle=await runStudioReconcileCycleCandidate({enabled:true,phase:'allocation'},{...allocationDeps,claim:async()=>({state:'claimed',phase:'allocation',token:leaseToken,after:null}),loadPage:async p=>{assert.equal(p.p_phase,'allocation');return {phase:'allocation',enabled:true,items:[workRow],hasMore:false,nextCursor:null};},finish:async p=>{assert.equal(p.p_phase,'allocation');return 'saved';}});
+ assert.equal(allocationCycle.state,'completed');assert.equal(allocationCycle.counts.allocation_checked,1);assert.equal(allocationCycle.redemptionAuthorized,false);
  console.log('STUDIO_WORKER_BOUNDED_PAGE_OK: strict database page, no duplicate processing, aggregate-only diagnostics');
 
  // Studio Admin remains a default-disabled, strictly sanitized read-only route.
