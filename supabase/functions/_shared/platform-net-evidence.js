@@ -8,17 +8,21 @@ const cents=v=>{
  return releasedMoneyCents(Number(raw).toFixed(2));
 };
 const validDate=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+const directPayment=kind=>kind==='advertising'||kind==='studio_premium';
 const empty=reason=>({eligible:false,reason,netCents:null,readOnly:true,moneyMoved:false,merchantPayoutVerified:false});
 
 export function platformReleasedNetEvidence({receipt,sellerId,order=null,payments,reports,nowMs=Date.now()}){
- if(!['billing','advertising','mobility'].includes(receipt?.kind)||receipt?.reversed!==false||
+ if(!['billing','advertising','mobility','studio_premium'].includes(receipt?.kind)||receipt?.reversed!==false||
    !Number.isSafeInteger(receipt?.gross_cents)||receipt.gross_cents<=0||
    !validDate(receipt?.paid_at)||Date.parse(receipt.paid_at)>nowMs||
    typeof receipt?.external_reference!=='string'||!receipt.external_reference||
    !numericId(sellerId)||!Array.isArray(payments)||payments.length<1||payments.length>3||
    !Array.isArray(reports)||reports.length<1||reports.length>10)
   return empty('PLATFORM_RELEASE_LOCAL_PROOF_INCOMPLETE');
- const hasOrder=receipt.kind!=='advertising';
+ const hasOrder=!directPayment(receipt.kind);
+ // Studio receives only its own bound Payments API Pix. Never accept a
+ // merchant order or a mismatched local reference as Studio evidence.
+ if(receipt.kind==='studio_premium'&&(receipt.provider_order_id!==null||!numericId(receipt.provider_payment_id)||!/^tamao-studio-premium-[a-f0-9]{32}$/.test(receipt.external_reference)))return empty('PLATFORM_RELEASE_LOCAL_PROOF_INCOMPLETE');
  let pix=null;
  if(hasOrder){
   const ps=order?.transactions?.payments;
@@ -115,11 +119,11 @@ export async function readPlatformNetEvidence(receipt,{providerGet,getReports,ge
  }
  const ids=[...new Set(reports.flatMap(r=>parseReleasedMoneyCsv(r.csv).rows
   .filter(row=>row.EXTERNAL_REFERENCE===receipt.external_reference&&numericId(row.SOURCE_ID)).map(row=>row.SOURCE_ID)))];
- if(receipt.kind==='advertising'&&numericId(receipt.provider_payment_id)&&!ids.includes(receipt.provider_payment_id))
+ if(directPayment(receipt.kind)&&numericId(receipt.provider_payment_id)&&!ids.includes(receipt.provider_payment_id))
   ids.push(receipt.provider_payment_id);
  if(!ids.length)return {status:'awaiting_report',reason:'MP_RELEASE_NOT_FOUND',evidence:null};
  if(ids.length>3)return {status:'requires_review',reason:'MP_RELEASE_PAYMENT_IDS_AMBIGUOUS',evidence:null};
- const order=receipt.kind==='advertising'?null:await providerGet('/v1/orders/'+encodeURIComponent(receipt.provider_order_id));
+ const order=directPayment(receipt.kind)?null:await providerGet('/v1/orders/'+encodeURIComponent(receipt.provider_order_id));
  const payments=[];
  for(const id of ids){
   const p=await providerGet('/v1/payments/'+encodeURIComponent(id));
