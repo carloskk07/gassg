@@ -1,6 +1,6 @@
 -- Called only in the release-package disposable transaction, after empty ACL proof.
 do $test$
-declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz;
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz;
 begin
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b]) uid;
@@ -59,9 +59,31 @@ begin
  execute 'reset role';
  update auth.users set banned_until=null where id=b;
  execute 'set local role service_role';
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'disabled' then raise exception 'STUDIO_POOL_GATE';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=true;
+ execute 'set local role service_role';
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'awaiting_close' then raise exception 'STUDIO_POOL_WINDOW';end if;
+ execute 'reset role';
+ -- Historical realization and real-shaped visits exclusively in rollback.
+ update public.studio_premium_realization_candidate_v1 set realized_at=completed where order_id=o;
+ v_close:=(public.studio_premium_network_source_candidate_v1(o)->>'closedAt')::timestamptz;
+ insert into public.network_member_visits_v1_1030(user_id,visit_hour,last_visit_at,portal)
+ values(a,date_trunc('hour',v_close-interval '2 hours'),v_close-interval '2 hours','customer'),
+ (b,date_trunc('hour',v_close-interval '1 hour'),v_close-interval '1 hour','customer');
+ execute 'set local role service_role';
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'pending' then raise exception 'STUDIO_POOL_ALLOCATE';end if;
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'replayed' then raise exception 'STUDIO_POOL_REPLAY';end if;
+ if public.network_source_redeemable_v1_1155('studio_premium') then raise exception 'STUDIO_POOL_REDEMPTION_GATE';end if;
+ execute 'reset role';
+ if (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>1
+ or not exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and user_id=b and equal_microcents=197000000 and inviter_microcents=0) then raise exception 'STUDIO_POOL_CONSERVATION';end if;
+ begin update public.network_fee_package_sources_v1_1030 set state='eligible',matured_at=clock_timestamp() where kind='studio_premium' and source_id=o;raise exception 'UNEXPECTED_SUCCESS';exception when check_violation then null;end;
+ execute 'set local role service_role';
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('2',64),'BRL',1990,'refunded',1990,false,paid_at) is distinct from 'revoked' then raise exception 'PREMIUM_REALIZATION_REFUND';end if;
  if public.studio_premium_realization_status_candidate_v1(o,a) is distinct from 'blocked' or (select count(*) from public.studio_premium_realization_candidate_v1 where order_id=o)<>1 then raise exception 'PREMIUM_REALIZATION_HISTORY';end if;
  if public.studio_premium_network_source_candidate_v1(o) is not null then raise exception 'PREMIUM_NETWORK_REVERSED_SOURCE';end if;
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'reversed' then raise exception 'STUDIO_POOL_REVERSE';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'blocked' then raise exception 'PREMIUM_REALIZATION_TERMINAL';end if;
  execute 'reset role';
  raise notice 'STUDIO_PREMIUM_REALIZATION_CANDIDATE_OK: closed gate, exact owner, net, product delivery, full duration, fresh proof replay, immutable history after refund';
