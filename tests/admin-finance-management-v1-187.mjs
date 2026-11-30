@@ -184,6 +184,8 @@ const directoryCtx=vm.createContext({
 });
 vm.runInContext(cut('adminFinanceWorkflowDirectory')+'\nthis.directory=adminFinanceWorkflowDirectory;',directoryCtx);
 const fullDirectory=directoryCtx.directory();
+assert.match(fullDirectory,/<details id="admin-finance-related-areas" class="admin-finance-related-areas"><summary>Outras áreas e integrações financeiras<\/summary>/,'Complementary navigation must start collapsed');
+
 for(const id of directoryTasks)assert.ok(fullDirectory.includes("adminOpenTask('"+id+"')"));
 for(const id of ['policy','operator'])assert.ok(fullDirectory.includes("adminSetFinanceWorkspace('"+id+"')"));
 assert.match(fullDirectory,/Saldo bancário livre, despesas gerais, impostos e lucro líquido exigem fontes completas/);
@@ -199,3 +201,26 @@ assert.equal(directoryCtx.directory(),'');
 assert.ok(source.includes("adminFinanceRenderPart('Mapa da controladoria',()=>adminFinanceWorkflowDirectory())"));
 
 console.log('V1.187: financial sources, dedup, null safety, sampled receipts, role isolation, and mobile CSS passed.');
+
+const navDefs=source.slice(source.indexOf('const ADMIN_FINANCE_WORKSPACES='),source.indexOf('/* Finance Lab:'));
+let navRole='superadmin';
+const navRuntime={financeWorkspace:'summary',session:{user:{id:'owner'}}};
+const navCtx=vm.createContext({adminRuntime:navRuntime,adminRoleCanSection:section=>section==='finance'&&['superadmin','finance'].includes(navRole),adminCurrentRole:()=>navRole,esc:escape});
+vm.runInContext(navDefs+'\n'+cut('adminFinanceWorkspaceCurrent')+'\n'+cut('adminFinanceWorkspaceNav')+'\nthis.nav=adminFinanceWorkspaceNav;',navCtx);
+let nav=navCtx.nav(),split=nav.indexOf("class='admin-finance-secondary'");
+for(const id of ['summary','billing','reconciliation','expenses','homologation'])assert(nav.indexOf("id='admin-finance-switch-"+id+"'")>=0&&nav.indexOf("id='admin-finance-switch-"+id+"'")<split,'daily route accessible: '+id);
+for(const id of ['policy','operator','lab'])assert(nav.indexOf("id='admin-finance-switch-"+id+"'")>split,'configuration outside daily workflow: '+id);
+assert.equal((nav.match(/id='admin-finance-switch-/g)||[]).length,8);
+navRuntime.financeWorkspace='operator';
+assert.match(navCtx.nav(),/class='admin-finance-secondary' open/);
+navRole='finance';
+nav=navCtx.nav();
+assert.doesNotMatch(nav,/id='admin-finance-switch-(operator|lab|homologation)'/);
+assert.equal((nav.match(/id='admin-finance-switch-/g)||[]).length,5);
+assert.match(nav,/Área atual: <strong>Início<\/strong>/);
+navRole='operations';assert.equal(navCtx.nav(),'');
+const summary=source.slice(source.indexOf('const financeSummaryContent='),source.indexOf('const financeBillingContent='));
+assert(summary.indexOf('adminFinanceHistoryView()')<summary.indexOf('adminFinanceWorkflowDirectory()'));
+assert(summary.indexOf('adminMerchantFinanceView()')<summary.indexOf('adminFinanceWorkflowDirectory()'));
+assert(summary.includes('adminStudioPremiumView()'));
+console.log('Admin Business: daily finance focus, secondary settings, role parity and complementary directory verified.');
