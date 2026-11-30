@@ -31,5 +31,11 @@ begin
  if has_table_privilege('service_role','public.studio_premium_issuance_claims_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'PREMIUM_CLAIM_DIRECT_MUTATION';end if;
  if has_table_privilege('service_role','public.studio_premium_net_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') or has_table_privilege('service_role','public.studio_premium_net_review_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'PREMIUM_NET_DIRECT_MUTATION';end if;
  if has_table_privilege('service_role','public.studio_premium_realization_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'PREMIUM_REALIZATION_DIRECT_MUTATION';end if;
+ foreach r in array array['anon','authenticated','service_role','tamao_backup','supabase_read_only_user'] loop
+  if exists(select 1 from pg_roles where rolname=r) then
+   if has_function_privilege(r,'public.studio_premium_pool_adverse_guard_candidate_v1()','EXECUTE') then raise exception 'STUDIO_POOL_TRIGGER_EXECUTE_LEAK %',r;end if;
+  end if;
+ end loop;
+ if (select count(*) from pg_trigger where not tgisinternal and tgfoid='public.studio_premium_pool_adverse_guard_candidate_v1()'::regprocedure)<>3 then raise exception 'STUDIO_POOL_TRIGGER_COUNT';end if;
  raise notice 'STUDIO_PREMIUM_RELEASE_PACKAGE_OK: 13 RLS tables, 22 service-only RPCs, all five gates closed, zero offers or customer records, backup ACL';
 end $proof$;
