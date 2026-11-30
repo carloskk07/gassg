@@ -146,6 +146,23 @@ console.log('STUDIO_HOSTED_PUBLIC_OK: approved snapshot only, strict projection,
   assert.equal(res.status,404);
   assert.match(res.headers.get('cache-control'),/no-store/);
  }
+ // Official Pages adapter allows a bounded cold start without weakening
+ // the canonical 404, redirect, cache or private-data requirements.
+ const savedTimer=globalThis.setTimeout;
+ const recordedBudgets=[];
+ try{
+  globalThis.setTimeout=(fn,ms,...args)=>{recordedBudgets.push(ms);return savedTimer(fn,ms,...args);};
+  globalThis.fetch=async(url,options)=>{
+   assert.equal(url,STUDIO_PUBLIC_ENDPOINT);
+   assert.equal(options.redirect,'manual');
+   assert.equal(options.signal.aborted,false);
+   return new Response(JSON.stringify({error:'NOT_FOUND'}),{status:404,headers:{'content-type':'application/json','cache-control':'private, no-store'}});
+  };
+  const missingOfficial=await cloudflareStudioRequest({request:new Request('https://tamao.com.br/criacao/'+slug)});
+  assert.equal(missingOfficial.status,404);
+  assert.match(missingOfficial.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(recordedBudgets,[5000],'Official route must retain an explicit bounded 5s latency ceiling');
+ }finally{globalThis.fetch=savedFetch;globalThis.setTimeout=savedTimer;}
  console.log('STUDIO_CLOUDFLARE_ROUTE_OK: real route adapter, customer-only release gate, canonical public key and strict origin');
 
  // Public form is reachable without JS or credentials. A report never
