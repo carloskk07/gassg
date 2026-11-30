@@ -3,7 +3,7 @@ do $proof$
 declare t text; r text; f regprocedure; n int:=0; funcs int:=0;
 begin
  if not exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and not checkout_enabled and not delivery_enabled) or (select count(*) from public.studio_premium_controls_candidate_v1)<>1 then raise exception 'PREMIUM_RELEASE_GATE_OPEN';end if;
- foreach t in array array['studio_premium_controls_candidate_v1','studio_premium_offers_candidate_v1','studio_premium_orders_candidate_v1','studio_premium_grants_candidate_v1','studio_premium_events_candidate_v1','studio_premium_receipt_anchors_candidate_v1','studio_premium_receipts_candidate_v1','studio_premium_receipt_events_candidate_v1','studio_extra_projects_candidate_v1'] loop
+ foreach t in array array['studio_premium_controls_candidate_v1','studio_premium_offers_candidate_v1','studio_premium_orders_candidate_v1','studio_premium_grants_candidate_v1','studio_premium_events_candidate_v1','studio_premium_receipt_anchors_candidate_v1','studio_premium_receipts_candidate_v1','studio_premium_receipt_events_candidate_v1','studio_extra_projects_candidate_v1','studio_premium_issuance_claims_candidate_v1'] loop
   if not exists(select 1 from pg_class c join pg_namespace s on s.oid=c.relnamespace where s.nspname='public' and c.relname=t and c.relrowsecurity) then raise exception 'PREMIUM_RLS_MISSING %',t;end if;
   foreach r in array array['anon','authenticated'] loop
    if has_table_privilege(r,'public.'||t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') then raise exception 'PREMIUM_BROWSER_TABLE_ACCESS % %',r,t;end if;
@@ -16,7 +16,7 @@ begin
   if t<>'studio_premium_controls_candidate_v1' then execute format('select count(*) from public.%I',t) into n;if n<>0 then raise exception 'PREMIUM_RELEASE_NOT_EMPTY %',t;end if;end if;
  end loop;
  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in
- ('studio_premium_intent_candidate_v1','studio_premium_apply_candidate_v1','studio_premium_active_candidate_v1','studio_premium_require_receipt_candidate_v1','studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1','studio_extra_validate_candidate_v1','studio_extra_write_candidate_v1','studio_extra_read_candidate_v1','studio_extra_list_candidate_v1','studio_premium_context_candidate_v1')
+ ('studio_premium_intent_candidate_v1','studio_premium_apply_candidate_v1','studio_premium_active_candidate_v1','studio_premium_require_receipt_candidate_v1','studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1','studio_extra_validate_candidate_v1','studio_extra_write_candidate_v1','studio_extra_read_candidate_v1','studio_extra_list_candidate_v1','studio_premium_context_candidate_v1','studio_premium_claim_issuance_candidate_v1')
  loop
   funcs:=funcs+1;
   if not has_function_privilege('service_role',f,'EXECUTE') then raise exception 'PREMIUM_SERVICE_RPC_MISSING %',f;end if;
@@ -26,7 +26,8 @@ begin
    end if;
   end loop;
  end loop;
- if funcs<>11 then raise exception 'PREMIUM_RPC_COUNT %',funcs;end if;
+ if funcs<>12 then raise exception 'PREMIUM_RPC_COUNT %',funcs;end if;
  if has_table_privilege('service_role','public.studio_premium_controls_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') or has_table_privilege('service_role','public.studio_premium_offers_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'PREMIUM_GATE_OR_OFFER_MUTABLE';end if;
- raise notice 'STUDIO_PREMIUM_RELEASE_PACKAGE_OK: 9 RLS tables, 11 service-only RPCs, both gates closed, zero offers or customer records, backup ACL';
+ if has_table_privilege('service_role','public.studio_premium_issuance_claims_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'PREMIUM_CLAIM_DIRECT_MUTATION';end if;
+ raise notice 'STUDIO_PREMIUM_RELEASE_PACKAGE_OK: 10 RLS tables, 12 service-only RPCs, both gates closed, zero offers or customer records, backup ACL';
 end $proof$;
