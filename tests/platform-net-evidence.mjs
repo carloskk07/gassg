@@ -169,7 +169,7 @@ console.log('PASS: platform NET binds receiver, Orders, Pix, numeric Payments, r
  // Studio is an independent direct Payments receipt, never an advertising
  // receipt or a merchant-owned order. It shares the existing CSV authority.
  const studio=copy(ads);
- studio.receipt={...studio.receipt,kind:'studio_premium',external_reference:'tamao-studio-premium-11111111111141118111111111111111',paid_at:payment.date_approved};
+ studio.receipt={...studio.receipt,kind:'studio_premium',business_status:'confirmed',external_reference:'tamao-studio-premium-11111111111141118111111111111111',paid_at:payment.date_approved};
  studio.payments[0].external_reference=studio.receipt.external_reference;
  studio.reports[0].csv=cols+'\n'+line(studio.receipt.external_reference);
  assert.equal(platformReleasedNetEvidence(studio).netCents,1970);
