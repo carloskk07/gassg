@@ -93,6 +93,17 @@ begin
  v_admin_summary:=public.studio_premium_admin_summary_candidate_v1(excluded_admin,90);
  if v_admin_summary#>>'{orders,currentlyRealizedNetCents}' is distinct from '1970' or v_admin_summary#>>'{pool,pendingMicrocents}' is distinct from '197000000' or v_admin_summary#>>'{pool,availableCents}' is distinct from '0' or v_admin_summary#>>'{controls,redemption}' is distinct from 'false' or v_admin_summary::text like '%'||a::text||'%' or v_admin_summary::text like '%1234567890%' then raise exception 'STUDIO_ADMIN_SUMMARY';end if;
  execute 'reset role';
+ execute 'set local role service_role';
+ if public.studio_premium_direct_allocate_candidate_v1(o)->>'state' is distinct from 'disabled' then raise exception 'STUDIO_DIRECT_GATE';end if;
+ execute 'reset role';
+ -- Fixture-only rate: no production percentage chosen.
+ update public.studio_premium_direct_policy_candidate_v1 set enabled=true,inviter_bps=200,terms_reference='fixture-direct-terms',terms_approved_at=paid_at-interval '3 days',effective_after=paid_at-interval '3 days';
+ execute 'set local role service_role';
+ if public.studio_premium_direct_allocate_candidate_v1(o)->>'state' is distinct from 'pending' then raise exception 'STUDIO_DIRECT_ALLOCATE';end if;
+ if public.studio_premium_direct_allocate_candidate_v1(o)->>'state' is distinct from 'replayed' then raise exception 'STUDIO_DIRECT_REPLAY';end if;
+ if (select count(*) from public.studio_premium_direct_awards_candidate_v1 where order_id=o and inviter_id=b and buyer_id=a and bonus_cents=39 and state='pending')<>1 then raise exception 'STUDIO_DIRECT_MATH';end if;
+ execute 'reset role';
+ update public.studio_premium_direct_policy_candidate_v1 set enabled=false;
  update public.studio_premium_controls_candidate_v1 set pool_enabled=false;
  execute 'set local role service_role';
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('2',64),'BRL',1990,'refunded',1990,false,paid_at) is distinct from 'revoked' then raise exception 'PREMIUM_REALIZATION_REFUND';end if;
@@ -103,6 +114,7 @@ begin
  execute 'set local role service_role';
  v_admin_summary:=public.studio_premium_admin_summary_candidate_v1(excluded_admin,90);
  if v_admin_summary#>>'{orders,currentlyRealizedNetCents}' is distinct from '0' or v_admin_summary#>>'{orders,blockedRealizedNetCents}' is distinct from '1970' or v_admin_summary#>>'{pool,reversedMicrocents}' is distinct from '197000000' or v_admin_summary#>>'{pool,availableCents}' is distinct from '0' then raise exception 'STUDIO_ADMIN_REVERSAL';end if;
+ if public.studio_premium_direct_allocate_candidate_v1(o)->>'state' is distinct from 'reversed' or (select count(*) from public.studio_premium_direct_awards_candidate_v1 where order_id=o and state='reversed' and bonus_cents=39 and reversed_at is not null)<>1 then raise exception 'STUDIO_DIRECT_REVERSAL';end if;
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'reversed' then raise exception 'STUDIO_POOL_REVERSE';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'blocked' then raise exception 'PREMIUM_REALIZATION_TERMINAL';end if;
  execute 'reset role';
