@@ -165,3 +165,30 @@ exportRuntime.section='finance';exportReady=false;assert.equal(exportCtx.downloa
 assert.equal(downloads,1,'stale or unauthorized exports must not trigger browser download');
 
 console.log('PASS: platform NET binds receiver, Orders, Pix, numeric Payments, report and real gross/net; reversals/conflicts fail closed; inspection writes nothing; scoped Admin readback.');
+
+ // Studio is an independent direct Payments receipt, never an advertising
+ // receipt or a merchant-owned order. It shares the existing CSV authority.
+ const studio=copy(ads);
+ studio.receipt={...studio.receipt,kind:'studio_premium',external_reference:'tamao-studio-premium-11111111111141118111111111111111',paid_at:payment.date_approved};
+ studio.payments[0].external_reference=studio.receipt.external_reference;
+ studio.reports[0].csv=cols+'\n'+line(studio.receipt.external_reference);
+ assert.equal(platformReleasedNetEvidence(studio).netCents,1970);
+ for(const change of [
+  x=>x.receipt.provider_order_id='ORD-unrelated',x=>x.receipt.provider_payment_id='555555555',
+  x=>x.receipt.external_reference='advertising-original',x=>x.receipt.paid_at='2026-11-13T10:00:01Z',
+  x=>x.payments[0].money_release_date='2026-11-13T09:59:59Z',
+  x=>x.payments[0].money_release_date='2026-11-15T14:00:01Z',
+  x=>x.payments[0].transaction_amount_refunded=0.01,
+  x=>x.reports[0].csv=x.reports[0].csv.replace('10:00:05','09:59:59'),
+  x=>x.reports[0].csv=x.reports[0].csv.replace(/BRL$/,''),
+  x=>x.reports[0].csv=x.reports[0].csv.replace('19.70','19.69'),
+  x=>x.receipt.reversed=true
+ ]){
+  const bad=copy(studio);change(bad);assert.equal(platformReleasedNetEvidence(bad).eligible,false,change.toString());
+ }
+ const studioCalls=[];
+ const studioDeps={sellerId:studio.sellerId,providerGet:async path=>{studioCalls.push(path);assert.equal(path,'/v1/payments/'+studio.receipt.provider_payment_id);return studio.payments[0];},getReports:async()=>({complete:true,files:[studio.reports[0].fileName]}),getCsv:async()=>studio.reports[0].csv};
+ const studioProof=await readPlatformNetEvidence(studio.receipt,studioDeps);
+ assert.equal(studioProof.status,'net_verified');assert.equal(studioProof.evidence.netCents,1970);assert.equal(studioCalls.length,1);
+ assert.equal((await readPlatformNetEvidence({...studio.receipt,reversed:true},studioDeps)).status,'reversed');assert.equal(studioCalls.length,1);
+ console.log('STUDIO_PREMIUM_NET_CANDIDATE_OK: canonical released report, exact approval, pinned payment and reference, BRL, no order alias or refunded funds');
