@@ -90,3 +90,44 @@ returns text language sql stable security invoker set search_path=pg_catalog as 
 $net$;
 revoke all on function public.studio_premium_net_status_candidate_v1(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.studio_premium_net_status_candidate_v1(uuid,uuid) to service_role;
+
+-- Context bound to persisted owner, canonical payment and immutable report.
+-- Read gate is independent of checkout/delivery; no client-supplied amount.
+create function public.studio_premium_net_context_candidate_v1(p_order uuid,p_owner uuid)
+returns jsonb language sql stable security invoker set search_path=pg_catalog as $ctx$
+ select jsonb_build_object('sellerId',a.seller_id,
+ 'receipt',jsonb_build_object('kind','studio_premium','resource_id',o.id,'business_status','confirmed',
+ 'gross_cents',f.price_cents,'external_reference',a.external_reference,'provider_order_id',null,
+ 'provider_payment_id',r.provider_payment_id,'paid_at',to_char(r.confirmed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+ 'reversed',false,'recorded_evidence_reference',n.evidence_reference,'recorded_report_sha256',n.report_sha256))
+ from public.studio_premium_orders_candidate_v1 o
+ join public.studio_premium_offers_candidate_v1 f on f.id=o.offer_id
+ join public.studio_premium_receipt_anchors_candidate_v1 a on a.order_id=o.id
+ join public.studio_premium_receipts_candidate_v1 r on r.order_id=o.id
+ left join public.studio_premium_grants_candidate_v1 g on g.order_id=o.id
+ left join public.studio_premium_net_candidate_v1 n on n.order_id=o.id
+ left join public.studio_premium_net_review_candidate_v1 v on v.order_id=o.id
+ where o.id=p_order and o.owner_id=p_owner and f.product_key='studio_extra_projects'
+ and r.state='confirmed' and r.reversed_cents=0 and r.confirmed_at is not null
+ and (g.order_id is null or (g.state='active' and g.reversed_cents=0 and g.provider_payment_id=r.provider_payment_id))
+ and v.order_id is null
+ and exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and net_enabled)
+$ctx$;
+revoke all on function public.studio_premium_net_context_candidate_v1(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.studio_premium_net_context_candidate_v1(uuid,uuid) to service_role;
+-- Only a trusted observation of contradictory evidence can set this durable
+-- marker. No deletion or auto-clearing; a transient transport failure must
+-- never call this writer. Use the same order lock as all financial writes.
+create function public.studio_premium_flag_net_review_candidate_v1(p_order uuid,p_owner uuid,p_payment text,p_report_sha text)
+returns text language plpgsql security definer set search_path=pg_catalog as $review$
+begin
+ if not exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and net_enabled) then return 'disabled';end if;
+ if p_order is null or p_owner is null or p_payment is null or p_report_sha is null then return 'unavailable';end if;
+ perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||p_order::text,0));
+ if not exists(select 1 from public.studio_premium_net_candidate_v1 n join public.studio_premium_orders_candidate_v1 o on o.id=n.order_id
+ where n.order_id=p_order and o.owner_id=p_owner and n.provider_payment_id=p_payment and n.report_sha256=p_report_sha) then return 'unavailable';end if;
+ insert into public.studio_premium_net_review_candidate_v1(order_id) values(p_order) on conflict do nothing;
+ return 'review';
+end $review$;
+revoke all on function public.studio_premium_flag_net_review_candidate_v1(uuid,uuid,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.studio_premium_flag_net_review_candidate_v1(uuid,uuid,text,text) to service_role;
