@@ -123,7 +123,7 @@ const sectionCtx=vm.createContext({
  adminFinanceLabLiveVisible:()=>false,
  adminFinanceLabLiveCancelAutoCheck:()=>{},
  render:()=>{},sessionStorage:{setItem:()=>{}},
- requestAnimationFrame:()=>{},adminAdvancedNavOpen:false
+ requestAnimationFrame:()=>{},adminBusinessNavOpenGroup:'',adminBusinessGroupForSection:section=>section==='finance'?'finance':'command'
 });
 vm.runInContext(src.slice(sectionStart,sectionEnd)+';this.enterFinance=adminSetSection;',sectionCtx);
 sectionCtx.enterFinance('finance');

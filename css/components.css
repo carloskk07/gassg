@@ -472,3 +472,36 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid #4cae80!important
 
 @media(min-width:951px){.admin-finance-primary.has-operator{grid-template-columns:repeat(5,minmax(0,1fr))}}
 
+
+/* Admin Business #1335 — role-aware journey navigation; local to Admin shell. */
+.admin-sidebar.admin-business-nav{gap:5px;max-height:calc(100dvh - 112px);overflow-y:auto;overscroll-behavior:contain;padding:12px}
+.admin-business-nav .admin-nav-item{min-width:0}
+.admin-business-group{min-width:0;border:1px solid transparent;border-radius:12px}
+.admin-business-group-current{border-color:var(--line);background:var(--surface,#fff)}
+.admin-business-group-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:46px;padding:10px 12px;border:0;border-radius:11px;background:transparent;color:var(--ink);text-align:left;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.admin-business-group-toggle:hover,.admin-business-group-toggle:focus-visible{background:var(--brand-soft);outline:2px solid var(--brand);outline-offset:-2px}
+.admin-business-group-current>.admin-business-group-toggle{color:var(--brand-deep)}
+.admin-business-chevron{flex:none;line-height:1;font-size:23px;color:var(--muted)}
+.admin-business-group-toggle[aria-expanded=true] .admin-business-chevron{transform:rotate(90deg)}
+.admin-business-group-panel{display:grid;gap:3px;padding:3px 5px 6px 8px}
+.admin-business-group-panel[hidden]{display:none!important}
+.admin-business-group-panel .admin-nav-item{min-height:44px;grid-template-columns:24px minmax(0,1fr) auto;padding:7px 8px}
+.admin-business-group-panel .admin-nav-icon{width:24px;height:24px}
+.admin-business-group-panel .admin-nav-label{font-weight:650;overflow-wrap:anywhere}
+@media(max-width:820px){
+ .admin-sidebar.admin-business-nav{position:relative;top:auto;z-index:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:none;overflow:visible;padding:9px}
+ .admin-business-nav>.admin-nav-item,.admin-business-group-toggle{width:100%;min-width:0;white-space:normal}
+ .admin-business-nav>.admin-nav-item{grid-template-columns:24px minmax(0,1fr) auto}
+ .admin-business-group:has(>.admin-business-group-toggle[aria-expanded=true]){grid-column:1/-1}
+ .admin-business-group-panel{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-business-group-panel .admin-nav-item{width:100%;min-width:0;white-space:normal}
+}
+@media(max-width:380px){.admin-business-group-panel{grid-template-columns:minmax(0,1fr)}}
+
+.admin-business-group-tools{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex:none}
+.admin-business-attention{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#fff1d1;color:#805800;font-size:12px;font-weight:850}
+
+/* Keep the attention marker inside the narrowest supported viewport. */
+.admin-business-group-toggle{min-width:0}
+.admin-business-group-toggle>span:first-child{flex:1 1 0;min-width:0;overflow-wrap:anywhere;white-space:normal}
+@media(max-width:380px){.admin-business-group-toggle{gap:5px;padding:9px 7px}.admin-business-group-tools{gap:4px}.admin-business-attention{width:16px;height:16px;font-size:10px}.admin-business-chevron{font-size:18px}}

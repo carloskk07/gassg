@@ -342,7 +342,7 @@ assert.ok(backend.includes('financialSyncSeq')&&backend.includes('marketStatusSe
 assert.ok(backend.includes('liveRuntime.pollPending')&&backend.includes('merchantRuntime.pollPending'),'polling cliente/revenda deve ser single-flight em rede lenta');
 assert.ok(backend.includes('refreshSeq:0')&&backend.includes('seq!==merchantRuntime.refreshSeq'),'refresh da revenda não pode aceitar resposta antiga sobre uma mais nova');
 assert.ok(admin.includes('pollPending:false')&&admin.includes('refreshSeq:0')&&admin.includes('pollIntervalMs')&&admin.includes('fastSections')&&admin.includes('15000')&&admin.includes('60000'),'admin deve serializar refresh e usar polling adaptativo sem repetir summary completo a cada 5 segundos');
-assert.ok(admin.includes("adminMenuButton('overview','Início'")&&
+assert.ok(admin.includes("adminMenuButton('overview','Central de comando'")&&
  admin.includes("adminMenuTaskButton('orders','Pedidos'")&&
  admin.includes("adminMenuTaskButton('support','Atendimento'")&&
  admin.includes("adminMenuButton('customers','Clientes'")&&
@@ -355,7 +355,13 @@ assert.ok(admin.includes("adminMenuButton('overview','Início'")&&
  admin.includes("adminMenuButton('incidents','Incidentes'")&&
  admin.includes("adminMenuButton('audit','Auditoria'")&&
  admin.includes("adminMenuButton('system','Segurança e sistema'")&&
- admin.includes('adminToggleAdvancedNav')&&admin.includes('admin-nav-advanced'),
+ admin.includes('adminBusinessNavToggle')&&admin.includes('admin-business-group-panel')&&
+ admin.includes("adminMenuButton('testcenter','Áreas oficiais'")&&
+ admin.includes("adminMenuButton('prospects','Cidades e prospectos'")&&
+ admin.includes("adminMenuButton('enablement','Habilitação'")&&
+ admin.includes("adminMenuButton('activations','Ativações'")&&
+ admin.includes("adminMenuButton('discovery','Moderação de anúncios'")&&
+ ['operations','people','growth','products','settings'].every(group=>admin.includes("adminBusinessNavGroupView('"+group+"'")),
  'o menu deve conservar todas as áreas protegidas enquanto destaca as tarefas do dia a dia');
 assert.ok(admin.includes("sessionStorage.setItem('tamao-admin-section',next)")&&admin.includes('function adminPanel(id,content)'),'menu admin precisa preservar a área selecionada e renderizar somente o painel ativo');
 assert.ok(admin.includes("adminPanel('overview',overviewContent)")&&admin.includes("adminPanel('orders',ordersContent)")&&admin.includes("adminPanel('customers',customersContent)")&&admin.includes("adminPanel('partners',partnersContent)")&&admin.includes("adminPanel('catalog',catalogContent)")&&admin.includes("adminPanel('finance',financeContent)")&&admin.includes("adminPanel('incidents',incidentsContent)")&&admin.includes("adminPanel('audit',auditContent)")&&admin.includes("adminPanel('system',systemContent)"),'todas as áreas administrativas precisam estar ligadas ao menu');

@@ -6,9 +6,50 @@ const css=fs.readFileSync(new URL('../css/components.css',import.meta.url),'utf8
 assert.doesNotThrow(()=>new vm.Script(admin,{filename:'admin.js'}));
 assert.match(css,/admin-task-navigator/);
 assert.match(admin,/\$\{adminTaskNavView\(\)\}/);
-assert.match(admin,/let adminAdvancedNavOpen=\[/);
-assert.match(admin,/const showAdvanced=adminAdvancedNavOpen;/);
-assert.doesNotMatch(admin,/const showAdvanced=adminAdvancedNavOpen\|\|/);
+assert.match(admin,/let adminBusinessNavOpenGroup='';/);
+assert.match(admin,/adminBusinessNavOpenGroup=adminBusinessGroupForSection\(next\)/);
+assert.match(css,/\.admin-business-group-panel\[hidden\]/);
+const navStart=admin.indexOf('const ADMIN_BUSINESS_NAV_GROUPS=');
+const navEnd=admin.indexOf('function adminAdsSetWorkspaceTab(',navStart);
+assert.ok(navStart>=0&&navEnd>navStart);
+const model={adminRuntime:{section:'overview'},esc:s=>String(s).replaceAll('&','&amp;'),document:{querySelector:()=>null}};
+vm.createContext(model);
+vm.runInContext("let adminBusinessNavOpenGroup='';\n"+admin.slice(navStart,navEnd)+
+ "\nthis.groups=ADMIN_BUSINESS_NAV_GROUPS;this.group=adminBusinessGroupForSection;this.toggle=adminBusinessNavToggle;this.view=adminBusinessNavGroupView;this.open=()=>adminBusinessNavOpenGroup;",model);
+const sections=Object.values(model.groups).flat();
+assert.equal(Object.keys(model.groups).length,7);
+assert.equal(new Set(sections).size,17);
+assert.equal(sections.length,17,'each canonical section has exactly one home');
+for(const section of sections)assert.ok(model.groups[model.group(section)].includes(section));
+assert.equal(model.view('people','Pessoas e empresas',['','']),'','hide groups with no authorized actions');
+model.adminRuntime.section='partners';
+assert.match(model.view('people','Pessoas e empresas',['<button>Revendas</button>']),/aria-expanded="true"/);
+assert.match(model.view('growth','Crescimento',['<button>Campanhas</button>']),/aria-expanded="false"/);
+assert.match(model.view('growth','Crescimento',['<button><span class="admin-nav-badge">2</span>Campanhas</button>']),/aria-label="Há itens que exigem atenção"/);
+assert.doesNotMatch(model.view('growth','Crescimento',['<button>Campanhas</button>']),/admin-business-attention/);
+assert.match(admin,/if\(adminBusinessNavLastSection!==adminRuntime\.section\)\{/);
+assert.match(admin,/adminBusinessNavLastSection=adminRuntime\.section/);
+assert.match(css,/\.admin-business-attention\{/);
+
+const panels={},triggers={};
+for(const key of ['people','growth']){
+ panels[key]={hidden:key!=='people'};
+ const attrs={'data-admin-group-toggle':key,'aria-expanded':String(key==='people')};
+ triggers[key]={getAttribute:name=>attrs[name],setAttribute:(name,value)=>attrs[name]=value};
+}
+model.document.querySelector=()=>({
+ querySelector:s=>Object.keys(triggers).map(k=>s==='[data-admin-group-toggle="'+k+'"]'?triggers[k]:s==='[data-admin-group-panel="'+k+'"]'?panels[k]:null).find(Boolean),
+ querySelectorAll:()=>Object.values(triggers)
+});
+model.toggle('growth');
+assert.equal(model.open(),'growth');
+assert.equal(panels.people.hidden,true);
+assert.equal(panels.growth.hidden,false);
+assert.equal(triggers.growth.getAttribute('aria-expanded'),'true');
+model.toggle('growth');assert.equal(model.open(),'closed');
+assert.equal(panels.growth.hidden,true);
+model.toggle('settings');assert.equal(model.open(),'closed','absent groups must not open');
+
 
 const start=admin.indexOf('// This selector navigates only to known read/workspaces.');
 const end=admin.indexOf('function adminQuickGo(',start);
@@ -117,4 +158,4 @@ const controls=admin.slice(admin.indexOf('function adminMerchantReturnToControls
   admin.indexOf('function adminCloseDetail(',admin.indexOf('function adminMerchantReturnToControls(')));
 assert.match(controls,/adminPartnersWorkspaceTab='verification'/);
 assert.match(admin,/adminPanel\('partners',partnersContent\)/);
-console.log('V1.896 PASS: task shortcuts are role-scoped, partner tabs render separately, deep links preserve destinations and advanced navigation can close.');
+console.log('V1.896 PASS: task shortcuts are role-scoped, partner tabs render separately, deep links preserve destinations and business navigation remains scoped, contextual and collapsible.');

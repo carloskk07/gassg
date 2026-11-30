@@ -110,7 +110,7 @@ assert.match(builder,/for\(const module of \['admin-acquisition','admin','admin-
 console.log('V1.1055: controlled Admin QA navigation + accessible participant login passed.');
 
 const lazyStart=admin.indexOf('let adminOfficialAreasLoading=null');
-const lazyEnd=admin.indexOf('let adminAdvancedNavOpen=',lazyStart);
+const lazyEnd=admin.indexOf('let adminBusinessNavOpenGroup=',lazyStart);
 assert.ok(lazyStart>0&&lazyEnd>lazyStart);
 const attempts=[],microtasks=[];
 let lazyRole='superadmin',lazySection='overview',lazyReady=true,lazyRenders=0;

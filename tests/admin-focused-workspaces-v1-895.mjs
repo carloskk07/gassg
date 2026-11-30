@@ -29,10 +29,10 @@ assert.match(partners,/adminMerchantOperationsQueueView/);
 assert.match(admin,/adminMenuButton\('ads','Publicidade'/);
 assert.match(admin,/adminMenuButton\('growth','Crescimento'/);
 assert.match(admin,/adminMenuButton\('partners','Revendas'/);
-assert.match(admin,/adminToggleAdvancedNav/);
+assert.match(admin,/adminBusinessNavToggle/);
 assert.match(admin,/adminQuickGo/);
 assert.match(admin,/admin-quick-grid/);
-assert.match(admin,/admin-nav-advanced" \$\{showAdvanced\?'':'hidden'\}/);
+assert.match(admin,/adminBusinessNavGroupView\('settings','Configurações'/);
 assert.match(admin,/adminAdsWorkspaceTab==='campaigns'/);
 assert.match(admin,/adminAdsWorkspaceTab==='diagnostics'/);
 assert.match(admin,/adminAdsIndependentLoad\(\)/);
@@ -40,7 +40,7 @@ assert.match(admin,/adminAdsCampaignSection\(\)/);
 assert.match(admin,/adminAdsAudienceSection\(\)/);
 assert.match(admin,/adminAdsPlacementSection\(\)/);
 assert.match(css,/admin-quick-grid/);
-assert.match(css,/admin-nav-advanced\[hidden\]/);
+assert.match(css,/admin-business-group-panel\[hidden\]/);
 assert.match(css,/admin-task-tabs/);
 
 // The Growth workspace renders one task at a time, without revenda/Ads blending.

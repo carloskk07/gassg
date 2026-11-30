@@ -32,7 +32,7 @@ for(const name of ['adminCreateIncident','adminIncidentAction','adminAuditSearch
  assert.ok(operational.startup.includes('function '+name+'('));
 assert.equal(operational.startup.length+operational.deferred.length,canonicalAdmin.length);
 const advancedStart=canonicalAdmin.indexOf('let adminAdvancedViewsLoading=null');
-const advancedEnd=canonicalAdmin.indexOf('let adminAdvancedNavOpen=',advancedStart);
+const advancedEnd=canonicalAdmin.indexOf('let adminBusinessNavOpenGroup=',advancedStart);
 const attempts=[],queued=[];
 let section='overview',ready=true,permitted=true,redraws=0;
 const advanced=vm.createContext({URL,adminActivationModuleUrl:'https://admin.tamao.com.br/js/admin-activations.js?v=test-sha',
@@ -77,7 +77,7 @@ for(const name of ['adminFinanceLabLiveCreateFromUi','adminFinanceRealAction','a
  assert.ok(financeViews.startup.includes('function '+name+'('));
 assert.equal(financeViews.startup.length+financeViews.deferred.length,operational.startup.length);
 const financeStart=canonicalAdmin.indexOf('let adminFinanceViewsLoading=null');
-const financeEnd=canonicalAdmin.indexOf('let adminAdvancedNavOpen=',financeStart);
+const financeEnd=canonicalAdmin.indexOf('let adminBusinessNavOpenGroup=',financeStart);
 const financialAttempts=[],financialQueue=[];
 let financeRole='superadmin',financeSection='overview',workspace='summary',financialDraws=0;
 const financial=vm.createContext({URL,adminActivationModuleUrl:'https://admin.tamao.com.br/js/admin-activations.js?v=test-sha',
@@ -120,7 +120,7 @@ for(const name of ['adminMerchantBillingSection','adminMobilityBillingSection','
 assert.ok(billingViews.startup.includes("let adminLastRenderedEditorScope="));
 assert.equal(billingViews.startup.length+billingViews.deferred.length,financeViews.startup.length);
 const billingStart=canonicalAdmin.indexOf('let adminBillingViewsLoading=null');
-const billingEnd=canonicalAdmin.indexOf('let adminAdvancedNavOpen=',billingStart);
+const billingEnd=canonicalAdmin.indexOf('let adminBusinessNavOpenGroup=',billingStart);
 const billingAttempts=[],billingQueue=[];
 let billingRole='finance',billingSection='overview',billingWorkspace='summary',billingDraws=0,billingAllowed=true;
 const billingContext=vm.createContext({URL,adminActivationModuleUrl:'https://admin.tamao.com.br/js/admin-activations.js?v=test-sha',

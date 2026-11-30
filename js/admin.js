@@ -3959,7 +3959,8 @@ function adminBillingViewsPlaceholder(){
  if(!adminBillingViewsLoading)queueMicrotask(()=>adminBillingViewsLoad());
  return '<section class="section"><p role="status" class="muted">Carregando relatórios financeiros…</p></section>';
 }
-let adminAdvancedNavOpen=['prospects','enablement','catalog','activations','discovery','incidents','audit','system'].includes(adminRuntime.section);
+let adminBusinessNavOpenGroup='';
+let adminBusinessNavLastSection='';
 let adminAdsWorkspaceTab='campaigns';
 let adminIndependentAdsPane='campaigns';
 // Independent Rede financial controls; do not mix with prelaunch CRM counts
@@ -4318,9 +4319,45 @@ let adminGrowthWorkspaceTab='acquisition';
 let adminPartnersWorkspaceTab='queue';
 let adminOrdersWorkspaceTab='orders';
 let adminVerificationMerchantId='';
-function adminToggleAdvancedNav(){
- adminAdvancedNavOpen=!adminAdvancedNavOpen;
- render();
+// Navigation-only state: no authorization, storage, network request or business mutation.
+const ADMIN_BUSINESS_NAV_GROUPS=Object.freeze({
+ command:Object.freeze(['overview']),
+ operations:Object.freeze(['orders','alerts','incidents']),
+ people:Object.freeze(['customers','partners','enablement']),
+ finance:Object.freeze(['finance']),
+ growth:Object.freeze(['growth','ads','prospects']),
+ products:Object.freeze(['catalog','discovery','testcenter']),
+ settings:Object.freeze(['activations','audit','system'])
+});
+function adminBusinessGroupForSection(section){
+ return Object.keys(ADMIN_BUSINESS_NAV_GROUPS).find(key=>ADMIN_BUSINESS_NAV_GROUPS[key].includes(section))||'command';
+}
+function adminBusinessNavToggle(key){
+ if(!Object.hasOwn(ADMIN_BUSINESS_NAV_GROUPS,key))return;
+ const nav=document.querySelector('.admin-sidebar.admin-business-nav');
+ const trigger=nav?.querySelector('[data-admin-group-toggle="'+key+'"]');
+ if(!trigger)return;
+ const wasOpen=trigger.getAttribute('aria-expanded')==='true';
+ adminBusinessNavOpenGroup=wasOpen?'closed':key;
+ for(const button of nav.querySelectorAll('[data-admin-group-toggle]')){
+  const group=button.getAttribute('data-admin-group-toggle');
+  const expanded=!wasOpen&&group===key;
+  button.setAttribute('aria-expanded',String(expanded));
+  const panel=nav.querySelector('[data-admin-group-panel="'+group+'"]');
+  if(panel)panel.hidden=!expanded;
+ }
+}
+function adminBusinessNavGroupView(key,label,items){
+ const body=items.filter(Boolean).join('');
+ if(!body)return '';
+ const current=adminBusinessGroupForSection(adminRuntime.section)===key;
+ const attention=body.includes('class="admin-nav-badge"');
+ const opened=(adminBusinessNavOpenGroup||adminBusinessGroupForSection(adminRuntime.section))===key;
+ return '<div class="admin-business-group'+(current?' admin-business-group-current':'')+'">'+
+  '<button type="button" class="admin-business-group-toggle" data-admin-group-toggle="'+key+
+  '" aria-expanded="'+opened+'" aria-controls="admin-business-group-'+key+'" onclick="adminBusinessNavToggle(\''+key+'\')">'+
+  '<span>'+esc(label)+'</span><span class="admin-business-group-tools">'+(attention?'<span class="admin-business-attention" title="Há itens que exigem atenção" aria-label="Há itens que exigem atenção">!</span>':'')+'<span class="admin-business-chevron" aria-hidden="true">›</span></span></button>'+
+  '<div class="admin-business-group-panel" data-admin-group-panel="'+key+'" id="admin-business-group-'+key+'"'+(opened?'':' hidden')+'>'+body+'</div></div>';
 }
 function adminAdsSetWorkspaceTab(tab){
  if(!adminReady()||adminRuntime.section!=='ads'||!adminRoleCanSection('ads'))return;
@@ -4489,8 +4526,7 @@ function adminSetSection(section){
   adminRuntime.section=next;
   if(next!=='finance')adminRuntime.studioPremiumSummary=null;
   if(next!=='finance')adminFinanceLabLiveCancelAutoCheck();
-  if(['prospects','enablement','catalog','activations','discovery','incidents','audit','system'].includes(next))
-    adminAdvancedNavOpen=true;
+  adminBusinessNavOpenGroup=adminBusinessGroupForSection(next);
   try{sessionStorage.setItem('tamao-admin-section',next)}catch{}
   render();
   if(next==='system')adminLoadSystemHealth().catch(()=>{});
@@ -13265,36 +13301,41 @@ function adminPage(){
 
   const sectionMeta=adminSectionMeta(adminRuntime.section);
   const operationMode=String(d.launchReadiness?.operationMode||(d.launchReadiness?.commerceEnabled?'LIVE':'PRELAUNCH')).toUpperCase();
-  const advancedSections=['prospects','enablement','catalog','activations','discovery','incidents','audit','system'];
-  const showAdvanced=adminAdvancedNavOpen;
+  // Deep links and role fallback can change section without adminSetSection.
+  if(adminBusinessNavLastSection!==adminRuntime.section){
+    adminBusinessNavLastSection=adminRuntime.section;
+    adminBusinessNavOpenGroup=adminBusinessGroupForSection(adminRuntime.section);
+  }
   const menu=`
-    <nav class="admin-sidebar" aria-label="Áreas administrativas">
-      <div class="admin-nav-group">Dia a dia</div>
-      ${adminMenuButton('overview','Início','⌂')}
-      ${adminMenuButton('testcenter','Áreas oficiais','✓')}
-      ${adminMenuTaskButton('orders','Pedidos','orders',badge(activeOrderAttention))}
-      ${adminMenuTaskButton('support','Atendimento','customers',badge(openSupportCases.length+pendingHelpReports))}
-      ${adminMenuButton('partners','Revendas','◇',badge(partnerAttention))}
-      ${adminMenuButton('customers','Clientes','◎')}
-      ${adminMenuButton('alerts','Alertas','!',adminOperationalAlertBadge())}
-      <div class="admin-nav-group">Negócio</div>
-      ${adminMenuButton('ads','Publicidade','◉')}
-      ${adminMenuButton('growth','Crescimento','↗')}
+    <nav class="admin-sidebar admin-business-nav" aria-label="Áreas administrativas">
+      ${adminMenuButton('overview','Central de comando','⌂')}
+      ${adminBusinessNavGroupView('operations','Operações',[
+        adminMenuTaskButton('orders','Pedidos','orders',badge(activeOrderAttention)),
+        adminMenuTaskButton('support','Atendimento','customers',badge(openSupportCases.length+pendingHelpReports)),
+        adminMenuButton('alerts','Alertas','!',adminOperationalAlertBadge()),
+        adminMenuButton('incidents','Incidentes','! ',badge(incidentAttention))
+      ])}
+      ${adminBusinessNavGroupView('people','Pessoas e empresas',[
+        adminMenuButton('customers','Clientes','◎'),
+        adminMenuButton('partners','Revendas','◇',badge(partnerAttention)),
+        adminMenuButton('enablement','Habilitação','✓')
+      ])}
       ${adminMenuButton('finance','Financeiro','₿',badge(actionableFinanceCount))}
-      <div class="admin-nav-group">Configuração</div>
-      <button type="button" class="admin-nav-more" onclick="adminToggleAdvancedNav()" aria-expanded="${showAdvanced}" aria-controls="admin-advanced-nav">
-        <span aria-hidden="true">${showAdvanced?'−':'+'}</span> ${showAdvanced?'Ocultar ferramentas':'Mais ferramentas'}
-      </button>
-      <div id="admin-advanced-nav" class="admin-nav-advanced" ${showAdvanced?'':'hidden'}>
-        ${adminMenuButton('prospects','Cidades e prospectos','⌕')}
-        ${adminMenuButton('enablement','Habilitação','✓')}
-        ${adminMenuButton('catalog','Catálogo','▤')}
-        ${adminMenuButton('activations','Ativações','◈')}
-        ${adminMenuButton('discovery','Moderação de anúncios','▣')}
-        ${adminMenuButton('incidents','Incidentes','! ',badge(incidentAttention))}
-        ${adminMenuButton('audit','Auditoria','⌕')}
-        ${adminMenuButton('system','Segurança e sistema','⚙',badge(securityAttention))}
-      </div>
+      ${adminBusinessNavGroupView('growth','Crescimento',[
+        adminMenuButton('growth','Crescimento','↗'),
+        adminMenuButton('ads','Publicidade','◉'),
+        adminMenuButton('prospects','Cidades e prospectos','⌕')
+      ])}
+      ${adminBusinessNavGroupView('products','Produtos e serviços',[
+        adminMenuButton('catalog','Catálogo','▤'),
+        adminMenuButton('discovery','Moderação de anúncios','▣'),
+        adminMenuButton('testcenter','Áreas oficiais','✓')
+      ])}
+      ${adminBusinessNavGroupView('settings','Configurações',[
+        adminMenuButton('activations','Ativações','◈'),
+        adminMenuButton('audit','Auditoria','⌕'),
+        adminMenuButton('system','Segurança e sistema','⚙',badge(securityAttention))
+      ])}
       <div class="admin-sidebar-foot">
         <span class="admin-sidebar-mode ${['LIVE','PILOT'].includes(operationMode)?'live':operationMode==='PAUSED'?'paused':'prelaunch'}"><i></i>${esc(adminOperationModeLabel(operationMode))}</span>
         <small>${esc(adminRoleLabel(currentRole))} • atualizado ${esc(adminRelativeTime(adminRuntime.lastSyncAt))}</small>

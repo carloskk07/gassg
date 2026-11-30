@@ -141,6 +141,8 @@ const uiCtx=vm.createContext({
   adminEnsureProviderHealth:async()=>null,
   adminLoadGovernanceGates:async()=>null,
   adminFinanceLabLiveCancelAutoCheck:()=>{},
+  adminBusinessNavOpenGroup:'',
+  adminBusinessGroupForSection:section=>section==='overview'?'command':'settings',
   requestAnimationFrame:()=>{},
   adminNavIcon:()=>'<svg></svg>',
   esc:value=>String(value),
