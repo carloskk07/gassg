@@ -221,6 +221,29 @@ begin
  if v_admin_summary->>'state' is distinct from 'proof_rechecked' or v_admin_summary->>'direct' is distinct from 'ready_for_release_review' or v_admin_summary->>'moneyMoved' is distinct from 'false' or v_admin_summary->>'redemptionAuthorized' is distinct from 'false' or not exists(select 1 from public.studio_premium_direct_awards_candidate_v1 where order_id=o2 and state='pending') then raise exception 'STUDIO_BENEFIT_RECHECK_READY';end if;
  execute 'reset role';
  update public.studio_premium_direct_policy_candidate_v1 set enabled=false;
+ -- A closed window without eligible members must be frozen as unallocated.
+ -- Only disposable fixture visits are removed; never modify live history.
+ delete from public.network_member_visits_v1_1030 where user_id in(a,b,c,d,excluded_admin,outside_member);
+ update public.studio_premium_realization_candidate_v1 set realized_at=service_completed_at where order_id=o2;
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=true;
+ v_close:=(public.studio_premium_network_source_candidate_v1(o2)->>'closedAt')::timestamptz;
+ execute 'set local role service_role';
+ if public.studio_premium_pool_allocate_candidate_v1(o2)->>'state' is distinct from 'unallocated' then raise exception 'STUDIO_POOL_EMPTY_WINDOW';end if;
+ if public.studio_premium_pool_allocate_candidate_v1(o2)->>'state' is distinct from 'replayed' then raise exception 'STUDIO_POOL_EMPTY_REPLAY';end if;
+ execute 'reset role';
+ if not exists(select 1 from public.network_fee_package_sources_v1_1030 where kind='studio_premium' and source_id=o2 and state='unallocated' and pool_microcents=196900000)
+ or exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o2)
+ or not exists(select 1 from public.studio_premium_pool_policy_snapshot_candidate_v1 where order_id=o2)
+ then raise exception 'STUDIO_POOL_EMPTY_CONSERVATION';end if;
+ -- Even a later-arriving historical visit cannot rewrite an allocated window.
+ insert into public.network_member_visits_v1_1030(user_id,visit_hour,last_visit_at,portal)
+ values(b,date_trunc('hour',v_close-interval '1 hour'),v_close-interval '1 hour','customer');
+ execute 'set local role service_role';
+ if public.studio_premium_pool_allocate_candidate_v1(o2)->>'state' is distinct from 'replayed' then raise exception 'STUDIO_POOL_LATE_VISIT_REPLAY';end if;
+ execute 'reset role';
+ if exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o2) then raise exception 'STUDIO_POOL_LATE_VISIT_REWRITE';end if;
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=false;
+ raise notice 'STUDIO_POOL_EMPTY_WINDOW_OK: unallocated reserve conserved, immutable snapshot, no duplicate or retroactive participant';
  raise notice 'STUDIO_BENEFIT_RECHECK_OK: terminal refund, paused policy, maturity deadline, fresh proof and no redemption';
  raise notice 'STUDIO_MEMBER_STATEMENT_OK: own recurring and collective entries, exact states, no cashback or payout';
  raise notice 'STUDIO_DIRECT_RECURRING_OK: same buyer, independent receipts, delivered service, no duplicate, first refund does not block later qualified purchase';
