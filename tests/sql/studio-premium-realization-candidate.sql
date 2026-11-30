@@ -1,6 +1,6 @@
 -- Called only in the release-package disposable transaction, after empty ACL proof.
 do $test$
-declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb;
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb; o2 uuid; ref2 text; paid2 timestamptz;
 begin
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b,c,d,excluded_admin,outside_member]) uid;
@@ -118,5 +118,32 @@ begin
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'reversed' then raise exception 'STUDIO_POOL_REVERSE';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'blocked' then raise exception 'PREMIUM_REALIZATION_TERMINAL';end if;
  execute 'reset role';
+ -- A later, independent purchase by the SAME referred buyer must qualify,
+ -- even when the original commission was reversed. Distinct PSP receipt,
+ -- full delivery and immutable realization are required again.
+ update public.studio_premium_direct_policy_candidate_v1 set enabled=true;
+ execute 'set local role service_role';
+ o2:=public.studio_premium_intent_candidate_v1(a,gen_random_uuid(),f,'fixture-terms');
+ ref2:=public.studio_premium_anchor_candidate_v1(o2,a,'123456789');
+ execute 'reset role';
+ paid2:=paid_at+interval '2 hours';
+ update public.studio_premium_orders_candidate_v1 set created_at=paid2-interval '1 hour' where id=o2;
+ execute 'set local role service_role';
+ if o2=o or ref2=ref then raise exception 'STUDIO_DIRECT_SECOND_ORDER_ID';end if;
+ if public.studio_premium_record_receipt_candidate_v1(o2,a,ref2,'123456789','1234567891',repeat('3',64),'BRL',1990,'confirmed',0,false,paid2) is distinct from 'confirmed' then raise exception 'STUDIO_DIRECT_SECOND_RECEIPT';end if;
+ if public.studio_premium_record_net_candidate_v1(o2,a,'123456789','1234567891',ref2,1990,1969,paid2,repeat('b',64),'mp-release:tamao-fixture.csv:1234567891') is distinct from 'recorded' then raise exception 'STUDIO_DIRECT_SECOND_NET';end if;
+ if public.studio_premium_direct_allocate_candidate_v1(o2)->>'state' is distinct from 'unavailable' then raise exception 'STUDIO_DIRECT_PREMATURE';end if;
+ if public.studio_extra_deliver_candidate_v1(o2,a) is distinct from 'delivered' then raise exception 'STUDIO_DIRECT_SECOND_DELIVERY';end if;
+ execute 'reset role';
+ update public.studio_premium_grants_candidate_v1 set delivered_at=paid2,expires_at=paid2+interval '30 days' where order_id=o2;
+ update public.studio_premium_events_candidate_v1 set created_at=paid2 where order_id=o2 and action='deliver';
+ execute 'set local role service_role';
+ if public.studio_premium_realize_candidate_v1(o2,a,'123456789','1234567891',ref2,1990,1969,paid2,repeat('b',64),'mp-release:tamao-fixture.csv:1234567891') is distinct from 'realized' then raise exception 'STUDIO_DIRECT_SECOND_REALIZATION';end if;
+ if public.studio_premium_direct_allocate_candidate_v1(o2)->>'state' is distinct from 'pending' or public.studio_premium_direct_allocate_candidate_v1(o2)->>'state' is distinct from 'replayed' then raise exception 'STUDIO_DIRECT_SECOND_AWARD';end if;
+ if (select count(*) from public.studio_premium_direct_awards_candidate_v1 where buyer_id=a and inviter_id=b and order_id in(o,o2))<>2 or not exists(select 1 from public.studio_premium_direct_awards_candidate_v1 where order_id=o2 and state='pending' and realized_net_cents=1969 and bonus_cents=39) then raise exception 'STUDIO_DIRECT_RECURRING';end if;
+ if not exists(select 1 from public.studio_premium_direct_awards_candidate_v1 where order_id=o and state='reversed') then raise exception 'STUDIO_DIRECT_FIRST_STAYS_REVERSED';end if;
+ execute 'reset role';
+ update public.studio_premium_direct_policy_candidate_v1 set enabled=false;
+ raise notice 'STUDIO_DIRECT_RECURRING_OK: same buyer, independent receipts, delivered service, no duplicate, first refund does not block later qualified purchase';
  raise notice 'STUDIO_PREMIUM_REALIZATION_CANDIDATE_OK: closed gate, exact owner, net, product delivery, full duration, fresh proof replay, immutable history after refund';
 end $test$;
