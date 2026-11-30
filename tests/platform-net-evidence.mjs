@@ -220,3 +220,22 @@ assert.equal(netFlags,1);assert.equal(netWrites,1);
 assert.deepEqual(await reconcileStudioNetCandidate(netArgs,{...netDeps,loadContext:async()=>netHistorical,getCsv:async()=>{throw Error('transport');}}),{state:'provider_unavailable'});
 assert.equal(netFlags,1);assert.equal(netWrites,1);
 console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound report, sanitized result, immutable hash conflict and retryable transport');
+
+ // Previously verified reports can become unsafe even with the same CSV hash:
+ // current PSP status, amount or identity may contradict the original evidence.
+ const verifiedHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(studio.reports[0].csv))),x=>x.toString(16).padStart(2,'0')).join('');
+ const validHistory={...netHistorical,receipt:{...netHistorical.receipt,recorded_report_sha256:verifiedHash}};
+ for(const patch of [
+  {transaction_amount_refunded:0.01},{collector_id:77777777},
+  {status:'charged_back',status_detail:'reimbursed'},
+  {transaction_details:{...studio.payments[0].transaction_details,net_received_amount:19.69}}
+ ]){
+  const before=netFlags;
+  const r=await reconcileStudioNetCandidate(netArgs,{...netDeps,loadContext:async()=>validHistory,providerGet:async()=>({...studio.payments[0],...patch})});
+  assert.deepEqual(r,{state:'review'});assert.equal(netFlags,before+1);assert.equal(netWrites,1);
+ }
+ const unrelated=studio.reports[0].csv.replace('123456789','555555555');
+ let remoteQueries=0;
+ const conflict=await readPlatformNetEvidence(studio.receipt,{...studioDeps,getCsv:async()=>unrelated,providerGet:async()=>{remoteQueries++;throw Error('unrelated payment read');}});
+ assert.equal(conflict.status,'requires_review');assert.equal(conflict.reason,'MP_RELEASE_PAYMENT_IDS_AMBIGUOUS');assert.equal(remoteQueries,0);
+ console.log('STUDIO_PREMIUM_NET_ADVERSE_RECHECK_OK: immutable report can coexist with adverse current payment, review stays durable, unrelated remote IDs never queried');
