@@ -32,7 +32,7 @@ assert.match(publishableKey,/^sb_publishable_[A-Za-z0-9_-]+$/,'publishable key p
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
-async function resilientFetch(url,init={},label='request'){
+async function resilientFetch(url,init={},label='request',expectedStatuses=[]){
   let lastError=null;
   for(let attempt=1;attempt<=4;attempt++){
     const controller=new AbortController();
@@ -43,7 +43,7 @@ async function resilientFetch(url,init={},label='request'){
         headers:{'Cache-Control':'no-cache',...(init.headers||{})},
         signal:controller.signal
       });
-      if(response.status>=500&&attempt<4){
+      if(response.status>=500&&attempt<4&&!expectedStatuses.includes(response.status)){
         lastError=new Error(label+' HTTP '+response.status);
         await sleep(400*attempt);
         continue;
@@ -119,6 +119,34 @@ const claimProbe=await resilientFetch(backendUrl+'/functions/v1/admin-auth',{
 const claimBody=await jsonBody(claimProbe,'admin-auth claim');
 assert.equal(claimProbe.status,401,'claim sem bearer token deve permanecer fechado');
 assert.equal(claimBody.error,'UNAUTHORIZED','claim precisa autenticar dentro do handler');
+
+// Official Studio endpoints must fail closed without a verified session.
+// A closed feature gate (503) or authenticated-only entry (401) is expected.
+// These probes never submit an order, document, real identity or PSP data.
+const studioReadiness={};
+for(const [slug,origin] of [
+  ['studio-premium-admin',ADMIN_ORIGIN],
+  ['studio-extra',CUSTOMER_ORIGIN],
+  ['studio-premium-checkout',CUSTOMER_ORIGIN]
+]){
+  const path=backendUrl+'/functions/v1/'+slug;
+  const init=allowedOrigin=>({
+    method:'POST',
+    headers:{'Content-Type':'application/json','apikey':publishableKey,'Origin':allowedOrigin},
+    body:'{}'
+  });
+  const denied=await resilientFetch(path,init('https://studio-probe.example.invalid'),slug+' origin denial');
+  assert.equal(denied.status,403,slug+' must reject untrusted origins');
+  assert.deepEqual(await jsonBody(denied,slug+' origin denial'),{error:'ORIGIN_NOT_ALLOWED'});
+  assert.notEqual(denied.headers.get('access-control-allow-origin'),'https://studio-probe.example.invalid');
+  const anonymous=await resilientFetch(path,init(origin),slug+' session boundary',[503]);
+  const body=await jsonBody(anonymous,slug+' session boundary');
+  assert.ok([401,503].includes(anonymous.status),slug+' must not authorize a request without a session');
+  assert.deepEqual(body,{error:anonymous.status===503?'UNAVAILABLE':'LOGIN_REQUIRED'});
+  assert.equal(anonymous.headers.get('access-control-allow-origin'),origin);
+  assert.equal(anonymous.headers.get('cache-control'),'private, no-store');
+  studioReadiness[slug]={originDenied:true,anonymousDenied:true,routeState:anonymous.status===503?'closed':'authentication_required'};
+}
 
 async function verifyPortal(role,cfg){
   const portal={
@@ -259,6 +287,7 @@ console.log(JSON.stringify({
   adminAuthPublicEntry:'CAPTCHA_REQUIRED',
   blockedAdminOrigins:['localhost','legacy-netlify'],
   adminClaimWithoutSession:'UNAUTHORIZED',
+  studioReadiness,
   allPortalsReady:allReady,
   commonSourceSha,
   expectedSourceSha:EXPECTED_SOURCE_SHA||null,
