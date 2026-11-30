@@ -276,5 +276,26 @@ studioContext.clear();pendingResolve({status:503,ok:false});
 await inflight;
 assert.doesNotMatch(studioContext.view(),/Nenhum valor foi confirmado/);
 workspace='billing';assert.equal(studioContext.view(),'');
+workspace='summary';studioRt.data.currentAdmin.admin_role='finance';mode='pending';
+const positive=studioContext.load(7);
+await Promise.resolve();await Promise.resolve();
+const to=new Date(),from=new Date(to.getTime()-7*86400000);
+const orders=Object.fromEntries(['orders','orderedGrossCents','confirmedOrders','confirmedGrossCents','historicalVerifiedNetCents','historicalRealizedNetCents','currentlyRealizedNetCents','blockedRealizedNetCents','reversedGrossCents','awaitingRelease','awaitingDelivery','awaitingCompletion','awaitingRecheck','reviewOrBlocked'].map(k=>[k,0]));
+const pool=Object.fromEntries(['sources','historicalMicrocents','pendingMicrocents','unallocatedMicrocents','reversedMicrocents','redeemableMicrocents','availableCents'].map(k=>[k,0]));
+const direct={awards:0,historicalCents:0,pendingCents:0,reversedCents:0,availableCents:0,policy:{configured:false,accrualEnabled:false,inviterBps:null,maturityDays:7,termsApproved:false}};
+const controls=Object.fromEntries(['checkout','delivery','net','realization','pool','redemption','directCommission'].map(k=>[k,false]));
+const dto={source:'studio_premium_admin_candidate_v1',readOnly:true,moneyMoved:false,periodBasis:'order_created_at',from:from.toISOString(),to:to.toISOString(),controls,orders,pool,direct,currency:'BRL',microcentsPerCent:1000000,notBankBalance:true};
+pendingResolve({status:200,ok:true,json:async()=>dto});
+await positive;
+assert.match(studioContext.view(),/Consulta confirmada pelo serviço oficial/);
+assert.match(studioContext.view(),/Receita realizada vigente/);
+assert.match(studioContext.view(),/Fundo coletivo pendente/);
+const invalid=studioContext.load(7);
+await Promise.resolve();await Promise.resolve();
+pendingResolve({status:200,ok:true,json:async()=>({...dto,moneyMoved:true})});
+await invalid;
+assert.doesNotMatch(studioContext.view(),/Receita realizada vigente/);
+assert.match(studioContext.view(),/Não foi possível confirmar os indicadores/);
+
 
 console.log('V1.191+918 passed: Finance workspaces, protected homologation, RBAC, focus, no payments on navigation, mobile layout.');
