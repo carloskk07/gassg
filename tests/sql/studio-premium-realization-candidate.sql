@@ -62,7 +62,15 @@ begin
  execute 'set local role service_role';
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'disabled' then raise exception 'STUDIO_POOL_GATE';end if;
  execute 'reset role';
- update public.studio_premium_controls_candidate_v1 set pool_enabled=true;
+ begin
+  update public.studio_premium_controls_candidate_v1 set pool_enabled=true;
+  raise exception 'UNEXPECTED_SUCCESS';
+ exception when check_violation then null;end;
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=true,pool_effective_after=clock_timestamp(),pool_terms_approved_at=clock_timestamp()-interval '1 second',pool_terms_reference='fixture-pool-terms';
+ execute 'set local role service_role';
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'outside_policy' then raise exception 'STUDIO_POOL_RETROACTIVE';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set pool_effective_after=paid_at-interval '3 days',pool_terms_approved_at=paid_at-interval '3 days';
  execute 'set local role service_role';
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'awaiting_close' then raise exception 'STUDIO_POOL_WINDOW';end if;
  execute 'reset role';
