@@ -274,7 +274,7 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  from:new Date(now-30*86400000).toISOString(),to:new Date(now).toISOString(),currency:'BRL',microcentsPerCent:1000000,notBankBalance:true,
  controls:{checkout:false,delivery:false,net:false,realization:false,pool:false,redemption:false,directCommission:false},
  orders:{orders:1,orderedGrossCents:1990,confirmedOrders:1,confirmedGrossCents:1990,historicalVerifiedNetCents:1970,historicalRealizedNetCents:1970,currentlyRealizedNetCents:1970,blockedRealizedNetCents:0,reversedGrossCents:0,awaitingRelease:0,awaitingDelivery:0,awaitingCompletion:0,awaitingRecheck:0,reviewOrBlocked:0},
- pool:{sources:1,historicalMicrocents:197000000,pendingMicrocents:197000000,unallocatedMicrocents:0,reversedMicrocents:0,redeemableMicrocents:0,availableCents:0}};
+ pool:{sources:1,historicalMicrocents:197000000,pendingMicrocents:197000000,unallocatedMicrocents:0,reversedMicrocents:0,redeemableMicrocents:0,availableCents:0},direct:{awards:1,historicalCents:39,pendingCents:39,reversedCents:0,availableCents:0,policy:{configured:true,accrualEnabled:false,inviterBps:200,maturityDays:7,termsApproved:true}}};
  let reads=0,authCalls=0;
  const deps={enabled:true,authenticate:async()=>{authCalls++;return {id:actor,is_anonymous:false,email_confirmed_at:new Date(now-1000).toISOString()};},quota:async id=>assert.equal(id,actor),loadSummary:async args=>{reads++;assert.deepEqual(args,{p_actor:actor,p_days:30});return summary;}};
  const req=(body={days:30},origin='https://admin.tamao.com.br',token='Bearer fixture.token')=>new Request('https://example.invalid/admin',{method:'POST',headers:{Origin:origin,Authorization:token,'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -291,6 +291,10 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  for(const bad of [
  {...summary,ownerId:actor},{...summary,orders:{...summary.orders,paymentId:'secret'}},
  {...summary,pool:{...summary.pool,availableCents:1}},
+ {...summary,direct:{...summary.direct,availableCents:1}},
+ {...summary,direct:{...summary.direct,pendingCents:40}},
+ {...summary,direct:{...summary.direct,policy:{...summary.direct.policy,inviterBps:501}}},
+ {...summary,direct:{...summary.direct,policy:{...summary.direct.policy,accrualEnabled:true,termsApproved:false}}},
  {...summary,pool:{...summary.pool,pendingMicrocents:197000001}},
  {...summary,orders:{...summary.orders,currentlyRealizedNetCents:1971}},
  {...summary,controls:{...summary.controls,redemption:true}},
