@@ -155,6 +155,7 @@ begin
  or (select count(*) from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin'='Studio Premium · indicação direta' and i->>'status'='reversed' and i->>'amountCents'='39')<>1
  or (select count(*) from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin'='Studio Premium · fundo coletivo' and i->>'status'='reversed')<>1
  or v_admin_summary->>'moneyMoved' is distinct from 'false' then raise exception 'STUDIO_MEMBER_STATEMENT';end if;
+ if jsonb_array_length(v_admin_summary->'items')<>3 then raise exception 'STUDIO_MEMBER_STATEMENT_DUPLICATE';end if;
  v_full_statement:=v_admin_summary;
  -- Page size one must preserve canonical ordering and expose no duplicate.
  for v_page in 1..3 loop
