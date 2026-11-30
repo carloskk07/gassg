@@ -5,10 +5,10 @@ begin;
 do $test$
 declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; o2 uuid; ref text; ref2 text; t text; fn regprocedure; paid_at timestamptz;
 begin
- foreach t in array array['studio_premium_receipt_anchors_candidate_v1','studio_premium_receipts_candidate_v1','studio_premium_receipt_events_candidate_v1'] loop
+ foreach t in array array['studio_premium_receipt_anchors_candidate_v1','studio_premium_receipts_candidate_v1','studio_premium_receipt_events_candidate_v1','studio_premium_issuance_claims_candidate_v1'] loop
   if not (select relrowsecurity from pg_class where oid=('public.'||t)::regclass) or has_table_privilege('anon','public.'||t,'SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('authenticated','public.'||t,'SELECT,INSERT,UPDATE,DELETE') then raise exception 'PREMIUM_RECEIPT_ACL';end if;
  end loop;
- for fn in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in ('studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1','studio_premium_context_candidate_v1') loop
+ for fn in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in ('studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1','studio_premium_context_candidate_v1','studio_premium_claim_issuance_candidate_v1') loop
   if has_function_privilege('anon',fn::oid,'EXECUTE') or has_function_privilege('authenticated',fn::oid,'EXECUTE') or not has_function_privilege('service_role',fn::oid,'EXECUTE') then raise exception 'PREMIUM_RECEIPT_RPC_ACL';end if;
  end loop;
  if has_table_privilege('service_role','public.studio_premium_receipt_anchors_candidate_v1','UPDATE') or has_table_privilege('service_role','public.studio_premium_receipt_events_candidate_v1','UPDATE,DELETE') then raise exception 'PREMIUM_RECEIPT_IMMUTABILITY';end if;
@@ -30,6 +30,10 @@ begin
  or public.studio_premium_context_candidate_v1(o,a)#>>'{receiptState}' is distinct from 'absent'
  or public.studio_premium_context_candidate_v1(o,a)#>>'{expected,providerPaymentId}' is not null
  then raise exception 'PREMIUM_CONTEXT_INTENT';end if;
+ if has_table_privilege('service_role','public.studio_premium_issuance_claims_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'PREMIUM_CLAIM_DIRECT_MUTATION';end if;
+ if public.studio_premium_claim_issuance_candidate_v1(o,b,'123456789')<>'unavailable' or public.studio_premium_claim_issuance_candidate_v1(o,a,'123456788')<>'unavailable' then raise exception 'PREMIUM_CLAIM_BINDING';end if;
+ if public.studio_premium_claim_issuance_candidate_v1(o,a,'123456789')<>'acquired' then raise exception 'PREMIUM_CLAIM_FIRST';end if;
+ if public.studio_premium_claim_issuance_candidate_v1(o,a,'123456789')<>'existing' or (select count(*) from public.studio_premium_issuance_claims_candidate_v1 where order_id=o)<>1 then raise exception 'PREMIUM_CLAIM_REPLAY';end if;
  paid_at:=clock_timestamp();
  -- No receipt, no active entitlement, even through the existing candidate RPC.
  begin perform public.studio_premium_apply_candidate_v1(o,a,'1234567890','fixture-no-receipt','deliver',1990);raise exception 'UNEXPECTED_SUCCESS';exception when raise_exception then if sqlerrm<>'PREMIUM_CONFIRMED_RECEIPT_REQUIRED' then raise;end if;end;
@@ -52,6 +56,8 @@ begin
  execute 'reset role';
  update public.studio_premium_controls_candidate_v1 set checkout_enabled=false,delivery_enabled=false;
  execute 'set local role service_role';
+ if public.studio_premium_claim_issuance_candidate_v1(o2,b,'123456789')<>'disabled' then raise exception 'PREMIUM_CLAIM_GATE';end if;
+ if public.studio_premium_claim_issuance_candidate_v1(o,a,'123456789')<>'existing' then raise exception 'PREMIUM_CLAIM_DURABLE';end if;
  -- A distinct contradictory observation after confirmation is a hold, not
  -- a refund. Exact old event replay is inert; the reconciliation adapter
  -- separately handles a newly observed pending state with a bound receipt.
