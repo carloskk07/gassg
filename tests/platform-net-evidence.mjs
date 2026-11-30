@@ -192,3 +192,31 @@ console.log('PASS: platform NET binds receiver, Orders, Pix, numeric Payments, r
  assert.equal(studioProof.status,'net_verified');assert.equal(studioProof.evidence.netCents,1970);assert.equal(studioCalls.length,1);
  assert.equal((await readPlatformNetEvidence({...studio.receipt,reversed:true},studioDeps)).status,'reversed');assert.equal(studioCalls.length,1);
  console.log('STUDIO_PREMIUM_NET_CANDIDATE_OK: canonical released report, exact approval, pinned payment and reference, BRL, no order alias or refunded funds');
+
+import {reconcileStudioNetCandidate} from '../supabase/functions/_shared/studio-premium-net-reconcile-candidate-v1.mjs';
+const netOwner='22222222-2222-4222-8222-222222222222';
+const netArgs={enabled:true,orderId:studio.receipt.resource_id,ownerId:netOwner};
+let netReads=0,netWrites=0,netFlags=0;
+const netAccount={verifiedPlatform:true,sellerId:studio.sellerId,token:'fixture-only'};
+const netContext={sellerId:studio.sellerId,receipt:studio.receipt};
+const netDeps={
+ loadContext:async args=>{assert.deepEqual(args,{p_order:netArgs.orderId,p_owner:netOwner});return netContext;},
+ verifyAccount:async()=>({kind:'verified',account:netAccount}),
+ providerGet:async(path,account)=>{assert.equal(account,netAccount);netReads++;return studioDeps.providerGet(path);},
+ getReports:async(query,account)=>{assert.equal(account,netAccount);return studioDeps.getReports(query);},
+ getCsv:async(name,account)=>{assert.equal(account,netAccount);return studioDeps.getCsv(name);},
+ record:async args=>{netWrites++;assert.equal(args.p_order,netArgs.orderId);assert.equal(args.p_owner,netOwner);assert.equal(args.p_net,1970);assert.match(args.p_report_sha,/^[a-f0-9]{64}$/);return 'recorded';},
+ flagReview:async()=>{netFlags++;return 'review';}
+};
+assert.deepEqual(await reconcileStudioNetCandidate({...netArgs,enabled:false}),{state:'disabled'});
+assert.deepEqual(await reconcileStudioNetCandidate(netArgs,{...netDeps,loadContext:async()=>null}),{state:'unavailable'});
+assert.deepEqual(await reconcileStudioNetCandidate(netArgs,{...netDeps,verifyAccount:async()=>({kind:'verified',account:{...netAccount,sellerId:'77777777'}})}),{state:'review'});
+assert.equal(netReads,0);assert.equal(netWrites,0);
+assert.deepEqual(await reconcileStudioNetCandidate(netArgs,netDeps),{state:'recorded'});
+assert.equal(netReads,1);assert.equal(netWrites,1);
+const netHistorical={...netContext,receipt:{...studio.receipt,recorded_evidence_reference:'mp-release:tamao-release-test.csv:123456789',recorded_report_sha256:'a'.repeat(64)}};
+assert.deepEqual(await reconcileStudioNetCandidate(netArgs,{...netDeps,loadContext:async()=>netHistorical}),{state:'review'});
+assert.equal(netFlags,1);assert.equal(netWrites,1);
+assert.deepEqual(await reconcileStudioNetCandidate(netArgs,{...netDeps,loadContext:async()=>netHistorical,getCsv:async()=>{throw Error('transport');}}),{state:'provider_unavailable'});
+assert.equal(netFlags,1);assert.equal(netWrites,1);
+console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound report, sanitized result, immutable hash conflict and retryable transport');
