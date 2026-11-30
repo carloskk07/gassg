@@ -231,4 +231,72 @@ assert.match(renderedLab,/Testar sem entrar em uma revenda/);
 assert.match(renderedLab,/TEST_ORDER_123456/);
 assert.doesNotMatch(renderedTriage+renderedLab,/indisponível.*diagnóstico no console/);
 
+// Studio summary uses the exact server DTO validator; no blind zero balances.
+const studioServer=read('supabase/functions/_shared/studio-premium-admin-api-candidate-v1.mjs');
+const validatorSource=studioServer.slice(studioServer.indexOf('const integer='),studioServer.indexOf('/** @param')).trim()
+ .replace('export function validateStudioPremiumAdminSummary(x,days){','function validateStudioPremiumAdminSummary(x,days){');
+assert.ok(src.includes(validatorSource.split('\n').map(l=>' '+l).join('\n')),'Studio browser and server DTO validation must stay aligned');
+assert.ok(src.includes("adminFinanceRenderPart('Studio Premium',()=>adminStudioPremiumView())"));
+assert.ok(extract('adminPurgeSensitiveReads').includes('adminRuntime.studioPremiumSummary=null'));
+assert.ok(extract('adminSignOut').includes('adminRuntime.studioPremiumSummary=null'));
+const studioId='12345678-1234-4123-8123-123456789012';
+const studioRt={section:'finance',session:{user:{id:studioId}},data:{currentAdmin:{admin_role:'finance'}}};
+const requestLog=[];
+let workspace='summary',mode='closed',pendingResolve;
+const studioContext=vm.createContext({
+ adminRuntime:studioRt,adminReady:()=>true,adminRoleCanSection:(_,role)=>['finance','superadmin'].includes(role),
+ adminFinanceWorkspaceCurrent:()=>workspace,adminAccessToken:async()=> 'test-token',render:()=>{},
+ CHAMA_BACKEND:{url:'https://example.invalid',publishableKey:'public-test'},
+ chamaFetch:async(url,init)=>{requestLog.push({url,init});if(mode==='pending')return new Promise(resolve=>{pendingResolve=resolve;});return {status:503,ok:false};},
+ esc:s=>String(s).replaceAll('<','&lt;'),adminMoney:n=>'R$ '+(n/100).toFixed(2),formatDateTime:v=>v
+});
+vm.runInContext(['adminStudioPremiumValidate','adminStudioPremiumActor','adminStudioPremiumClear','adminStudioPremiumState','adminStudioPremiumLoad','adminStudioPremiumView'].map(name=>{
+ const f=extract(name);return name==='adminStudioPremiumLoad'?'async '+f:f;
+}).join('\n')+'\nthis.view=adminStudioPremiumView;this.load=adminStudioPremiumLoad;this.clear=adminStudioPremiumClear;',studioContext);
+assert.match(studioContext.view(),/Receitas e benefícios do Studio/);
+assert.doesNotMatch(studioContext.view(),/R\$ 0,00/);
+assert.equal(requestLog.length,0);
+await studioContext.load(30);
+assert.match(studioContext.view(),/Nenhum valor foi confirmado/);
+assert.equal(requestLog.length,1);
+assert.equal(requestLog[0].url,'https://example.invalid/functions/v1/studio-premium-admin');
+assert.deepEqual(JSON.parse(requestLog[0].init.body),{days:30});
+assert.equal(requestLog[0].init.cache,'no-store');
+await studioContext.load(6);assert.equal(requestLog.length,1);
+studioRt.data.currentAdmin.admin_role='operations';
+assert.equal(studioContext.view(),'');
+await studioContext.load(30);assert.equal(requestLog.length,1);
+studioRt.data.currentAdmin.admin_role='superadmin';mode='pending';
+const inflight=studioContext.load(90);
+await new Promise(setImmediate);
+assert.equal(requestLog.length,2);
+studioRt.session={user:{id:'22345678-1234-4123-8123-123456789012'}};
+studioContext.clear();pendingResolve({status:503,ok:false});
+await inflight;
+assert.doesNotMatch(studioContext.view(),/Nenhum valor foi confirmado/);
+workspace='billing';assert.equal(studioContext.view(),'');
+workspace='summary';studioRt.data.currentAdmin.admin_role='finance';mode='pending';
+const positive=studioContext.load(7);
+await new Promise(setImmediate);
+assert.equal(requestLog.length,3,'Positive request must reach the transport before resolving');
+const studioTo=new Date(),studioFrom=new Date(studioTo.getTime()-7*86400000);
+const orders=Object.fromEntries(['orders','orderedGrossCents','confirmedOrders','confirmedGrossCents','historicalVerifiedNetCents','historicalRealizedNetCents','currentlyRealizedNetCents','blockedRealizedNetCents','reversedGrossCents','awaitingRelease','awaitingDelivery','awaitingCompletion','awaitingRecheck','reviewOrBlocked'].map(k=>[k,0]));
+const pool=Object.fromEntries(['sources','historicalMicrocents','pendingMicrocents','unallocatedMicrocents','reversedMicrocents','redeemableMicrocents','availableCents'].map(k=>[k,0]));
+const direct={awards:0,historicalCents:0,pendingCents:0,reversedCents:0,availableCents:0,policy:{configured:false,accrualEnabled:false,inviterBps:null,maturityDays:7,termsApproved:false}};
+const controls=Object.fromEntries(['checkout','delivery','net','realization','pool','redemption','directCommission'].map(k=>[k,false]));
+const dto={source:'studio_premium_admin_candidate_v1',readOnly:true,moneyMoved:false,periodBasis:'order_created_at',from:studioFrom.toISOString(),to:studioTo.toISOString(),controls,orders,pool,direct,currency:'BRL',microcentsPerCent:1000000,notBankBalance:true};
+pendingResolve({status:200,ok:true,json:async()=>dto});
+await positive;
+assert.match(studioContext.view(),/Consulta confirmada pelo serviço oficial/);
+assert.match(studioContext.view(),/Receita realizada vigente/);
+assert.match(studioContext.view(),/Fundo coletivo pendente/);
+const invalid=studioContext.load(7);
+await new Promise(setImmediate);
+assert.equal(requestLog.length,4,'Invalid-response request must reach the transport before resolving');
+pendingResolve({status:200,ok:true,json:async()=>({...dto,moneyMoved:true})});
+await invalid;
+assert.doesNotMatch(studioContext.view(),/Receita realizada vigente/);
+assert.match(studioContext.view(),/Não foi possível confirmar os indicadores/);
+
+
 console.log('V1.191+918 passed: Finance workspaces, protected homologation, RBAC, focus, no payments on navigation, mobile layout.');

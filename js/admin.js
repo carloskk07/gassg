@@ -419,6 +419,7 @@ async function adminSendLogin(email){
 }
 
 async function adminSignOut(){
+  adminRuntime.studioPremiumSummary=null;
   // Revoke every in-flight privileged read before the asynchronous sign-out.
   adminRuntime.refreshSeq++;
   adminRuntime.refreshPending=0;
@@ -684,6 +685,7 @@ function adminLoginFromUi(){
 
 
 function adminPurgeSensitiveReads(){
+  adminRuntime.studioPremiumSummary=null;
   adminRuntime.searchRequest=null;
   adminRuntime.searchPending=false;
   adminRuntime.searchQuery='';
@@ -4485,6 +4487,7 @@ function adminSetSection(section){
   const requested=allowed.includes(String(section||''))?String(section):'overview';
   const next=adminRoleCanSection(requested)?requested:adminFirstSectionForRole();
   adminRuntime.section=next;
+  if(next!=='finance')adminRuntime.studioPremiumSummary=null;
   if(next!=='finance')adminFinanceLabLiveCancelAutoCheck();
   if(['prospects','enablement','catalog','activations','discovery','incidents','audit','system'].includes(next))
     adminAdvancedNavOpen=true;
@@ -6123,6 +6126,109 @@ function adminFinanceManagementView(d){
       </div>
     </div>
   </section>`;
+}
+
+// Studio Premium: official read-only finance entry. No provider or payment actions.
+function adminStudioPremiumValidate(x,days){
+ const integer=x=>Number.isSafeInteger(x)&&x>=0;
+ const keys=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===k.length&&k.every(y=>Object.hasOwn(x,y));
+ const controls=['checkout','delivery','net','realization','pool','redemption','directCommission'];
+ const orders=['orders','orderedGrossCents','confirmedOrders','confirmedGrossCents','historicalVerifiedNetCents','historicalRealizedNetCents','currentlyRealizedNetCents','blockedRealizedNetCents','reversedGrossCents','awaitingRelease','awaitingDelivery','awaitingCompletion','awaitingRecheck','reviewOrBlocked'];
+ const pool=['sources','historicalMicrocents','pendingMicrocents','unallocatedMicrocents','reversedMicrocents','redeemableMicrocents','availableCents'];
+ const direct=['awards','historicalCents','pendingCents','reversedCents','availableCents','policy'];
+ const policy=['configured','accrualEnabled','inviterBps','maturityDays','termsApproved'];
+ function validateStudioPremiumAdminSummary(x,days){
+  if(!keys(x,['source','readOnly','moneyMoved','periodBasis','from','to','controls','orders','pool','direct','currency','microcentsPerCent','notBankBalance'])||
+  x.source!=='studio_premium_admin_candidate_v1'||x.readOnly!==true||x.moneyMoved!==false||x.notBankBalance!==true||
+  x.periodBasis!=='order_created_at'||x.currency!=='BRL'||x.microcentsPerCent!==1000000||
+  !keys(x.controls,controls)||!controls.every(k=>typeof x.controls[k]==='boolean')||x.controls.redemption||x.controls.directCommission||
+  !keys(x.orders,orders)||!orders.every(k=>integer(x.orders[k]))||!keys(x.pool,pool)||!pool.every(k=>integer(x.pool[k]))||!keys(x.direct,direct)||!direct.filter(k=>k!=='policy').every(k=>integer(x.direct[k]))||!keys(x.direct.policy,policy))return null;
+  const d=x.direct,q=d.policy;
+  if(typeof q.configured!=='boolean'||typeof q.accrualEnabled!=='boolean'||typeof q.termsApproved!=='boolean'||!integer(q.maturityDays)||q.maturityDays<7||q.maturityDays>60||q.configured!==(q.inviterBps!==null)||(q.configured&&(!integer(q.inviterBps)||q.inviterBps<1||q.inviterBps>500))||(q.accrualEnabled&&(!q.configured||!q.termsApproved)))return null;
+  if(d.awards>x.orders.orders||d.awards>d.historicalCents||(d.awards===0)!==(d.historicalCents===0)||d.pendingCents+d.reversedCents!==d.historicalCents||d.availableCents!==0||d.historicalCents>Math.floor(x.orders.historicalRealizedNetCents/20))return null;
+  const from=typeof x.from==='string'?Date.parse(x.from):NaN,to=typeof x.to==='string'?Date.parse(x.to):NaN;
+  if(!Number.isFinite(from)||!Number.isFinite(to)||to> Date.now()+300000||to-from<days*86400000-7200000||to-from>days*86400000+7200000)return null;
+  const o=x.orders,p=x.pool;
+  if(o.confirmedOrders>o.orders||o.confirmedGrossCents>o.orderedGrossCents||o.historicalVerifiedNetCents>o.orderedGrossCents||
+  o.historicalRealizedNetCents>o.historicalVerifiedNetCents||o.currentlyRealizedNetCents+o.blockedRealizedNetCents!==o.historicalRealizedNetCents||
+  o.reversedGrossCents>o.orderedGrossCents||o.awaitingRelease+o.awaitingDelivery+o.awaitingCompletion+o.awaitingRecheck+o.reviewOrBlocked>o.orders||
+  p.sources>o.orders||p.redeemableMicrocents!==0||p.availableCents!==0||p.pendingMicrocents+p.unallocatedMicrocents+p.reversedMicrocents!==p.historicalMicrocents)return null;
+  return x;
+ }
+ return validateStudioPremiumAdminSummary(x,days);
+}
+function adminStudioPremiumActor(){
+ const id=adminRuntime.session?.user?.id,role=adminRuntime.data?.currentAdmin?.admin_role;
+ return adminReady()&&adminRuntime.section==='finance'&&adminFinanceWorkspaceCurrent()==='summary'&&
+  ['finance','superadmin'].includes(role)&&adminRoleCanSection('finance',role)&&
+  typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)?{id,role}:null;
+}
+function adminStudioPremiumClear(){
+ adminRuntime.studioPremiumSummary=null;
+}
+function adminStudioPremiumState(){
+ const actor=adminStudioPremiumActor();
+ if(!actor){adminStudioPremiumClear();return null;}
+ let s=adminRuntime.studioPremiumSummary;
+ if(!s||s.id!==actor.id||s.role!==actor.role){
+  s={...actor,days:30,data:null,loading:false,error:'',checkedAt:0};
+  adminRuntime.studioPremiumSummary=s;
+ }
+ return s;
+}
+async function adminStudioPremiumLoad(days=30){
+ if(![7,30,90].includes(days))return;
+ const s=adminStudioPremiumState();if(!s||s.loading)return;
+ const current=()=>{const a=adminStudioPremiumActor();return adminRuntime.studioPremiumSummary===s&&a?.id===s.id&&a?.role===s.role;};
+ s.days=days;s.loading=true;s.data=null;s.error='';s.checkedAt=0;render();
+ try{
+  const token=await adminAccessToken();
+  if(!current())return;
+  const response=await globalThis.chamaFetch(CHAMA_BACKEND.url+'/functions/v1/studio-premium-admin',{
+   method:'POST',headers:{'Content-Type':'application/json','apikey':CHAMA_BACKEND.publishableKey,'Authorization':'Bearer '+token},
+   body:JSON.stringify({days}),cache:'no-store'
+  });
+  if(!current())return;
+  if(response.status===503){s.error='Consulta ainda indisponível. Nenhum valor foi confirmado.';return;}
+  if(response.status===401||response.status===403){s.error='A sessão não autorizou esta consulta.';return;}
+  if(!response.ok)throw Error('STUDIO_READ_FAILED');
+  const data=adminStudioPremiumValidate(await response.json(),days);
+  if(!current())return;
+  if(!data)throw Error('STUDIO_INVALID_SUMMARY');
+  s.data=data;s.checkedAt=Date.now();
+ }catch{if(current())s.error='Não foi possível confirmar os indicadores. Tente novamente.';}
+ finally{if(current()){s.loading=false;render();}}
+}
+function adminStudioPremiumView(){
+ const s=adminStudioPremiumState();if(!s)return '';
+ const money=n=>esc(adminMoney(n));
+ const count=n=>esc(new Intl.NumberFormat('pt-BR').format(n));
+ const micro=n=>esc(new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:8}).format(n/100000000));
+ const stat=(name,value,hint)=>'<div class="admin-managerial-stat"><small>'+name+'</small><strong>'+value+'</strong><span>'+hint+'</span></div>';
+ const row=(name,value)=>'<div class="admin-managerial-row"><strong>'+name+'</strong><strong>'+value+'</strong></div>';
+ const fresh=s.data&&Date.now()-s.checkedAt<=300000&&Date.now()>=s.checkedAt;
+ const x=fresh?s.data:null;
+ const controls=[['checkout','Checkout'],['delivery','Entrega'],['net','Conciliação do líquido'],['realization','Realização financeira'],['pool','Fundo coletivo'],['redemption','Resgates Studio'],['directCommission','Liberação de comissão direta']];
+ const periods=[7,30,90].map(d=>'<button type="button" class="secondary small '+(s.days===d?'active':'')+'" aria-pressed="'+(s.days===d)+'" '+(s.loading?'disabled':'')+' onclick="adminStudioPremiumLoad('+d+')">'+d+' dias</button>').join('');
+ let result='';
+ if(x){
+  const o=x.orders,p=x.pool,c=x.direct,q=c.policy;
+  result='<p class="tiny muted">Período dos pedidos: '+esc(formatDateTime(x.from))+' a '+esc(formatDateTime(x.to))+' · Consultado '+esc(formatDateTime(new Date(s.checkedAt).toISOString()))+'</p>'+
+   '<div class="admin-managerial-grid">'+
+   stat('Pedidos registrados',count(o.orders),'Não representa recebimento')+
+   stat('Pagamentos confirmados',money(o.confirmedGrossCents),'Valor bruto atualmente confirmado')+
+   stat('Líquido comprovado',money(o.historicalVerifiedNetCents),'Histórico de comprovações')+
+   stat('Receita realizada vigente',money(o.currentlyRealizedNetCents),'Serviço entregue e líquido conferido')+'</div>'+
+   '<div class="admin-managerial-details"><div class="card flat"><h3>Conferência de receitas</h3><div class="admin-managerial-rows">'+
+   row('Total de pedidos',money(o.orderedGrossCents))+row('Realização bloqueada',money(o.blockedRealizedNetCents))+row('Estornos brutos',money(o.reversedGrossCents))+row('Aguardando líquido',count(o.awaitingRelease))+row('Aguardando entrega',count(o.awaitingDelivery))+row('Período em andamento',count(o.awaitingCompletion))+row('Aguardando reconferência',count(o.awaitingRecheck))+row('Em revisão ou bloqueados',count(o.reviewOrBlocked))+'</div></div>'+
+   '<div class="card flat"><h3>Rede TAMÃO · Studio</h3><p class="tiny muted">Benefícios separados da receita e indisponíveis para resgate enquanto a liberação estiver bloqueada.</p><div class="admin-managerial-rows">'+
+   row('Fundo coletivo pendente',micro(p.pendingMicrocents))+row('Fundo sem beneficiários',micro(p.unallocatedMicrocents))+row('Fundo revertido',micro(p.reversedMicrocents))+row('Fundo disponível para saque',money(p.availableCents))+row('Comissões diretas históricas',money(c.historicalCents))+row('Comissões diretas pendentes',money(c.pendingCents))+row('Comissões diretas revertidas',money(c.reversedCents))+row('Comissões diretas resgatáveis',money(c.availableCents))+'</div>'+
+   '<p class="tiny muted">'+(q.configured?'Percentual configurado: '+esc(new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(q.inviterBps/100))+'%':'Percentual não definido')+' · '+(q.accrualEnabled?'Apuração habilitada':'Apuração desativada')+' · Prazo: '+count(q.maturityDays)+' dias · '+(q.termsApproved?'Termos registrados':'Termos pendentes')+'</p></div></div>'+
+   '<div class="card flat"><h3>Controles operacionais</h3><div class="admin-managerial-rows">'+controls.map(([k,label])=>row(label,x.controls[k]?'Habilitado':'Desativado')).join('')+'</div></div>';
+ }
+ const message=s.loading?'Conferindo indicadores…':s.error||(!x?(s.data?'Consulta anterior expirada. Atualize os indicadores.':'Selecione um período para consultar os indicadores reais.'):'Consulta confirmada pelo serviço oficial.');
+ return '<section class="section admin-finance-management" aria-label="Central financeira Studio Premium"><div class="section-head"><div><span class="section-kicker">STUDIO PREMIUM · CONTROLADORIA</span><h2>Receitas e benefícios do Studio</h2><p>Consulta somente leitura. Não representa saldo bancário e não inicia cobranças, repasses ou estornos.</p></div></div>'+
+  '<div class="admin-task-tabs" role="group" aria-label="Período dos pedidos">'+periods+'</div><p class="muted" role="status">'+esc(message)+'</p>'+result+'</section>';
 }
 
 /* V1.192 — source-aware daily finance triage; never approve, charge or settle from navigation. */
@@ -8721,6 +8827,7 @@ function adminSetFinanceWorkspace(workspace){
   if(!ADMIN_FINANCE_WORKSPACES.some(item=>item.id===key)
     ||(['lab','homologation','operator'].includes(key)&&adminCurrentRole()!=='superadmin'))return;
   adminRuntime.financeWorkspace=key;
+  if(key!=='summary')adminRuntime.studioPremiumSummary=null;
   adminFinanceLabLiveCancelAutoCheck();
   render();
   if(key==='expenses'&&adminExpenseAllowed()&&!adminExpenseState().data&&!adminExpenseState().pending)void adminExpenseLoad(0);
@@ -13063,6 +13170,7 @@ function adminPage(){
   const financeSummaryContent=(sectionActive('finance')&&financeSelection==='summary')?(`
     ${adminFinanceRenderPart('Resumo financeiro',()=>adminFinanceOverview(d))}
     ${adminFinanceRenderPart('Controle gerencial',()=>adminFinanceManagementView(d))}
+    ${adminFinanceRenderPart('Studio Premium',()=>adminStudioPremiumView())}
     ${adminFinanceRenderPart('Mapa da controladoria',()=>adminFinanceWorkflowDirectory())}
     ${adminFinanceRenderPart('Histórico financeiro',()=>adminFinanceHistoryView())}
     ${adminFinanceRenderPart('Financeiro por revenda',()=>adminMerchantFinanceView())}
