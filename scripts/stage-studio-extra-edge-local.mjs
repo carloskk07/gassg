@@ -14,3 +14,11 @@ fs.mkdirSync(dest);
 fs.copyFileSync('scripts/studio-extra-edge-candidate.ts',dest+'/index.ts');
 fs.appendFileSync(config,'\n[functions.studio-extra-candidate]\nverify_jwt = false\n');
 console.log('STUDIO_EXTRA_EDGE_STAGED_DISPOSABLE_ONLY');
+
+const checkoutDest='supabase/functions/studio-premium-checkout-candidate';
+assert.ok(!fs.existsSync(checkoutDest));
+assert.ok(!raw.includes('[functions.studio-premium-checkout-candidate]'));
+fs.mkdirSync(checkoutDest);
+fs.copyFileSync('scripts/studio-premium-checkout-edge-candidate.ts',checkoutDest+'/index.ts');
+fs.appendFileSync(config,'\n[functions.studio-premium-checkout-candidate]\nverify_jwt = false\n');
+console.log('STUDIO_PREMIUM_CHECKOUT_EDGE_STAGED_DISPOSABLE_ONLY');
