@@ -17,11 +17,12 @@ for(const phrase of [
  "adminOperatorFinanceView()",
  "new URL('admin-operator-transition.js',source)",
  "moduleUrl.search=source.search",
- "admin-finance-primary ${superadmin?'has-operator':''}",
+ "admin-finance-primary admin-finance-focus-primary",
  "['lab','homologation','operator'].includes(key)",
  "['lab','homologation','operator'].includes(selected)",
  "['lab','homologation','operator'].includes(item.id)",
- "['summary','homologation','billing','reconciliation','operator','expenses']"
+ "['summary','billing','reconciliation','expenses','homologation']",
+ "['policy','operator','lab']"
 ]){
  assert.ok(admin.includes(phrase),'Nova área de CNPJ não está isolada: '+phrase);
 }
