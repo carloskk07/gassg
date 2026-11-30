@@ -1191,6 +1191,8 @@ jobs:
         run: node tests/studio-premium-contract-v1.mjs
       - name: Studio Premium provider evidence candidate (read-only)
         run: node tests/studio-premium-provider-proof-v1.mjs
+      - name: Studio Premium candidate provider receipt reconciliation
+        run: node tests/studio-premium-reconcile-candidate-v1.mjs
       - name: Studio Premium extra projects private API candidate
         run: node tests/studio-extra-api-candidate-v1.mjs
       - name: Studio Premium extra project workspace candidate

@@ -118,7 +118,7 @@ begin
  if r.confirmed_at is not null and p_confirmed is not null and r.confirmed_at<>p_confirmed then raise exception 'PREMIUM_RECEIPT_DATE_CONFLICT';end if;
  v_state:=case
   when v_reversed=p_amount or r.state='revoked' or g.state='revoked' then 'revoked'
-  when v_reversed>0 or p_disputed or p_status in ('review_required','charged_back','cancelled','rejected') or r.state='held' or g.state='held' then 'held'
+  when v_reversed>0 or p_disputed or p_status in ('review_required','charged_back','cancelled','rejected') or r.state='held' or g.state='held' or (p_status='pending' and r.state='confirmed') then 'held'
   when p_status='confirmed' or r.state='confirmed' then 'confirmed'
   else 'pending' end;
  insert into public.studio_premium_receipts_candidate_v1(order_id,provider_payment_id,state,reversed_cents,confirmed_at,updated_at)

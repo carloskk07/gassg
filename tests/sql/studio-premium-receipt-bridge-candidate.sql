@@ -42,6 +42,13 @@ begin
  execute 'reset role';
  update public.studio_premium_controls_candidate_v1 set checkout_enabled=false,delivery_enabled=false;
  execute 'set local role service_role';
+ -- A distinct contradictory observation after confirmation is a hold, not
+ -- a refund. Exact old event replay is inert; the reconciliation adapter
+ -- separately handles a newly observed pending state with a bound receipt.
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('9',64),'BRL',1990,'pending',0,false,null)<>'replayed' then raise exception 'PREMIUM_OLD_PENDING_REPLAY';end if;
+ if not public.studio_premium_active_candidate_v1(a,'studio_extra_projects') then raise exception 'PREMIUM_OLD_PENDING_MUTATED';end if;
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('8',64),'BRL',1990,'pending',0,false,null)<>'held' then raise exception 'PREMIUM_CONTRADICTORY_PENDING';end if;
+ if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') or (select reversed_cents from public.studio_premium_receipts_candidate_v1 where order_id=o)<>0 then raise exception 'PREMIUM_CONTRADICTION_NOT_REFUND';end if;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('c',64),'BRL',1990,'review_required',100,false,paid_at)<>'held' then raise exception 'PREMIUM_RECEIPT_HOLD';end if;
  if public.studio_premium_active_candidate_v1(a,'studio_extra_projects') then raise exception 'PREMIUM_HOLD_ACCESS';end if;
  if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('d',64),'BRL',1990,'confirmed',0,false,paid_at)<>'held' then raise exception 'PREMIUM_STALE_CONFIRMATION';end if;
