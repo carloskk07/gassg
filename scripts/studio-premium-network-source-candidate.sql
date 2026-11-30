@@ -17,8 +17,10 @@ returns trigger language plpgsql security definer set search_path=pg_catalog as 
 declare r uuid;b uuid;v_inviter uuid;v_state text;v_now timestamptz:=clock_timestamp();
 begin
  -- Do not trust a caller-supplied timestamp as the upper attribution bound.
- select referrer_user_id into r from public.referrals where referred_user_id=new.owner_id and created_at<=least(new.created_at,v_now);
- select inviter_user_id into b from public.network_module_invite_bindings_v1_1041 where referred_user_id=new.owner_id and bound_at<=least(new.created_at,v_now);
+ -- Read both attribution systems in one MVCC snapshot.
+ select (select referrer_user_id from public.referrals where referred_user_id=new.owner_id and created_at<=least(new.created_at,v_now)),
+        (select inviter_user_id from public.network_module_invite_bindings_v1_1041 where referred_user_id=new.owner_id and bound_at<=least(new.created_at,v_now))
+ into r,b;
  v_inviter:=coalesce(r,b);
  if r is not null and b is not null and r<>b then v_state:='conflict';v_inviter:=null;
  elsif v_inviter is null then v_state:='unattributed';
