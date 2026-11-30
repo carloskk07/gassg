@@ -73,7 +73,8 @@ assert.ok([401,403,404].includes(unauthorized.status),'direct browser RPC denied
 const unauthorizedWrite=await http('/rest/v1/rpc/studio_extra_write_candidate_v1',{token:b.token,body:{p_owner:a.id,p_id:id,p_action:'delete',p_key:randomUUID(),p_expected:2,p_document:null}});
 assert.ok([401,403,404].includes(unauthorizedWrite.status),'direct browser write RPC denied');
 assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
-assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'b'.repeat(64),p_status:'refunded',p_reversed:1990}),'revoked');
+const {testExtraRealBrowser}=await import('./isolated-studio-extra-workspace-real-browser.mjs');
+await testExtraRealBrowser({base,anon,a,b,id,revoke:async()=>{assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'b'.repeat(64),p_status:'refunded',p_reversed:1990}),'revoked');}});
 assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'c'.repeat(64)}),'revoked');
 assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
 const preserved=await edge(a,{action:'list'});
