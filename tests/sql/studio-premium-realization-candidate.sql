@@ -144,6 +144,10 @@ begin
  if not exists(select 1 from public.studio_premium_direct_awards_candidate_v1 where order_id=o and state='reversed') then raise exception 'STUDIO_DIRECT_FIRST_STAYS_REVERSED';end if;
  execute 'reset role';
  update public.studio_premium_direct_policy_candidate_v1 set enabled=false;
+ execute 'set local role service_role';
+ v_admin_summary:=public.studio_premium_admin_summary_candidate_v1(excluded_admin,90);
+ if v_admin_summary#>>'{direct,awards}' is distinct from '2' or v_admin_summary#>>'{direct,historicalCents}' is distinct from '78' or v_admin_summary#>>'{direct,pendingCents}' is distinct from '39' or v_admin_summary#>>'{direct,reversedCents}' is distinct from '39' or v_admin_summary#>>'{direct,availableCents}' is distinct from '0' or v_admin_summary#>>'{direct,policy,accrualEnabled}' is distinct from 'false' or v_admin_summary#>>'{direct,policy,inviterBps}' is distinct from '200' then raise exception 'STUDIO_DIRECT_ADMIN_TOTALS';end if;
+ execute 'reset role';
  raise notice 'STUDIO_DIRECT_RECURRING_OK: same buyer, independent receipts, delivered service, no duplicate, first refund does not block later qualified purchase';
  raise notice 'STUDIO_PREMIUM_REALIZATION_CANDIDATE_OK: closed gate, exact owner, net, product delivery, full duration, fresh proof replay, immutable history after refund';
 end $test$;
