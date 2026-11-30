@@ -22,6 +22,10 @@ export async function runStudioCronCandidate({getEnv,client,providerGet,getRepor
   const rpc=async(name,args)=>{const {data,error}=await client.rpc(name,args);if(error)throw Error('STUDIO_CRON_RPC');return data;};
   // Fresh account proof once per invocation, no token in diagnostics.
   let verified;
+  // Bound extra provider pressure even when discovery nominates ten reports.
+  // A later cursor cycle can retry incomplete evidence, never mark it settled.
+  let providerCalls=0;
+  const budget=()=>{if(++providerCalls>12)throw Error('STUDIO_CRON_PROVIDER_BUDGET');};
   const account=async()=>verified??=await verifyPremiumPlatformAccount(getEnv,{fetchImpl});
   const same=a=>a?.verifiedPlatform===true&&a===verified?.account;
   const cycle=await runStudioReconcileCycleCandidate({enabled:true,phase:eligible[0].phase},{
@@ -35,9 +39,9 @@ export async function runStudioCronCandidate({getEnv,client,providerGet,getRepor
    allocateBenefits:a=>rpc('studio_premium_allocate_rechecked_candidate_v1',a),
    flagReview:a=>rpc('studio_premium_flag_net_review_candidate_v1',a),
    verifyAccount:account,
-   providerGet:(path,a)=>{if(!same(a)||!/^\/v1\/payments\/[1-9][0-9]{4,19}$/.test(path))throw Error('STUDIO_CRON_PAYMENT');return providerGet(path,a.token);},
-   getReports:(query,a)=>{if(!same(a))throw Error('STUDIO_CRON_ACCOUNT');return getReports(query,a.token);},
-   getCsv:(name,a)=>{if(!same(a)||!(/^[A-Za-z0-9][A-Za-z0-9._-]{7,140}\.csv$/).test(name))throw Error('STUDIO_CRON_CSV');return getCsv(name,a.token);}
+   providerGet:(path,a)=>{if(!same(a)||!/^\/v1\/payments\/[1-9][0-9]{4,19}$/.test(path))throw Error('STUDIO_CRON_PAYMENT');budget();return providerGet(path,a.token);},
+   getReports:(query,a)=>{if(!same(a))throw Error('STUDIO_CRON_ACCOUNT');budget();return getReports(query,a.token);},
+   getCsv:(name,a)=>{if(!same(a)||!(/^[A-Za-z0-9][A-Za-z0-9._-]{7,140}\.csv$/).test(name))throw Error('STUDIO_CRON_CSV');budget();return getCsv(name,a.token);}
   });
   return {source:base.source,...cycle};
  }catch{return unavailable();}
