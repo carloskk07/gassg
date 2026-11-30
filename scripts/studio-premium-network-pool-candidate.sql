@@ -70,7 +70,7 @@ begin
  end if;
  select coalesce(sum(equal_microcents+inviter_microcents),0) into v_allocated
  from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=p_order;
- if v_allocated<>case when v_count>0 then v_pool else 0 end or v_written<>least(v_count::bigint,v_pool) then
+ if v_allocated<>(case when v_count>0 then v_pool else 0 end) or v_written<>least(v_count::bigint,v_pool) then
   raise exception 'STUDIO_POOL_CONSERVATION';
  end if;
  return jsonb_build_object('state',case when v_count>0 then 'pending' else 'unallocated' end,'awards',v_written,'moneyMoved',false,'redemptionAuthorized',false);
