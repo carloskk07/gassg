@@ -92,11 +92,15 @@ assert.ok(admin.includes('<details class="admin-tech-details">')
   &&admin.includes('Pix de cobrança TAMÃO → revenda:'),
   'contratos e endpoints precisam permanecer disponíveis, porém recolhidos');
 
-assert.ok(admin.includes('<div class="admin-nav-group">Dia a dia</div>')
-  &&admin.includes('<div class="admin-nav-group">Negócio</div>')
-  &&admin.includes('<div class="admin-nav-group">Configuração</div>')
-  &&admin.includes('adminToggleAdvancedNav')
-  &&admin.includes('admin-sidebar-foot'),
+assert.ok(admin.includes("adminMenuButton('overview','Central de comando'") &&
+  admin.includes("adminBusinessNavGroupView('operations','Operações'") &&
+  admin.includes("adminBusinessNavGroupView('people','Pessoas e empresas'") &&
+  admin.includes("adminMenuButton('finance','Financeiro'") &&
+  admin.includes("adminBusinessNavGroupView('growth','Crescimento'") &&
+  admin.includes("adminBusinessNavGroupView('products','Produtos e serviços'") &&
+  admin.includes("adminBusinessNavGroupView('settings','Configurações'") &&
+  admin.includes('adminBusinessNavToggle') &&
+  admin.includes('admin-sidebar-foot'),
   'menu deve priorizar tarefas, preservar controles avançados e mostrar contexto da sessão');
 
 assert.ok(css.includes('/* TAMÃO V1.134 — Admin Command Center */')
