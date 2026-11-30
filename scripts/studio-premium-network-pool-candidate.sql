@@ -1,0 +1,72 @@
+-- Disposable Studio candidate only. Reuse the existing collective fund ledger,
+-- not a second wallet. Studio entries are pending/unallocated/reversed ONLY.
+-- Maturity, terms, redemption and public statement labeling are separate gates.
+alter table public.studio_premium_controls_candidate_v1 add column pool_enabled boolean not null default false;
+alter table public.network_fee_package_sources_v1_1030
+ drop constraint network_fee_package_sources_v1_1030_kind_check,
+ drop constraint network_fee_package_sources_v1_1030_check1;
+alter table public.network_fee_package_sources_v1_1030
+ add constraint network_fee_package_sources_v1_1030_kind_check
+ check(kind in ('merchant_prepaid_fee','mobility_prepaid_fee','ads_verified_view','ads_fixed_campaign','studio_premium')),
+ add constraint network_fee_package_sources_v1_1030_check1
+ check((kind='merchant_prepaid_fee' and merchant_id is not null and credit_entry_id is not null)
+ or (kind='mobility_prepaid_fee' and merchant_id is null and credit_entry_id is null)
+ or (kind in ('ads_verified_view','ads_fixed_campaign','studio_premium')
+ and buyer_user_id is not null and merchant_id is null and credit_entry_id is null and referrer_user_id is null)),
+ add constraint studio_premium_pool_no_redemption_candidate
+ check(kind<>'studio_premium' or (state in ('pending','unallocated','reversed') and matured_at is null));
+
+create function public.studio_premium_pool_allocate_candidate_v1(p_order uuid)
+returns jsonb language plpgsql security definer set search_path=pg_catalog as $pool$
+declare s jsonb; previous public.network_fee_package_sources_v1_1030%rowtype;
+ v_members uuid[]; v_count integer; v_pool bigint; v_share bigint; v_i integer; v_written integer:=0;
+ v_buyer uuid; v_close timestamptz; v_earned timestamptz;
+begin
+ if p_order is null then return jsonb_build_object('state','unavailable','moneyMoved',false);end if;
+ perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||p_order::text,0));
+ select * into previous from public.network_fee_package_sources_v1_1030 where kind='studio_premium' and source_id=p_order for update;
+ s:=public.studio_premium_network_source_candidate_v1(p_order);
+ if previous.source_id is not null then
+  if previous.state='reversed' then return jsonb_build_object('state','reversed','moneyMoved',false);end if;
+  -- Review/adverse evidence is terminal for this candidate allocation.
+  -- A disabled gate alone is not evidence of a refund.
+  if exists(select 1 from public.studio_premium_net_review_candidate_v1 where order_id=p_order)
+   or exists(select 1 from public.studio_premium_receipts_candidate_v1 where order_id=p_order and (state in ('held','revoked') or reversed_cents>0))
+   or exists(select 1 from public.studio_premium_grants_candidate_v1 where order_id=p_order and (state in ('held','revoked') or reversed_cents>0)) then
+   update public.network_fee_package_sources_v1_1030 set state='reversed',reversed_at=clock_timestamp()
+    where kind='studio_premium' and source_id=p_order;
+   return jsonb_build_object('state','reversed','moneyMoved',false);
+  end if;
+  return jsonb_build_object('state','replayed','moneyMoved',false);
+ end if;
+ if not exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and pool_enabled and realization_enabled and net_enabled) then
+  return jsonb_build_object('state','disabled','moneyMoved',false);
+ end if;
+ if s is null then return jsonb_build_object('state','unavailable','moneyMoved',false);end if;
+ if s->>'windowClosed' is distinct from 'true' then return jsonb_build_object('state','awaiting_close','moneyMoved',false);end if;
+ v_pool:=(s->>'poolMicrocents')::bigint;v_buyer:=(s->>'buyerId')::uuid;
+ v_close:=(s->>'closedAt')::timestamptz;v_earned:=(s->>'earnedAt')::timestamptz;
+ if v_pool<=0 or v_pool<>(s->>'realizedNetCents')::bigint*100000 then raise exception 'STUDIO_POOL_ECONOMICS';end if;
+ select array_agg(user_id order by user_id) into v_members from (
+  select distinct v.user_id from public.network_member_visits_v1_1030 v
+  join auth.users u on u.id=v.user_id and not u.is_anonymous and u.deleted_at is null
+  and (u.email_confirmed_at is not null or u.phone_confirmed_at is not null)
+  and (u.banned_until is null or u.banned_until<clock_timestamp())
+  where v.last_visit_at>v_close-interval '24 hours' and v.last_visit_at<=v_close
+  and v.user_id<>v_buyer and not exists(select 1 from public.platform_admins a where a.user_id=v.user_id and a.active)
+ ) members;
+ v_count:=coalesce(array_length(v_members,1),0);
+ insert into public.network_fee_package_sources_v1_1030(kind,source_id,buyer_user_id,merchant_id,credit_entry_id,gross_cents,net_cents,fee_credit_cents,pool_microcents,attributed_at,closed_at,receipt_reference,state,referrer_user_id)
+ values('studio_premium',p_order,v_buyer,null,null,(s->>'grossCents')::bigint,(s->>'realizedNetCents')::bigint,(s->>'grossCents')::bigint,v_pool,v_earned,v_close,s->>'receiptReference',case when v_count>0 then 'pending' else 'unallocated' end,null);
+ for v_i in 1..v_count loop
+  v_share:=v_pool/v_count+case when v_i<=mod(v_pool,v_count) then 1 else 0 end;
+  if v_share>0 then
+   insert into public.network_fee_package_awards_v1_1030(kind,source_id,user_id,equal_microcents,inviter_microcents)
+    values('studio_premium',p_order,v_members[v_i],v_share,0);
+   v_written:=v_written+1;
+  end if;
+ end loop;
+ return jsonb_build_object('state',case when v_count>0 then 'pending' else 'unallocated' end,'awards',v_written,'moneyMoved',false,'redemptionAuthorized',false);
+end $pool$;
+revoke all on function public.studio_premium_pool_allocate_candidate_v1(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.studio_premium_pool_allocate_candidate_v1(uuid) to service_role;
