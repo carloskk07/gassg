@@ -19,6 +19,10 @@ where u.email like 'tamao-buyer-%@example.com'
   and o.status='SETTLED'
   and o.financial_state='settled'
   and r.qualified_order_id=g.order_id
+  and o.referral_bps_snapshot=200
+  and not exists(select 1 from public.merchant_welcome_order_uses_v1_843 a where a.order_id=o.id)
+  and not exists(select 1 from public.clube_partner_coupon_order_uses_v1_846 a where a.order_id=o.id)
+  and exists(select 1 from public.platform_receivables p where p.order_id=o.id and p.benefit_fee_basis_cents_v1_843 is null)
 order by g.created_at desc limit 1;
 
 do $assert$
@@ -57,11 +61,20 @@ select (pg_catalog.jsonb_populate_record(
     'order_id',s.repeat_order_id,
     'created_at',clock_timestamp(),
     'updated_at',clock_timestamp(),
-    'daily_statement_id',null
+    'daily_statement_id',null,
+    'due_at',public.merchant_settlement_daily_due_at(o.settled_at)
   )
 )).*
 from public.platform_receivables p
-join recurring_v1153_seed s on s.first_order_id=p.order_id;
+join recurring_v1153_seed s on s.first_order_id=p.order_id
+join public.orders o on o.id=s.repeat_order_id;
+
+-- Due date is derived from the cloned settlement, not the original order.
+-- This is essential when the CI crosses midnight in America/Sao_Paulo.
+do $assert$
+begin
+ if not exists(select 1 from public.platform_receivables p join recurring_v1153_seed s on s.repeat_order_id=p.order_id join public.orders o on o.id=p.order_id where p.due_at=public.merchant_settlement_daily_due_at(o.settled_at)) then raise exception 'V1153_REPEAT_DUE_MISMATCH';end if;
+end $assert$;
 
 do $assert$
 declare
