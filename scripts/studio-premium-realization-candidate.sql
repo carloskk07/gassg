@@ -28,7 +28,7 @@ begin
  select o.id,f.price_cents,f.duration_days,r.provider_payment_id,r.state as receipt_state,
  r.confirmed_at,r.reversed_cents as receipt_reversed,g.state as grant_state,g.reversed_cents as grant_reversed,
  g.provider_payment_id as grant_payment,g.delivered_at,g.expires_at,n.net_cents,n.release_at,n.report_sha256,
- e.event_id,e.amount_cents,e.provider_payment_id as delivery_payment
+ e.event_id,e.amount_cents,e.provider_payment_id as delivery_payment,e.created_at as delivery_recorded_at
  into x from public.studio_premium_orders_candidate_v1 o
  join public.studio_premium_offers_candidate_v1 f on f.id=o.offer_id
  left join public.studio_premium_receipts_candidate_v1 r on r.order_id=o.id
@@ -45,6 +45,7 @@ begin
  or x.amount_cents is distinct from x.price_cents or x.confirmed_at is null
  or x.delivered_at is null or x.expires_at is null or x.delivered_at<x.confirmed_at
  or x.expires_at is distinct from x.delivered_at+make_interval(days=>x.duration_days)
+ or x.delivery_recorded_at is null or x.delivery_recorded_at<x.delivered_at or x.delivery_recorded_at>=x.expires_at
  or x.delivered_at>v_now then return 'review';end if;
  if x.expires_at>v_now then return 'awaiting_completion';end if;
  v_net:=public.studio_premium_record_net_candidate_v1(p_order,p_owner,p_seller,p_payment,p_reference,p_gross,p_net,p_release,p_report_sha,p_evidence_reference);
@@ -64,7 +65,10 @@ create function public.studio_premium_realization_status_candidate_v1(p_order uu
 returns text language sql stable security invoker set search_path=pg_catalog as $realize$
  select case when r.state in ('held','revoked') or g.state in ('held','revoked') or r.reversed_cents>0 or g.reversed_cents>0 then 'blocked'
  when v.order_id is not null then 'review'
- when z.order_id is not null and r.state='confirmed' and g.state='active' and n.net_cents=z.realized_net_cents and g.expires_at=z.service_completed_at and g.provider_payment_id=r.provider_payment_id and e.event_id is not null then 'realized'
+ when z.order_id is not null and r.state='confirmed' and g.state='active' and n.net_cents=z.realized_net_cents and g.expires_at=z.service_completed_at and g.provider_payment_id=r.provider_payment_id and n.provider_payment_id=r.provider_payment_id and e.event_id is not null
+ and e.provider_payment_id=r.provider_payment_id and e.amount_cents=f.price_cents
+ and g.delivered_at>=r.confirmed_at and g.expires_at=g.delivered_at+make_interval(days=>f.duration_days)
+ and e.created_at>=g.delivered_at and e.created_at<g.expires_at and g.expires_at<=z.realized_at then 'realized'
  when z.order_id is not null then 'review'
  when r.state is distinct from 'confirmed' or n.order_id is null then 'awaiting_release'
  when g.state is distinct from 'active' or e.event_id is null then 'awaiting_delivery'
