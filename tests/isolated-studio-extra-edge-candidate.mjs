@@ -42,6 +42,11 @@ assert.equal((await edge(null,{action:'list'})).status,401);
 assert.equal((await edge({token:'invalid-token'},{action:'list'})).status,401);
 assert.equal((await edge(a,{action:'list'},'https://evil.example')).status,403);
 const empty=await edge(a,{action:'list'});assert.equal(empty.status,200);assert.equal(empty.cache,'private, no-store');assert.deepEqual(empty.data.projects,[]);
+// Exercise the already deployed free Studio contract through the local Edge
+// before and after the Premium fixture; the candidate must not affect it.
+const freeEdge=(actor,body)=>http('/functions/v1/studio-private',{token:actor?.token,body,origin:'https://tamao.com.br'});
+const free=await freeEdge(a,{action:'create',requestId:randomUUID(),slug:'extra-free-ci-'+randomUUID().slice(0,12),document:doc});
+assert.equal(free.status,200);assert.equal(free.data.page.revision,1);
 const id=randomUUID(),create={action:'create',projectId:id,requestId:randomUUID(),document:doc};
 assert.equal((await edge(a,create)).status,403);
 const offer=randomUUID();
@@ -65,9 +70,19 @@ const saved=await edge(a,{action:'read',projectId:id});assert.equal(saved.status
 assert.equal(Object.hasOwn(saved.data.project,'owner_id'),false);
 const unauthorized=await http('/rest/v1/rpc/studio_extra_list_candidate_v1',{token:b.token,body:{p_owner:a.id}});
 assert.ok([401,403,404].includes(unauthorized.status),'direct browser RPC denied');
+const unauthorizedWrite=await http('/rest/v1/rpc/studio_extra_write_candidate_v1',{token:b.token,body:{p_owner:a.id,p_id:id,p_action:'delete',p_key:randomUUID(),p_expected:2,p_document:null}});
+assert.ok([401,403,404].includes(unauthorizedWrite.status),'direct browser write RPC denied');
+assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
 assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'b'.repeat(64),p_status:'refunded',p_reversed:1990}),'revoked');
 assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'c'.repeat(64)}),'revoked');
 assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
+const preserved=await edge(a,{action:'list'});
+assert.equal(preserved.status,200);assert.equal(preserved.data.projects.length,1);
+assert.equal(preserved.data.projects[0].id,id);
+const freeAfter=await freeEdge(a,{action:'mine'});
+assert.deepEqual(freeAfter.data.page,free.data.page);
+const freeSave=await freeEdge(a,{action:'save',documentId:free.data.page.id,requestId:randomUUID(),expectedRevision:1,document:{...doc,title:'Projeto gratuito preservado'}});
+assert.equal(freeSave.status,200);assert.equal(freeSave.data.page.revision,2);
 assert.equal((await edge(a,{...save('Bloqueado'),expectedRevision:2})).status,403);
 assert.equal((await edge(a,{...create,projectId:randomUUID(),requestId:randomUUID()})).status,403);
 const del={action:'delete',projectId:id,requestId:randomUUID(),expectedRevision:2,confirmDelete:true};
@@ -78,6 +93,6 @@ assert.deepEqual((await edge(a,del)).data.project,null);
 assert.equal((await edge(a,{action:'read',projectId:id})).status,404);
 assert.deepEqual((await edge(a,{action:'list'})).data.projects,[]);
 assert.equal(sql("select count(*) from public.studio_extra_projects_candidate_v1 where id="+q(id)+" and deleted and draft is null"),'1');
-console.log('STUDIO_EXTRA_REAL_EDGE_CANDIDATE_OK: real local Auth and gateway, private RPC ACL, receipt gate, concurrent revision, refund read-only, stale approval denied, delete replay');
+console.log('STUDIO_EXTRA_REAL_EDGE_CANDIDATE_OK: real local Auth and gateway, private RPC ACL, receipt gate, concurrent revision, refund read-only, stale approval denied, free project remains editable, direct write denied, delete replay');
 // Entire stack is destroyed by the always-run CI teardown. Financial test
 // records have restrictive FKs, so no production-style user cleanup here.
