@@ -24,6 +24,7 @@ Deno.serve(createStudioPremiumCheckoutHandler({
  authenticate:async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;},
  quota:async(owner:string)=>{await enforceApiQuota(admin,{userId:owner,actionName:"studio-premium-checkout-ci",limit:30,windowSeconds:60});},
  adapters:{
+  loadStatus:(args:Record<string,unknown>)=>rpc("studio_premium_checkout_status_candidate_v1",args),
   loadContext:(args:Record<string,unknown>)=>rpc("studio_premium_context_candidate_v1",args),
   verifyAccount:async()=>({kind:"verified",account:{verifiedPlatform:true,sellerId:"123456789",token:fixtureToken}}),
   claim:(args:Record<string,unknown>)=>rpc("studio_premium_claim_issuance_candidate_v1",args),
