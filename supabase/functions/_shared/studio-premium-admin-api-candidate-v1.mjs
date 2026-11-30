@@ -16,7 +16,7 @@ export function validateStudioPremiumAdminSummary(x,days){
  !keys(x.orders,orders)||!orders.every(k=>integer(x.orders[k]))||!keys(x.pool,pool)||!pool.every(k=>integer(x.pool[k]))||!keys(x.direct,direct)||!direct.filter(k=>k!=='policy').every(k=>integer(x.direct[k]))||!keys(x.direct.policy,policy))return null;
  const d=x.direct,q=d.policy;
  if(typeof q.configured!=='boolean'||typeof q.accrualEnabled!=='boolean'||typeof q.termsApproved!=='boolean'||!integer(q.maturityDays)||q.maturityDays<7||q.maturityDays>60||q.configured!==(q.inviterBps!==null)||(q.configured&&(!integer(q.inviterBps)||q.inviterBps<1||q.inviterBps>500))||(q.accrualEnabled&&(!q.configured||!q.termsApproved)))return null;
- if(d.awards>x.orders.orders||d.pendingCents+d.reversedCents!==d.historicalCents||d.availableCents!==0||d.historicalCents>Math.floor(x.orders.historicalRealizedNetCents/20))return null;
+ if(d.awards>x.orders.orders||d.awards>d.historicalCents||(d.awards===0)!==(d.historicalCents===0)||d.pendingCents+d.reversedCents!==d.historicalCents||d.availableCents!==0||d.historicalCents>Math.floor(x.orders.historicalRealizedNetCents/20))return null;
  const from=typeof x.from==='string'?Date.parse(x.from):NaN,to=typeof x.to==='string'?Date.parse(x.to):NaN;
  if(!Number.isFinite(from)||!Number.isFinite(to)||to> Date.now()+300000||to-from<days*86400000-7200000||to-from>days*86400000+7200000)return null;
  const o=x.orders,p=x.pool;
