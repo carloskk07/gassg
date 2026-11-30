@@ -10,6 +10,7 @@ const deps={currentAccount:()=>account,orderId,now:()=>clock,invoke:async(body,o
  if(mode==='lost')throw Error('timeout');
  if(mode==='invalid')return reply('payable',{pix:{...pix,grossCents:-1}});
  if(mode==='paid')return reply('not_payable');
+ if(['payment_confirmed','access_active','access_expired','held','reversed'].includes(mode))return reply(mode);
  return body.action==='request'?reply('recover'):reply('payable',{pix});
 }};
 const disabled=createPremiumCheckoutClient(deps);await assert.rejects(disabled.recover(),{code:'LOGIN_REQUIRED'});assert.equal(calls.length,0);
@@ -20,6 +21,9 @@ assert.deepEqual(c.getState().pix,pix);assert.equal(c.getState().attempted,true)
 await assert.rejects(c.request({confirmed:true}),{code:'RECOVER_ONLY'});
 clock+=60001;assert.equal(c.getState().pix,null);assert.equal(c.getState().state,'expired');
 clock-=60001;mode='paid';await c.recover();assert.equal(c.getState().state,'not_payable');assert.equal(c.getState().pix,null);
+for(const next of ['payment_confirmed','access_active','access_expired','held','reversed']){
+ mode=next;await c.recover();assert.equal(c.getState().state,next);assert.equal(c.getState().pix,null);await assert.rejects(c.request({confirmed:true}),{code:'RECOVER_ONLY'});
+}
 mode='invalid';await assert.rejects(c.recover(),{code:'UNAVAILABLE'});assert.equal(c.getState().pix,null);
 mode='delay';const inFlight=c.recover();account={id:b,verified:true};c.getState();release();await assert.rejects(inFlight,{code:'ACCOUNT_CHANGED'});assert.equal(c.getState().actor,b);assert.equal(c.getState().pix,null);
 mode='lost';await assert.rejects(c.request({confirmed:true}));assert.equal(c.getState().attempted,true);await assert.rejects(c.request({confirmed:true}),{code:'RECOVER_ONLY'});
