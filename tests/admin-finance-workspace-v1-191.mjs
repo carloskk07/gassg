@@ -44,7 +44,6 @@ const ctx=vm.createContext({
   adminExpenseLoad:async()=>{expenseLoads++;},
   adminFinanceLabReadinessFromUi:async()=>{},
   adminFinanceLabLiveReadinessFromUi:async()=>{liveLoads++;},
-  adminStudioPremiumClear:()=>{},
   adminFinanceLabLiveCancelAutoCheck:()=>{},
   adminFinanceLabLiveVisible:()=>false,
   requestAnimationFrame:fn=>fn(),document
@@ -238,8 +237,8 @@ const validatorSource=studioServer.slice(studioServer.indexOf('const integer='),
  .replace('export function validateStudioPremiumAdminSummary(x,days){','function validateStudioPremiumAdminSummary(x,days){');
 assert.ok(src.includes(validatorSource.split('\n').map(l=>' '+l).join('\n')),'Studio browser and server DTO validation must stay aligned');
 assert.ok(src.includes("adminFinanceRenderPart('Studio Premium',()=>adminStudioPremiumView())"));
-assert.ok(extract('adminPurgeSensitiveReads').includes('adminStudioPremiumClear()'));
-assert.ok(extract('adminSignOut').includes('adminStudioPremiumClear()'));
+assert.ok(extract('adminPurgeSensitiveReads').includes('adminRuntime.studioPremiumSummary=null'));
+assert.ok(extract('adminSignOut').includes('adminRuntime.studioPremiumSummary=null'));
 const studioId='12345678-1234-4123-8123-123456789012';
 const studioRt={section:'finance',session:{user:{id:studioId}},data:{currentAdmin:{admin_role:'finance'}}};
 const requestLog=[];
