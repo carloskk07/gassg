@@ -6,6 +6,7 @@ import {couponReleasedNetEvidence,parseReleasedMoneyCsv}
  from "../admin-ops/coupon-release-evidence.js";
 import {inspectReportSearch,discoverInvoiceReleaseReports} from "./report-search.js";
 import {reconcilePlatformReceipts} from "./platform-receipts.js";
+import {runStudioCronCandidate} from "../_shared/studio-premium-cron-adapter-candidate-v1.mjs";
 
 // V1.931: machine-only read/compare/register; NOT a new payment or coupon engine.
 // Existing invoice row lock and sponsor/partner funding guards remain authoritative.
@@ -424,6 +425,29 @@ Deno.serve(async req=>{
   }catch{platformNet={source:'platform_receipt_net_evidence',available:false,
     reason:'PLATFORM_NET_READBACK_UNAVAILABLE',moneyMoved:false,newChargesCreated:0};}
   if(platformInspect)return json({ok:true,readOnly:true,platformNet});
+  // Existing private cron authorization has already succeeded. Never run
+  // the Studio hook during inspection/recheck or from a public endpoint.
+  // Its explicit environment gates are checked before any Studio DB read.
+  const studioNet=await runStudioCronCandidate({
+   getEnv:(key:string)=>Deno.env.get(key),
+   client,
+   providerGet:async(path:string,verifiedToken:string)=>{
+    const response=await mercadoPagoFetch(path,{accessToken:verifiedToken,method:'GET',timeoutMs:8000});
+    if(!response.ok)throw Error('STUDIO_NET_PROVIDER_UNAVAILABLE');
+    return readMercadoPagoJson(response);
+   },
+   getReports:(invoice:any,verifiedToken:string)=>discoverInvoiceReleaseReports(invoice,async(path:string)=>{
+    const response=await mercadoPagoFetch(path,{accessToken:verifiedToken,method:'GET',timeoutMs:8000});
+    if(!response.ok)throw Error('STUDIO_NET_REPORT_SEARCH_UNAVAILABLE');
+    return readMercadoPagoJson(response);
+   }),
+   getCsv:async(name:string,verifiedToken:string)=>{
+    const response=await mercadoPagoFetch('/v1/account/release_report/'+encodeURIComponent(name),{
+     accessToken:verifiedToken,method:'GET',timeoutMs:8000});
+    if(!response.ok)throw Error('STUDIO_NET_CSV_UNAVAILABLE');
+    return limitedCsv(response);
+   }
+  });
   const {data:invoices,error:pendingError}=await client.rpc(
    "clube_coupon_net_auto_pending_v1_931",{p_limit:MAX_INVOICES});
   if(pendingError||!Array.isArray(invoices)||invoices.length>MAX_INVOICES)
@@ -461,7 +485,7 @@ Deno.serve(async req=>{
     }catch{/* Report list is required; never request under uncertain coverage. */}
    }
    return json({ok:true,checked:0,registered:0,review:0,waiting:0,
-     reportConfiguration,reportBackfill,providerReportQueue,platformNet});
+     reportConfiguration,reportBackfill,providerReportQueue,platformNet,studioNet});
   }
   const reports=await discoverReleaseReports(mpToken);
   // No POST to MP: a missing report may be a disabled account-wide schedule
@@ -519,7 +543,7 @@ Deno.serve(async req=>{
    else waiting++;
   }
   return json({ok:true,checked:invoices.length,registered,review,waiting,reportCorrelation,
-    reportConfiguration,reportBackfill,platformNet,
+    reportConfiguration,reportBackfill,platformNet,studioNet,
     providerReportQueue:{pendingAccountReports:reports.pending,
       failedAccountReports:reports.blocked,source:reports.source,
       coverageComplete:reports.complete,reason:reports.reason}});
