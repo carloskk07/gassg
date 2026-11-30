@@ -67,7 +67,7 @@ try{
  const fixture=days=>{const now=Date.now();return {source:'studio_premium_admin_candidate_v1',readOnly:true,moneyMoved:false,periodBasis:'order_created_at',from:new Date(now-days*86400000).toISOString(),to:new Date(now).toISOString(),currency:'BRL',microcentsPerCent:1000000,notBankBalance:true,
  controls:{checkout:false,delivery:false,net:false,realization:false,pool:false,redemption:false,directCommission:false},
  orders:{orders:1,orderedGrossCents:1990,confirmedOrders:1,confirmedGrossCents:1990,historicalVerifiedNetCents:1970,historicalRealizedNetCents:1970,currentlyRealizedNetCents:1970,blockedRealizedNetCents:0,reversedGrossCents:0,awaitingRelease:0,awaitingDelivery:0,awaitingCompletion:0,awaitingRecheck:0,reviewOrBlocked:0},
- pool:{sources:1,historicalMicrocents:197000000,pendingMicrocents:197000000,unallocatedMicrocents:0,reversedMicrocents:0,redeemableMicrocents:0,availableCents:0}};};
+ pool:{sources:1,historicalMicrocents:197000000,pendingMicrocents:197000000,unallocatedMicrocents:0,reversedMicrocents:0,redeemableMicrocents:0,availableCents:0},direct:{awards:1,historicalCents:39,pendingCents:39,reversedCents:0,availableCents:0,policy:{configured:true,accrualEnabled:false,inviterBps:200,maturityDays:7,termsApproved:true}}};};
  const invoke=async(body,id)=>{adminCalls.push({body,id});if(mode==='delay')await new Promise(ok=>resolve=ok);const data=fixture(body.days);if(mode==='invalid')data.pool.availableCents=1;return data;};
  const root=document.querySelector('#app');
  mountStudioPremiumAdmin(root,{enabled:false,currentAccount:()=>a,invoke});
@@ -80,6 +80,7 @@ try{
  globalThis.adminDispose=()=>admin.dispose();
  })()`);
  await ev('adminRefresh()');await wait('document.querySelector("#app").innerText.includes("19,70")');
+ assert.ok(await ev('document.querySelector("#app").innerText.includes("Comissões diretas pendentes")&&document.querySelector("#app").innerText.includes("0,39")&&document.querySelector("#app").innerText.includes("Resgate bloqueado")'));
  assert.equal(await ev('adminCalls[0].body.days'),30);
  assert.equal(await ev('adminCalls[0].id'),'10000000-0000-4000-8000-000000000001');
  for(const width of [320,390,1280]){await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});await wait('innerWidth==='+width);assert.ok(await ev('document.documentElement.scrollWidth<=innerWidth+1'),'admin overflow '+width);}
