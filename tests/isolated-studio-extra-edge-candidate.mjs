@@ -26,6 +26,23 @@ async function actor(){
  const login=await http('/auth/v1/token?grant_type=password',{body:{email,password}});assert.equal(login.status,200);
  return {id:created.data.id,token:login.data.access_token};
 }
+// Exercise the actual hosted entrypoints in the disposable gateway BEFORE
+// installing any candidate tables. Defaults must not depend on database state.
+for(const [slug,origin,body] of [
+ ['studio-premium-admin','https://admin.tamao.com.br',{days:30}],
+ ['studio-extra','https://tamao.com.br',{action:'list'}],
+ ['studio-premium-checkout','https://tamao.com.br',{action:'request',orderId:randomUUID()}]
+]){
+ const path='/functions/v1/'+slug;
+ const closed=await http(path,{origin,body});
+ assert.equal(closed.status,503,slug+' default closed');
+ assert.deepEqual(closed.data,{error:'UNAVAILABLE'});
+ assert.equal(closed.cache,'private, no-store');
+ assert.equal((await http(path,{origin:'https://evil.example',body})).status,403);
+ assert.equal((await http(path,{origin,method:'GET'})).status,405);
+ assert.equal((await http(path,{origin,method:'OPTIONS'})).status,204);
+}
+console.log('STUDIO_OFFICIAL_EDGE_CLOSED_OK: actual hosted entrypoints, no schema/provider access, origin and method checks');
 const doc={version:1,theme:'forest',title:'Projeto privado CI',subtitle:'',blocks:[]};
 const edge=(actor,body,origin='https://tamao.com.br')=>http('/functions/v1/studio-extra-candidate',{token:actor?.token,body,origin});
 assert.equal(sql("select to_regclass('public.studio_extra_projects_candidate_v1') is null"),'t');
