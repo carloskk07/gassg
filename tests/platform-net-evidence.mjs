@@ -329,6 +329,8 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  await assert.rejects(()=>runStudioReconcileCycleCandidate({enabled:true,phase:'net'},{...cycleDeps,loadPage:async()=>{throw Error('interruption');}}));
  assert.equal(cycleSaves,1);
  assert.equal((await runStudioReconcileCycleCandidate({enabled:true,phase:'net'},{...cycleDeps,finish:async()=> 'stale'})).state,'stale');
+ const allocationCycle=await runStudioReconcileCycleCandidate({enabled:true,phase:'allocation'},{...allocationDeps,claim:async()=>({state:'claimed',phase:'allocation',token:leaseToken,after:null}),loadPage:async p=>{assert.equal(p.p_phase,'allocation');return {phase:'allocation',enabled:true,items:[workRow],hasMore:false,nextCursor:null};},finish:async p=>{assert.equal(p.p_phase,'allocation');return 'saved';}});
+ assert.equal(allocationCycle.state,'completed');assert.equal(allocationCycle.counts.allocation_checked,1);assert.equal(allocationCycle.redemptionAuthorized,false);
  console.log('STUDIO_WORKER_BOUNDED_PAGE_OK: strict database page, no duplicate processing, aggregate-only diagnostics');
 
  // Studio Admin remains a default-disabled, strictly sanitized read-only route.
