@@ -52,6 +52,7 @@ export function platformReleasedNetEvidence({receipt,sellerId,order=null,payment
     p?.status!=='approved'||p?.status_detail!=='accredited'||p?.money_release_status!=='released'||
     !validDate(p?.money_release_date)||Date.parse(p.money_release_date)>nowMs+300000||
     !validDate(p?.date_approved)||Date.parse(p.date_approved)>nowMs+300000||
+    receipt.kind==='studio_premium'&&(Date.parse(p.date_approved)!==Date.parse(receipt.paid_at)||Date.parse(p.money_release_date)<Date.parse(receipt.paid_at)||Date.parse(p.money_release_date)>nowMs)||
     cents(p?.transaction_amount)!==receipt.gross_cents||
     cents(p?.transaction_details?.total_paid_amount)!==receipt.gross_cents||
     cents(p?.transaction_amount_refunded)!==0||!Array.isArray(p?.refunds)||p.refunds.length||
@@ -81,7 +82,8 @@ export function platformReleasedNetEvidence({receipt,sellerId,order=null,payment
    !verified.has(r.SOURCE_ID)||r.EXTERNAL_REFERENCE!==receipt.external_reference||
    r.CURRENCY&&r.CURRENCY!=='BRL'||releasedMoneyCents(r.GROSS_AMOUNT)!==receipt.gross_cents||
    releasedMoneyCents(r.NET_DEBIT_AMOUNT)!==0||net!==verified.get(r.SOURCE_ID)||
-   !validDate(r.DATE)||Date.parse(r.DATE)>nowMs+300000||Date.parse(r.DATE)<approvedAt.get(r.SOURCE_ID)-300000)
+   !validDate(r.DATE)||Date.parse(r.DATE)>nowMs+300000||Date.parse(r.DATE)<approvedAt.get(r.SOURCE_ID)-300000||
+   receipt.kind==='studio_premium'&&(r.CURRENCY!=='BRL'||Date.parse(r.DATE)<Date.parse(receipt.paid_at)||Date.parse(r.DATE)>nowMs))
    return empty('PLATFORM_RELEASE_VALUES_UNVERIFIED');
   const reference='mp-release:'+report.fileName+':'+r.SOURCE_ID;
   if(reference.length>240)return empty('PLATFORM_RELEASE_REFERENCE_TOO_LONG');
