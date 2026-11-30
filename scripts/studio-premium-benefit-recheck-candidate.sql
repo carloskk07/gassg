@@ -8,12 +8,12 @@ declare v_source jsonb; v_realization text; v_direct text:='not_allocated';v_poo
  a public.studio_premium_direct_awards_candidate_v1%rowtype;
  s public.network_fee_package_sources_v1_1030%rowtype;
  p public.studio_premium_direct_policy_candidate_v1%rowtype;
- v_now timestamptz;v_awards numeric;
+ v_now timestamptz;v_awards numeric;v_order_created timestamptz;
 begin
  if p_order is null or p_owner is null then return jsonb_build_object('state','unavailable','moneyMoved',false,'redemptionAuthorized',false);end if;
  perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||p_order::text,0));
- if not exists(select 1 from public.studio_premium_orders_candidate_v1 where id=p_order and owner_id=p_owner)
- then return jsonb_build_object('state','unavailable','moneyMoved',false,'redemptionAuthorized',false);end if;
+ select created_at into v_order_created from public.studio_premium_orders_candidate_v1 where id=p_order and owner_id=p_owner;
+ if not found then return jsonb_build_object('state','unavailable','moneyMoved',false,'redemptionAuthorized',false);end if;
  select * into a from public.studio_premium_direct_awards_candidate_v1 where order_id=p_order;
  select * into s from public.network_fee_package_sources_v1_1030 where kind='studio_premium' and source_id=p_order;
  if a.order_id is null and s.source_id is null then return jsonb_build_object('state','not_allocated','moneyMoved',false,'redemptionAuthorized',false);end if;
@@ -39,7 +39,7 @@ begin
       or a.realized_net_cents is distinct from (v_source->>'realizedNetCents')::integer
       or a.proof_reference is distinct from v_source->>'receiptReference' then 'review'
     when not p.enabled then 'policy_paused'
-    when p.terms_reference is distinct from a.terms_reference or p.inviter_bps is distinct from a.inviter_bps then 'policy_review'
+    when p.terms_reference is distinct from a.terms_reference or p.inviter_bps is distinct from a.inviter_bps or p.effective_after is null or p.terms_approved_at is null or v_order_created<p.effective_after or v_order_created<p.terms_approved_at then 'policy_review'
     when a.maturity_at>v_now then 'awaiting_maturity'
     else 'ready_for_release_review' end;
  end if;
