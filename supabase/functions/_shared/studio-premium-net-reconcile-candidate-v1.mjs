@@ -7,13 +7,15 @@ async function digest(s){
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 }
-export async function reconcileStudioNetCandidate({enabled,realizationEnabled=false,orderId,ownerId}={},deps={}){
+export async function reconcileStudioNetCandidate({enabled,realizationEnabled=false,benefitRecheckEnabled=false,orderId,ownerId}={},deps={}){
  if(enabled!==true)return result('disabled');
+ if(benefitRecheckEnabled===true&&realizationEnabled===true)return result('review');
  if(!uuid(orderId)||!uuid(ownerId))return result('review');
  const args={p_order:orderId,p_owner:ownerId};
  try{
   const context=await deps.loadContext(args),r=context?.receipt;
   if(!r||r.kind!=='studio_premium'||r.resource_id!==orderId||r.business_status!=='confirmed'||r.reversed!==false||r.external_reference!=='tamao-studio-premium-'+orderId.replaceAll('-','')||r.provider_order_id!==null||!Number.isSafeInteger(r.gross_cents)||r.gross_cents<1||!(/^[1-9][0-9]{4,19}$/).test(r.provider_payment_id||'')||!(/^[1-9][0-9]{3,19}$/).test(context.sellerId||''))return result('unavailable');
+  if(benefitRecheckEnabled===true&&(!/^[a-f0-9]{64}$/.test(r.recorded_report_sha256||'')||typeof r.recorded_evidence_reference!=='string'||!r.recorded_evidence_reference))return result('unavailable');
   const verified=await deps.verifyAccount();
   if(verified?.kind!=='verified'||verified.account?.verifiedPlatform!==true||verified.account.sellerId!==context.sellerId)return result('review');
   const account=verified.account;
@@ -28,6 +30,14 @@ export async function reconcileStudioNetCandidate({enabled,realizationEnabled=fa
    const e=read.evidence;
    const proof={...args,p_seller:account.sellerId,p_payment:e.providerPaymentId,p_reference:r.external_reference,p_gross:r.gross_cents,p_net:e.netCents,p_release:e.releaseDate,p_report_sha:await digest(e.reportCsv),p_evidence_reference:e.evidenceReference};
    const recorded=await deps.record(proof);
+   if(benefitRecheckEnabled===true){
+    if(recorded!=='replayed'||r.recorded_report_sha256!==proof.p_report_sha||r.recorded_evidence_reference!==proof.p_evidence_reference||typeof deps.recheckBenefits!=='function')return result(recorded==='blocked'?'blocked':'review');
+    const checked=await deps.recheckBenefits(proof);
+    if(!checked||checked.moneyMoved!==false||checked.redemptionAuthorized!==false)return result('review');
+    if(checked.state!=='proof_rechecked')return result(['blocked','disabled','review','unavailable','not_allocated'].includes(checked.state)?checked.state:'review');
+    if(!['not_allocated','reversed','review','policy_paused','policy_review','awaiting_maturity','ready_for_release_review'].includes(checked.direct)||!['not_allocated','reversed','review','unallocated','terms_required'].includes(checked.pool))return result('review');
+    return Object.freeze({state:'proof_rechecked',direct:checked.direct,pool:checked.pool,moneyMoved:false,redemptionAuthorized:false});
+   }
    // Only a successful fresh independent report + PSP observation can reach
    // the realization writer. Its transaction rechecks the SAME proof and
    // the product-specific delivered period under the canonical order lock.
