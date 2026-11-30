@@ -118,7 +118,7 @@ console.log('STUDIO_PREMIUM_PIX_RECOVERY_CANDIDATE_OK: GET only, owner and selle
 import {createStudioPremiumCheckoutHandler} from '../supabase/functions/_shared/studio-premium-checkout-api-candidate-v1.mjs';
 const user={id:expected.ownerId,is_anonymous:false,email_confirmed_at:new Date(Date.now()-1000).toISOString(),email:'verified-fixture@example.org'};
 let apiAuth=0,apiQuota=0;
-const apiOptions={enabled:true,readEnabled:true,checkoutEnabled:false,authenticate:async token=>{apiAuth++;return token==='fixture.jwt'?user:null;},quota:async owner=>{assert.equal(owner,user.id);apiQuota++;},adapters:recoverDeps};
+const apiOptions={enabled:true,readEnabled:true,checkoutEnabled:false,authenticate:async token=>{apiAuth++;return token==='fixture.jwt'?user:null;},quota:async owner=>{assert.equal(owner,user.id);apiQuota++;},adapters:{...recoverDeps,loadStatus:async args=>{assert.deepEqual(args,{p_order:expected.id,p_owner:expected.ownerId});return 'awaiting_payment';}}};
 const api=createStudioPremiumCheckoutHandler(apiOptions);
 const apiRequest=(body,headers={},method='POST')=>new Request('https://edge.example.invalid/checkout',{method,headers:{Origin:'https://tamao.com.br',Authorization:'Bearer fixture.jwt','Content-Type':'application/json',...headers},...(method==='POST'?{body:JSON.stringify(body)}:{})});
 const validBody={action:'recover',orderId:expected.id};
@@ -133,6 +133,14 @@ response=await api(apiRequest(validBody));assert.equal(response.status,200);asse
 assert.deepEqual(await response.json(),{source:'studio_premium_checkout_candidate_v1',state:'payable',pix:{copyPaste:code,expiresAt:expiry,grossCents:1990}});
 response=await api(apiRequest({action:'request',orderId:expected.id}));assert.deepEqual(await response.json(),{source:'studio_premium_checkout_candidate_v1',state:'disabled'});
 response=await createStudioPremiumCheckoutHandler({...apiOptions,authenticate:async()=>({...user,is_anonymous:true})})(apiRequest(validBody));assert.equal(response.status,401);
-response=await createStudioPremiumCheckoutHandler({...apiOptions,adapters:{...recoverDeps,loadContext:async()=>{throw Error('secret provider error');}}})(apiRequest(validBody));assert.equal(response.status,503);assert.deepEqual(await response.json(),{error:'UNAVAILABLE'});
+response=await createStudioPremiumCheckoutHandler({...apiOptions,adapters:{...apiOptions.adapters,loadContext:async()=>{throw Error('secret provider error');}}})(apiRequest(validBody));assert.equal(response.status,503);assert.deepEqual(await response.json(),{error:'UNAVAILABLE'});
 assert.equal(checkoutPosts.length,1);
 console.log('STUDIO_PREMIUM_AUTH_CHECKOUT_API_CANDIDATE_OK: trusted actor, strict request, no-store safe DTO, disabled issuance and sanitized errors');
+
+for(const state of ['payment_confirmed','access_active','access_expired','held','reversed','review']){
+ const statusApi=createStudioPremiumCheckoutHandler({...apiOptions,adapters:{loadStatus:async()=>state}});
+ const r=await statusApi(apiRequest(validBody));assert.equal(r.status,200);assert.deepEqual(await r.json(),{source:'studio_premium_checkout_candidate_v1',state});
+}
+const foreignStatus=await createStudioPremiumCheckoutHandler({...apiOptions,adapters:{loadStatus:async()=>null}})(apiRequest(validBody));
+assert.deepEqual(await foreignStatus.json(),{source:'studio_premium_checkout_candidate_v1',state:'review'});
+console.log('STUDIO_PREMIUM_STATUS_DTO_OK: confirmed receipt distinct from active grant, no QR after held or reversed, owner-scoped status');
