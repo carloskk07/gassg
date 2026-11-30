@@ -70,3 +70,29 @@ begin
 end $pool$;
 revoke all on function public.studio_premium_pool_allocate_candidate_v1(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.studio_premium_pool_allocate_candidate_v1(uuid) to service_role;
+
+-- Any adverse receipt/grant update or immutable net-review insertion reverses
+-- an already allocated Studio source in the SAME transaction. This runs even
+-- with all commercial gates closed. No worker polling gap, no new award.
+create function public.studio_premium_pool_adverse_guard_candidate_v1()
+returns trigger language plpgsql security definer set search_path=pg_catalog as $guard$
+begin
+ if tg_table_name<>'studio_premium_net_review_candidate_v1' then
+  if new.state not in ('held','revoked') and new.reversed_cents=0 then return new;end if;
+ end if;
+ perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||new.order_id::text,0));
+ update public.network_fee_package_sources_v1_1030
+ set state='reversed',reversed_at=clock_timestamp(),matured_at=null
+ where kind='studio_premium' and source_id=new.order_id and state<>'reversed';
+ return new;
+end $guard$;
+revoke all on function public.studio_premium_pool_adverse_guard_candidate_v1() from public,anon,authenticated,service_role;
+create trigger studio_premium_pool_receipt_adverse_candidate
+ after insert or update of state,reversed_cents on public.studio_premium_receipts_candidate_v1
+ for each row execute function public.studio_premium_pool_adverse_guard_candidate_v1();
+create trigger studio_premium_pool_grant_adverse_candidate
+ after insert or update of state,reversed_cents on public.studio_premium_grants_candidate_v1
+ for each row execute function public.studio_premium_pool_adverse_guard_candidate_v1();
+create trigger studio_premium_pool_net_review_candidate
+ after insert on public.studio_premium_net_review_candidate_v1
+ for each row execute function public.studio_premium_pool_adverse_guard_candidate_v1();
