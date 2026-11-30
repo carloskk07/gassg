@@ -79,6 +79,12 @@ try{
  await click('Salvar na conta');await wait('document.querySelector("#app").innerText.includes("Seus arquivos continuam acessíveis.")');
  assert.equal(await ev('document.querySelector("#app input").value'),'Rascunho local após estorno');
  await click('Exportar HTML');assert.ok((await ev('downloaded')).includes('Rascunho local após estorno'));
+ // Explicitly reopen the authoritative saved document after the rejected edit.
+ await ev('('+open+').click()');
+ await wait('document.querySelector("#app").innerText.includes("Versão 2 salva.")');
+ assert.equal(await ev('document.querySelector("#app input").value'),oldTitle);
+ await click('Exportar HTML');
+ assert.ok((await ev('downloaded')).includes('<title>'+oldTitle+'</title>'));
  await ev('switchAccount()');assert.equal(await ev('document.querySelector("#app input").value'),'');
  await click('Atualizar projetos');await wait('!document.querySelector("#app").innerText.includes("Processando")');
  assert.equal(await ev('document.querySelectorAll("#app .studio-model-option").length'),0);
