@@ -293,6 +293,8 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  {...summary,pool:{...summary.pool,availableCents:1}},
  {...summary,direct:{...summary.direct,availableCents:1}},
  {...summary,direct:{...summary.direct,pendingCents:40}},
+ {...summary,direct:{...summary.direct,awards:0}},
+ {...summary,direct:{...summary.direct,historicalCents:0,pendingCents:0}},
  {...summary,direct:{...summary.direct,policy:{...summary.direct.policy,inviterBps:501}}},
  {...summary,direct:{...summary.direct,policy:{...summary.direct.policy,accrualEnabled:true,termsApproved:false}}},
  {...summary,pool:{...summary.pool,pendingMicrocents:197000001}},
