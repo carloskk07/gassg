@@ -497,3 +497,6 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid #4cae80!important
  .admin-business-group-panel .admin-nav-item{width:100%;min-width:0;white-space:normal}
 }
 @media(max-width:380px){.admin-business-group-panel{grid-template-columns:minmax(0,1fr)}}
+
+.admin-business-group-tools{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex:none}
+.admin-business-attention{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#fff1d1;color:#805800;font-size:12px;font-weight:850}
