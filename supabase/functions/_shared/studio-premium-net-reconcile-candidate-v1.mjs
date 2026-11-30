@@ -7,7 +7,7 @@ async function digest(s){
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 }
-export async function reconcileStudioNetCandidate({enabled,orderId,ownerId}={},deps={}){
+export async function reconcileStudioNetCandidate({enabled,realizationEnabled=false,orderId,ownerId}={},deps={}){
  if(enabled!==true)return result('disabled');
  if(!uuid(orderId)||!uuid(ownerId))return result('review');
  const args={p_order:orderId,p_owner:ownerId};
@@ -26,7 +26,18 @@ export async function reconcileStudioNetCandidate({enabled,orderId,ownerId}={},d
   });
   if(read.status==='net_verified'){
    const e=read.evidence;
-   const recorded=await deps.record({...args,p_seller:account.sellerId,p_payment:e.providerPaymentId,p_reference:r.external_reference,p_gross:r.gross_cents,p_net:e.netCents,p_release:e.releaseDate,p_report_sha:await digest(e.reportCsv),p_evidence_reference:e.evidenceReference});
+   const proof={...args,p_seller:account.sellerId,p_payment:e.providerPaymentId,p_reference:r.external_reference,p_gross:r.gross_cents,p_net:e.netCents,p_release:e.releaseDate,p_report_sha:await digest(e.reportCsv),p_evidence_reference:e.evidenceReference};
+   const recorded=await deps.record(proof);
+   // Only a successful fresh independent report + PSP observation can reach
+   // the realization writer. Its transaction rechecks the SAME proof and
+   // the product-specific delivered period under the canonical order lock.
+   // The first net observation is not a historical recheck. A later pass
+   // must independently prove it again before realization is attempted.
+   if(realizationEnabled===true&&recorded==='replayed'&&r.recorded_report_sha256===proof.p_report_sha&&r.recorded_evidence_reference===proof.p_evidence_reference){
+    if(typeof deps.realize!=='function')return result('review');
+    const realized=await deps.realize(proof);
+    return result(['realized','replayed','awaiting_release','awaiting_delivery','awaiting_completion','blocked','review','disabled'].includes(realized)?realized:'review');
+   }
    return result(['recorded','replayed','blocked','review','disabled'].includes(recorded)?recorded:'review');
   }
   // Every contradictory re-observation of an existing verified receipt

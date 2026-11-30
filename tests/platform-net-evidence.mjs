@@ -239,3 +239,28 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  const conflict=await readPlatformNetEvidence(studio.receipt,{...studioDeps,getCsv:async()=>unrelated,providerGet:async()=>{remoteQueries++;throw Error('unrelated payment read');}});
  assert.equal(conflict.status,'requires_review');assert.equal(conflict.reason,'MP_RELEASE_PAYMENT_IDS_AMBIGUOUS');assert.equal(remoteQueries,0);
  console.log('STUDIO_PREMIUM_NET_ADVERSE_RECHECK_OK: immutable report can coexist with adverse current payment, review stays durable, unrelated remote IDs never queried');
+
+ // Realization is server gated and cannot use the initial receipt or a stale,
+ // unverified historical status. The exact rechecked proof is passed to SQL.
+ let realizationCalls=0,realizationRecords=0,lastProof=null;
+ const realizationDeps={...netDeps,
+  loadContext:async()=>validHistory,
+  record:async proof=>{realizationRecords++;lastProof=proof;return 'replayed';},
+  realize:async proof=>{assert.deepEqual(proof,lastProof);assert.equal(proof.p_report_sha,verifiedHash);realizationCalls++;return 'realized';}
+ };
+ assert.deepEqual(await reconcileStudioNetCandidate(netArgs,realizationDeps),{state:'replayed'});
+ assert.equal(realizationCalls,0);
+ const realizationArgs={...netArgs,realizationEnabled:true};
+ assert.deepEqual(await reconcileStudioNetCandidate(realizationArgs,{...realizationDeps,loadContext:async()=>netContext,record:async()=> 'recorded'}),{state:'recorded'});
+ assert.equal(realizationCalls,0);
+ assert.deepEqual(await reconcileStudioNetCandidate(realizationArgs,realizationDeps),{state:'realized'});
+ assert.equal(realizationCalls,1);assert.equal(realizationRecords,2);
+ for(const state of ['awaiting_completion','awaiting_delivery','blocked','review','disabled']){
+  assert.deepEqual(await reconcileStudioNetCandidate(realizationArgs,{...realizationDeps,realize:async()=>state}),{state});
+ }
+ assert.deepEqual(await reconcileStudioNetCandidate(realizationArgs,{...realizationDeps,record:async()=> 'review'}),{state:'review'});
+ assert.deepEqual(await reconcileStudioNetCandidate(realizationArgs,{...realizationDeps,getCsv:async()=>{throw Error('transport');}}),{state:'provider_unavailable'});
+ assert.equal(realizationCalls,1);
+ assert.deepEqual(await reconcileStudioNetCandidate(realizationArgs,{...realizationDeps,providerGet:async()=>({...studio.payments[0],transaction_amount_refunded:0.01})}),{state:'review'});
+ assert.equal(realizationCalls,1);
+ console.log('STUDIO_PREMIUM_REALIZATION_RECHECK_OK: independent gates, exact fresh proof, no initial observation or adverse/transport result can realize');

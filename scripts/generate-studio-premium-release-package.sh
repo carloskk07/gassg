@@ -21,6 +21,8 @@ trap 'rm -f "$file"' EXIT
  printf '\n'
  cat scripts/studio-premium-net-candidate.sql
  printf '\n'
+ cat scripts/studio-premium-realization-candidate.sql
+ printf '\n'
  cat scripts/studio-premium-release-backup-candidate.sql
 } > "$file"
 # Test exact bytes without persisting the migration or any fixture role.
@@ -33,6 +35,7 @@ begin
 end \$roles\$;
 \i $file
 \i tests/sql/studio-premium-release-package-candidate.sql
+\i tests/sql/studio-premium-realization-candidate.sql
 rollback;
 SQL
 mkdir -p test-results/studio-premium-release-package

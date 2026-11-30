@@ -1,0 +1,47 @@
+-- Called only in the release-package disposable transaction, after empty ACL proof.
+do $test$
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz;
+begin
+ insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
+ select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b]) uid;
+ insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days)
+ values(f,'studio_extra_projects','realization-fixture','fixture-terms',1990,30);
+ update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true,net_enabled=true;
+ execute 'set local role service_role';
+ o:=public.studio_premium_intent_candidate_v1(a,gen_random_uuid(),f,'fixture-terms');
+ ref:=public.studio_premium_anchor_candidate_v1(o,a,'123456789');
+ paid_at:=clock_timestamp();
+ if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'disabled' then raise exception 'PREMIUM_REALIZATION_GATE';end if;
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set realization_enabled=true;
+ -- Only a disposable fixture may simulate elapsed time. Backdate order before
+ -- recording confirmation; the actual writer never accepts caller time.
+ update public.studio_premium_orders_candidate_v1 set created_at=clock_timestamp()-interval '32 days' where id=o;
+ paid_at:=clock_timestamp()-interval '31 days';
+ execute 'set local role service_role';
+ if public.studio_premium_realize_candidate_v1(o,b,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'unavailable' then raise exception 'PREMIUM_REALIZATION_OWNER';end if;
+ if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'awaiting_release' then raise exception 'PREMIUM_REALIZATION_NO_RELEASE';end if;
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('1',64),'BRL',1990,'confirmed',0,false,paid_at) is distinct from 'confirmed' then raise exception 'PREMIUM_REALIZATION_RECEIPT';end if;
+ if public.studio_premium_record_net_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'recorded' then raise exception 'PREMIUM_REALIZATION_NET';end if;
+ if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'awaiting_delivery' then raise exception 'PREMIUM_REALIZATION_NO_DELIVERY';end if;
+ if public.studio_extra_deliver_candidate_v1(o,a) is distinct from 'delivered' then raise exception 'PREMIUM_REALIZATION_DELIVERY';end if;
+ if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'awaiting_completion' then raise exception 'PREMIUM_REALIZATION_PREMATURE';end if;
+ execute 'reset role';
+ update public.studio_premium_grants_candidate_v1 set delivered_at=paid_at,expires_at=paid_at+interval '30 days' where order_id=o;
+ completed:=paid_at+interval '30 days';
+ execute 'set local role service_role';
+ if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'review' then raise exception 'PREMIUM_REALIZATION_INCONSISTENT_DELIVERY_TIME';end if;
+ execute 'reset role';
+ -- Simulate the corresponding historical delivery event, only in rollback.
+ update public.studio_premium_events_candidate_v1 set created_at=paid_at where order_id=o and action='deliver';
+ execute 'set local role service_role';
+ if public.studio_premium_realization_status_candidate_v1(o,a) is distinct from 'awaiting_recheck' then raise exception 'PREMIUM_REALIZATION_NEEDS_RECHECK';end if;
+ if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'realized' then raise exception 'PREMIUM_REALIZATION_RECORD';end if;
+ if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'replayed' then raise exception 'PREMIUM_REALIZATION_REPLAY';end if;
+ if public.studio_premium_realization_status_candidate_v1(o,a) is distinct from 'realized' or public.studio_premium_realization_status_candidate_v1(o,b) is not null or (select count(*) from public.studio_premium_realization_candidate_v1 where order_id=o and realized_net_cents=1970 and service_completed_at=completed)<>1 then raise exception 'PREMIUM_REALIZATION_PROJECTION';end if;
+ if public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('2',64),'BRL',1990,'refunded',1990,false,paid_at) is distinct from 'revoked' then raise exception 'PREMIUM_REALIZATION_REFUND';end if;
+ if public.studio_premium_realization_status_candidate_v1(o,a) is distinct from 'blocked' or (select count(*) from public.studio_premium_realization_candidate_v1 where order_id=o)<>1 then raise exception 'PREMIUM_REALIZATION_HISTORY';end if;
+ if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'blocked' then raise exception 'PREMIUM_REALIZATION_TERMINAL';end if;
+ execute 'reset role';
+ raise notice 'STUDIO_PREMIUM_REALIZATION_CANDIDATE_OK: closed gate, exact owner, net, product delivery, full duration, fresh proof replay, immutable history after refund';
+end $test$;
