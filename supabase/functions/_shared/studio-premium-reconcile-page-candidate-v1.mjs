@@ -25,3 +25,18 @@ export async function runStudioReconcilePageCandidate({enabled=false,phase,after
  }
  return {...summary,nextCursor:page.nextCursor,hasMore:page.hasMore};
 }
+
+// Do not expose cursor or lease token in operational diagnostics.
+export async function runStudioReconcileCycleCandidate({enabled=false,phase}={},deps={}){
+ const report={phase:phases.includes(phase)?phase:null,state:'disabled',checked:0,counts:{},moneyMoved:false,redemptionAuthorized:false};
+ if(enabled!==true)return report;
+ if(!phases.includes(phase))throw Error('STUDIO_CYCLE_PHASE');
+ const lease=await deps.claim({p_phase:phase});
+ if(lease?.state==='disabled'||lease?.state==='busy')return {...report,state:lease.state};
+ if(lease?.state!=='claimed'||lease.phase!==phase||!uuid(lease.token)||(lease.after!==null&&!uuid(lease.after)))throw Error('STUDIO_CYCLE_LEASE');
+ // If the job crashes, let the lease expire; never advance incomplete work.
+ const page=await runStudioReconcilePageCandidate({enabled:true,phase,after:lease.after},deps);
+ if(!page.enabled)return report;
+ const saved=await deps.finish({p_phase:phase,p_token:lease.token,p_after:lease.after,p_next:page.nextCursor,p_more:page.hasMore});
+ return {...report,state:saved==='saved'?'completed':'stale',checked:page.checked,counts:page.counts};
+}
