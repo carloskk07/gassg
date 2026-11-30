@@ -1,6 +1,6 @@
 -- Called only in the release-package disposable transaction, after empty ACL proof.
 do $test$
-declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb; o2 uuid; ref2 text; paid2 timestamptz;
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb; v_full_statement jsonb; v_page_statement jsonb; v_page integer; o2 uuid; ref2 text; paid2 timestamptz;
 begin
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b,c,d,excluded_admin,outside_member]) uid;
@@ -155,6 +155,17 @@ begin
  or (select count(*) from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin'='Studio Premium · indicação direta' and i->>'status'='reversed' and i->>'amountCents'='39')<>1
  or (select count(*) from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin'='Studio Premium · fundo coletivo' and i->>'status'='reversed')<>1
  or v_admin_summary->>'moneyMoved' is distinct from 'false' then raise exception 'STUDIO_MEMBER_STATEMENT';end if;
+ v_full_statement:=v_admin_summary;
+ -- Page size one must preserve canonical ordering and expose no duplicate.
+ for v_page in 1..3 loop
+  v_page_statement:=public.network_member_benefit_statement_v1_1045(b,'rede',v_page,1);
+  if jsonb_array_length(v_page_statement->'items')<>1
+  or v_page_statement->'items'->0 is distinct from v_full_statement->'items'->(v_page-1)
+  or (v_page_statement->>'hasMore')::boolean is distinct from (v_page<3)
+  then raise exception 'STUDIO_MEMBER_STATEMENT_PAGINATION';end if;
+ end loop;
+ v_page_statement:=public.network_member_benefit_statement_v1_1045(b,'rede',4,1);
+ if jsonb_array_length(v_page_statement->'items')<>0 or v_page_statement->>'hasMore' is distinct from 'false' then raise exception 'STUDIO_MEMBER_STATEMENT_END';end if;
  v_admin_summary:=public.network_member_benefit_statement_v1_1045(a,'rede',1,25);
  if exists(select 1 from jsonb_array_elements(v_admin_summary->'items') i where i->>'origin' like 'Studio Premium%') then raise exception 'STUDIO_MEMBER_STATEMENT_OWNER_SCOPE';end if;
  v_admin_summary:=public.network_member_benefit_statement_v1_1045(b,'cashback',1,25);
