@@ -121,6 +121,9 @@ export async function readPlatformNetEvidence(receipt,{providerGet,getReports,ge
  }
  const ids=[...new Set(reports.flatMap(r=>parseReleasedMoneyCsv(r.csv).rows
   .filter(row=>row.EXTERNAL_REFERENCE===receipt.external_reference&&numericId(row.SOURCE_ID)).map(row=>row.SOURCE_ID)))];
+ // Studio has exactly one bound numeric payment; never fetch an unrelated
+ // ID nominated by a conflicting report, even to disprove its correlation.
+ if(receipt.kind==='studio_premium'&&ids.some(id=>id!==receipt.provider_payment_id))return {status:'requires_review',reason:'MP_RELEASE_PAYMENT_IDS_AMBIGUOUS',evidence:null};
  if(directPayment(receipt.kind)&&numericId(receipt.provider_payment_id)&&!ids.includes(receipt.provider_payment_id))
   ids.push(receipt.provider_payment_id);
  if(!ids.length)return {status:'awaiting_report',reason:'MP_RELEASE_NOT_FOUND',evidence:null};

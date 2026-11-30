@@ -169,7 +169,7 @@ console.log('PASS: platform NET binds receiver, Orders, Pix, numeric Payments, r
  // Studio is an independent direct Payments receipt, never an advertising
  // receipt or a merchant-owned order. It shares the existing CSV authority.
  const studio=copy(ads);
- studio.receipt={...studio.receipt,kind:'studio_premium',external_reference:'tamao-studio-premium-11111111111141118111111111111111',paid_at:payment.date_approved};
+ studio.receipt={...studio.receipt,kind:'studio_premium',business_status:'confirmed',external_reference:'tamao-studio-premium-11111111111141118111111111111111',paid_at:payment.date_approved};
  studio.payments[0].external_reference=studio.receipt.external_reference;
  studio.reports[0].csv=cols+'\n'+line(studio.receipt.external_reference);
  assert.equal(platformReleasedNetEvidence(studio).netCents,1970);
@@ -192,3 +192,50 @@ console.log('PASS: platform NET binds receiver, Orders, Pix, numeric Payments, r
  assert.equal(studioProof.status,'net_verified');assert.equal(studioProof.evidence.netCents,1970);assert.equal(studioCalls.length,1);
  assert.equal((await readPlatformNetEvidence({...studio.receipt,reversed:true},studioDeps)).status,'reversed');assert.equal(studioCalls.length,1);
  console.log('STUDIO_PREMIUM_NET_CANDIDATE_OK: canonical released report, exact approval, pinned payment and reference, BRL, no order alias or refunded funds');
+
+import {reconcileStudioNetCandidate} from '../supabase/functions/_shared/studio-premium-net-reconcile-candidate-v1.mjs';
+const netOwner='22222222-2222-4222-8222-222222222222';
+const netArgs={enabled:true,orderId:studio.receipt.resource_id,ownerId:netOwner};
+let netReads=0,netWrites=0,netFlags=0;
+const netAccount={verifiedPlatform:true,sellerId:studio.sellerId,token:'fixture-only'};
+const netContext={sellerId:studio.sellerId,receipt:studio.receipt};
+const netDeps={
+ loadContext:async args=>{assert.deepEqual(args,{p_order:netArgs.orderId,p_owner:netOwner});return netContext;},
+ verifyAccount:async()=>({kind:'verified',account:netAccount}),
+ providerGet:async(path,account)=>{assert.equal(account,netAccount);netReads++;return studioDeps.providerGet(path);},
+ getReports:async(query,account)=>{assert.equal(account,netAccount);return studioDeps.getReports(query);},
+ getCsv:async(name,account)=>{assert.equal(account,netAccount);return studioDeps.getCsv(name);},
+ record:async args=>{netWrites++;assert.equal(args.p_order,netArgs.orderId);assert.equal(args.p_owner,netOwner);assert.equal(args.p_net,1970);assert.match(args.p_report_sha,/^[a-f0-9]{64}$/);return 'recorded';},
+ flagReview:async()=>{netFlags++;return 'review';}
+};
+assert.deepEqual(await reconcileStudioNetCandidate({...netArgs,enabled:false}),{state:'disabled'});
+assert.deepEqual(await reconcileStudioNetCandidate(netArgs,{...netDeps,loadContext:async()=>null}),{state:'unavailable'});
+assert.deepEqual(await reconcileStudioNetCandidate(netArgs,{...netDeps,verifyAccount:async()=>({kind:'verified',account:{...netAccount,sellerId:'77777777'}})}),{state:'review'});
+assert.equal(netReads,0);assert.equal(netWrites,0);
+assert.deepEqual(await reconcileStudioNetCandidate(netArgs,netDeps),{state:'recorded'});
+assert.equal(netReads,1);assert.equal(netWrites,1);
+const netHistorical={...netContext,receipt:{...studio.receipt,recorded_evidence_reference:'mp-release:tamao-release-test.csv:123456789',recorded_report_sha256:'a'.repeat(64)}};
+assert.deepEqual(await reconcileStudioNetCandidate(netArgs,{...netDeps,loadContext:async()=>netHistorical}),{state:'review'});
+assert.equal(netFlags,1);assert.equal(netWrites,1);
+assert.deepEqual(await reconcileStudioNetCandidate(netArgs,{...netDeps,loadContext:async()=>netHistorical,getCsv:async()=>{throw Error('transport');}}),{state:'provider_unavailable'});
+assert.equal(netFlags,1);assert.equal(netWrites,1);
+console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound report, sanitized result, immutable hash conflict and retryable transport');
+
+ // Previously verified reports can become unsafe even with the same CSV hash:
+ // current PSP status, amount or identity may contradict the original evidence.
+ const verifiedHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(studio.reports[0].csv))),x=>x.toString(16).padStart(2,'0')).join('');
+ const validHistory={...netHistorical,receipt:{...netHistorical.receipt,recorded_report_sha256:verifiedHash}};
+ for(const patch of [
+  {transaction_amount_refunded:0.01},{collector_id:77777777},
+  {status:'charged_back',status_detail:'reimbursed'},
+  {transaction_details:{...studio.payments[0].transaction_details,net_received_amount:19.69}}
+ ]){
+  const before=netFlags;
+  const r=await reconcileStudioNetCandidate(netArgs,{...netDeps,loadContext:async()=>validHistory,providerGet:async()=>({...studio.payments[0],...patch})});
+  assert.deepEqual(r,{state:'review'});assert.equal(netFlags,before+1);assert.equal(netWrites,1);
+ }
+ const unrelated=studio.reports[0].csv.replace('123456789','555555555');
+ let remoteQueries=0;
+ const conflict=await readPlatformNetEvidence(studio.receipt,{...studioDeps,getCsv:async()=>unrelated,providerGet:async()=>{remoteQueries++;throw Error('unrelated payment read');}});
+ assert.equal(conflict.status,'requires_review');assert.equal(conflict.reason,'MP_RELEASE_PAYMENT_IDS_AMBIGUOUS');assert.equal(remoteQueries,0);
+ console.log('STUDIO_PREMIUM_NET_ADVERSE_RECHECK_OK: immutable report can coexist with adverse current payment, review stays durable, unrelated remote IDs never queried');

@@ -19,6 +19,8 @@ trap 'rm -f "$file"' EXIT
  printf '\n'
  cat scripts/studio-extra-projects-candidate.sql
  printf '\n'
+ cat scripts/studio-premium-net-candidate.sql
+ printf '\n'
  cat scripts/studio-premium-release-backup-candidate.sql
 } > "$file"
 # Test exact bytes without persisting the migration or any fixture role.
