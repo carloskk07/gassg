@@ -18,6 +18,7 @@ const fields=[
  ['Fundo sem beneficiários','pool','unallocatedMicrocents',microMoney,'Sem participação elegível na janela'],
  ['Fundo revertido','pool','reversedMicrocents',microMoney,'Histórico de reversões'],
  ['Disponível para saque','pool','availableCents',money,'Resgate do fundo Studio desativado'],
+ ['Comissões diretas acumuladas','direct','historicalCents',money,'Histórico bruto de benefícios, inclusive reversões'],
  ['Comissões diretas pendentes','direct','pendingCents',money,'Separadas do fundo coletivo'],
  ['Comissões diretas revertidas','direct','reversedCents',money,'Histórico de estornos e revisões'],
  ['Comissões diretas resgatáveis','direct','availableCents',money,'Resgate de comissão Studio desativado']
@@ -49,7 +50,7 @@ export function mountStudioPremiumAdmin(root,{enabled=false,currentAccount,invok
  const queueHeading=el('h3','Etapas de conferência'),queueList=el('dl'),queueValues=[];
  for(const [name,key] of queues){const dt=el('dt',name),dd=el('dd','—');dd.style.fontVariantNumeric='tabular-nums';queueList.append(dt,dd);queueValues.push({key,dd});}
  const gatesHeading=el('h3','Controles operacionais'),gates=el('ul'),gateValues=[];
- for(const [key,name] of Object.entries({checkout:'Checkout',delivery:'Entrega',net:'Conciliação do líquido',realization:'Realização financeira',pool:'Fundo coletivo',redemption:'Resgate Studio',directCommission:'Comissão direta Studio'})){const li=el('li',name+' —');gates.append(li);gateValues.push({key,name,li});}
+ for(const [key,name] of Object.entries({checkout:'Checkout',delivery:'Entrega',net:'Conciliação do líquido',realization:'Realização financeira',pool:'Fundo coletivo',redemption:'Resgate Studio',directCommission:'Liberação comercial da comissão direta Studio'})){const li=el('li',name+' —');gates.append(li);gateValues.push({key,name,li});}
  const directPolicy=el('p','','muted');directPolicy.setAttribute('role','status');
  output.append(grid,el('h3','Política de comissão direta'),directPolicy,queueHeading,queueList,gatesHeading,gates);
  section.append(heading,intro,controls,status,output);root.replaceChildren(section);
