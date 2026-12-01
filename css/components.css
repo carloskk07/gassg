@@ -525,3 +525,13 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid #4cae80!important
 .admin-overview-pulse .admin-exec-kpi:after{display:none}
 .admin-overview-pulse .section-head{flex-wrap:wrap}
 @media(max-width:420px){.admin-overview-pulse .admin-exec-grid{grid-template-columns:minmax(0,1fr)}.admin-overview-pulse .admin-exec-kpi{min-height:0;padding:12px}}
+
+/* Admin Business — people and companies, source-aware customer directory. */
+.admin-people-customers .section-head{flex-wrap:wrap}
+.admin-people-search{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.admin-people-search>div{flex:1 1 210px;min-width:0}
+.admin-people-search p{margin:5px 0 0;overflow-wrap:anywhere}
+.admin-people-search button{min-height:44px}
+.admin-people-customers .admin-entity-card{min-width:0;overflow-wrap:anywhere;text-align:left}
+.admin-people-customers .admin-entity-card>div{min-width:0}
+@media(max-width:420px){.admin-people-search button{width:100%}.admin-people-customers .admin-entity-grid{grid-template-columns:minmax(0,1fr)}.admin-people-customers .admin-entity-card{flex-wrap:wrap}}
