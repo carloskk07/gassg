@@ -27,7 +27,10 @@ const ctx=vm.createContext({
  esc:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
  String,Number,Array
 });
-vm.runInContext(src+'\nthis.model=adminLaunchWorklistModel;this.view=adminLaunchWorklist;',ctx);
+const blockerStart=js.indexOf('function adminSecurityBlockerLabel(');
+const blockerEnd=js.indexOf('function adminLaunchControl(',blockerStart);
+assert.ok(blockerStart>=0&&blockerEnd>blockerStart);
+vm.runInContext(js.slice(blockerStart,blockerEnd)+src+'\nthis.model=adminLaunchWorklistModel;this.view=adminLaunchWorklist;',ctx);
 
 const empty=ctx.model(null);
 assert.equal(empty.completed,0);
@@ -137,6 +140,19 @@ for(const incomplete of [{...eligible,securityBlockers:undefined},{...eligible,s
  assert.equal(ctx.model(incomplete).readyForAdminReview,false,'incomplete readiness must fail closed');
 }
 assert.match(ctx.view({launchReadiness:{...eligible,securityBlockers:undefined}}),/Bloqueios de segurança: não informado/);
+const blockedView=ctx.view({launchReadiness:{...waiting,securityBlockers:['live_portals_verification_required','<script>'] }});
+assert.match(blockedView,/Segurança primeiro: 2 bloqueio\(s\)/);
+assert.match(blockedView,/Portais oficiais sem verificação técnica recente e consistente/);
+assert.match(blockedView,/&lt;script&gt;/);
+assert.doesNotMatch(blockedView,/<script>/);
+assert.ok(blockedView.indexOf('Segurança primeiro')<blockedView.indexOf('admin-launch-worklist-steps'));
+assert.match(blockedView,/Próximo passo: conferir os bloqueios de segurança/);
+assert.match(blockedView,/Conferir segurança e sistema/);
+assert.doesNotMatch(blockedView,/Resolver próxima etapa/);
+assert.match(ctx.view({launchReadiness:{...waiting,securityBlockers:undefined}}),/Segurança ainda não confirmada/);
+assert.doesNotMatch(view,/Segurança primeiro|Segurança ainda não confirmada/);
+assert.doesNotMatch(blockedView,/onclick="adminSetOperationMode/);
+
 assert.match(ctx.view({launchReadiness:eligible}),/Requisitos comerciais comprovados/);
 assert.match(ctx.view({launchReadiness:eligible}),/aria-label="Revisar: Recebimento da revenda"/);
 assert.match(ctx.view({launchReadiness:eligible}),/Isso ainda não ativa vendas/);
