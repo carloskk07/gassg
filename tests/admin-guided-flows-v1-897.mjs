@@ -170,3 +170,39 @@ rep.adminPerform=async()=>{rep.adminRuntime.session={user:{id:uid(10)}};return {
 const notices=rep.notices.length;
 await rep.review(uid(1),'verify',uid(5));assert.equal(rep.notices.length,notices);
 console.log('Representation review: scoped target, owner, session, explicit server outcome and missing records validated.');
+
+
+// Explicit task URLs are navigation-only, consumed after authenticated RBAC.
+const linkSource=take('function adminConsumeTaskLink(){','function adminOpenTask(taskId){');
+const links={URL,adminRuntime:{taskLinkConsumed:false,actionPending:false},
+ location:{href:'https://admin.tamao.com.br/?admin=1&adminTask=partners-verification#admin'},
+ history:{state:{keep:true},replaceState:(state,unused,href)=>{links.cleaned=href;links.historyState=state;}},
+ ready:false,chosen:[],adminReady:()=>links.ready,
+ adminOpenTask:id=>{links.chosen.push(id);return id==='partners-verification';}};
+vm.createContext(links);
+vm.runInContext(linkSource+'\nthis.consume=adminConsumeTaskLink;',links);
+assert.equal(links.consume(),false);
+assert.equal(links.adminRuntime.taskLinkConsumed,false);
+assert.equal(links.chosen.length,0);
+links.ready=true;links.adminRuntime.actionPending=true;
+assert.equal(links.consume(),false);assert.equal(links.chosen.length,0);
+links.adminRuntime.actionPending=false;
+assert.equal(links.consume(),true);
+assert.equal(links.chosen[0],'partners-verification');
+assert.equal(links.cleaned,'https://admin.tamao.com.br/?admin=1#admin');
+assert.equal(links.historyState.keep,true);
+assert.equal(links.consume(),false);assert.equal(links.chosen.length,1);
+for(const query of ['adminTask=partners-verification&adminTask=finance-summary','adminTask=%3Cscript%3E','adminTask=','adminTask=finance-summary']){
+ links.adminRuntime.taskLinkConsumed=false;
+ links.location.href='https://admin.tamao.com.br/?admin=1&'+query+'#admin';
+ const count=links.chosen.length;
+ assert.equal(links.consume(),false);
+ if(query==='adminTask=finance-summary')assert.equal(links.chosen.length,count+1,'valid syntax still requires role allowlist');
+ else assert.equal(links.chosen.length,count,'invalid or ambiguous links must never navigate');
+ assert.equal(links.cleaned,'https://admin.tamao.com.br/?admin=1#admin');
+}
+assert.doesNotMatch(linkSource,/adminPerform|adminInvoke|fetch\(|confirm\(/);
+const summary=take('async function adminRefresh({silent=false}={}){','async function adminPerform(');
+assert.ok(summary.indexOf('adminRuntime.status=\'ready\'')<summary.indexOf('adminConsumeTaskLink()'));
+assert.ok(summary.indexOf('adminRuntime.lastSyncAt=new Date().toISOString()')<summary.indexOf('adminConsumeTaskLink()'));
+console.log('Admin task links: auth, RBAC, duplicate parameters, one-time navigation and URL cleanup verified.');
