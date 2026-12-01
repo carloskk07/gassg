@@ -140,3 +140,16 @@ put('admin-public-reason-closed-'+uuid,'duplicate');
 await ctx.publicStatus(uuid,'closed');
 assert.match(writes.pop().arg.resolutionNote,/duplicada/);
 console.log('V1.901 PASS: incident status/resolution, catalog reason allowlists and auto-code, lead closure and public support verifications.');
+
+
+// Catalog layout stays local to Admin and retains reason-based decisions.
+const catalogCss=read('css/components.css').split('/* Catalog decisions: keep')[1];
+assert.ok(catalogCss);
+assert.match(registry,/list-row admin-registry-category/);
+assert.match(registry,/list-row admin-registry-product/);
+assert.match(catalogCss,/\.admin-page :is\(\.admin-registry-product,\.admin-registry-category\)>\.order-actions>\.status-pill\{align-self:center;flex:none;white-space:nowrap\}/);
+assert.match(catalogCss,/min-height:44px/);
+assert.match(catalogCss,/@media\(max-width:820px\)/);
+assert.match(catalogCss,/flex-basis:100%/);
+assert.doesNotMatch(catalogCss,/display\s*:\s*none|visibility\s*:\s*hidden/);
+console.log('Catalog decision rows: intrinsic status pills, scoped alignment, responsive reason fields and preserved actions.');
