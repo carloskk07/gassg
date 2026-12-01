@@ -170,7 +170,8 @@ assert.doesNotMatch(closed,/<strong>LIVE<\/strong>/,
 const eligible=opCtx.renderStrip({...baseOps,launchReadiness:{
  operationMode:'LIVE',commerceEnabled:true,securityBlockers:[],unresolvedWarnings:[]
 }});
-assert.match(eligible,/COMÉRCIO HABILITADO/);
+assert.match(eligible,/CHAVE COMERCIAL HABILITADA/);
+assert.match(eligible,/MODO GLOBAL: PLATAFORMA ATIVA/);
 assert.doesNotMatch(eligible,/PEDIDOS NÃO HABILITADOS/);
 const unknown=opCtx.renderStrip({...baseOps,launchReadiness:{
  operationMode:'LIVE',securityBlockers:[],unresolvedWarnings:[]
