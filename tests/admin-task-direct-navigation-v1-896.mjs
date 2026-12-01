@@ -96,6 +96,60 @@ assert.ok(!ctx.choices().some(x=>x.section==='finance'||x.section==='partners'))
 assert.doesNotMatch(ctx.view(),/Publicidade — campanhas/);
 ctx.chosen='ads-campaigns';ctx.open();assert.equal(ctx.called.length,n);
 
+// Each canonical section must have an authorized shortcut; no role grants are added.
+const rolesStart=admin.indexOf('const ADMIN_SECTION_ROLES=');
+const rolesEnd=admin.indexOf('function adminFirstSectionForRole(',rolesStart);
+assert.ok(rolesStart>=0&&rolesEnd>rolesStart);
+let parityRole='superadmin',parityReady=true,opened=[];
+const parity={
+ adminRuntime:{section:'overview',financeWorkspace:'summary',taskLinkConsumed:false},
+ adminOrdersWorkspaceTab:'orders',adminPartnersWorkspaceTab:'queue',
+ adminGrowthWorkspaceTab:'acquisition',adminAdsWorkspaceTab:'campaigns',adminIndependentAdsPane:'campaigns',
+ adminCurrentRole:()=>parityRole,adminReady:()=>parityReady,
+ adminSectionMeta:s=>({title:s}),esc:s=>String(s).replaceAll('&','&amp;'),
+ adminSetSection:s=>{opened.push(s);parity.adminRuntime.section=s},
+ URL,location:{href:'https://admin.example.test/?admin=1#admin'},
+ history:{state:null,replaceState(_state,_title,href){parity.location.href=href}}
+};
+vm.createContext(parity);
+vm.runInContext(admin.slice(rolesStart,rolesEnd)+'\n'+taskSource+
+ '\nthis.roles=ADMIN_SECTION_ROLES;this.choices=adminTaskNavChoices;this.open=adminOpenTask;this.current=adminCurrentTaskFromState;this.consume=adminConsumeTaskLink;this.view=adminTaskNavView;',parity);
+const added=['overview','incidents','enablement','prospects','discovery','activations','audit'];
+for(const role of ['superadmin','readonly','operations','finance','support','compliance','anonymous']){
+ parityRole=role;
+ const choices=Array.from(parity.choices());
+ assert.equal(new Set(choices.map(t=>t.id)).size,choices.length,'unique task ids');
+ assert.deepEqual([...new Set(choices.map(t=>t.section))].sort(),
+  Object.entries(parity.roles).filter(([,roles])=>roles.has(role)).map(([section])=>section).sort(),
+  'authorized section parity for '+role);
+ for(const id of added){
+  const allowed=parity.roles[id].has(role);
+  const before=opened.length;
+  assert.equal(parity.open(id),allowed,'role-specific navigation '+role+' '+id);
+  assert.equal(opened.length,before+(allowed?1:0));
+  if(allowed)assert.equal(parity.current(),id,'current task reflects actual section');
+ }
+}
+parityRole='superadmin';
+assert.equal(parity.choices().length,28);
+for(const id of added){
+ parity.adminRuntime.taskLinkConsumed=false;
+ parity.location.href='https://admin.example.test/?admin=1&adminTask='+id+'#admin';
+ assert.equal(parity.consume(),true,'authorized deep link '+id);
+ assert.equal(parity.adminRuntime.section,id);
+ assert.equal(parity.location.href,'https://admin.example.test/?admin=1#admin');
+ assert.equal(parity.consume(),false,'links consumed only once');
+}
+parityRole='readonly';
+parity.adminRuntime.taskLinkConsumed=false;
+parity.location.href='https://admin.example.test/?admin=1&adminTask=discovery#admin';
+const blockedBefore=opened.length;
+assert.equal(parity.consume(),false,'unauthorized moderation link rejected');
+assert.equal(opened.length,blockedBefore);
+parityReady=false;
+assert.equal(parity.open('overview'),false,'unready session cannot navigate');
+console.log('Admin task parity: all 17 sections, 28 shortcuts, real RBAC, deep links and denied session checks.');
+
 const tabStart=admin.indexOf('function adminPartnersSetWorkspaceTab(');
 const tabEnd=admin.indexOf('// This selector navigates only',tabStart);
 assert.ok(tabStart>=0&&tabEnd>tabStart);
