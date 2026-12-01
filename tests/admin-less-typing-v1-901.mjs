@@ -12,7 +12,7 @@ const slice=(source,from,to)=>{
 };
 const incident=slice(admin,'function adminIncidentSeverityLabel(', 'function adminIncidentDuration(');
 const registry=slice(admin,'const ADMIN_REGISTRY_REASON_OPTIONS=', 'function adminCommercialPolicySection(')+
- slice(admin,'async function adminCreateProductCategory(', 'function adminPolicyFieldBps(');
+ slice(admin,'function adminFilterRegistry(){', 'function adminPolicyFieldBps(');
 const intake=slice(acq,'function adminLeadActionButtons(', 'function adminLeadCampaignRows(');
 for(const [name,src] of Object.entries({incident,registry,intake}))
  assert.doesNotMatch(src,/\bprompt\s*\(/,'No typing modal in '+name);
@@ -66,6 +66,29 @@ assert.match(regView,/registry-category-reason-bebidas/);
 assert.match(regView,/registry-product-reason-SODA2L/);
 assert.match(regView,/registry-category-reason/);
 assert.match(regView,/registry-product-reason/);
+assert.match(ctx.registryView({}),/Catálogo ainda não confirmado/);
+assert.doesNotMatch(ctx.registryView({}),/Cadastrar produto/);
+assert.match(ctx.registryView({productRegistry:{categories:[],products:[]}}),/Nenhum produto geral cadastrado/);
+assert.match(regView,/registry-state-filter/);
+assert.match(regView,/data-product-state="paused"/);
+assert.match(regView,/0 ativos • 1 pausados/);
+assert.ok(regView.indexOf('Produtos gerais •')<regView.indexOf('<summary>Cadastrar categoria ou produto</summary>'));
+assert.match(regView,/Cadastro ativo não significa oferta, preço ou estoque disponível/);
+const filterRows=[
+ {dataset:{productSearch:'Água mineral',productCategory:'bebidas',productState:'active'},hidden:false},
+ {dataset:{productSearch:'Água com gás',productCategory:'bebidas',productState:'paused'},hidden:false},
+ {dataset:{productSearch:'Carvão',productCategory:'outros',productState:'active'},hidden:false}
+];
+document.querySelectorAll=selector=>{assert.equal(selector,'.admin-registry-product');return filterRows;};
+put('registry-search','agua');put('registry-category-filter','bebidas');put('registry-state-filter','paused');
+put('registry-visible-count','',{textContent:''});
+ctx.adminFilterRegistry();
+assert.deepEqual(filterRows.map(x=>x.hidden),[true,false,true]);
+assert.equal(inputs.get('registry-visible-count').textContent,'1');
+put('registry-search','');put('registry-category-filter','');put('registry-state-filter','');
+ctx.adminFilterRegistry();
+assert.deepEqual(filterRows.map(x=>x.hidden),[false,false,false]);
+assert.equal(inputs.get('registry-visible-count').textContent,'3');
 put('registry-product-name','Água 20 L');
 put('registry-product-code','',{dataset:{}});
 ctx.registryCode('registry-product-name','registry-product-code','product');
