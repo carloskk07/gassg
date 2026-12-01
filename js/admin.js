@@ -3229,7 +3229,17 @@ function adminDiscoveryView(){
     '</div><button class="secondary small" type="button" onclick="adminDiscoveryLoad()"'+
       (d.pending?' disabled':'')+'>Atualizar fila</button></div>'+
     '<p class="tiny muted">Confira a veracidade do anúncio e as obrigações aplicáveis antes de aprovar. Fotos públicas não substituem documentação.</p>'+
-    readinessCard+cityControls+content+'<section class="card flat" style="margin-top:20px;padding:18px"><h3>Publicações e pausas</h3><p class="tiny muted">Até 100 anúncios recentes. A decisão exige justificativa e continua auditada no banco.</p>'+liveCards+'</section><section class="card flat" style="margin-top:20px;padding:18px"><h3>Denúncias de anúncios</h3>'+reportCards+'</section></section>';
+    '<div class="merchant-kpis" aria-label="Registros consultados de moderação">'+
+      '<div class="kpi"><span class="label">Denúncias abertas</span><strong>'+(d.status==='ready'?d.reports.length:'—')+'</strong><small>Até 50 registros</small></div>'+
+      '<div class="kpi"><span class="label">Aguardando revisão</span><strong>'+(d.status==='ready'?d.items.length:'—')+'</strong><small>Até 50 registros</small></div>'+
+      '<div class="kpi"><span class="label">Publicados ou pausados</span><strong>'+(d.status==='ready'?d.live.length:'—')+'</strong><small>Até 100 registros</small></div></div>'+
+    '<section class="card flat" style="margin-top:20px;padding:18px"><h3>Denúncias de anúncios</h3>'+
+      (d.status==='ready'?reportCards:'<p role="status">Fila ainda não confirmada. Atualize para conferir.</p>')+'</section>'+
+    '<section aria-label="Anúncios aguardando revisão"><h3>Anúncios aguardando revisão</h3>'+content+'</section>'+
+    '<details class="card flat" style="margin-top:20px;padding:18px"><summary>Publicações e pausas</summary><p class="tiny muted">Até 100 anúncios recentes. A decisão exige justificativa e continua auditada no banco.</p>'+
+      (d.status==='ready'?liveCards:'<p role="status">Publicações ainda não confirmadas.</p>')+'</details>'+
+    '<details class="card flat"><summary>Configuração de cidades e modalidades</summary>'+cityControls+'</details>'+
+    '<details class="card flat"'+(d.readinessStatus!=='idle'?' open':'')+'><summary>Diagnóstico técnico e infraestrutura</summary>'+readinessCard+'</details></section>';
 }
 async function adminDiscoveryChangeLive(id,next){
   if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending||
