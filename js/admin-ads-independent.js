@@ -344,11 +344,20 @@ function adminIndependentAdsHomologationControlsForFinance(){
     '<p class="tiny muted">Revogação não desfaz pagamentos já enviados ao Mercado Pago. '+
     'Confira webhook, pagamento e estorno antes da abertura comercial.</p></div>';
 }
+// Presentation only: keep reviewable and live work ahead of historical rows.
+function adminIndependentAdsQueue(rows,kind){
+ const rank=kind==='refunds'?
+  {submitted:0,reviewing:1,provider_reversed:4,rejected:4,closed:4}:
+  {submitted:0,active:1,paused:2,approved:3,ended:5,rejected:5};
+ return Array.isArray(rows)?rows.filter(x=>x&&typeof x==='object').sort((a,b)=>
+  (Object.hasOwn(rank,a.status)?rank[a.status]:4)-
+  (Object.hasOwn(rank,b.status)?rank[b.status]:4)):[];
+}
 function adminAdsIndependentSection(){
  const role=String(adminCurrentRole());
  if(!['superadmin','operations','compliance','finance'].includes(role))return '';
  const actor=String(adminRuntime?.session?.user?.id||'');
- const v=adminIndependentAdsState.loadedFor===actor?adminIndependentAdsState:null;
+ const v=actor&&adminIndependentAdsState.loadedFor===actor?adminIndependentAdsState:null;
  const canAct=role==='superadmin';
  const delivery=v?.deliveryEnabled===true;
  const sales=v?.fixedFeeSalesEnabled===true;
@@ -359,7 +368,7 @@ function adminAdsIndependentSection(){
    testExpires>Date.now());
  const eligibleTestCampaigns=v?.rows?.filter(c=>c.status==='approved'&&
    c.budgetCents===1990&&c.durationDays===7&&!c.fixedFeeStatus)||[];
- const pane=['institutional','campaigns','credit','finance','refunds'].includes(adminIndependentAdsPane)?
+ const pane=(adminIndependentAdsPane!=='institutional'||canAct)&&['institutional','campaigns','credit','finance','refunds'].includes(adminIndependentAdsPane)?
   adminIndependentAdsPane:'campaigns';
  const reviewCount=v?.rows?.filter(c=>c.status==='submitted').length||0;
  const refundCount=v?.refundCases?.filter(c=>!['provider_reversed','rejected','closed'].includes(String(c.status))).length||0;
@@ -398,7 +407,7 @@ function adminAdsIndependentSection(){
     id+'\','+version+')" '+(adminIndependentAdsBusy?'disabled':'')+
     '>Confirmar decisão marcada</button>';
  };
- const refundRows=pane==='refunds'?v?.refundCases?.map(c=>{
+ const refundRows=pane==='refunds'?adminIndependentAdsQueue(v?.refundCases,'refunds').map(c=>{
    const id=String(c.caseId||'');
    if(!/^[0-9a-f-]{36}$/i.test(id))return '';
    const review=canAct&&c.status==='submitted';
@@ -440,7 +449,7 @@ function adminAdsIndependentSection(){
 :'')+
      '</article>';
  }).join('')||'':'';
- const rows=pane==='campaigns'?v?.rows?.map(c=>
+ const rows=pane==='campaigns'?adminIndependentAdsQueue(v?.rows,'campaigns').map(c=>
   '<article class="card flat"><strong>'+esc(String(c.advertiser||''))+' · '+esc(String(c.title||''))+'</strong>'+
   '<p>'+esc(String(c.city||''))+'/'+esc(String(c.state||''))+
   ' · '+esc(String(c.effectiveStatus||c.status||''))+' · Versão '+Number(c.version||0)+'</p>'+
@@ -465,14 +474,14 @@ function adminAdsIndependentSection(){
    (role==='superadmin'?adsPane('institutional','Institucional grátis',adminInstitutionalAdsState.rows.length):'')+
    adsPane('credit','Créditos por visualização',0)+
    adsPane('campaigns','Contratos anteriores',reviewCount)+
-   adsPane('finance','Configuração e vendas',0)+
-   adsPane('refunds','Reembolsos',refundCount)+'</div>'+
+   adsPane('refunds','Reembolsos',refundCount)+
+   adsPane('finance','Configuração e vendas',0)+'</div>'+
   (pane==='credit'?'':'<div class="merchant-kpis"><div class="kpi"><span class="label">Entrega pública independente</span>'+
-   '<strong>'+(delivery?'Habilitada':'Desligada')+'</strong></div>'+
+   '<strong>'+(v?(delivery?'Habilitada':'Desligada'):'Não conferida')+'</strong></div>'+
    '<div class="kpi"><span class="label">CPM por visualizações</span><strong>Inativo</strong></div>'+
    '<div class="kpi"><span class="label">Vendas de período fixo</span><strong>'+
-     (sales?'Habilitadas':'Desligadas')+'</strong></div>'+
-   '<div class="kpi"><span class="label">Campanhas</span><strong>'+Number(v?.rows?.length||0)+'</strong></div></div>')+
+     (v?(sales?'Habilitadas':'Desligadas'):'Não conferidas')+'</strong></div>'+
+   '<div class="kpi"><span class="label">Campanhas consultadas</span><strong>'+(v?v.rows.length:'—')+'</strong><small>Até 50 registros da consulta</small></div></div>')+
   (pane==='finance'?(
   (canAct?'<div class="card flat"><h4>Teste financeiro de publicidade dentro do Admin</h4>'+
     '<p>Primeiro, confira o recebedor e o webhook sem cobrar. Depois, selecione uma campanha comercial aprovada e autorize um único checkout REAL de R$ 19,90, no painel abaixo. '+
@@ -576,13 +585,13 @@ function adminAdsIndependentSection(){
     '</button></div>':'')
   ):'')+
   (pane==='refunds'?(
-  (v?.refundCases===null?'<p class="muted">Fila de reembolsos indisponível. Atualize para conferir.</p>':
+  (!Array.isArray(v?.refundCases)?'<p class="muted" role="status">Fila de reembolsos indisponível. Atualize para conferir.</p>':
     v?.refundCases?.length?'<section class="section"><h4>Cancelamentos e reembolsos</h4>'+
      '<p>Pedidos registrados pausam a publicidade; somente devolução confirmada no provedor permite conclusão. A revisão não movimenta valores.</p>'+
-     '<div class="grid cards-2">'+refundRows+'</div></section>':'')
+     '<div class="grid cards-2">'+refundRows+'</div></section>':'<p role="status">Nenhum reembolso nos registros consultados.</p>')
   ):'')+
   (pane==='campaigns'?(
-  (v?'<div class="grid cards-2">'+(rows||'<p>Sem campanhas enviadas até agora.</p>')+'</div>':
+  (v?'<p class="tiny muted">Propostas para revisão primeiro, seguidas das campanhas em operação. A lista contém até 50 registros da consulta.</p><div class="grid cards-2">'+(rows||'<p role="status">Nenhuma campanha nos registros consultados.</p>')+'</div>':
    '<p class="muted">Atualize para conferir propostas reais e os controles de publicação.</p>')
   ):'')+
   (pane==='institutional'&&canAct?adminInstitutionalAdsPanel():'')+
