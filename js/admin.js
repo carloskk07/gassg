@@ -4469,12 +4469,16 @@ function adminPartnersSetWorkspaceTab(tab){
 // This selector navigates only to known read/workspaces. It never submits forms,
 // changes business states, calls the payment provider or bypasses role checks.
 const ADMIN_TASK_NAV_ITEMS=[
+ {id:'overview',section:'overview',label:'Central de comando — visão geral'},
  {id:'testcenter',section:'testcenter',label:'Testes — abrir páginas e conferir módulos'},
  {id:'orders',section:'orders',label:'Pedidos — acompanhar entregas'},
  {id:'support',section:'orders',tab:'support',label:'Atendimento — suporte e relatos'},
+ {id:'incidents',section:'incidents',label:'Incidentes — acompanhar ocorrências'},
  {id:'partners-queue',section:'partners',tab:'queue',label:'Revendas — fila e situação'},
  {id:'partners-applications',section:'partners',tab:'applications',label:'Revendas — cadastros'},
  {id:'partners-verification',section:'partners',tab:'verification',label:'Revendas — verificar documentos'},
+ {id:'enablement',section:'enablement',label:'Habilitação — requisitos das revendas'},
+ {id:'prospects',section:'prospects',label:'Cidades e prospectos — expansão'},
  {id:'ads-campaigns',section:'ads',tab:'campaigns',pane:'campaigns',label:'Publicidade — revisar campanhas'},
  {id:'ads-finance',section:'ads',tab:'campaigns',pane:'finance',label:'Publicidade — configuração de vendas'},
  {id:'ads-refunds',section:'ads',tab:'campaigns',pane:'refunds',label:'Publicidade — reembolsos'},
@@ -4489,6 +4493,9 @@ const ADMIN_TASK_NAV_ITEMS=[
  {id:'alerts',section:'alerts',label:'Alertas — o que exige atenção'},
  {id:'customers',section:'customers',label:'Clientes — histórico'},
  {id:'catalog',section:'catalog',label:'Catálogo — produtos'},
+ {id:'discovery',section:'discovery',label:'Moderação — revisar anúncios'},
+ {id:'activations',section:'activations',label:'Ativações — decisões e controles'},
+ {id:'audit',section:'audit',label:'Auditoria — histórico de decisões'},
  {id:'system',section:'system',label:'Sistema — segurança'}
 ];
 function adminTaskNavChoices(){
