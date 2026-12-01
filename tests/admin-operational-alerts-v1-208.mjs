@@ -112,6 +112,15 @@ reply=()=>({source:'operational_alerts_v1_208',checkedAt:'2000-01-01T00:00:00Z',
 await ctxt.load({force:true});
 assert.equal(runtime.operationalAlerts.data,null,'Invalid source freshness blocked');
 assert.ok(ctxt.view().includes('Falha ao atualizar'));
+assert.ok(ctxt.view().includes('CONSULTA DE SINAIS'));
+assert.ok(!ctxt.view().includes('SINAIS VERIFICADOS'));
+reply=()=>{const err=new Error('Verifique sua internet');err.code='NETWORK_TIMEOUT';throw err;};
+await ctxt.load({force:true});
+assert.equal(runtime.operationalAlerts.data,null,'Timed-out diagnostic cannot retain stale data');
+assert.match(ctxt.view(),/role='alert'>Falha ao atualizar:/);
+assert.match(ctxt.view(),/O estado permanece não verificado/);
+assert.doesNotMatch(ctxt.view(),/Verifique sua internet|Nenhuma pendência identificada nas fontes autorizadas/);
+assert.equal(ctxt.badge(),'');
 const staleState=ctxt.model({...quiet,incidents:{valid:true,open:1,critical:0,high:0}});
 assert.equal(staleState.alerts.length,1);
 assert.equal(ctxt.model({incidents:{valid:true,open:0,critical:1,high:0}}).unavailable.length,1,
