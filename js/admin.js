@@ -66,6 +66,7 @@ const adminRuntime={
   refreshSeq:0,
   pollPending:false,
   lastPollAt:0,
+  taskLinkConsumed:false,
   searchQuery:'',
   searchResults:[],
   searchPending:false,
@@ -518,6 +519,8 @@ async function adminRefresh({silent=false}={}){
     adminRuntime.error=null;
     adminRuntime.lastSyncAt=new Date().toISOString();
     queueMicrotask(()=>adminEnsureProviderHealth().catch(()=>{}));
+    // An explicit link is consumed only after a successful authenticated summary.
+    if(typeof location!=='undefined'&&new URLSearchParams(location.search).has('adminTask')&&adminConsumeTaskLink())return data;
     if(['overview','system'].includes(String(adminRuntime.section||'')))
       queueMicrotask(()=>adminLoadGovernanceGates().catch(()=>{}));
     if(adminRuntime.section==='activations')queueMicrotask(()=>adminActivationLoadOnDemand().catch(()=>{}));
@@ -4495,6 +4498,21 @@ function adminCurrentTaskFromState(choices=adminTaskNavChoices()){
   return current.length===1;
  });
  return active?.id||'';
+}
+// A URL may request navigation only, never a merchant, account, amount or action.
+// Consume once after RBAC is known; subsequent polling cannot reopen a task.
+function adminConsumeTaskLink(){
+ if(!adminReady()||adminRuntime.actionPending||adminRuntime.taskLinkConsumed)return false;
+ let url;
+ try{url=new URL(location.href)}catch{return false}
+ const values=url.searchParams.getAll('adminTask');
+ if(!values.length)return false;
+ adminRuntime.taskLinkConsumed=true;
+ url.searchParams.delete('adminTask');
+ try{history.replaceState(history.state,'',url.href)}catch{}
+ if(values.length!==1||!/^[a-z0-9-]{1,48}$/.test(values[0]))return false;
+ // adminOpenTask enforces the same role-scoped allowlist as the task picker.
+ return adminOpenTask(values[0]);
 }
 function adminOpenTask(taskId){
  // Use the very same role-scoped task allowlist as the Admin task picker.
