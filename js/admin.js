@@ -12880,7 +12880,7 @@ function adminLaunchWorklistModel(readiness,merchants=[]){
   const authorized=r.canActivateOperation===true&&r.readyToEnable===true;
   const canConsiderActivation=completed===checks.length&&portalsVerified&&
     Array.isArray(r.securityBlockers)&&blockers.length===0&&authorized&&typeof r.commerceEnabled==='boolean'&&typeof r.operationMode==='string';
-  return {checks,completed,next,portalsVerified,pendingEvidence,blockerCount:Array.isArray(r.securityBlockers)?blockers.length:'não informado',
+  return {checks,completed,next,portalsVerified,pendingEvidence,blockerCount:Array.isArray(r.securityBlockers)?blockers.length:'não informado',securityBlockers:blockers,
     readyForAdminReview:canConsiderActivation,
     mode:String(r.operationMode||'UNKNOWN').toUpperCase(),
     serverVerified:readiness!=null&&typeof readiness==='object'&&
@@ -12923,7 +12923,16 @@ function adminLaunchWorklist(d){
           const items=model.pendingEvidence.filter(item=>item.state===state);
           return items.length?'<p><strong>'+esc(label)+':</strong> '+esc(items.map(item=>item.label).join(' • '))+'</p>':'';
         }).join('')+'</details>':'';
-  const nextAction=next&&canAccess(next.section)?
+  const securityPriority=model.blockerCount==='não informado'||model.blockerCount>0;
+  const securitySummary=model.blockerCount==='não informado'?
+    '<div class="notice" role="status"><strong>Segurança ainda não confirmada.</strong><p>Atualize a consulta antes de considerar qualquer abertura comercial.</p></div>':
+    model.blockerCount>0?
+    '<div class="notice danger" role="status"><strong>Segurança primeiro: '+model.blockerCount+' bloqueio(s)</strong><p>Motivos informados pelo servidor nesta consulta. Corrija a causa antes de autorizar pedidos.</p><ul>'+
+      model.securityBlockers.slice(0,10).map(code=>'<li>'+esc(typeof code==='string'&&code.trim()?adminSecurityBlockerLabel(code):'Bloqueio sem motivo detalhado')+'</li>').join('')+
+      '</ul>'+(model.blockerCount>10?'<p>Há outros bloqueios nesta consulta. Confira a central de produção.</p>':'')+'</div>':'';
+  const securityAction=canAccess('system')?
+    '<button type="button" class="secondary" onclick="adminSetSection(\'system\')">Conferir segurança e sistema →</button>':'';
+  const nextAction=securityPriority?securityAction:next&&canAccess(next.section)?
     '<button type="button" class="primary" aria-label="'+esc('Resolver próxima etapa: '+next.title)+'" onclick="'+navigate(next)+'">Resolver próxima etapa →</button>':
     '<button type="button" class="secondary" onclick="adminSetSection(\'system\')">Verificar sistema →</button>';
   return '<section class="section admin-launch-worklist" aria-label="Roteiro da primeira operação real">'+
@@ -12933,11 +12942,11 @@ function adminLaunchWorklist(d){
     esc(mode)+'</span></div>'+
     '<div class="admin-launch-meter" role="meter" aria-label="Requisitos técnicos comprovados" aria-valuemin="0" aria-valuemax="4" aria-valuenow="'+model.completed+'">'+
     '<div style="width:'+(model.completed*25)+'%"></div></div>'+
-    evidence+'<ol class="admin-launch-worklist-steps">'+steps+'</ol>'+
+    securitySummary+evidence+'<ol class="admin-launch-worklist-steps">'+steps+'</ol>'+
     '<div class="admin-launch-worklist-footer">'+
     (model.readyForAdminReview?
       '<p class="tiny">Conferência concluída. A autorização de operação continua exclusiva do fluxo administrativo protegido.</p>':
-      '<p class="tiny">Próximo passo: '+esc(next?.title||'revisar as condições de liberação')+'.</p>')+
+      '<p class="tiny">Próximo passo: '+esc(securityPriority?'conferir os bloqueios de segurança':next?.title||'revisar as condições de liberação')+'.</p>')+
     nextAction+'</div>'+
     '<details class="admin-launch-evidence"><summary>O que falta para liberar com segurança?</summary>'+
     '<p>Este quadro mostra apenas quatro requisitos para considerar a abertura. Não homologa Pix, cobranças, cupons, cashback, comissões, repasses ou estornos. Essas operações exigem provas independentes e autorização por módulo.</p>'+
