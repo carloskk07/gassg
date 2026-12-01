@@ -12461,7 +12461,7 @@ function adminControlTower(d){
     (deadline(a)===deadline(b)?0:deadline(a)<deadline(b)?-1:1));
   const recent=orders.filter(o=>terminal.has(o.status)).slice(0,12);
   return `<section class="section admin-operations-tower">
-    <div class="section-head"><div><span class="section-kicker">OPERAÇÕES • PEDIDOS REAIS</span><h2>Pedidos agora</h2><p>Prioridades primeiro, seguidas de aceites e entregas. Resgate preserva estoque, capacidade, compliance e confirmação de preço.</p></div><span class="status-pill ${risks.length?'offline':'online'}">${risks.length} em risco na consulta</span></div>
+    <div class="section-head"><div><span class="section-kicker">TORRE DE CONTROLE • PEDIDOS REAIS</span><h2>Pedidos agora</h2><p>Prioridades primeiro, seguidas de aceites e entregas. Resgate preserva estoque, capacidade, compliance e confirmação de preço.</p></div><span class="status-pill ${risks.length?'offline':'online'}">${risks.length} em risco na consulta</span></div>
     <div class="merchant-kpis">
       <div class="kpi"><span class="label">Ativos</span><strong>${active.length}</strong></div>
       <div class="kpi"><span class="label">Aguardando aceite</span><strong>${waiting.length}</strong></div>
