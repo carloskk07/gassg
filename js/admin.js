@@ -4479,6 +4479,8 @@ const ADMIN_TASK_NAV_ITEMS=[
  {id:'partners-verification',section:'partners',tab:'verification',label:'Revendas — verificar documentos'},
  {id:'enablement',section:'enablement',label:'Habilitação — requisitos das revendas'},
  {id:'prospects',section:'prospects',label:'Cidades e prospectos — expansão'},
+ {id:'ads-credit',section:'ads',tab:'campaigns',pane:'credit',label:'Publicidade — créditos por visualização'},
+ {id:'ads-institutional',section:'ads',tab:'campaigns',pane:'institutional',label:'Publicidade — institucional grátis'},
  {id:'ads-campaigns',section:'ads',tab:'campaigns',pane:'campaigns',label:'Publicidade — revisar campanhas'},
  {id:'ads-finance',section:'ads',tab:'campaigns',pane:'finance',label:'Publicidade — configuração de vendas'},
  {id:'ads-refunds',section:'ads',tab:'campaigns',pane:'refunds',label:'Publicidade — reembolsos'},
@@ -4490,6 +4492,10 @@ const ADMIN_TASK_NAV_ITEMS=[
  {id:'finance-billing',section:'finance',tab:'billing',label:'Financeiro — cobranças'},
  {id:'finance-homologation',section:'finance',tab:'homologation',label:'Financeiro — homologação financeira'},
  {id:'finance-reconciliation',section:'finance',tab:'reconciliation',label:'Financeiro — conciliação'},
+ {id:'finance-expenses',section:'finance',tab:'expenses',label:'Financeiro — despesas e contas a pagar'},
+ {id:'finance-policy',section:'finance',tab:'policy',label:'Financeiro — regras e cupons'},
+ {id:'finance-operator',section:'finance',tab:'operator',label:'Financeiro — empresa e CNPJ'},
+ {id:'finance-lab',section:'finance',tab:'lab',label:'Financeiro — laboratório técnico'},
  {id:'alerts',section:'alerts',label:'Alertas — o que exige atenção'},
  {id:'customers',section:'customers',label:'Clientes — histórico'},
  {id:'catalog',section:'catalog',label:'Catálogo — produtos'},
@@ -4502,7 +4508,7 @@ function adminTaskNavChoices(){
  return ADMIN_TASK_NAV_ITEMS.filter(t=>adminRoleCanSection(t.section)
   &&(t.id!=='growth-budget'||adminCurrentRole()==='superadmin')
   &&(t.id!=='ads-diagnostics'||adminRoleCanSection('partners'))
-  &&(t.id!=='finance-homologation'||adminCurrentRole()==='superadmin'));
+  &&(!['finance-homologation','finance-operator','finance-lab','ads-institutional'].includes(t.id)||adminCurrentRole()==='superadmin'));
 }
 // V1.970 — the task picker reflects the actual open workspace, including its subtab.
 // Only tasks allowed for the current role can ever appear selected.
@@ -4545,11 +4551,14 @@ function adminOpenTask(taskId){
  if(task.section==='partners')adminPartnersWorkspaceTab=task.tab;
  if(task.section==='ads'){
   adminAdsWorkspaceTab=task.tab;
-  if(task.pane&&['campaigns','finance','refunds'].includes(task.pane))adminIndependentAdsPane=task.pane;
+  if(task.pane&&['campaigns','finance','refunds','credit','institutional'].includes(task.pane))adminIndependentAdsPane=task.pane;
  }
  if(task.section==='growth')adminGrowthWorkspaceTab=task.tab;
  if(task.section==='finance')adminRuntime.financeWorkspace=task.tab;
  adminSetSection(task.section);
+ // The lazy Ads module handles a cold start; a loaded module needs the same
+ // read-only initialization as its internal credit tab.
+ if(task.id==='ads-credit'&&typeof adminCreditAdsLoad==='function')adminCreditAdsLoad();
  return true;
 }
 function adminSelectTaskFromUi(){

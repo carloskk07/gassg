@@ -131,7 +131,42 @@ for(const role of ['superadmin','readonly','operations','finance','support','com
  }
 }
 parityRole='superadmin';
-assert.equal(parity.choices().length,28);
+assert.equal(parity.choices().length,34);
+const financeStart=admin.indexOf('const ADMIN_FINANCE_WORKSPACES=');
+const financeEnd=admin.indexOf('/* Finance Lab:',financeStart);
+assert.ok(financeStart>=0&&financeEnd>financeStart);
+vm.runInContext(admin.slice(financeStart,financeEnd)+'\nthis.financeAreas=ADMIN_FINANCE_WORKSPACES;',parity);
+for(const role of ['superadmin','finance']){
+ parityRole=role;
+ const allowedFinance=parity.choices().filter(t=>t.section==='finance').map(t=>t.tab);
+ assert.equal(Array.from(allowedFinance).sort().join(','),Array.from(parity.financeAreas)
+  .map(x=>x.id).filter(id=>role==='superadmin'||!['lab','homologation','operator'].includes(id)).sort().join(','));
+ for(const [task,tab] of [['finance-expenses','expenses'],['finance-policy','policy'],['finance-operator','operator'],['finance-lab','lab']]){
+  const permitted=role==='superadmin'||!['operator','lab'].includes(tab);
+  const before=opened.length;
+  assert.equal(parity.open(task),permitted);
+  assert.equal(opened.length,before+(permitted?1:0));
+  if(permitted){assert.equal(parity.adminRuntime.financeWorkspace,tab);assert.equal(parity.current(),task);}
+ }
+}
+let creditLoads=0;
+for(const role of ['superadmin','operations','compliance','finance','readonly','support','anonymous']){
+ parityRole=role;
+ const allowed=parity.roles.ads.has(role);
+ const before=opened.length;
+ // A cold lazy module may not exist yet.
+ delete parity.adminCreditAdsLoad;
+ assert.equal(parity.open('ads-credit'),allowed);
+ if(allowed)assert.equal(parity.current(),'ads-credit');
+ parity.adminCreditAdsLoad=()=>{creditLoads++};
+ const reads=creditLoads;
+ assert.equal(parity.open('ads-credit'),allowed);
+ assert.equal(creditLoads,reads+(allowed?1:0));
+ assert.equal(parity.open('ads-institutional'),role==='superadmin');
+ if(role==='superadmin')assert.equal(parity.current(),'ads-institutional');
+ assert.equal(opened.length,before+(allowed?2:0)+(role==='superadmin'?1:0));
+}
+parityRole='superadmin';
 for(const id of added){
  parity.adminRuntime.taskLinkConsumed=false;
  parity.location.href='https://admin.example.test/?admin=1&adminTask='+id+'#admin';
@@ -148,7 +183,7 @@ assert.equal(parity.consume(),false,'unauthorized moderation link rejected');
 assert.equal(opened.length,blockedBefore);
 parityReady=false;
 assert.equal(parity.open('overview'),false,'unready session cannot navigate');
-console.log('Admin task parity: all 17 sections, 28 shortcuts, real RBAC, deep links and denied session checks.');
+console.log('Admin task parity: all 17 sections, 34 shortcuts, real RBAC, deep links and denied session checks.');
 
 const tabStart=admin.indexOf('function adminPartnersSetWorkspaceTab(');
 const tabEnd=admin.indexOf('// This selector navigates only',tabStart);
