@@ -76,7 +76,9 @@ const section=admin.slice(sectionStart,sectionEnd);
 assert.match(section,/adminAcquisitionEvidenceView\(metrics\)/);
 assert.match(section,/adminAcquisitionCampaigns\(metrics\)/);
 assert.doesNotMatch(section,/funnel-stage|VIRARAM LEAD|VIRAM FORMULÁRIO/);
-assert.match(section,/Dados pendentes/);
+assert.match(section,/Consulta indisponível/);
+assert.match(section,/não é o total do CRM/);
+assert.match(section,/em acompanhamento na amostra/);
 for(const selector of [
  '.admin-evidence-funnel','.admin-evidence-lanes','.admin-evidence-caveat',
  '.admin-evidence-sponsor','@media(max-width:520px)'])
