@@ -44,7 +44,9 @@ html=ctx.view({merchants:[merchants[0]]});
 assert.equal(calls.length,2,'Single merchant automatically opens');
 assert.equal(calls[1],uid(2));
 assert.match(ctx.view({merchants:[]}),/Nenhuma revenda criada/);
-assert.match(ctx.view({}),/Nenhuma revenda criada/);
+assert.match(ctx.view({}),/Consulta de revendas indisponível/);
+assert.doesNotMatch(ctx.view({}),/Nenhuma revenda criada/);
+assert.match(ctx.view({merchants:null}),/Consulta de revendas indisponível/);
 
 const merchantSelect=take('function adminVerificationSelectMerchant(value){',
  'function adminVerificationMerchantView(d){');
@@ -126,3 +128,45 @@ assert.match(admin,/adminPanel\('orders',ordersContent\)/);
 assert.match(admin,/adminPanel\('partners',partnersContent\)/);
 assert.doesNotMatch(merchantSelect,/adminPerform|adminInvoke|confirm\(/);
 console.log('V1.897 PASS: a single merchant form is mounted, deep links stay scoped, Orders/Support tabs are isolated, shortcuts work and no writes are added.');
+
+
+// A representation decision must belong to the currently selected merchant,
+// the existing linked owner and the current administrative session.
+const review=take('async function adminReviewMerchantRepresentation(', 'function adminMerchantActivationGate(');
+const target={id:uid(1),activeOwnerUserId:uid(5)};
+const rep={adminVerificationMerchantId:uid(1),adminRuntime:{data:{merchants:[target]},session:{user:{id:uid(9)}}},
+ adminPartnerVerificationMutationTarget:id=>id===target.id&&rep.allowed?target:null,
+ allowed:true,notices:[],writes:[],confirmed:true,result:{representationCurrent:true},
+ document:{getElementById:id=>({value:id.startsWith('rep-kind-')?'legal_representative':'documento confirmado'})},
+ confirm:()=>rep.confirmed,toast:msg=>rep.notices.push(msg),
+ adminPerform:async(action,payload)=>{rep.writes.push({action,payload});return rep.result;}
+};
+vm.createContext(rep);
+vm.runInContext(review+'\nthis.review=adminReviewMerchantRepresentation;',rep);
+await rep.review(uid(1),'verify',uid(6));assert.equal(rep.writes.length,0);
+rep.adminVerificationMerchantId=uid(2);
+await rep.review(uid(1),'verify',uid(5));assert.equal(rep.writes.length,0);
+rep.adminVerificationMerchantId=uid(1);
+await rep.review(uid(1),'invalid',uid(5));assert.equal(rep.writes.length,0);
+rep.allowed=false;
+await rep.review(uid(1),'verify',uid(5));assert.equal(rep.writes.length,0);
+rep.allowed=true;rep.confirmed=false;
+await rep.review(uid(1),'verify',uid(5));assert.equal(rep.writes.length,0);
+rep.confirmed=true;rep.result=null;
+await rep.review(uid(1),'verify',uid(5));assert.equal(rep.writes.length,1);
+assert.match(rep.notices.at(-1),/Resultado da revisão não confirmado/);
+rep.result={representationCurrent:true};
+await rep.review(uid(1),'verify',uid(5));assert.match(rep.notices.at(-1),/Representante validado/);
+rep.result={representationCurrent:false};
+await rep.review(uid(1),'revoke',null);assert.match(rep.notices.at(-1),/Representação revogada/);
+rep.adminVerificationMerchantId='';
+rep.adminRuntime.data.merchants=[target,{id:uid(2)}];
+const before=rep.writes.length;
+await rep.review(uid(1),'verify',uid(5));assert.equal(rep.writes.length,before);
+rep.adminRuntime.data.merchants=[target];
+rep.result={representationCurrent:true};
+await rep.review(uid(1),'verify',uid(5));assert.equal(rep.writes.length,before+1);
+rep.adminPerform=async()=>{rep.adminRuntime.session={user:{id:uid(10)}};return {representationCurrent:true}};
+const notices=rep.notices.length;
+await rep.review(uid(1),'verify',uid(5));assert.equal(rep.notices.length,notices);
+console.log('Representation review: scoped target, owner, session, explicit server outcome and missing records validated.');
