@@ -135,6 +135,39 @@ sectionCtx.enterFinance('finance');
 assert.equal(evidenceReads,1,'non-owner cannot refresh homologation evidence');
 assert.equal(existingPaymentReads,1,'non-owner cannot invoke real-payment readback');
 console.log('V1.960 PASS: Finance menu return refreshes existing payment for superadmin only.');
+
+// Direct workspace links must invoke the same read-only initializers as tabs.
+let workspace='expenses',expenseReads=0,operatorReads=0,policyReads=0,labReads=0,liveReads=0;
+const expenseState={data:null,pending:null,loading:false,writing:false};
+Object.assign(sectionCtx,{
+ adminFinanceWorkspaceCurrent:()=>workspace,
+ adminExpenseAllowed:()=>['finance','superadmin'].includes(currentRole)&&workspace==='expenses',
+ adminExpenseState:()=>expenseState,
+ adminExpenseLoad:offset=>{assert.equal(offset,0);expenseReads++;return Promise.resolve();},
+ adminOperatorFinanceLoadOnDemand:()=>{operatorReads++;return Promise.resolve();},
+ adminCouponCommercialRefresh:()=>{policyReads++;return Promise.resolve();},
+ adminFinanceLabReadinessFromUi:()=>{labReads++;return Promise.resolve();},
+ adminFinanceLabLiveReadinessFromUi:()=>{liveReads++;return Promise.resolve();}
+});
+sectionCtx.enterFinance('finance');
+assert.equal(expenseReads,1,'finance role receives initial read-only expense report');
+for(const flag of ['data','pending','loading','writing']){
+ expenseState[flag]=true;
+ sectionCtx.enterFinance('finance');
+ expenseState[flag]=false;
+}
+assert.equal(expenseReads,1,'do not reload while evidence or an unresolved request exists');
+for(const tab of ['operator','policy','lab']){
+ workspace=tab;sectionCtx.enterFinance('finance');
+}
+assert.deepEqual([operatorReads,policyReads,labReads,liveReads],[0,0,0,0]);
+currentRole='superadmin';
+for(const tab of ['expenses','operator','policy','lab']){
+ workspace=tab;sectionCtx.enterFinance('finance');
+}
+assert.deepEqual([expenseReads,operatorReads,policyReads,labReads,liveReads],[2,1,1,1,1]);
+assert.equal(chargeCreates,0);
+console.log('Finance direct-entry parity: read-only expense, operator, coupon and lab diagnostics; role and pending-request guards.');
 console.log('V1.930 PASS: direct coupon review, paid evidence first, clean nav, no new charge or role leak.');
 
  // V1.961: restoring the banking tab triggers one READ of the existing
