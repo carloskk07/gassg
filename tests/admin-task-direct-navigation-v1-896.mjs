@@ -137,7 +137,7 @@ function rendered(tab){
 }
 const queue=rendered('queue');
 assert.match(queue.html,/Fila e situação/);
-assert.deepEqual(queue.calls,['network','queue','requests']);
+assert.deepEqual(queue.calls,['queue','network','requests']);
 const applications=rendered('applications');
 assert.deepEqual(applications.calls,['pilot','application']);
 assert.doesNotMatch(applications.html,/VALIDATION/);
