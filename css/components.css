@@ -556,3 +556,26 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid #4cae80!important
 .admin-growth-disclosure>summary:focus-visible{outline:2px solid var(--brand);outline-offset:4px}
 .admin-growth-disclosure[open]>.admin-evidence-funnel,.admin-growth-disclosure[open]>.acquisition-campaigns{margin-top:14px}
 @media(max-width:420px){.admin-growth-disclosure{padding:10px}.admin-growth-contact-grid{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Admin Business #1335 — compact desktop command surface.
+   All operational labels, status values, search and controls remain visible.
+   Narrow and touch layouts retain their existing spacing and target sizes. */
+@media(min-width:1100px) and (pointer:fine){
+ body:has(.admin-page) .topbar-inner{height:56px}
+ .admin-page{padding-top:12px}
+ .admin-page .admin-page-header{align-items:center;gap:14px;margin-bottom:9px}
+ .admin-page .admin-page-heading .section-kicker{margin-bottom:3px}
+ .admin-page .admin-page-heading h1{font-size:clamp(28px,2.3vw,32px);line-height:1.13}
+ .admin-page .admin-page-heading p{margin:4px 0 0;line-height:1.4}
+ .admin-page .admin-ops-strip{grid-template-columns:minmax(210px,1.25fr) minmax(135px,.75fr) minmax(200px,1.2fr) minmax(115px,.65fr) minmax(130px,.65fr);border-radius:15px;box-shadow:0 8px 22px rgba(10,62,45,.10)}
+ .admin-page .admin-ops-primary,.admin-page .admin-ops-item{padding:10px 13px;align-content:center}
+ .admin-page .admin-ops-strip strong{margin-top:3px;line-height:1.35;overflow-wrap:anywhere}
+ .admin-page .admin-ops-primary strong{font-size:13px}
+ .admin-page .admin-workspace-tools{display:flex;align-items:flex-start;flex-wrap:wrap;gap:10px;margin:10px 0 0;min-width:0}
+ .admin-page .admin-global-search{flex:1 1 400px;max-width:780px;margin:0;min-width:0}
+ .admin-page .admin-search-input-wrap{min-height:44px;padding:3px 6px 3px 10px}
+ .admin-page .admin-task-disclosure{margin:0;max-width:100%;min-width:0}
+ .admin-page .admin-workspace{margin-top:12px;gap:18px}
+ .admin-page .admin-sidebar.admin-business-nav{top:76px;max-height:calc(100dvh - 92px)}
+}
