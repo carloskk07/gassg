@@ -3239,7 +3239,7 @@ function adminDiscoveryView(){
     '<details class="card flat" style="margin-top:20px;padding:18px"><summary>Publicações e pausas</summary><p class="tiny muted">Até 100 anúncios recentes. A decisão exige justificativa e continua auditada no banco.</p>'+
       (d.status==='ready'?liveCards:'<p role="status">Publicações ainda não confirmadas.</p>')+'</details>'+
     '<details class="card flat"><summary>Configuração de cidades e modalidades</summary>'+cityControls+'</details>'+
-    '<details class="card flat"><summary>Diagnóstico técnico e infraestrutura</summary>'+readinessCard+'</details></section>';
+    '<details class="card flat"'+(d.readinessStatus!=='idle'?' open':'')+'><summary>Diagnóstico técnico e infraestrutura</summary>'+readinessCard+'</details></section>';
 }
 async function adminDiscoveryChangeLive(id,next){
   if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending||
