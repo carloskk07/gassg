@@ -17,7 +17,7 @@ const refresh=fragment('async function adminRefresh(', 'async function adminPerf
 const purge=fragment('function adminPurgeSensitiveReads(', 'function adminSensitiveReadCurrent(');
 const retry=fragment('function isAmbiguousTransportError(', 'const MERCHANT_PILOT_INVITE_STORAGE',backend);
 assert.match(backend,/const CHAMA_NETWORK_TIMEOUT_MS=15000/);
-assert.match(call,/body\?\.action==='summary'\?25000:undefined/);
+assert.match(call,/\['summary','operational-alerts'\]\.includes\(body\?\.action\)\?25000:undefined/);
 assert.doesNotMatch(refresh,/finance-lab-sandbox-pix|payment-request|refund|reverse-order/,
   'the retry gate must never execute a financial operation');
 
@@ -44,6 +44,11 @@ assert.equal(networkCalls[1].timeout,undefined,
 assert.equal(networkCalls[1].init.headers['Idempotency-Key'],'unchanged-caller-key');
 await requestCtx.adminInvoke({action:'audit-search'});
 assert.equal(networkCalls[2].timeout,undefined,'other calls retain the default timeout');
+await requestCtx.adminInvoke({action:'operational-alerts'});
+assert.equal(networkCalls[3].timeout,25000,'read-only operational diagnostics get the bounded extended timeout');
+assert.equal(networkCalls[3].init.headers['Idempotency-Key'],undefined);
+await requestCtx.adminInvoke({action:'refund'});
+assert.equal(networkCalls[4].timeout,undefined,'refund writes retain the default timeout');
 
 let calls=0,renderCount=0;
 const runtime={client:{},status:'loading',refreshSeq:0,section:'finance',data:null,error:null};
