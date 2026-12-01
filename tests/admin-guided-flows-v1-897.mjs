@@ -70,9 +70,10 @@ ui.select('');assert.equal(ui.adminVerificationMerchantId,'');assert.equal(ui.re
 // Two distinct parts of the Orders page must never mount at the same time.
 const orders=take('const ordersContent=(sectionActive(\'orders\'))?(',
  'const customersContent=');
-function orderPart(tab){
+function orderPart(tab,owner=true){
  const emitted=[],ctx={
   adminOrdersWorkspaceTab:tab,sectionActive:()=>true,d:{},controlOrders:[],supportCases:[],
+  adminOrderDemoAllowed:()=>owner,
   adminOrderDemoView:()=>{emitted.push('demo');return 'DEMO'},
   adminControlTower:()=>{emitted.push('orders');return 'ORDERS'},
   adminSupportQueueView:()=>{emitted.push('support');return 'SUPPORT'},
@@ -83,7 +84,10 @@ function orderPart(tab){
  return {html:ctx.html,emitted};
 }
 let operation=orderPart('orders'),support=orderPart('support');
-assert.deepEqual(operation.emitted,['demo','orders']);
+assert.deepEqual(operation.emitted,['orders','demo']);
+assert.match(operation.html,/<details id="admin-operations-qa"/);
+assert.deepEqual(orderPart('orders',false).emitted,['orders']);
+assert.doesNotMatch(orderPart('orders',false).html,/admin-operations-qa|DEMO/);
 assert.deepEqual(support.emitted,['support','reports']);
 assert.doesNotMatch(operation.html,/SUPPORT|REPORTS/);
 assert.doesNotMatch(support.html,/DEMO|ORDERS/);
