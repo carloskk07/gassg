@@ -52,7 +52,7 @@ vm.createContext(ctx);
 const from=ads.indexOf('function adminIndependentAdsMarked(group){');
 const to=ads.indexOf('// Pure UI navigation.',from);
 assert.ok(from>0&&to>from);
-vm.runInContext(ads.slice(from,to)+ads.slice(ads.indexOf('function adminAdsIndependentSection(){'))+
+vm.runInContext(ads.slice(from,to)+ads.slice(ads.indexOf('function adminIndependentAdsQueue('))+
  '\nthis.section=adminAdsIndependentSection;',ctx);
 const writes=()=>events.filter(x=>x.action);
 let page=ctx.section();

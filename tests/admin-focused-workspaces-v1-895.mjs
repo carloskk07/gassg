@@ -163,3 +163,48 @@ assert.match(customerContext.view(data),/adminFocusSearch/);
 assert.match(customerContext.view(data),/adminOpenEntity\('customer'/);
 customerAllowed=false;assert.equal(customerContext.view(data),'');
 console.log('Admin Business: customer sample truthfulness, deduplication, unknown amounts, safe identifiers and role scope passed.');
+
+
+// Independent Ads: a bounded read is not an aggregate, and no response is not zero.
+const adsStart=ads.indexOf('function adminIndependentAdsQueue(');
+const adsEnd=ads.indexOf('// V1.916',adsStart);
+assert.ok(adsStart>=0&&adsEnd>adsStart);
+let adsRole='operations';
+const adsState={loadedFor:'owner',rows:[],refundCases:[],deliveryEnabled:false,fixedFeeSalesEnabled:false};
+const adsContext=vm.createContext({
+ adminCurrentRole:()=>adsRole,adminRuntime:{session:{user:{id:'owner'}}},
+ adminIndependentAdsState:adsState,adminIndependentAdsProviderPreflight:null,
+ adminIndependentAdsPane:'campaigns',adminIndependentAdsBusy:false,
+ adminInstitutionalAdsState:{rows:[]},adminInstitutionalAdsPanel:()=>'<p>INSTITUTIONAL</p>',
+ esc:s=>String(s).replaceAll('<','&lt;'),adminMoney:n=>String(n)
+});
+vm.runInContext(ads.slice(adsStart,adsEnd)+'\nthis.queue=adminIndependentAdsQueue;this.view=adminAdsIndependentSection;',adsContext);
+const adRows=[{status:'ended',title:'HISTORY'},{status:'active',title:'LIVE'},{status:'submitted',title:'REVIEW'},{status:'paused',title:'PAUSED'},{status:'approved',title:'APPROVED'}];
+assert.equal(Array.from(adsContext.queue(adRows,'campaigns'),r=>r.status).join(','),'submitted,active,paused,approved,ended');
+assert.equal(adRows[0].status,'ended');
+assert.equal(Array.from(adsContext.queue([{status:'closed'},{status:'reviewing'},{status:'submitted'}],'refunds'),r=>r.status).join(','),'submitted,reviewing,closed');
+assert.equal(adsContext.queue(null,'campaigns').length,0);
+adsState.rows=adRows;
+let adsHtml=adsContext.view();
+assert.ok(adsHtml.indexOf('REVIEW')<adsHtml.indexOf('LIVE'));
+assert.ok(adsHtml.indexOf('LIVE')<adsHtml.indexOf('HISTORY'));
+assert.match(adsHtml,/Até 50 registros da consulta/);
+assert.doesNotMatch(adsHtml,/Confirmar decisão marcada/);
+adsState.loadedFor='another';
+adsHtml=adsContext.view();
+assert.match(adsHtml,/Não conferida/);
+assert.match(adsHtml,/Não conferidas/);
+assert.match(adsHtml,/Campanhas consultadas<\/span><strong>—/);
+assert.doesNotMatch(adsHtml,/REVIEW/);
+adsContext.adminIndependentAdsPane='refunds';
+assert.match(adsContext.view(),/Fila de reembolsos indisponível/);
+adsState.loadedFor='owner';
+adsState.refundCases=null;
+assert.match(adsContext.view(),/Fila de reembolsos indisponível/);
+adsState.refundCases=[];
+assert.match(adsContext.view(),/Nenhum reembolso nos registros consultados/);
+adsContext.adminIndependentAdsPane='institutional';
+assert.doesNotMatch(adsContext.view(),/INSTITUTIONAL/);
+assert.match(adsContext.view(),/REVIEW/);
+adsRole='readonly';assert.equal(adsContext.view(),'');
+console.log('Admin Business: Ads priority, immutable ordering, read scope, refund availability and role fallback passed.');
