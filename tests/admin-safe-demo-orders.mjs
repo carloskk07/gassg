@@ -10,7 +10,7 @@ assert.ok(begin>=0&&end>begin,'demo must stay within existing Admin Orders secti
 const demo=src.slice(begin,end);
 assert.doesNotMatch(demo,/adminInvoke\s*\(|\.rpc\s*\(|\bfetch\s*\(|localStorage|\.from\s*\(|create-order|merchant_action|complete-delivery/,
  'visual simulator must make ZERO actual order, payment or backend requests');
-assert.match(src,/adminOrdersWorkspaceTab==='orders'\?\s*adminOrderDemoView\(\)\+adminControlTower/,
+assert.match(src,/adminOrdersWorkspaceTab==='orders'\?\s*adminControlTower\(d\)\+\(adminOrderDemoAllowed\(\)\?/,
  'simulation must remain in the existing Orders workspace, never in Support');
 assert.match(src,/adminOrderDemoForget\(\); \/\/ also purge the only in-tab synthetic order state/,
  'logout must erase synthetic state');
@@ -142,3 +142,36 @@ lab.create();lab.forget();
 assert.equal(stored.size,0,'signout must purge the in-tab synthetic store');
 assert.ok(draws>8);
 console.log('PASS: 3 shared synthetic orders, 3 perspectives, PIN+cash simulation, cancellations, in-tab reload, identity isolation and ZERO backend/PSP operations.');
+
+const towerStart=src.indexOf('function adminControlTower(d){');
+const towerEnd=src.indexOf('\nfunction adminBpsPct(',towerStart);
+assert.ok(towerStart>=0&&towerEnd>towerStart);
+let permitted=true;
+const rendered=[];
+const tower=vm.createContext({
+ adminRoleCanSection:section=>section==='orders'&&permitted,
+ adminOrderIsLate:o=>o.late===true,
+ adminControlOrderCard:o=>{rendered.push(o.id);return '<article>'+o.id+'</article>'}
+});
+vm.runInContext(src.slice(towerStart,towerEnd)+'\nthis.tower=adminControlTower;',tower);
+assert.match(tower.tower({}),/Consulta de pedidos indisponível/);
+assert.match(tower.tower({controlOrders:[]}),/Nenhum pedido ativo nos registros carregados/);
+const rows=[
+ {id:'terminal',status:'DELIVERED'},
+ {id:'regular',status:'PREPARING'},
+ {id:'delivery',status:'OUT_FOR_DELIVERY'},
+ {id:'risk-later',status:'AT_RISK',promised_by:'2026-12-01T12:00:00Z'},
+ {id:'waiting',status:'OFFERED_TO_MERCHANT'},
+ {id:'late',status:'PREPARING',late:true,promised_by:'2026-11-30T12:00:00Z'}
+];
+const snapshot=JSON.stringify(rows);
+const html=tower.tower({controlOrders:rows});
+assert.deepEqual(rendered,['late','risk-later','waiting','delivery','regular','terminal']);
+assert.equal(JSON.stringify(rows),snapshot,'priority sorting must not mutate source');
+assert.match(html,/<details id="admin-operations-recent"/);
+assert.match(html,/não some os cartões/);
+assert.ok(html.indexOf('Fila de pedidos ativos')<html.indexOf('Histórico recente'));
+permitted=false;
+assert.equal(tower.tower({controlOrders:rows}),'');
+assert.match(src,/id="admin-operations-qa"/);
+console.log('Admin Business: risk priority, missing data, role scope, actual orders first and historical disclosure passed.');
