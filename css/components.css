@@ -535,3 +535,14 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid #4cae80!important
 .admin-people-customers .admin-entity-card{min-width:0;overflow-wrap:anywhere;text-align:left}
 .admin-people-customers .admin-entity-card>div{min-width:0}
 @media(max-width:420px){.admin-people-search button{width:100%}.admin-people-customers .admin-entity-grid{grid-template-columns:minmax(0,1fr)}.admin-people-customers .admin-entity-card{flex-wrap:wrap}}
+
+/* Admin Business — real order queue, separate historical and QA workspaces. */
+.admin-operations-tower .section-head{flex-wrap:wrap}
+.admin-operations-tower .merchant-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}
+.admin-operations-active,.admin-operations-history{display:grid;gap:10px;margin-top:12px;min-width:0}
+.admin-operations-active>.order-card,.admin-operations-history>.order-card{margin:0;min-width:0;overflow-wrap:anywhere}
+.admin-operations-recent{padding:14px;border:1px solid var(--line);border-radius:14px;margin-top:14px;min-width:0}
+.admin-operations-recent>summary{font-weight:750;cursor:pointer;line-height:1.45;overflow-wrap:anywhere}
+.admin-operations-recent>summary:focus-visible{outline:2px solid var(--brand);outline-offset:4px}
+.admin-operations-recent[open]>.section{margin-top:16px}
+@media(max-width:420px){.admin-operations-recent{padding:10px}.admin-operations-tower .merchant-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
