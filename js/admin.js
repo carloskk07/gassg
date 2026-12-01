@@ -12528,9 +12528,11 @@ function adminRegistrySuggestCode(sourceId,targetId,kind){
   target.dataset.generated=result;
 }
 function adminProductRegistrySection(d){
-  const registry=d.productRegistry||{};
-  const categories=Array.isArray(registry.categories)?registry.categories:[];
-  const profiles=Array.isArray(registry.products)?registry.products:[];
+  const registry=d?.productRegistry;
+  if(!Array.isArray(registry?.categories)||!Array.isArray(registry?.products))
+    return '<section class="section"><h2>Categorias e produtos</h2><p class="notice" role="status">Catálogo ainda não confirmado. Atualize o painel antes de alterar produtos ou categorias.</p></section>';
+  const categories=registry.categories;
+  const profiles=registry.products;
   const general=profiles.filter(x=>x.delivery_class==='household_general');
   const glpGas=profiles.filter(x=>/^P([1-9][0-9]?)$/.test(String(x.product_code||'')));
   const glpContainers=profiles.filter(x=>/^P([1-9][0-9]?)_CONTAINER$/.test(String(x.product_code||'')));
@@ -12540,7 +12542,7 @@ function adminProductRegistrySection(d){
     <div><strong>${esc(cat.category_name)}</strong><br><small>${esc(cat.category_key)} • ordem ${Number(cat.sort_order||100)}</small></div>
     <div class="order-actions">${adminRegistryReasonSelect('registry-category-reason-'+cat.category_key,cat.active?'category_pause':'category_activate')}<span class="status-pill ${cat.active?'online':'offline'}">${cat.active?'ATIVA':'PAUSADA'}</span><button class="${cat.active?'danger-btn':'secondary'} small" onclick="adminToggleProductCategory('${esc(cat.category_key)}',${cat.active?'false':'true'},${Number(cat.sort_order||100)})">${cat.active?'Pausar':'Ativar'}</button></div>
   </div>`).join('');
-  const productRows=general.map(item=>`<div class="list-row admin-registry-product" data-product-search="${esc((String(item.product_name||'')+' '+String(item.product_code||'')).toLowerCase())}" data-product-category="${esc(item.category_key||'')}">
+  const productRows=general.map(item=>`<div class="list-row admin-registry-product" data-product-search="${esc((String(item.product_name||'')+' '+String(item.product_code||'')).toLowerCase())}" data-product-category="${esc(item.category_key||'')}" data-product-state="${item.active===true?'active':item.active===false?'paused':'unknown'}">
     <div><strong>${esc(item.product_name)}</strong><br><small>${esc(item.product_code)} • ${esc(item.category_key)} • ordem ${Number(item.sort_order||100)}</small></div>
     <div class="order-actions">${adminRegistryReasonSelect('registry-product-reason-'+item.product_code,item.active?'product_pause':'product_activate')}<span class="status-pill ${item.active?'online':'offline'}">${item.active?'ATIVO':'PAUSADO'}</span><button class="${item.active?'danger-btn':'secondary'} small" onclick="adminSetProductActive('${esc(item.product_code)}',${item.active?'false':'true'})">${item.active?'Pausar':'Ativar'}</button></div>
   </div>`).join('');
@@ -12548,7 +12550,7 @@ function adminProductRegistrySection(d){
     <div class="section-head"><div><span class="section-kicker">CATÁLOGO DA PLATAFORMA</span><h2>Categorias e produtos</h2><p>Produtos gerais podem ser criados sem novo deploy. A família GLP P1–P90 e seus vasilhames permanece canônica e protegida.</p></div></div>
     <div class="merchant-kpis">
       <div class="kpi"><span class="label">Categorias</span><strong>${categories.length}</strong></div>
-      <div class="kpi"><span class="label">Produtos gerais</span><strong>${general.length}</strong></div>
+      <div class="kpi"><span class="label">Produtos gerais</span><strong>${general.length}</strong><small>${general.filter(x=>x.active===true).length} ativos • ${general.filter(x=>x.active===false).length} pausados</small></div>
       <div class="kpi"><span class="label">Cargas GLP</span><strong>${glpGas.length}</strong></div>
       <div class="kpi"><span class="label">Vasilhames GLP</span><strong>${glpContainers.length}</strong></div>
     </div>
@@ -12556,10 +12558,13 @@ function adminProductRegistrySection(d){
       <div class="field-row">
         <div class="input-wrap"><label for="registry-search">Buscar produto</label><input id="registry-search" class="input" maxlength="120" placeholder="Nome ou código" oninput="adminFilterRegistry()"></div>
         <div class="input-wrap"><label for="registry-category-filter">Filtrar categoria</label><select id="registry-category-filter" class="input" onchange="adminFilterRegistry()"><option value="">Todas</option>${categoryOptions}</select></div>
+        <div class="input-wrap"><label for="registry-state-filter">Situação do cadastro</label><select id="registry-state-filter" class="input" onchange="adminFilterRegistry()"><option value="">Todas</option><option value="active">Ativos</option><option value="paused">Pausados</option></select></div>
       </div>
-      <small class="field-help">O filtro é somente visual; ativação e pausa continuam sendo decisões auditadas no servidor.</small>
+      <small class="field-help">Os filtros não alteram o catálogo. Cadastro ativo não significa oferta, preço ou estoque disponível na revenda.</small>
     </div>
-    <div class="card flat form-stack" style="margin-top:12px">
+    <div class="card flat" style="margin-top:12px"><h3>Produtos gerais • <span id="registry-visible-count" aria-live="polite">${general.length}</span> no filtro</h3><div class="list">${productRows||'<div class="tiny muted">Nenhum produto geral cadastrado.</div>'}</div></div>
+    <div class="card flat" style="margin-top:12px"><h3>Categorias</h3><div class="list">${categoryCards||'<div class="tiny muted">Nenhuma categoria cadastrada.</div>'}</div></div>
+    <details class="card flat" style="margin-top:12px"><summary>Cadastrar categoria ou produto</summary><div class="form-stack">
       <h3>Nova categoria</h3>
       <div class="field-row">
         <div class="input-wrap"><label for="registry-category-key">Chave</label><input id="registry-category-key" class="input" maxlength="40" placeholder="Gerado pelo nome" oninput="this.dataset.manual='1'"></div>
@@ -12583,9 +12588,7 @@ function adminProductRegistrySection(d){
       ${adminRegistryReasonSelect('registry-product-reason','product_create')}
       <button class="primary" onclick="adminCreateRegistryProduct()" ${selectableCategories.length?'':'disabled'}>Cadastrar produto</button>
       ${selectableCategories.length?'':'<div class="notice danger">Crie ou ative uma categoria geral antes de cadastrar produto.</div>'}
-    </div>
-    <div class="card flat" style="margin-top:12px"><h3>Categorias</h3><div class="list">${categoryCards||'<div class="tiny muted">Nenhuma categoria cadastrada.</div>'}</div></div>
-    <div class="card flat" style="margin-top:12px"><h3>Produtos gerais • <span id="registry-visible-count">${general.length}</span> visível(is)</h3><div class="list">${productRows||'<div class="tiny muted">Nenhum produto geral cadastrado.</div>'}</div></div>
+    </div></details>
   </section>`;
 }
 
@@ -13429,13 +13432,15 @@ function adminPage(){
 }
 
 function adminFilterRegistry(){
-  const query=String(document.getElementById('registry-search')?.value||'').trim().toLowerCase();
+  const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+  const query=normalize(document.getElementById('registry-search')?.value);
   const category=String(document.getElementById('registry-category-filter')?.value||'').trim();
+  const state=String(document.getElementById('registry-state-filter')?.value||'');
   let visible=0;
   document.querySelectorAll('.admin-registry-product').forEach(row=>{
-    const hay=String(row.dataset.productSearch||'');
+    const hay=normalize(row.dataset.productSearch);
     const cat=String(row.dataset.productCategory||'');
-    const show=(!query||hay.includes(query))&&(!category||cat===category);
+    const show=(!query||hay.includes(query))&&(!category||cat===category)&&(!state||row.dataset.productState===state);
     row.hidden=!show;
     if(show)visible++;
   });
