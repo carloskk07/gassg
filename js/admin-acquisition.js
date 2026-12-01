@@ -5844,53 +5844,22 @@ function adminWelcomeCampaignView(){
   '</section>';
 }
 function adminPrelaunchLeadsSection(data){
- const available=Array.isArray(data?.prelaunchLeads);
- const leads=available?data.prelaunchLeads:[];
- const metrics=adminAcquisitionMetrics(data,leads);
- const verified=adminAcquisitionAggregateVerified(metrics);
- const ordered=[...leads].sort((a,b)=>adminLeadPriority(a.status)-adminLeadPriority(b.status)||
-   Date.parse(a.created_at||'')-Date.parse(b.created_at||''));
- const owner=adminCurrentRole()==='superadmin';
- const requested=typeof adminGrowthWorkspaceTab==='string'?adminGrowthWorkspaceTab:'acquisition';
- const current=(requested==='benefits'||(requested==='budget'&&owner))?requested:'acquisition';
- const recent=ordered.slice(0,200);
- const open=recent.filter(x=>!['converted','closed'].includes(x.status));
- const history=recent.filter(x=>['converted','closed'].includes(x.status));
+ const available=Array.isArray(data?.prelaunchLeads),leads=available?data.prelaunchLeads:[];
+ const owner=adminCurrentRole()==='superadmin',requested=typeof adminGrowthWorkspaceTab==='string'?adminGrowthWorkspaceTab:'';
+ const current=requested==='benefits'||(requested==='budget'&&owner)?requested:'acquisition';
+ const recent=[...leads].sort((a,b)=>adminLeadPriority(a.status)-adminLeadPriority(b.status)||Date.parse(a.created_at||'')-Date.parse(b.created_at||'')).slice(0,200);
+ const terminal=x=>['converted','closed'].includes(x.status),open=recent.filter(x=>!terminal(x)),history=recent.filter(terminal);
+ const grid=rows=>'<div class="grid cards-3 admin-growth-contact-grid">'+rows.map(adminPrelaunchLeadCard).join('')+'</div>';
  const tab=(id,label)=>`<button type="button" class="secondary small ${current===id?'active':''}" aria-pressed="${current===id}" onclick="adminGrowthSetWorkspaceTab('${id}')">${label}</button>`;
- return [
-  '<section class="section admin-growth-workspace">',
-  '<div class="section-head"><div><span class="section-kicker">CRESCIMENTO</span>'+
-  '<h2>Gestão do crescimento</h2><p>Captação, relacionamento e benefícios com fontes distintas. Escolha o trabalho da vez.</p></div></div>',
-  '<div class="admin-task-tabs" role="group" aria-label="Áreas de crescimento">'+
-  tab('acquisition','Captação')+tab('benefits','Benefícios e indicações')+
-  (owner?tab('budget','Investimentos'):'')+'</div>',
-  ...(current==='acquisition'?[
-   '<div class="section-head"><div><h3>Clientes e interessados</h3></div>'+
-   '<span class="status-pill '+(verified?'online':'')+'">'+
-   (verified?Number(metrics.total).toLocaleString('pt-BR')+' lead(s)':'Dados pendentes')+'</span></div>',
-   '<div class="section-head acquisition-queue-head"><div><h3>Contatos recentes • próximos passos</h3>'+
-   '<p>Novos contatos primeiro, depois acompanhamento e qualificação. A fila usa até 200 registros carregados; não é o total do CRM.</p></div>'+
-   '<span class="status-pill '+(verified&&metrics.staleNew24h>0?'risk':'')+'">'+
-   (verified&&Number.isSafeInteger(metrics.new)&&metrics.new>=0?metrics.new+' novo(s) no CRM':available?open.length+' em acompanhamento na amostra':'Consulta indisponível')+'</span></div>',
-   !available?'<div class="notice" role="status">Os contatos não chegaram nesta consulta. Atualize antes de concluir que não há interessados.</div>':
-   '<div class="grid cards-3 admin-growth-contact-grid">'+
-   (open.length?open.map(adminPrelaunchLeadCard).join(''):'<div class="empty card">Nenhum contato em acompanhamento nos registros carregados.</div>')+'</div>',
-   history.length?'<details class="admin-growth-disclosure" id="admin-growth-contact-history"><summary>Histórico de contatos • '+history.length+' convertido(s) ou encerrado(s)</summary><div class="grid cards-3 admin-growth-contact-grid">'+history.map(adminPrelaunchLeadCard).join('')+'</div></details>':'',
-   '<details class="admin-growth-disclosure" id="admin-growth-acquisition-evidence"><summary>Resultados de captação e origens comerciais</summary>'+adminAcquisitionEvidenceView(metrics)+adminAcquisitionCampaigns(metrics)+adminGrowthApplicationFunnelView(data?.growthApplicationFunnel)+'</details>',
-   adminCommercialActivationSection()
-  ]:[]),
-  ...(current==='benefits'?[
-   typeof adminWelcomeCampaignView==='function'?adminWelcomeCampaignView():'',
-   adminGrowthNetworkOverviewView(data?.growthNetwork),globalThis.adminNetworkFeePackagePanel?.(),adminClubeLaunchReadinessSection(),
-   adminClubeInterestSection(),adminClubeCampaignSection(),adminClubeTermsSection(),
-   adminGrowthReferralReviewSection()
-  ]:[]),
-  ...(current==='budget'&&owner?[
-   typeof adminOwnerFinanceWorkspaceSection==='function'?
-   adminOwnerFinanceWorkspaceSection():adminOwnerFinanceFallbackView()
-  ]:[]),
-  '</section>'
- ].join('');
+ const details=(id,label,body)=>`<details class="admin-growth-disclosure" id="admin-growth-${id}"><summary>${label}</summary>${body}</details>`;
+ const metrics=adminAcquisitionMetrics(data,leads);
+ return '<section class="section admin-growth-workspace"><div class="admin-task-tabs" role="group" aria-label="Áreas de crescimento">'+tab('acquisition','Captação')+tab('benefits','Benefícios e indicações')+(owner?tab('budget','Investimentos'):'')+'</div>'+(
+ current==='acquisition'?'<div class="section-head acquisition-queue-head"><div><h3>Contatos recentes</h3><p>Até 200 registros: não é o total do CRM.</p></div><span class="status-pill">'+(available?open.length+' em acompanhamento na amostra':'Consulta indisponível')+'</span></div>'+
+ (!available?'<p role="status">Os contatos não chegaram nesta consulta.</p>':open.length?grid(open):'<p>Nenhum contato em acompanhamento na amostra.</p>')+
+ (history.length?details('contact-history','Histórico • '+history.length,grid(history)):'')+
+ details('acquisition-evidence','Resultados de captação e origens comerciais',adminAcquisitionEvidenceView(metrics)+adminAcquisitionCampaigns(metrics)+adminGrowthApplicationFunnelView(data?.growthApplicationFunnel))+adminCommercialActivationSection():
+ current==='benefits'?[typeof adminWelcomeCampaignView==='function'?adminWelcomeCampaignView():'',adminGrowthNetworkOverviewView(data?.growthNetwork),globalThis.adminNetworkFeePackagePanel?.(),adminClubeLaunchReadinessSection(),adminClubeInterestSection(),adminClubeCampaignSection(),adminClubeTermsSection(),adminGrowthReferralReviewSection()].join(''):
+ typeof adminOwnerFinanceWorkspaceSection==='function'?adminOwnerFinanceWorkspaceSection():adminOwnerFinanceFallbackView())+'</section>';
 }
 
 function adminPublicRequestKindLabel(value){
