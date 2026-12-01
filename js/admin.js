@@ -274,9 +274,11 @@ async function adminInvoke(body={},options={}){
     'Authorization':'Bearer '+token
   };
   if(options.idempotencyKey)headers['Idempotency-Key']=options.idempotencyKey;
-  // Only the read-only administrative snapshot needs a longer bounded
-  // timeout: it queries several subsystems. Never extend/retry PSP writes.
-  const readTimeoutMs=body?.action==='summary'?25000:undefined;
+  // Only explicitly allowlisted read-only diagnostics receive a longer
+  // bounded timeout. Operational alerts combine database and external evidence.
+  // Never extend or retry financial writes through this policy.
+  const readTimeoutMs=body?.action==='summary'?25000:
+    body?.action==='operational-alerts'?40000:undefined;
   const response=await globalThis.chamaFetch(CHAMA_BACKEND.url+'/functions/v1/admin-ops',{
     method:'POST',
     headers,
@@ -1996,7 +1998,9 @@ async function adminLoadOperationalAlerts({force=false}={}){
   }catch(error){
     if(adminReady()&&adminRuntime.operationalAlerts===state&&
        String(adminRuntime.session?.user?.id||'')===user){
-      state.error=String(error?.message||error||'Falha ao consultar alertas.');
+      state.error=error?.code==='NETWORK_TIMEOUT'
+        ?'A consulta às fontes administrativas excedeu o tempo limite. O estado permanece não verificado; tente atualizar o diagnóstico.'
+        :String(error?.message||error||'Falha ao consultar alertas.');
       state.data=null;state.checkedAt=null;state.loadedFor=null;state.role=null;
     }
   }finally{
