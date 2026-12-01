@@ -159,3 +159,16 @@ assert.doesNotMatch(stripCtx.view(state(undefined,true)),/PLATAFORMA ATIVA/);
 assert.match(stripCtx.view(state('bogus',undefined)),/COMÉRCIO NÃO VERIFICADO/);
 assert.match(stripCtx.view(state('LIVE',true)),/admin-ops-strip good/);
 assert.match(stripCtx.view(state('LIVE',true,['blocked'])),/admin-ops-strip danger/);
+
+
+// The compact surface is restricted to wide fine-pointer desktop layouts.
+const compact=css.slice(css.indexOf('/* Admin Business #1335 — compact desktop command surface.'));
+assert.ok(compact.startsWith('/* Admin Business #1335'));
+assert.match(compact,/@media\(min-width:1100px\) and \(pointer:fine\)/);
+for(const selector of ['.admin-page-header','.admin-ops-strip','.admin-global-search','.admin-workspace-tools','.admin-sidebar.admin-business-nav'])
+ assert.ok(compact.includes(selector),'Missing compact surface control '+selector);
+assert.doesNotMatch(compact,/display\s*:\s*none|visibility\s*:\s*hidden|overflow\s*:\s*hidden|text-overflow\s*:\s*ellipsis/,'Compact layout must not suppress critical information');
+assert.match(compact,/overflow-wrap:anywhere/);
+assert.match(compact,/minmax\(210px,1\.25fr\)/);
+assert.match(compact,/body:has\(\.admin-page\) \.topbar-inner/);
+console.log('Compact Admin desktop contract: scoped density, readable status, preserved controls and responsive boundaries.');
