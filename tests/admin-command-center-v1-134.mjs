@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const read=(path)=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const admin=read('js/admin.js');
@@ -131,3 +132,30 @@ assert.ok(css.includes('@media(max-width:820px)')
   'command center precisa continuar responsivo');
 
 console.log('Admin Command Center V1.134 passou: hierarquia, navegação, KPIs, busca, PSP e responsividade protegidos.');
+
+
+// Mode and commercial authorization are independent; missing mode is never inferred.
+const stripStart=admin.indexOf('function adminOperationalStrip(d){');
+const stripEnd=admin.indexOf('function adminExecutiveKpi(',stripStart);
+const modeStart=admin.indexOf('function adminOperationModeLabel(mode){');
+const modeEnd=admin.indexOf('function adminReadinessStateLabel(',modeStart);
+assert.ok(stripStart>=0&&stripEnd>stripStart&&modeStart>=0&&modeEnd>modeStart);
+const stripCtx=vm.createContext({
+ adminRuntime:{lastSyncAt:'verified',providerHealth:{}},
+ adminBillingE2EState:()=>({validated:false}),adminBillingProviderName:()=> 'Mercado Pago',
+ adminDataSyncState:()=>({fresh:true,label:'agora'}),esc:s=>String(s)
+});
+vm.runInContext(admin.slice(modeStart,modeEnd)+admin.slice(stripStart,stripEnd)+'\nthis.view=adminOperationalStrip;',stripCtx);
+const state=(mode,enabled,blockers=[])=>({launchReadiness:{operationMode:mode,commerceEnabled:enabled,securityBlockers:blockers,unresolvedWarnings:[]},incidents:[]});
+assert.match(stripCtx.view(state('LIVE',false)),/MODO GLOBAL: PLATAFORMA ATIVA/);
+assert.match(stripCtx.view(state('LIVE',false)),/PEDIDOS NÃO HABILITADOS/);
+assert.match(stripCtx.view(state('PRELAUNCH',false)),/MODO GLOBAL: CONFIGURAÇÃO/);
+assert.match(stripCtx.view(state('PRELAUNCH',false)),/PEDIDOS NÃO HABILITADOS/);
+assert.match(stripCtx.view(state('PAUSED',true)),/MODO GLOBAL: OPERAÇÃO PAUSADA/);
+assert.match(stripCtx.view(state('PAUSED',true)),/CHAVE COMERCIAL HABILITADA/);
+assert.match(stripCtx.view(state('PAUSED',true)),/admin-ops-strip warning/);
+assert.match(stripCtx.view(state(undefined,true)),/MODO GLOBAL NÃO VERIFICADO/);
+assert.doesNotMatch(stripCtx.view(state(undefined,true)),/PLATAFORMA ATIVA/);
+assert.match(stripCtx.view(state('bogus',undefined)),/COMÉRCIO NÃO VERIFICADO/);
+assert.match(stripCtx.view(state('LIVE',true)),/admin-ops-strip good/);
+assert.match(stripCtx.view(state('LIVE',true,['blocked'])),/admin-ops-strip danger/);
