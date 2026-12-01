@@ -593,3 +593,13 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid #4cae80!important
  .admin-page :is(.admin-registry-product,.admin-registry-category)>.order-actions>.input-wrap{flex-basis:100%}
  .admin-page :is(.admin-registry-product,.admin-registry-category)>.order-actions>button{flex:1 1 auto}
 }
+
+
+/* Admin settings: direct, keyboard-accessible navigation without resetting forms. */
+.admin-page .admin-system-shortcuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;margin:0 0 16px;min-width:0}
+.admin-page .admin-system-shortcuts button{display:grid;align-content:center;justify-items:start;gap:4px;min-height:64px;padding:10px 12px;white-space:normal;text-align:left;min-width:0;overflow-wrap:anywhere}
+.admin-page .admin-system-shortcuts button strong{font-size:13px;line-height:1.35}
+.admin-page .admin-system-shortcuts button small{font-size:11px;font-weight:500;line-height:1.4;color:var(--muted)}
+.admin-page .admin-system-area{min-width:0;scroll-margin-top:96px}
+.admin-page .admin-system-area:focus{outline:2px solid var(--brand,#16734b);outline-offset:3px;border-radius:12px}
+@media(max-width:480px){.admin-page .admin-system-shortcuts{grid-template-columns:1fr}.admin-page .admin-system-shortcuts button{min-height:52px}}

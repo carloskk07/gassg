@@ -234,6 +234,43 @@ assert.match(systemHtml,/Nenhum administrador nos registros consultados/);
 assert.match(systemHtml,/<summary>Adicionar administrador<\/summary>/);
 sc.currentRole='readonly';assert.doesNotMatch(sc.view(),/adminAddPlatformAdmin/);
 sc.currentRole='operations';assert.doesNotMatch(sc.view(),/Administradores da plataforma/);
+assert.doesNotMatch(sc.view(),/admin-system-area-access|Acessos administrativos/);
+sc.currentRole='readonly';
+assert.match(sc.view(),/admin-system-area-access/);
+assert.doesNotMatch(sc.view(),/adminAddPlatformAdmin/);
+sc.currentRole='superadmin';systemHtml=sc.view();
+for(const area of ['health','governance','access','publication','notifications']){
+ assert.match(systemHtml,new RegExp('admin-system-area-'+area));
+ assert.ok(systemHtml.includes("adminSystemFocusArea('"+area+"')"));
+}
+assert.match(systemHtml,/aria-label="Acesso rápido às configurações"/);
+assert.match(css,/\.admin-page \.admin-system-shortcuts\{display:grid/);
+assert.match(css,/\.admin-page \.admin-system-area:focus/);
+const focusStart=admin.indexOf('function adminSystemFocusArea(');
+const focusEnd=admin.indexOf('function adminSystemHealthView(){',focusStart);
+assert.ok(focusStart>=0&&focusEnd>focusStart);
+let focusRole='superadmin',focusAllowed=true,focusEvents=[];
+const focusContext=vm.createContext({
+ adminReady:()=>true,adminRuntime:{section:'system'},
+ adminRoleCanSection:()=>focusAllowed,adminCurrentRole:()=>focusRole,
+ document:{getElementById:id=>id==='admin-system-area-access'||id==='admin-system-area-health'?{
+   focus:opts=>focusEvents.push(['focus',id,opts.preventScroll]),
+   scrollIntoView:opts=>focusEvents.push(['scroll',id,opts.block])
+ }:null}
+});
+vm.runInContext(admin.slice(focusStart,focusEnd)+'\nthis.go=adminSystemFocusArea;',focusContext);
+focusContext.go('health');
+assert.deepEqual(focusEvents,[['focus','admin-system-area-health',true],['scroll','admin-system-area-health','start']]);
+focusEvents=[];focusRole='operations';focusContext.go('access');
+focusContext.go('invalid');focusContext.go('notifications');
+assert.equal(focusEvents.length,0);
+focusRole='readonly';focusContext.go('access');
+assert.equal(focusEvents.length,2);
+focusEvents=[];focusAllowed=false;focusContext.go('health');
+assert.equal(focusEvents.length,0);
+focusAllowed=true;focusContext.adminRuntime.section='overview';focusContext.go('health');
+assert.equal(focusEvents.length,0);
+console.log('Admin Business: accessible settings shortcuts, role restrictions, focus and no rerender passed.');
 const healthStart=admin.indexOf('function adminSystemHealthView(){');
 const healthEnd=admin.indexOf('function adminRoleLabel(',healthStart);
 assert.ok(healthStart>=0&&healthEnd>healthStart);
