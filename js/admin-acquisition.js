@@ -2002,7 +2002,7 @@ function adminAcquisitionEvidenceView(metrics){
       '</div></div>'+
       '<div class="card flat admin-evidence-lane"><div class="section-head"><div>'+
         '<span class="section-kicker">ETAPA 2 • CADASTROS NO CRM</span>'+
-        '<h3>Interessados cadastrados</h3><p>Leads consentidos registrados no banco; não são ligados individualmente às visitas.</p>'+
+        '<h3>Clientes e interessados</h3><p>Leads consentidos registrados no banco; não são ligados individualmente às visitas.</p>'+
       '</div></div><div class="merchant-kpis acquisition-summary-kpis">'+
         cell('Total de leads',metrics.total,'cadastros de interesse, não vendas')+
         cell('Clientes / revendas',metrics.customers+' / '+metrics.merchants,'públicos declarados no lead')+
