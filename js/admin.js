@@ -1662,6 +1662,16 @@ function adminPushReliabilityView(){
       '<p>Nenhuma revenda com inscrição ativa ou testes nos últimos sete dias.</p>')+
     '<small>Exibindo até 30 revendas, ordenadas por volume de testes. Dados de usuários e chaves não são apresentados.</small></div></section>';
 }
+// In-page navigation only: no rerender, no form reset, no new request or write.
+function adminSystemFocusArea(area){
+  if(!adminReady()||adminRuntime.section!=='system'||!adminRoleCanSection('system'))return;
+  if(!['health','governance','access','publication','notifications'].includes(area))return;
+  if(area==='access'&&!['superadmin','readonly'].includes(adminCurrentRole()))return;
+  const target=document.getElementById('admin-system-area-'+area);
+  if(!target)return;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'start',behavior:'instant'});
+}
 function adminSystemHealthView(){
   const h=adminRuntime.health;
   if(adminRuntime.healthPending&&!h)return '<section class="section"><div class="empty card">Executando diagnóstico do control plane…</div></section>';
@@ -13379,11 +13389,18 @@ function adminPage(){
 
   const systemContent=(sectionActive('system'))?(`
     <section class="section"><div class="section-head"><div><span class="section-kicker">CONFIGURAÇÕES</span><h2>Segurança e operação</h2><p>Confira a saúde e as liberações efetivas antes de alterar acessos ou autorizar a operação. Publicação técnica não equivale a abertura comercial.</p></div></div></section>
-    ${adminSystemHealthView()}
-    ${adminGovernanceView()}
-    ${adminAccessContent}
-    <section aria-label="Publicação e prontidão"><h2>Publicação e prontidão</h2>${adminReleaseHub(d)}${adminLaunchWorklist(d)}</section>
-    <section aria-label="Confiabilidade das notificações"><h2>Confiabilidade das notificações</h2>${adminPushReliabilityView()}</section>
+    <nav class="admin-system-shortcuts" aria-label="Acesso rápido às configurações">
+      <button type="button" class="secondary" onclick="adminSystemFocusArea('health')"><strong>Saúde do sistema</strong><small>Diagnóstico e integrações</small></button>
+      <button type="button" class="secondary" onclick="adminSystemFocusArea('governance')"><strong>Cidades e liberações</strong><small>Regras de operação</small></button>
+      ${['superadmin','readonly'].includes(currentRole)?'<button type="button" class="secondary" onclick="adminSystemFocusArea(\'access\')"><strong>Acessos administrativos</strong><small>Perfis e permissões</small></button>':''}
+      <button type="button" class="secondary" onclick="adminSystemFocusArea('publication')"><strong>Publicação e prontidão</strong><small>Versão e requisitos</small></button>
+      <button type="button" class="secondary" onclick="adminSystemFocusArea('notifications')"><strong>Notificações</strong><small>Confiabilidade dos avisos</small></button>
+    </nav>
+    <div id="admin-system-area-health" class="admin-system-area" role="region" aria-label="Saúde do sistema" tabindex="-1">${adminSystemHealthView()}</div>
+    <div id="admin-system-area-governance" class="admin-system-area" role="region" aria-label="Cidades e liberações" tabindex="-1">${adminGovernanceView()}</div>
+    ${adminAccessContent?`<div id="admin-system-area-access" class="admin-system-area" role="region" aria-label="Acessos administrativos" tabindex="-1">${adminAccessContent}</div>`:''}
+    <section id="admin-system-area-publication" class="admin-system-area" tabindex="-1" aria-label="Publicação e prontidão"><h2>Publicação e prontidão</h2>${adminReleaseHub(d)}${adminLaunchWorklist(d)}</section>
+    <section id="admin-system-area-notifications" class="admin-system-area" tabindex="-1" aria-label="Confiabilidade das notificações"><h2>Confiabilidade das notificações</h2>${adminPushReliabilityView()}</section>
   `):'';
 
   const sectionMeta=adminSectionMeta(adminRuntime.section);
