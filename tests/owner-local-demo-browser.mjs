@@ -186,7 +186,7 @@ export async function verifyOwnerLocalDemoBrowser({roles,customerId}){
           +JSON.stringify(orderId)+");if(!el)return false;el.scrollIntoView({block:'start',behavior:'instant'});window.scrollBy({top:-165,behavior:'instant'});return true})()"],
       [admin,'13-demo-local-admin-pedido',
         "(()=>{const el=Array.from(document.querySelectorAll('.order-card')).find(card=>card.querySelector('.order-id')?.textContent.trim()==="
-          +JSON.stringify(code)+");if(!el)return false;el.scrollIntoView({block:'start',behavior:'instant'});window.scrollBy({top:-165,behavior:'instant'});return true})()"]
+          +JSON.stringify(code)+");const label=el?.querySelector('.order-id');if(!label)return false;label.scrollIntoView({block:'center',behavior:'instant'});const y=label.getBoundingClientRect().top;window.scrollBy({top:y-220,behavior:'instant'});return true})()"]
     ]){
       assert.equal(await page.evaluate(expression),true,'screenshot must target a rendered order '+name);
       await page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");

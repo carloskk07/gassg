@@ -12452,22 +12452,34 @@ function adminOrderDemoView(){
 }
 
 function adminControlTower(d){
-  const orders=d.controlOrders||[];
+  if(!adminRoleCanSection('orders'))return '';
+  if(!Array.isArray(d?.controlOrders))return '<section class="section admin-operations-tower"><div class="notice" role="status"><strong>Consulta de pedidos indisponível.</strong> Atualize o painel antes de concluir que não há pedidos.</div></section>';
+  const orders=d.controlOrders;
   const terminal=new Set(['DELIVERED','SETTLED','CANCELLED']);
   const active=orders.filter(o=>!terminal.has(o.status));
   const waiting=active.filter(o=>o.status==='OFFERED_TO_MERCHANT');
-  const risks=active.filter(o=>['AT_RISK','REASSIGNING','REQUOTE_REQUIRED'].includes(o.status)||adminOrderIsLate(o));
+  const isRisk=o=>['AT_RISK','REASSIGNING','REQUOTE_REQUIRED'].includes(o.status)||adminOrderIsLate(o);
+  const risks=active.filter(isRisk);
   const delivery=active.filter(o=>['OUT_FOR_DELIVERY','ARRIVING'].includes(o.status));
-  const visible=[...active,...orders.filter(o=>terminal.has(o.status)).slice(0,12)];
-  return `<section class="section">
-    <div class="section-head"><div><span class="section-kicker">TORRE DE CONTROLE</span><h2>Pedidos agora</h2><p>Visão operacional com intervenção auditada. Resgate preserva estoque, capacidade, compliance e confirmação de preço.</p></div><span class="status-pill ${risks.length?'offline':'online'}">${risks.length} em risco</span></div>
+  const priority=o=>isRisk(o)?0:o.status==='OFFERED_TO_MERCHANT'?1:['OUT_FOR_DELIVERY','ARRIVING'].includes(o.status)?2:3;
+  const deadline=o=>{
+    const dates=[o.promised_by,o.dispatch_due_at].map(v=>Date.parse(v||'')).filter(Number.isFinite);
+    return dates.length?Math.min(...dates):Infinity;
+  };
+  const ranked=active.slice().sort((a,b)=>priority(a)-priority(b)||
+    (deadline(a)===deadline(b)?0:deadline(a)<deadline(b)?-1:1));
+  const recent=orders.filter(o=>terminal.has(o.status)).slice(0,12);
+  return `<section class="section admin-operations-tower">
+    <div class="section-head"><div><span class="section-kicker">TORRE DE CONTROLE • PEDIDOS REAIS</span><h2>Pedidos agora</h2><p>Prioridades primeiro, seguidas de aceites e entregas. Resgate preserva estoque, capacidade, compliance e confirmação de preço.</p></div><span class="status-pill ${risks.length?'offline':'online'}">${risks.length} em risco na consulta</span></div>
     <div class="merchant-kpis">
       <div class="kpi"><span class="label">Ativos</span><strong>${active.length}</strong></div>
       <div class="kpi"><span class="label">Aguardando aceite</span><strong>${waiting.length}</strong></div>
       <div class="kpi"><span class="label">Em risco/atrasados</span><strong>${risks.length}</strong></div>
       <div class="kpi"><span class="label">Em entrega</span><strong>${delivery.length}</strong></div>
     </div>
-    <div style="margin-top:12px">${visible.length?visible.map(adminControlOrderCard).join(''):'<div class="empty card">Nenhum pedido real registrado ainda.</div>'}</div>
+    <p class="tiny muted">Contagens sobre os registros carregados. Um pedido pode estar em mais de um indicador; não some os cartões. A consulta não altera pedidos.</p>
+    <div class="admin-operations-active" aria-label="Fila de pedidos ativos">${ranked.length?ranked.map(adminControlOrderCard).join(''):'<div class="empty card">Nenhum pedido ativo nos registros carregados.</div>'}</div>
+    ${recent.length?`<details id="admin-operations-recent" class="admin-operations-recent"><summary>Histórico recente • ${recent.length} pedido(s) concluído(s) ou cancelado(s)</summary><div class="admin-operations-history">${recent.map(adminControlOrderCard).join('')}</div></details>`:''}
   </section>`;
 }
 
@@ -13197,7 +13209,7 @@ function adminPage(){
       </div>
     </section>
     ${adminOrdersWorkspaceTab==='orders'?
-      adminOrderDemoView()+adminControlTower({...d,controlOrders}):''}
+      adminControlTower(d)+(adminOrderDemoAllowed()?'<details id="admin-operations-qa" class="admin-operations-recent"><summary>Ferramentas de verificação interna (somente Superadmin)</summary>'+adminOrderDemoView()+'</details>':''):''}
     ${adminOrdersWorkspaceTab==='support'?
       adminSupportQueueView(supportCases)+adminProblemReportsSection(d):''}`):'';
 
