@@ -4615,6 +4615,16 @@ function adminSetSection(section){
     adminWelcomeCampaignLoad({silent:true}).catch(()=>{});
   if(next==='finance')adminLoadFinanceHistory().catch(()=>{});
   if(next==='finance')adminLoadMerchantFinance().catch(()=>{});
+  // Direct tasks and the primary menu must initialize the same authorized
+  // read-only workspace as its internal navigation, without creating charges.
+  if(next==='finance'&&adminFinanceWorkspaceCurrent()==='expenses'&&adminExpenseAllowed()){
+    const expense=adminExpenseState();
+    if(!expense.data&&!expense.pending&&!expense.loading&&!expense.writing)void adminExpenseLoad(0);
+  }
+  if(next==='finance'&&adminCurrentRole()==='superadmin'){
+    if(adminFinanceWorkspaceCurrent()==='operator')void adminOperatorFinanceLoadOnDemand();
+    if(adminFinanceWorkspaceCurrent()==='policy')adminCouponCommercialRefresh().catch(()=>{});
+  }
   if(next==='finance'&&adminFinanceWorkspaceCurrent()==='homologation'
     &&adminCurrentRole()==='superadmin'){
     // Returning through the main menu must also re-read the original
@@ -4625,8 +4635,10 @@ function adminSetSection(section){
       adminFinanceRealRefresh().catch(()=>{});
   }
   if(next==='finance'&&adminFinanceWorkspaceCurrent()==='lab'
-    &&adminCurrentRole()==='superadmin')
+    &&adminCurrentRole()==='superadmin'){
+    adminFinanceLabReadinessFromUi().catch(()=>{});
     adminFinanceLabLiveReadinessFromUi().catch(()=>{});
+  }
   if(next==='finance'&&adminFinanceLabLiveVisible()){
     const lab=adminRuntime.financeLab;
     const pendingWebhook=lab.liveStatus?.providerProcessed===true&&
