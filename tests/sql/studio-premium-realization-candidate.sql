@@ -19,8 +19,10 @@ begin
  update public.studio_premium_controls_candidate_v1 set realization_enabled=true;
  -- Only a disposable fixture may simulate elapsed time. Backdate order before
  -- recording confirmation; the actual writer never accepts caller time.
- update public.studio_premium_orders_candidate_v1 set created_at=clock_timestamp()-interval '32 days' where id=o;
- paid_at:=clock_timestamp()-interval '31 days';
+ -- Allow a full additional day for the second order's +2h offset and the
+ -- next midnight in America/Sao_Paulo, even near the local date boundary.
+ update public.studio_premium_orders_candidate_v1 set created_at=clock_timestamp()-interval '33 days' where id=o;
+ paid_at:=clock_timestamp()-interval '32 days';
  execute 'set local role service_role';
  if public.studio_premium_realize_candidate_v1(o,b,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'unavailable' then raise exception 'PREMIUM_REALIZATION_OWNER';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'awaiting_release' then raise exception 'PREMIUM_REALIZATION_NO_RELEASE';end if;
@@ -226,6 +228,7 @@ begin
  update public.studio_premium_realization_candidate_v1 set realized_at=service_completed_at where order_id=o2;
  update public.studio_premium_controls_candidate_v1 set pool_enabled=true;
  v_close:=(public.studio_premium_network_source_candidate_v1(o2)->>'closedAt')::timestamptz;
+ if v_close is null or v_close>clock_timestamp() then raise exception 'STUDIO_POOL_FIXTURE_WINDOW_NOT_CLOSED';end if;
  execute 'set local role service_role';
  if public.studio_premium_pool_allocate_candidate_v1(o2)->>'state' is distinct from 'unallocated' then raise exception 'STUDIO_POOL_EMPTY_WINDOW';end if;
  if public.studio_premium_pool_allocate_candidate_v1(o2)->>'state' is distinct from 'replayed' then raise exception 'STUDIO_POOL_EMPTY_REPLAY';end if;
