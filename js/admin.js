@@ -4421,7 +4421,8 @@ function adminVerificationSelectMerchant(value){
  requestAnimationFrame(()=>document.getElementById('admin-verification-merchant')?.focus({preventScroll:true}));
 }
 function adminVerificationMerchantView(d){
- const merchants=Array.isArray(d?.merchants)?d.merchants:[];
+ if(!Array.isArray(d?.merchants))return '<section class="section"><h2>Documentos e ativação</h2><div class="notice" role="status">Consulta de revendas indisponível. Atualize o painel antes de conferir documentos.</div><button type="button" class="secondary small" onclick="adminRefresh()">Atualizar consulta</button></section>';
+ const merchants=d.merchants;
  const selected=merchants.find(m=>m?.id===adminVerificationMerchantId)||
    (!adminVerificationMerchantId&&merchants.length===1?merchants[0]:null);
  const options=merchants.map(m=>'<option value="'+esc(m.id)+'"'+
@@ -14011,6 +14012,11 @@ async function adminRejectApplication(id){
   try{await adminPerform('reject-application',{applicationId:id,reason});toast('Cadastro rejeitado')}catch(e){toast(String(e?.message||e))}
 }
 async function adminReviewMerchantRepresentation(id,decision,ownerUserId){
+  const target=adminPartnerVerificationMutationTarget(id);
+  if(!target||!['verify','revoke'].includes(decision))return toast('Atualize a revenda e abra Documentos e ativação antes de revisar a representação.');
+  const selected=String(adminVerificationMerchantId||'');
+  if(selected?selected!==id:adminRuntime.data.merchants.length!==1)return toast('Selecione novamente a revenda correta antes de revisar a representação.');
+  if(decision==='verify'&&(!ownerUserId||ownerUserId!==target.activeOwnerUserId))return toast('O responsável vinculado mudou ou não está confirmado. Atualize a consulta.');
   const kind=document.getElementById('rep-kind-'+id)?.value||'legal_representative';
   const evidenceReference=String(document.getElementById('rep-evidence-'+id)?.value||'').trim();
   if(evidenceReference.length<8)return toast('Informe a fonte documental ou referência verificada (mínimo 8 caracteres).');
@@ -14019,13 +14025,16 @@ async function adminReviewMerchantRepresentation(id,decision,ownerUserId){
     ?'Você verificou documentalmente que o proprietário da conta representa esta empresa e está autorizado a vender em nome dela?'
     :'Confirma revogar agora a autorização do representante? Novos pedidos dessa revenda serão bloqueados.';
   if(!confirm(msg))return;
+  const actor=String(adminRuntime.session?.user?.id||'');
   try{
     const result=await adminPerform('merchant-representation-review',{
       merchantId:id,ownerUserId:decision==='verify'?ownerUserId:null,
       decision,authorityKind:decision==='verify'?kind:null,evidenceReference
     });
-    toast(result?.representationCurrent?'Representante validado e registrado em auditoria':'Representação revogada. Novas vendas bloqueadas.');
-  }catch(e){toast(String(e?.message||e));}
+    if(actor!==String(adminRuntime.session?.user?.id||''))return;
+    if(!result||result.ok===false||result.representationCurrent!==(decision==='verify'))return toast('Resultado da revisão não confirmado. Atualize a consulta antes de repetir.');
+    toast(decision==='verify'?'Representante validado e registrado em auditoria':'Representação revogada. Novas vendas bloqueadas.');
+  }catch(e){if(actor===String(adminRuntime.session?.user?.id||''))toast(String(e?.message||e));}
 }
 
 // V1.967 — Never turn a missing/stale verification form into an implicit
