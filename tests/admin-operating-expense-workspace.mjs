@@ -6,12 +6,12 @@ const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const canonical=read('js/admin.js');
 // Use exactly the production split sequence, without loading deferred Lab views.
 const operational=splitAdminOperationalViews(canonical);
-const finance=splitAdminFinanceTestViews(operational.startup);
-const source=splitAdminBillingClubViews(finance.startup).startup;
+const financeSplit=splitAdminFinanceTestViews(operational.startup);
+const source=splitAdminBillingClubViews(financeSplit.startup).startup;
 new vm.Script(source,{filename:'admin.js (production startup)'});
 for(const name of ['adminExpenseAllowed','adminExpenseState','adminExpenseLoad','adminExpenseWorkspaceView','adminExpenseRetry','adminExpenseExport']){
  assert.ok(source.includes('function '+name+'('),'production startup must retain '+name);
- assert.ok(!finance.deferred.includes('function '+name+'('),'ERP must not depend on Lab: '+name);
+ assert.ok(!financeSplit.deferred.includes('function '+name+'('),'ERP must not depend on Lab: '+name);
 }
 const from=source.indexOf('const adminExpenseLabels=');
 const to=source.indexOf('function adminFinanceRenderPart(',from);
