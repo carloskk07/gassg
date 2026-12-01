@@ -637,6 +637,8 @@ export async function verifyIsolatedLivePortals({api,anon,buyer,owner,adminActor
   await saveEvidence('04-admin-p13-torre-de-controle');
   // Exercise the real Admin Chrome DOM across all three synthetic
   // perspectives. This remains localhost-only and cannot create a real order.
+  assert.equal(await evaluate("document.querySelector('#admin-operations-qa')?.open"),false,'internal QA is collapsed by default');
+  assert.equal(await evaluate("(()=>{const d=document.querySelector('#admin-operations-qa');if(!d)return false;d.querySelector('summary').click();return d.open})()"),true,'superadmin explicitly opens internal verification');
   const createDemo=await evaluate("(()=>{const b=Array.from(document.querySelectorAll('button')).find(x=>x.textContent.includes('Criar 3 pedidos fictícios'));if(!b)return false;b.click();return true})()");
   assert.equal(createDemo,true,'superadmin must see the safe test-order action');
   await wait("document.querySelectorAll('[data-demo-only=\"true\"]').length===3",'three demonstration order cards',15000);
@@ -674,6 +676,8 @@ export async function verifyIsolatedLivePortals({api,anon,buyer,owner,adminActor
   await navigate(origin+'/?admin=1#admin');
   await wait("typeof adminRuntime!=='undefined'&&adminRuntime.status==='ready'&&document.querySelectorAll('[data-demo-only=\"true\"]').length===3",
     'demo restored after Admin reload',40000);
+  assert.equal(await evaluate("document.querySelector('#admin-operations-qa')?.open"),false,'reload defaults to real operations');
+  assert.equal(await evaluate("(()=>{const d=document.querySelector('#admin-operations-qa');if(!d)return false;d.querySelector('summary').click();return d.open})()"),true,'reopen internal verification after reload');
   assert.equal(await demoStatus('DEMO-001'),'SETTLED','the same fictitious order must remain settled after reload');
   assert.equal(await clickDemoRole('Cliente fictício'),true);
   assert.equal(await clickDemoAction('DEMO-002','Cancelar pedido fictício'),true);
