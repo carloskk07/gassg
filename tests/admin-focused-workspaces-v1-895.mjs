@@ -78,6 +78,24 @@ assert.ok(!calls.includes('adminAcquisitionEvidenceView'));
 calls.length=0;gx.adminGrowthWorkspaceTab='budget';
 html=gx.view({prelaunchLeads:[]});assert.ok(calls.includes('adminOwnerFinanceWorkspaceSection'));
 assert.ok(!calls.includes('adminClubeCampaignSection'));
+gx.adminGrowthWorkspaceTab='acquisition';
+gx.adminLeadPriority=status=>({new:0,contacted:1,qualified:2,converted:3,closed:4})[status]??9;
+gx.adminPrelaunchLeadCard=x=>'<article>'+x.id+'</article>';
+const leads=[{id:'CLOSED',status:'closed',created_at:'2026-11-29T10:00:00Z'},{id:'QUALIFIED',status:'qualified',created_at:'2026-11-29T09:00:00Z'},{id:'NEW',status:'new',created_at:'2026-11-30T09:00:00Z'},{id:'CONVERTED',status:'converted',created_at:'2026-11-29T08:00:00Z'}];
+html=gx.view({prelaunchLeads:leads});
+assert.ok(html.indexOf('<article>NEW</article>')<html.indexOf('<article>QUALIFIED</article>'));
+assert.ok(html.indexOf('<article>QUALIFIED</article>')<html.indexOf('id="admin-growth-contact-history"'));
+assert.ok(html.indexOf('id="admin-growth-contact-history"')<html.indexOf('<article>CONVERTED</article>'));
+assert.ok(html.indexOf('Contatos recentes')<html.indexOf('id="admin-growth-acquisition-evidence"'));
+assert.match(html,/não é o total do CRM/);
+assert.match(gx.view({}),/Os contatos não chegaram nesta consulta/);
+gx.adminAcquisitionAggregateVerified=()=>false;
+assert.match(gx.view({prelaunchLeads:leads}),/2 em acompanhamento na amostra/);
+gx.adminCurrentRole=()=> 'operations';
+gx.adminGrowthWorkspaceTab='budget';calls.length=0;
+assert.match(gx.view({prelaunchLeads:[]}),/Contatos recentes/);
+assert.ok(!calls.includes('adminOwnerFinanceWorkspaceSection'));
+console.log('Admin Business: growth queue ordering, history, evidence scope and restricted budget fallback passed.');
 
 // An explicit selected review reason avoids mandatory typing, but wrong
 // decisions and money-changing actions retain all existing server gates.
