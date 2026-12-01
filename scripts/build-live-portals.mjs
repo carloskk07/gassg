@@ -119,7 +119,8 @@ export function splitAdminOperationalViews(source){
 
 export function splitAdminFinanceTestViews(source){
  if(typeof source!=='string')throw new TypeError('Expected canonical admin source');
- const markers=[["function adminFinanceLabView(","function adminFinanceRenderPart("],["function adminFinanceRealPanel(","function adminFinanceHomologationToggleLab("]];
+ // ERP expenses are a separate authorized workspace, not a test view.
+ const markers=[["function adminFinanceLabView(","// ERP: on-demand administrative expense workspace; no bank transfers or Pix."],["function adminFinanceRealPanel(","function adminFinanceHomologationToggleLab("]];
  let cursor=0,startup='',deferred='';
  for(const [start,end] of markers){
   const a=source.indexOf(start),b=source.indexOf(end,a);
