@@ -1133,26 +1133,35 @@ function adminAttentionCenter(d){
   </section>`;
 }
 function adminRecentCustomers(d){
-  const map=new Map();
-  for(const o of d.controlOrders||[]){
-    if(!o.customer_id)continue;
-    const current=map.get(o.customer_id)||{id:o.customer_id,phone:o.customer_phone_digits||'',orders:0,totalCents:0,lastAt:null,lastOrder:null};
+  const map=new Map(),seen=new Set();
+  for(const o of Array.isArray(d?.controlOrders)?d.controlOrders:[]){
+    if(!o||!o.id||seen.has(o.id)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(o.customer_id||'')))continue;
+    seen.add(o.id);
+    const current=map.get(o.customer_id)||{id:o.customer_id,phone:'',orders:0,totalCents:0,lastAt:null,lastOrder:null};
     current.orders++;
-    current.totalCents+=Number(o.total_cents||0);
-    if(!current.lastAt||Date.parse(o.updated_at)>Date.parse(current.lastAt)){
-      current.lastAt=o.updated_at;
+    const amount=adminOverviewMetricInt(o.total_cents);
+    if(current.totalCents!==null){
+      const total=amount===null?null:adminOverviewMetricInt(current.totalCents+amount);
+      current.totalCents=total;
+    }
+    const at=Date.parse(o.updated_at||'');
+    if(!current.lastOrder||(Number.isFinite(at)&&(!current.lastAt||at>Date.parse(current.lastAt)))){
+      current.lastAt=Number.isFinite(at)?o.updated_at:null;
       current.lastOrder=o.public_code||o.id;
       current.phone=o.customer_phone_digits||current.phone;
     }
     map.set(o.customer_id,current);
   }
-  return [...map.values()].sort((a,b)=>Date.parse(b.lastAt||0)-Date.parse(a.lastAt||0));
+  return [...map.values()].sort((a,b)=>(Date.parse(b.lastAt||'')||0)-(Date.parse(a.lastAt||'')||0));
 }
 function adminCustomersSection(d){
+  if(!adminRoleCanSection('customers'))return '';
+  const available=Array.isArray(d?.controlOrders);
   const customers=adminRecentCustomers(d);
-  return `<section class="section">
-    <div class="section-head"><div><span class="section-kicker">CLIENTES 360°</span><h2>Clientes recentes</h2><p>Visão operacional agregada a partir dos pedidos recentes. Abra o 360° para histórico, suporte, gastos e feedback.</p></div><span class="status-pill online">${customers.length} recente(s)</span></div>
-    ${customers.length?`<div class="admin-entity-grid">${customers.map(x=>`<button type="button" class="card flat admin-entity-card" onclick="adminOpenEntity('customer','${esc(x.id)}')"><div><strong>${esc(x.phone||'Cliente')}</strong><small>${esc(x.lastOrder||'Sem pedido')} • ${x.orders} pedido(s)</small></div><div><strong>${adminMoney(x.totalCents)}</strong><small>volume recente</small></div></button>`).join('')}</div>`:'<div class="empty card">Ainda não há clientes com pedidos reais.</div>'}
+  return `<section class="section admin-people-customers">
+    <div class="section-head"><div><span class="section-kicker">CLIENTES 360°</span><h2>Relacionamento com clientes</h2><p>Abra o cadastro 360° para consultar o histórico, suporte e feedback. A lista é derivada dos pedidos carregados, não do total de contas cadastradas.</p></div><span class="status-pill ${available?'':'risk'}">${available?customers.length+' cliente(s) na amostra':'Consulta indisponível'}</span></div>
+    <div class="admin-people-search card flat"><div><strong>Localizar qualquer registro autorizado</strong><p class="tiny muted">Use a busca geral para encontrar clientes por telefone ou outros identificadores aceitos. Não é necessário ter um pedido nesta lista.</p></div><button type="button" class="secondary" onclick="adminFocusSearch()">Buscar registro</button></div>
+    ${!available?'<div class="notice" role="status">Os pedidos não foram recebidos nesta consulta. Atualize o painel antes de interpretar a ausência de resultados.</div>':customers.length?`<div class="admin-entity-grid">${customers.map(x=>`<button type="button" class="card flat admin-entity-card" onclick="adminOpenEntity('customer','${esc(x.id)}')"><div><strong>${esc(x.phone||'Cliente')}</strong><small>${esc(x.lastOrder||'Sem pedido')} • ${x.orders} pedido(s) na amostra</small></div><div><strong>${x.totalCents===null?'—':adminMoney(x.totalCents)}</strong><small>Valor dos pedidos carregados, não pagamento</small></div></button>`).join('')}</div>`:'<div class="empty card">Nenhum cliente identificado nos pedidos carregados. Consulte a busca geral.</div>'}
   </section>`;
 }
 function adminGlobalSearchView(){
@@ -13211,7 +13220,7 @@ function adminPage(){
       </div>
     </section>
     ${adminPartnersWorkspaceTab==='queue'?
-        adminMerchantNetworkView(d)+adminMerchantOperationsQueueView(d)+adminPublicRequestsSection(d):''}
+        adminMerchantOperationsQueueView(d)+adminMerchantNetworkView(d)+adminPublicRequestsSection(d):''}
     ${adminPartnersWorkspaceTab==='applications'?`
       <section class="section"><div class="section-head"><div><h2>Parceiros em cadastramento</h2><p>Interesses comerciais ainda não são ofertas ativas.</p></div></div>${pilotPartners.length?pilotPartners.map(adminPilotPartnerCard).join(''):'<div class="empty card">Nenhum parceiro aguardando conclusão de cadastro.</div>'}</section>
       <section class="section"><div class="section-head"><div><h2>Cadastros de parceiros</h2><p>Aprovação vincula owner, mas não coloca a revenda online.</p></div></div>${(d.applications||[]).length?(d.applications||[]).map(adminApplicationCard).join(''):'<div class="empty card">Nenhum cadastro recebido.</div>'}</section>` : ''}
