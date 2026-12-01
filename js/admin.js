@@ -2888,7 +2888,7 @@ function adminOperationalAlertsView(){
   }).join('');
   const gaps=(content?.unavailable||[]).map(x=>`<span>${esc(x)}</span>`).join(' • ');
   return `<section class='section admin-ops-alerts' aria-label='Central de alertas operacionais'>
-    <div class='section-head'><div><span class='section-kicker'>SINAIS VERIFICADOS</span>
+    <div class='section-head'><div><span class='section-kicker'>${present?'SINAIS VERIFICADOS':'CONSULTA DE SINAIS'}</span>
       <h2>O que precisa de atenção?</h2>
       <p>Alertas consolidados diretamente do servidor, sem criar incidentes, movimentar dinheiro ou acionar parceiros.</p></div></div>
     <div class='admin-ops-alert-toolbar'>
@@ -2896,8 +2896,8 @@ function adminOperationalAlertsView(){
         ${state.loading?'disabled':''}>Atualizar diagnóstico</button>
       <small>Verificação ${present?esc(new Date(present.checkedAt).toLocaleString('pt-BR')):'ainda não confirmada'} • leitura pontual, não monitoramento contínuo no navegador.</small>
     </div>
-    ${state.loading?'<p class="notice">Consultando fontes administrativas…</p>':''}
-    ${state.error?`<div class='notice danger'>Falha ao atualizar: ${esc(state.error)}</div>`:''}
+    ${state.loading?'<p class="notice" role="status">Consultando fontes administrativas…</p>':''}
+    ${state.error?`<div class='notice danger' role='alert'>Falha ao atualizar: ${esc(state.error)}</div>`:''}
     ${stale&&!present?'<div class="notice danger">Diagnóstico antigo. Atualize para conferir o estado atual.</div>':''}
     ${content?`<div class='admin-ops-alert-kpis'>
       <div><strong>${content.alerts.length}</strong><small>Grupos com pendências</small></div>
