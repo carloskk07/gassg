@@ -208,3 +208,46 @@ assert.doesNotMatch(adsContext.view(),/INSTITUTIONAL/);
 assert.match(adsContext.view(),/REVIEW/);
 adsRole='readonly';assert.equal(adsContext.view(),'');
 console.log('Admin Business: Ads priority, immutable ordering, read scope, refund availability and role fallback passed.');
+
+
+// System workspace: health and actual governance precede technical publication.
+const sys0=admin.indexOf('  const adminAccessContent=');
+const sys1=admin.indexOf('  const sectionMeta=',sys0);
+assert.ok(sys0>=0&&sys1>sys0);
+const systemSource=admin.slice(sys0,sys1);
+const sc=vm.createContext({
+ sectionActive:s=>s==='system',currentRole:'superadmin',d:{},platformAdmins:[],
+ esc:s=>String(s),adminRoleLabel:s=>s,adminRoleOptions:()=>'<option>Perfil</option>',
+ adminSystemHealthView:()=>'<p>HEALTH</p>',adminGovernanceView:()=>'<p>GOVERNANCE</p>',
+ adminReleaseHub:()=>'<p>RELEASE</p>',adminLaunchWorklist:()=>'<p>LAUNCH</p>',
+ adminPushReliabilityView:()=>'<p>PUSH</p>'
+});
+vm.runInContext('this.view=()=>{'+systemSource+'return systemContent;}',sc);
+let systemHtml=sc.view();
+assert.ok(systemHtml.indexOf('HEALTH')<systemHtml.indexOf('GOVERNANCE'));
+assert.ok(systemHtml.indexOf('GOVERNANCE')<systemHtml.indexOf('Consulta de administradores indisponível'));
+assert.ok(systemHtml.indexOf('Consulta de administradores indisponível')<systemHtml.indexOf('RELEASE'));
+assert.doesNotMatch(systemHtml,/adminAddPlatformAdmin/);
+sc.d.platformAdmins=[];
+systemHtml=sc.view();
+assert.match(systemHtml,/Nenhum administrador nos registros consultados/);
+assert.match(systemHtml,/<summary>Adicionar administrador<\/summary>/);
+sc.currentRole='readonly';assert.doesNotMatch(sc.view(),/adminAddPlatformAdmin/);
+sc.currentRole='operations';assert.doesNotMatch(sc.view(),/Administradores da plataforma/);
+const healthStart=admin.indexOf('function adminSystemHealthView(){');
+const healthEnd=admin.indexOf('function adminRoleLabel(',healthStart);
+assert.ok(healthStart>=0&&healthEnd>healthStart);
+const hc=vm.createContext({
+ adminRuntime:{health:{status:'healthy',queues:{openSupport:0,rewardFailures:null,accountingFailures:3,staleMerchantHeartbeat:-1},portals:{probes:[]}}},
+ esc:s=>String(s),formatDateTime:s=>String(s),adminPublicationHealthView:()=> '',
+ adminBillingProviderName:()=> 'PSP',adminBillingProviderCredentialLabel:()=> 'Credencial',
+ adminBillingE2EState:()=>({validated:false})
+});
+vm.runInContext(admin.slice(healthStart,healthEnd)+'\nthis.view=adminSystemHealthView;',hc);
+const healthHtml=hc.view();
+assert.match(healthHtml,/Suporte aberto<\/span><strong>0/);
+assert.match(healthHtml,/Falhas de benefícios<\/span><strong>—/);
+assert.match(healthHtml,/Falhas contábeis<\/span><strong>3/);
+assert.match(healthHtml,/Sinal de atividade vencido<\/span><strong>—/);
+assert.match(healthHtml,/Preço vencido<\/span><strong>—/);
+console.log('Admin Business: system hierarchy, missing access inventory, role controls and truthful health counts passed.');
