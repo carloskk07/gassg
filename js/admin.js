@@ -12558,7 +12558,7 @@ function adminProductRegistrySection(d){
   const glpContainers=profiles.filter(x=>/^P([1-9][0-9]?)_CONTAINER$/.test(String(x.product_code||'')));
   const selectableCategories=categories.filter(x=>x.active&&x.category_key!=='glp');
   const categoryOptions=categories.map(cat=>`<option value="${esc(cat.category_key)}">${esc(cat.category_name)}</option>`).join('');
-  const categoryCards=categories.map(cat=>`<div class="list-row">
+  const categoryCards=categories.map(cat=>`<div class="list-row admin-registry-category">
     <div><strong>${esc(cat.category_name)}</strong><br><small>${esc(cat.category_key)} • ordem ${Number(cat.sort_order||100)}</small></div>
     <div class="order-actions">${adminRegistryReasonSelect('registry-category-reason-'+cat.category_key,cat.active?'category_pause':'category_activate')}<span class="status-pill ${cat.active?'online':'offline'}">${cat.active?'ATIVA':'PAUSADA'}</span><button class="${cat.active?'danger-btn':'secondary'} small" onclick="adminToggleProductCategory('${esc(cat.category_key)}',${cat.active?'false':'true'},${Number(cat.sort_order||100)})">${cat.active?'Pausar':'Ativar'}</button></div>
   </div>`).join('');
