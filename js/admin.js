@@ -13330,10 +13330,8 @@ function adminPage(){
   const incidentsContent=(sectionActive('incidents'))?(adminAdvancedViewsRender('incidents',d)):'';
   const auditContent=(sectionActive('audit'))?(adminAdvancedViewsRender('audit',d)):'';
 
-  const adminAccessContent=(sectionActive('system'))?(['superadmin','readonly'].includes(currentRole)&&!Array.isArray(d.platformAdmins)
-    ? '<section class="section"><h2>Administradores da plataforma</h2><p class="notice" role="status">Consulta de administradores indisponível. Atualize o painel antes de alterar acessos.</p></section>'
-    : currentRole==='superadmin'
-    ? `<section class="section"><div class="section-head"><div><span class="section-kicker">ACESSO ADMINISTRATIVO</span><h2>Administradores da plataforma</h2><p>RBAC explícito: Superadmin, Operações, Financeiro, Suporte, Compliance e Somente leitura. O último Superadmin ativo não pode ser removido nem rebaixado.</p></div><div class="order-actions"><span class="status-pill online">${platformAdmins.filter(x=>x.active).length} ativo(s)</span><span class="status-pill">${esc(adminRoleLabel(currentRole))}</span></div></div>
+  const adminAccessContent=(sectionActive('system'))?(currentRole==='superadmin'
+    ? (!Array.isArray(d.platformAdmins)?'<section class="section"><h2>Administradores da plataforma</h2><p class="notice" role="status">Consulta de administradores indisponível. Atualize o painel antes de alterar acessos.</p></section>':`<section class="section"><div class="section-head"><div><span class="section-kicker">ACESSO ADMINISTRATIVO</span><h2>Administradores da plataforma</h2><p>RBAC explícito: Superadmin, Operações, Financeiro, Suporte, Compliance e Somente leitura. O último Superadmin ativo não pode ser removido nem rebaixado.</p></div><div class="order-actions"><span class="status-pill online">${platformAdmins.filter(x=>x.active).length} ativo(s)</span><span class="status-pill">${esc(adminRoleLabel(currentRole))}</span></div></div>
       <div class="card flat form-stack">
         <div class="list">${platformAdmins.length?platformAdmins.map(x=>`<div class="list-row admin-access-row"><div><strong>${esc(x.user_id)}</strong><br><small>${x.active?'Administrador ativo':'Acesso administrativo suspenso'} • ${esc(adminRoleLabel(x.admin_role))}</small></div><div class="order-actions"><select id="admin-role-${esc(x.user_id)}" class="input small-input" aria-label="Perfil administrativo">${adminRoleOptions(x.admin_role)}</select><button class="secondary small" onclick="adminChangePlatformAdminRole('${esc(x.user_id)}')">Salvar perfil</button><span class="status-pill ${x.active?'online':'offline'}">${x.active?'ATIVO':'INATIVO'}</span><button class="${x.active?'danger-btn':'secondary'} small" onclick="adminSetPlatformAdmin('${esc(x.user_id)}',${x.active?'false':'true'},document.getElementById('admin-role-${esc(x.user_id)}')?.value)">${x.active?'Desativar':'Ativar'}</button></div></div>`).join(''):'<div class="tiny muted">Nenhum administrador nos registros consultados.</div>'}</div>
         <details class="card flat"><summary>Adicionar administrador</summary><div class="form-stack">
@@ -13342,9 +13340,9 @@ function adminPage(){
         <button class="secondary" onclick="adminAddPlatformAdmin()">Adicionar administrador</button>
         </div></details>
       </div>
-    </section>`
+    </section>`)
     : currentRole==='readonly'
-      ? `<section class="section"><div class="section-head"><div><span class="section-kicker">ACESSO ADMINISTRATIVO</span><h2>Administradores</h2><p>Consulta sem permissão para alterar perfis ou acessos.</p></div></div><div class="list">${platformAdmins.map(x=>`<div class="list-row"><div><strong>${esc(x.user_id)}</strong><br><small>${esc(adminRoleLabel(x.admin_role))}</small></div><span class="status-pill ${x.active?'online':'offline'}">${x.active?'ATIVO':'INATIVO'}</span></div>`).join('')}</div></section>`
+      ? (!Array.isArray(d.platformAdmins)?'<section class="section"><h2>Administradores</h2><p role="status">Consulta de administradores indisponível.</p></section>':`<section class="section"><div class="section-head"><div><span class="section-kicker">ACESSO ADMINISTRATIVO</span><h2>Administradores</h2><p>Consulta sem permissão para alterar perfis ou acessos.</p></div></div><div class="list">${platformAdmins.map(x=>`<div class="list-row"><div><strong>${esc(x.user_id)}</strong><br><small>${esc(adminRoleLabel(x.admin_role))}</small></div><span class="status-pill ${x.active?'online':'offline'}">${x.active?'ATIVO':'INATIVO'}</span></div>`).join('')}</div></section>`)
       : ''):'';
 
   const systemContent=(sectionActive('system'))?(`
