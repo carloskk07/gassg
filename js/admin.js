@@ -1668,6 +1668,7 @@ function adminSystemHealthView(){
   const providerName=adminBillingProviderName(h.paymentProvider?.provider);
   const credentialLabel=adminBillingProviderCredentialLabel(h.paymentProvider?.provider);
   const e2e=adminBillingE2EState();
+  const count=value=>Number.isSafeInteger(value)&&value>=0?String(value):'—';
   return `<section class="section">
     <div class="section-head"><div><span class="section-kicker">SAÚDE DO SISTEMA</span><h2>Control plane ${status==='healthy'?'saudável':status==='degraded'?'degradado':'crítico'}</h2><p>Última checagem: ${esc(formatDateTime(h.checkedAt))} • ${Number(h.latencyMs||0)} ms</p></div><div class="order-actions"><span class="status-pill ${cls}">${esc(status.toUpperCase())}</span><button class="secondary small" onclick="adminLoadSystemHealth({force:true})">Atualizar</button></div></div>
     ${h.error?`<div class="notice danger">${esc(h.error)}</div>`:''}
@@ -1677,11 +1678,11 @@ function adminSystemHealthView(){
       <div class="kpi"><span class="label">Portais</span><strong>${h.portals?.ok?'3/3':'ATENÇÃO'}</strong><small>${esc(h.portals?.sourceSha?.slice(0,8)||'SHA divergente')}</small></div>
       <div class="kpi"><span class="label">${esc(providerName)}</span><strong>${h.paymentProvider?.ok?'API OK':String(h.paymentProvider?.status||'PENDENTE').toUpperCase()}</strong><small>${h.paymentProvider?.credentialValid===true?esc(credentialLabel)+' válido':h.paymentProvider?.credentialValid===false?esc(credentialLabel)+' rejeitado':'sem prova de API'}</small></div>
       <div class="kpi"><span class="label">PSP transacional</span><strong>${e2e.validated?'VALIDADO':'PENDENTE'}</strong><small>${e2e.validated?'transação verificada e conciliada':'aguarda primeira transação verificada'}</small></div>
-      <div class="kpi"><span class="label">Suporte aberto</span><strong>${Number(h.queues?.openSupport||0)}</strong></div>
-      <div class="kpi"><span class="label">Reward failures</span><strong>${Number(h.queues?.rewardFailures||0)}</strong></div>
-      <div class="kpi"><span class="label">Accounting failures</span><strong>${Number(h.queues?.accountingFailures||0)}</strong></div>
-      <div class="kpi"><span class="label">Heartbeat vencido</span><strong>${Number(h.queues?.staleMerchantHeartbeat||0)}</strong></div>
-      <div class="kpi"><span class="label">Preço vencido</span><strong>${Number(h.queues?.staleMerchantPrice||0)}</strong></div>
+      <div class="kpi"><span class="label">Suporte aberto</span><strong>${count(h.queues?.openSupport)}</strong></div>
+      <div class="kpi"><span class="label">Falhas de benefícios</span><strong>${count(h.queues?.rewardFailures)}</strong></div>
+      <div class="kpi"><span class="label">Falhas contábeis</span><strong>${count(h.queues?.accountingFailures)}</strong></div>
+      <div class="kpi"><span class="label">Sinal de atividade vencido</span><strong>${count(h.queues?.staleMerchantHeartbeat)}</strong></div>
+      <div class="kpi"><span class="label">Preço vencido</span><strong>${count(h.queues?.staleMerchantPrice)}</strong></div>
     </div>
     ${h.paymentProvider?.ok===false?`<div class="notice" style="margin-bottom:12px"><strong>Cobrança automática degradada.</strong><br>A falha do PSP aparece no diagnóstico, mas o TAMÃO não bloqueia vendas automaticamente: o Financeiro mantém a conferência manual como contingência. Motivo: ${esc(h.paymentProvider?.reason||h.paymentProvider?.status||'indisponível')}.</div>`:''}
     <div class="admin-health-portals">${portals.map(p=>`<div class="card flat"><div class="order-head"><strong>${esc(String(p.role||'').toUpperCase())}</strong><span class="status-pill ${p.ok?'online':'offline'}">${p.ok?'OK':'FALHA'}</span></div><small>${esc(p.origin||'')}</small><div class="tiny muted">${esc(p.sourceSha?.slice(0,12)||p.error||'sem SHA')}</div></div>`).join('')}</div>    ${publicationSection}
@@ -13136,7 +13137,7 @@ function adminPage(){
   const receivables=d.finance?.receivables||[];
   const reimbursements=d.finance?.cashbackReimbursements||[];
   const adjustments=d.finance?.adjustments||[];
-  const platformAdmins=d.platformAdmins||[];
+  const platformAdmins=Array.isArray(d.platformAdmins)?d.platformAdmins:[];
   const supportCases=d.supportCases||[];
   const openSupportCases=supportCases.filter(x=>['open','in_review'].includes(x.status));
   const pendingHelpReports=Number.isSafeInteger(d.pendingHelpReportTotal)&&d.pendingHelpReportTotal>=0
@@ -13330,26 +13331,27 @@ function adminPage(){
   const auditContent=(sectionActive('audit'))?(adminAdvancedViewsRender('audit',d)):'';
 
   const adminAccessContent=(sectionActive('system'))?(currentRole==='superadmin'
-    ? `<section class="section"><div class="section-head"><div><span class="section-kicker">ACESSO ADMINISTRATIVO</span><h2>Administradores da plataforma</h2><p>RBAC explícito: Superadmin, Operações, Financeiro, Suporte, Compliance e Somente leitura. O último Superadmin ativo não pode ser removido nem rebaixado.</p></div><div class="order-actions"><span class="status-pill online">${platformAdmins.filter(x=>x.active).length} ativo(s)</span><span class="status-pill">${esc(adminRoleLabel(currentRole))}</span></div></div>
+    ? (!Array.isArray(d.platformAdmins)?'<section class="section"><h2>Administradores da plataforma</h2><p class="notice" role="status">Consulta de administradores indisponível. Atualize o painel antes de alterar acessos.</p></section>':`<section class="section"><div class="section-head"><div><span class="section-kicker">ACESSO ADMINISTRATIVO</span><h2>Administradores da plataforma</h2><p>RBAC explícito: Superadmin, Operações, Financeiro, Suporte, Compliance e Somente leitura. O último Superadmin ativo não pode ser removido nem rebaixado.</p></div><div class="order-actions"><span class="status-pill online">${platformAdmins.filter(x=>x.active).length} ativo(s)</span><span class="status-pill">${esc(adminRoleLabel(currentRole))}</span></div></div>
       <div class="card flat form-stack">
-        <div class="list">${platformAdmins.length?platformAdmins.map(x=>`<div class="list-row admin-access-row"><div><strong>${esc(x.user_id)}</strong><br><small>${x.active?'Administrador ativo':'Acesso administrativo suspenso'} • ${esc(adminRoleLabel(x.admin_role))}</small></div><div class="order-actions"><select id="admin-role-${esc(x.user_id)}" class="input small-input" aria-label="Perfil administrativo">${adminRoleOptions(x.admin_role)}</select><button class="secondary small" onclick="adminChangePlatformAdminRole('${esc(x.user_id)}')">Salvar perfil</button><span class="status-pill ${x.active?'online':'offline'}">${x.active?'ATIVO':'INATIVO'}</span><button class="${x.active?'danger-btn':'secondary'} small" onclick="adminSetPlatformAdmin('${esc(x.user_id)}',${x.active?'false':'true'},document.getElementById('admin-role-${esc(x.user_id)}')?.value)">${x.active?'Desativar':'Ativar'}</button></div></div>`).join(''):'<div class="tiny muted">Nenhum administrador bootstrapado ainda.</div>'}</div>
-        <div class="divider"></div>
+        <div class="list">${platformAdmins.length?platformAdmins.map(x=>`<div class="list-row admin-access-row"><div><strong>${esc(x.user_id)}</strong><br><small>${x.active?'Administrador ativo':'Acesso administrativo suspenso'} • ${esc(adminRoleLabel(x.admin_role))}</small></div><div class="order-actions"><select id="admin-role-${esc(x.user_id)}" class="input small-input" aria-label="Perfil administrativo">${adminRoleOptions(x.admin_role)}</select><button class="secondary small" onclick="adminChangePlatformAdminRole('${esc(x.user_id)}')">Salvar perfil</button><span class="status-pill ${x.active?'online':'offline'}">${x.active?'ATIVO':'INATIVO'}</span><button class="${x.active?'danger-btn':'secondary'} small" onclick="adminSetPlatformAdmin('${esc(x.user_id)}',${x.active?'false':'true'},document.getElementById('admin-role-${esc(x.user_id)}')?.value)">${x.active?'Desativar':'Ativar'}</button></div></div>`).join(''):'<div class="tiny muted">Nenhum administrador nos registros consultados.</div>'}</div>
+        <details class="card flat"><summary>Adicionar administrador</summary><div class="form-stack">
         <div class="input-wrap"><label for="admin-new-user-email">E-mail da conta permanente</label><input id="admin-new-user-email" class="input" type="email" maxlength="160" autocomplete="off" placeholder="pessoa@empresa.com"><small class="field-help">A conta precisa ser permanente e confirmada antes de receber acesso administrativo.</small></div>
         <div class="input-wrap"><label for="admin-new-user-role">Perfil inicial</label><select id="admin-new-user-role" class="input"><option value="readonly">Somente leitura</option><option value="support">Suporte</option><option value="compliance">Compliance</option><option value="operations">Operações</option><option value="finance">Financeiro</option><option value="superadmin">Superadmin</option></select><small class="field-help">Use Superadmin somente para quem precisa controlar acessos e modo operacional.</small></div>
         <button class="secondary" onclick="adminAddPlatformAdmin()">Adicionar administrador</button>
+        </div></details>
       </div>
-    </section>`
+    </section>`)
     : currentRole==='readonly'
-      ? `<section class="section"><div class="section-head"><div><span class="section-kicker">ACESSO ADMINISTRATIVO</span><h2>Administradores</h2><p>Consulta sem permissão para alterar perfis ou acessos.</p></div></div><div class="list">${platformAdmins.map(x=>`<div class="list-row"><div><strong>${esc(x.user_id)}</strong><br><small>${esc(adminRoleLabel(x.admin_role))}</small></div><span class="status-pill ${x.active?'online':'offline'}">${x.active?'ATIVO':'INATIVO'}</span></div>`).join('')}</div></section>`
+      ? (!Array.isArray(d.platformAdmins)?'<section class="section"><h2>Administradores</h2><p role="status">Consulta de administradores indisponível.</p></section>':`<section class="section"><div class="section-head"><div><span class="section-kicker">ACESSO ADMINISTRATIVO</span><h2>Administradores</h2><p>Consulta sem permissão para alterar perfis ou acessos.</p></div></div><div class="list">${platformAdmins.map(x=>`<div class="list-row"><div><strong>${esc(x.user_id)}</strong><br><small>${esc(adminRoleLabel(x.admin_role))}</small></div><span class="status-pill ${x.active?'online':'offline'}">${x.active?'ATIVO':'INATIVO'}</span></div>`).join('')}</div></section>`)
       : ''):'';
 
   const systemContent=(sectionActive('system'))?(`
-    ${adminReleaseHub(d)}
-    ${adminLaunchWorklist(d)}
-    ${adminGovernanceView()}
-    ${adminPushReliabilityView()}
+    <section class="section"><div class="section-head"><div><span class="section-kicker">CONFIGURAÇÕES</span><h2>Segurança e operação</h2><p>Confira a saúde e as liberações efetivas antes de alterar acessos ou autorizar a operação. Publicação técnica não equivale a abertura comercial.</p></div></div></section>
     ${adminSystemHealthView()}
+    ${adminGovernanceView()}
     ${adminAccessContent}
+    <section aria-label="Publicação e prontidão"><h2>Publicação e prontidão</h2>${adminReleaseHub(d)}${adminLaunchWorklist(d)}</section>
+    <section aria-label="Confiabilidade das notificações"><h2>Confiabilidade das notificações</h2>${adminPushReliabilityView()}</section>
   `):'';
 
   const sectionMeta=adminSectionMeta(adminRuntime.section);
