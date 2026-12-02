@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import {execFileSync} from 'node:child_process';
 const read=(name)=>fs.readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const db=read('supabase/migrations/20261116010000_network_fee_package_ledger_v1_1030.sql');
@@ -71,3 +72,78 @@ for(const f of ['js/growth.js','js/backend.js','js/merchant.js','js/admin-acquis
   {stdio:'pipe'});
 }
 console.log('PASS: Rede endpoints, source-bound NET pool, 24h participation, Admin gate, role restrictions, UI access and CI integration; no live payout.');
+
+
+// The actual Rede reader is shared by tab clicks and direct task entry.
+// No adminPerform, global action lock, summary reload or monetary operation.
+const start=adminUi.indexOf('let adminNetworkFeePackageState=null;');
+const end=adminUi.indexOf('async function adminNetworkFeePackageToggle(',start);
+const tabStart=adminUi.indexOf('function adminGrowthSetWorkspaceTab(');
+const tabEnd=adminUi.indexOf('function adminOrdersSetWorkspaceTab(',tabStart);
+const sectionStart=adminUi.indexOf('function adminSetSection(section){');
+const sectionEnd=adminUi.indexOf('function adminMenuTaskButton(',sectionStart);
+const purgeStart=adminUi.indexOf('function adminPurgeSensitiveReads(');
+const purgeEnd=adminUi.indexOf('function adminSensitiveReadCurrent(',purgeStart);
+assert.ok(start>=0&&end>start&&tabStart>=0&&tabEnd>tabStart&&sectionStart>=0&&sectionEnd>sectionStart&&purgeStart>=0&&purgeEnd>purgeStart);
+let role='superadmin',ready=true;
+const runtime={section:'growth',session:{user:{id:'owner'}}};
+const reads=[],deferred=[];
+const ctx=vm.createContext({
+ adminRuntime:runtime,adminGrowthWorkspaceTab:'benefits',
+ adminCurrentRole:()=>role,adminReady:()=>ready,
+ adminRoleCanSection:s=>s==='growth'&&['superadmin','operations','compliance'].includes(role),
+ adminFirstSectionForRole:()=> 'overview',
+ adminBusinessNavOpenGroup:'',adminBusinessGroupForSection:()=> 'growth',
+ adminFinanceLabLiveCancelAutoCheck:()=>{},
+ adminWelcomeCampaignLoad:async()=>{},
+ sessionStorage:{setItem:()=>{}},requestAnimationFrame:()=>{},
+ render:()=>{},adminInvoke:body=>{
+  reads.push(body.action);return new Promise((resolve,reject)=>deferred.push({resolve,reject}));
+ },
+ adminPerform:()=>{throw Error('Read-only navigation must not use adminPerform');}
+});
+vm.runInContext(adminUi.slice(start,end)+adminUi.slice(tabStart,tabEnd)+
+ adminUi.slice(sectionStart,sectionEnd)+adminUi.slice(purgeStart,purgeEnd)+
+ '\nthis.read=adminNetworkFeePackageRefresh;this.forget=adminNetworkFeePackageForget;this.purge=adminPurgeSensitiveReads;'+
+ 'this.state=()=>adminNetworkFeePackageState;this.busy=()=>adminNetworkFeePackageBusy;'+
+ 'this.enter=adminSetSection;this.tab=adminGrowthSetWorkspaceTab;',ctx);
+const fixture={
+ source:'network_fee_package_admin_v1_1030',readOnly:true,payoutsEnabled:false,
+ payouts:{source:'network_payout_overview_v1_1031',readOnly:true,payoutsEnabled:false,moneyMoved:false,activeReservations:0,reversalReviews:0},
+ conservation:{source:'network_conservation_v1_1030',readOnly:true,violations:0},
+ moduleAds:{source:'network_module_ads_admin_v1_1042',readOnly:true,cashPayoutsEnabled:false,enabled:false,inviterBps:0,maturityDays:0,validatedAwards:0,reversedAwards:0},
+ moduleDirect:{source:'network_direct_admin_v1_1044',readOnly:true,cashPayoutsEnabled:false,moneyMoved:false,
+  modules:Object.fromEntries(['mobility','club'].map(k=>[k,{enabled:false,inviterBps:0,maturityDays:0,validatedAwards:0,reversedAwards:0,validatedCents:0}]))},
+ celebra:{source:'network_celebra_admin_v1_1046',readOnly:true,moneyMoved:false,cashPayoutsEnabled:false,
+  items:[0,1].map(()=>({enabled:false,extraBps:0,budgetLimitCents:0,spentCents:0,memberLimitCents:0,validatedAwards:0,reversedAwards:0}))},
+ adsPool:{source:'network_ads_pool_admin_v1_1154',readOnly:true,payoutsEnabled:false,poolBps:1000,redemptionTermsApproved:false,sources:[]}
+};
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ctx.enter('growth');
+assert.equal(reads.length,1,'direct benefits entry must start the Rede report');
+ctx.tab('benefits');await ctx.read();
+assert.equal(reads.length,1,'concurrent navigation must share the read');
+assert.equal(ctx.busy(),true);assert.equal(ctx.state(),null);
+deferred.shift().resolve(fixture);await flush();
+assert.equal(ctx.state().source,fixture.source);assert.equal(ctx.busy(),false);
+ctx.tab('acquisition');assert.equal(reads.length,1);
+ctx.tab('benefits');assert.equal(reads.length,2,'internal tab performs the same read');
+const old=deferred.shift();
+ctx.purge();runtime.session={user:{id:'other'}};
+const newRead=ctx.read();
+assert.equal(reads.length,3);
+old.resolve(fixture);await flush();
+assert.equal(ctx.state(),null,'old response cannot repopulate a new session');
+assert.equal(ctx.busy(),true,'old completion cannot release the new read');
+deferred.shift().resolve({...fixture,source:'unexpected'});await newRead;
+assert.match(ctx.state().error,/não validada/);
+assert.equal(ctx.busy(),false);
+ctx.purge();role='operations';
+ctx.tab('benefits');await ctx.read();assert.equal(reads.length,3);
+role='finance';ready=false;await ctx.read();assert.equal(reads.length,3);
+ready=true;
+const finalRead=ctx.read();assert.equal(reads.length,4);
+role='support';deferred.shift().resolve(fixture);await finalRead;
+assert.equal(ctx.state(),null,'revoked role cannot receive report');
+assert.ok(reads.every(a=>a==='network-fee-package-status'));
+console.log('Rede read-only entry parity, shared loading, unknown state, session isolation and RBAC passed.');
