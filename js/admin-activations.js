@@ -3,6 +3,21 @@ const adminActivationDesk={data:null,actor:null,role:null,checkedAt:null,loading
 function adminActivationForget(){
   Object.assign(adminActivationDesk,{data:null,actor:null,role:null,checkedAt:null,loading:false,error:null,request:null});
 }
+// Bound the desk's read fan-out without changing evidence order, contracts or
+// individual failures. Check the authorization ticket before each queued task.
+async function adminActivationSettleReads(tasks,current){
+  const results=new Array(tasks.length);
+  let next=0;
+  async function worker(){
+    while(current()&&next<tasks.length){
+      const index=next++;
+      try{results[index]={status:'fulfilled',value:await tasks[index]()};}
+      catch(reason){results[index]={status:'rejected',reason};}
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(6,tasks.length)},()=>worker()));
+  return results;
+}
 async function adminActivationLoad({force=false}={}){
   const actor=String(adminRuntime.session?.user?.id||''),role=adminCurrentRole();
   // Keep lazy data loaders aligned with the effective administrative RBAC.
@@ -45,13 +60,13 @@ async function adminActivationLoad({force=false}={}){
       ['adsReturnExecution','ads-return-execution-read','admin_ads_return_execution_v1_327'],
       ['adsReturnCloseout','ads-return-closeout-read','admin_ads_return_feedback_closeout_v1_328']
     ];
-    const values=await Promise.allSettled([
-      ...specs.map(([,action])=>adminInvoke({action})),
-      adminLoadGovernanceGates({force:true}),
-      adminPushReliabilityLoadFromUi(),
-      role==='superadmin'?adminInvoke({action:'clube-coupon-commercial-status'}):Promise.resolve(null),
-      role==='superadmin'?adminInvoke({action:'ads-independent-read'}):Promise.resolve(null)
-    ]);
+    const values=await adminActivationSettleReads([
+      ...specs.map(([,action])=>()=>adminInvoke({action})),
+      ()=>adminLoadGovernanceGates({force:true}),
+      ()=>adminPushReliabilityLoadFromUi(),
+      ()=>role==='superadmin'?adminInvoke({action:'clube-coupon-commercial-status'}):null,
+      ()=>role==='superadmin'?adminInvoke({action:'ads-independent-read'}):null
+    ],current);
     if(!current())return null;
     const evidence={};
     specs.forEach(([key,,source],i)=>{

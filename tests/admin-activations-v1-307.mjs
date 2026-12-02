@@ -111,7 +111,34 @@ const env=vm.createContext({
   esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
   formatDateTime:s=>String(s),render:()=>{},Number,String,Date,Promise
 });
-vm.runInContext(src+'\nthis.load=adminActivationLoad;this.view=adminActivationDeskView;this.go=adminActivationGo;this.jump=adminActivationJump;this.forget=adminActivationForget;this.desk=adminActivationDesk;',env);
+vm.runInContext(src+'\nthis.load=adminActivationLoad;this.view=adminActivationDeskView;this.go=adminActivationGo;this.jump=adminActivationJump;this.forget=adminActivationForget;this.desk=adminActivationDesk;this.settle=adminActivationSettleReads;',env);
+// The queue is lazy, bounded, order-preserving and stops after invalidation.
+let active=0,peak=0,started=0,allow=true;
+const releases=[];
+const queued=Array.from({length:12},(_,index)=>async()=>{
+  started++;active++;peak=Math.max(peak,active);
+  await new Promise(resolve=>releases.push(resolve));
+  active--;
+  if(index===2)throw Error('isolated read failed');
+  return index;
+});
+const queuedResult=env.settle(queued,()=>allow);
+assert.equal(started,6,'Only six tasks may start immediately');
+for(const release of releases.splice(0))release();
+while(started<12)await Promise.resolve();
+assert.equal(peak,6);
+for(const release of releases.splice(0))release();
+const outcomes=await queuedResult;
+assert.equal(outcomes[0].value,0);
+assert.equal(outcomes[2].status,'rejected');
+assert.equal(outcomes[11].value,11);
+started=0;active=0;peak=0;
+const revoked=env.settle(queued,()=>allow);
+assert.equal(started,6);
+allow=false;
+for(const release of releases.splice(0))release();
+await revoked;
+assert.equal(started,6,'Revoked queue must not start remaining reads');
 assert.equal(await env.load({force:true})!=null,true);
 assert.equal(calls.filter(x=>typeof x==='string').length,25);
 let view=env.view({commercialPolicy:{policy_version:4}});
