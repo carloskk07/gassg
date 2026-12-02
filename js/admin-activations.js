@@ -281,6 +281,36 @@ function adminActivationGo(key){
   adminSetSection(target[0]);
   requestAnimationFrame(()=>document.querySelector(target[1])?.scrollIntoView({block:'start'}));
 }
+// Navigation stays within the mounted desk so forms, notes and review
+// targets survive a jump. No reads, writes or module switches are triggered.
+const ADMIN_ACTIVATION_JOURNEYS=Object.freeze([
+ ['modules','Finalizações comerciais por módulo','Módulos'],
+ ['governance','Governança e propostas legadas','Governança'],
+ ['opportunities','Prontidão, captação e retornos','Oportunidades'],
+ ['proposals','Propostas e documentação','Propostas'],
+ ['payments','Cobranças e conferências','Financeiro']
+]);
+function adminActivationJump(key){
+  if(!adminReady()||adminRuntime.section!=='activations'||!adminRoleCanSection('activations')||
+     !ADMIN_ACTIVATION_JOURNEYS.some(([id])=>id===key))return false;
+  const target=document.getElementById('activation-journey-'+key);
+  if(!target)return false;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'start'});
+  return true;
+}
+function adminActivationJourney(key,body){
+  const journey=ADMIN_ACTIVATION_JOURNEYS.find(([id])=>id===key);
+  if(!journey)return '';
+  return '<section aria-labelledby="activation-journey-'+key+'"><h3 id="activation-journey-'+key+
+    '" tabindex="-1" style="scroll-margin-top:100px">'+esc(journey[1])+'</h3>'+body+'</section>';
+}
+function adminActivationJourneyNav(){
+  return '<nav aria-label="Atalhos da Central de Ativações" class="card flat">'+
+    '<strong>Ir direto ao assunto</strong><div class="order-actions">'+
+    ADMIN_ACTIVATION_JOURNEYS.map(([id,,label])=>'<button type="button" class="secondary" onclick="adminActivationJump(\''+
+      id+'\')">'+esc(label)+'</button>').join('')+'</div></nav>';
+}
 function adminActivationDeskView(d){
   if(!adminRoleCanSection('activations'))return '';
   const actor=String(adminRuntime.session?.user?.id||''),role=adminCurrentRole();
@@ -374,11 +404,17 @@ function adminActivationDeskView(d){
     '<p class="tiny muted">Última consulta: '+
     esc(current?formatDateTime(adminActivationDesk.checkedAt):'não confirmada')+
     '. Uma falha na consulta é mostrada como “Não confirmado”, nunca como recurso desligado.</p>'+
-    '<h3>Finalizações comerciais por módulo</h3>'+
-    '<p class="tiny muted">Os estados abaixo vêm de consultas autorizadas. Escolher Abrir fluxo oficial apenas muda de seção, sem ativar vendas.</p>'+
-    '<div class="admin-activation-grid">'+modernCards.join('')+'</div>'+
-    '<details><summary>Propostas legadas e governança</summary>'+
-    '<div class="admin-activation-grid">'+cards+'</div></details>'+adminAdsLaunchReadinessView()+adminAdsLeadsView()+adminAdsAssistanceView()+adminAdsContactsView()+adminAdsFeedbackView()+adminAdsFeedbackReturnsView()+adminAdsReturnExecutionView()+adminAdsReturnCloseoutView()+adminMarketingIntakeView()+adminAdsSalesPlansView()+adminAdsDossiersView()+adminAdsInstrumentsView()+adminAdsReceivablesView()+adminAdsPspView()+adminAdsMpInboxView()+adminAdsMpTriageView()+adminAdsPspFreshnessView()+adminAdsPspMerchantReviewsView()+
+    adminActivationJourneyNav()+
+    adminActivationJourney('modules',
+      '<p class="tiny muted">Os estados abaixo vêm de consultas autorizadas. Escolher Abrir fluxo oficial apenas muda de seção, sem ativar vendas.</p>'+
+      '<div class="admin-activation-grid">'+modernCards.join('')+'</div>')+
+    adminActivationJourney('governance','<details><summary>Propostas legadas e governança</summary>'+
+      '<div class="admin-activation-grid">'+cards+'</div></details>')+
+    adminActivationJourney('opportunities',adminAdsLaunchReadinessView()+adminAdsLeadsView()+adminAdsAssistanceView()+
+      adminAdsContactsView()+adminAdsFeedbackView()+adminAdsFeedbackReturnsView()+adminAdsReturnExecutionView()+adminAdsReturnCloseoutView())+
+    adminActivationJourney('proposals',adminMarketingIntakeView()+adminAdsSalesPlansView()+adminAdsDossiersView()+adminAdsInstrumentsView())+
+    adminActivationJourney('payments',adminAdsReceivablesView()+adminAdsPspView()+adminAdsMpInboxView()+
+      adminAdsMpTriageView()+adminAdsPspFreshnessView()+adminAdsPspMerchantReviewsView())+
     '<p class="tiny muted">Publicidade pública, vendas de cupons e automação de avisos exigem homologação e gates reais no servidor. Nenhum controle desta página contorna esses requisitos.</p></section>';
 }
 
