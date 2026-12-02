@@ -281,7 +281,7 @@ function adminAdsPreviewSummarySection(){
      '<div class="kpi"><span class="label">Impressões comerciais das prévias</span><strong>0</strong></div>'+
      '<div class="kpi"><span class="label">Receita das prévias</span><strong>R$ 0</strong></div></div>':
      '<p class="muted tiny">Consulte os testes internos das últimas quatro semanas.</p>')+
-   '<p class="tiny muted">Relatos não comprovam impressões. '+
+   '<p class="tiny muted">Relatos não são provas independentes de impressão. '+
    'As prévias internas não constituem veiculação comercial nem cobrança.</p></section>';
 }
 async function adminAdsPreviewRunFromUi(merchantId){
