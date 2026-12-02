@@ -1171,6 +1171,8 @@ jobs:
         run: node tests/public-editorial-seo-v1-377.mjs
       - name: Discovery SEO PT and Argentina, six independent static pages
         run: node tests/discovery-static-seo-pt-es-ar.mjs
+      - name: Studio official preflight bounded transport retry contract (offline)
+        run: node tests/studio-official-release-preflight.mjs --self-test
       - name: Studio public tools SEO and QR contract
         run: node tests/studio-tools-seo-qr.mjs
       - name: Studio private draft domain contract
