@@ -201,7 +201,8 @@ async function adminBackendInit(){
     if(session?.access_token){
       globalThis.clearSupabaseAuthFragment?.('admin');
     }
-    if(String(adminRuntime.session?.user?.id||'')!==String(session?.user?.id||''))adminNetworkFeePackageForget();
+    if(typeof adminNetworkFeePackageForget==='function'&&
+      String(adminRuntime.session?.user?.id||'')!==String(session?.user?.id||''))adminNetworkFeePackageForget();
     adminRuntime.session=session??null;
 
     if(!session?.access_token){
@@ -424,7 +425,7 @@ async function adminSendLogin(email){
 }
 
 async function adminSignOut(){
-  adminNetworkFeePackageForget();
+  if(typeof adminNetworkFeePackageForget==='function')adminNetworkFeePackageForget();
   adminRuntime.studioPremiumSummary=null;
   // Revoke every in-flight privileged read before the asynchronous sign-out.
   adminRuntime.refreshSeq++;
@@ -696,7 +697,7 @@ function adminLoginFromUi(){
 
 
 function adminPurgeSensitiveReads(){
-  adminNetworkFeePackageForget();
+  if(typeof adminNetworkFeePackageForget==='function')adminNetworkFeePackageForget();
   adminRuntime.studioPremiumSummary=null;
   adminRuntime.searchRequest=null;
   adminRuntime.searchPending=false;
