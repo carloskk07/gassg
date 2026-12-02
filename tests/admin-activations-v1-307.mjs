@@ -14,7 +14,7 @@ assert.ok(admin.includes("if(next==='activations')adminActivationLoadOnDemand()"
 assert.ok(styles.includes('.admin-activation-grid'));
 assert.ok(!src.includes('adminPerform(\'ads-publish'), 'read-only modules never publish Ads');
 
-let role='superadmin',user='owner',calls=[],scrolls=[],show=true;
+let role='superadmin',user='owner',calls=[],scrolls=[],show=true,focuses=[],journeyPresent=true;
 const governance={source:'admin_governance_gates_v1_304',readOnly:true,
   runtime:{merchantDirectPaymentsEnabled:false},
   cities:[{city:'São Gabriel',commerceEnabled:false}]};
@@ -93,7 +93,7 @@ const providers={
     totalEvents:0,rows:[]}
 };
 const runtime={
- session:{user:{id:user}},governance:{loadedFor:user,role},
+ section:'activations',session:{user:{id:user}},governance:{loadedFor:user,role},
  pushReliability:{loadedFor:user,checkedAt:new Date().toISOString(),
    data:{source:'admin_push_reliability_v1_294',readOnly:true,
      gates:{automaticDeliveryVerified:false,senderEnabled:false,cronEnabled:false},
@@ -106,16 +106,34 @@ const env=vm.createContext({
       calls.push(action);return providers[action];
   },adminLoadGovernanceGates:async()=>{runtime.governance.loadedFor=user;runtime.governance.role=role;return governance},
   adminPushReliabilityLoadFromUi:async()=>null,adminSetSection:s=>calls.push('go:'+s),
-  requestAnimationFrame:fn=>fn(),document:{querySelector:s=>({scrollIntoView:()=>scrolls.push(s)})},
+  requestAnimationFrame:fn=>fn(),document:{querySelector:s=>({scrollIntoView:()=>scrolls.push(s)}),getElementById:id=>journeyPresent?{focus:()=>focuses.push(id),scrollIntoView:()=>scrolls.push(id)}:null},
   esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
   formatDateTime:s=>String(s),render:()=>{},Number,String,Date,Promise
 });
-vm.runInContext(src+'\nthis.load=adminActivationLoad;this.view=adminActivationDeskView;this.go=adminActivationGo;',env);
+vm.runInContext(src+'\nthis.load=adminActivationLoad;this.view=adminActivationDeskView;this.go=adminActivationGo;this.jump=adminActivationJump;',env);
 assert.equal(await env.load({force:true})!=null,true);
 assert.equal(calls.filter(x=>typeof x==='string').length,25);
 let view=env.view({commercialPolicy:{policy_version:4}});
 assert.match(view,/Central de consulta e acesso aos controles reais/);
 assert.match(view,/Finalizações comerciais por módulo/);
+assert.match(view,/Atalhos da Central de Ativações/);
+const journeyKeys=['modules','governance','opportunities','proposals','payments'];
+const initialCalls=calls.length;
+for(const key of journeyKeys){
+  assert.equal(view.split('id="activation-journey-'+key+'"').length-1,1);
+  assert.ok(view.includes("adminActivationJump('"+key+"')"));
+  assert.equal(env.jump(key),true);
+  assert.equal(focuses.at(-1),'activation-journey-'+key);
+  assert.equal(scrolls.at(-1),'activation-journey-'+key);
+}
+assert.equal(calls.length,initialCalls,'Journey jump is local navigation, no reads or writes');
+assert.equal(env.jump('arbitrary'),false);
+journeyPresent=false;
+assert.equal(env.jump('payments'),false);
+journeyPresent=true;
+runtime.section='overview';
+assert.equal(env.jump('modules'),false);
+runtime.section='activations';
 assert.match(view,/Clube — cupons pagos/);
 assert.match(view,/Autorizado/);
 assert.match(view,/Publicidade independente/);
@@ -133,6 +151,7 @@ assert.match(view,/Não confirmado/);
 assert.doesNotMatch(view,/Exibição bloqueada/);
 role='readonly';runtime.governance.role=role;
 view=env.view({});assert.equal(view,'','readonly cannot see the restricted activation desk');
+assert.equal(env.jump('payments'),false,'readonly cannot jump within forbidden section');
 const requestsBeforeReadonly=calls.length;
 assert.equal(await env.load({force:true}),null,'readonly cannot fetch forbidden activation sources');
 assert.equal(calls.length,requestsBeforeReadonly,'readonly cannot issue the 25 protected reads');
