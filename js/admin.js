@@ -201,6 +201,7 @@ async function adminBackendInit(){
     if(session?.access_token){
       globalThis.clearSupabaseAuthFragment?.('admin');
     }
+    if(String(adminRuntime.session?.user?.id||'')!==String(session?.user?.id||''))adminNetworkFeePackageForget();
     adminRuntime.session=session??null;
 
     if(!session?.access_token){
@@ -423,6 +424,7 @@ async function adminSendLogin(email){
 }
 
 async function adminSignOut(){
+  adminNetworkFeePackageForget();
   adminRuntime.studioPremiumSummary=null;
   // Revoke every in-flight privileged read before the asynchronous sign-out.
   adminRuntime.refreshSeq++;
@@ -694,6 +696,7 @@ function adminLoginFromUi(){
 
 
 function adminPurgeSensitiveReads(){
+  adminNetworkFeePackageForget();
   adminRuntime.studioPremiumSummary=null;
   adminRuntime.searchRequest=null;
   adminRuntime.searchPending=false;
@@ -4008,11 +4011,24 @@ let adminIndependentAdsPane='campaigns';
 // or the legacy illustrative 5%-merchant incentive.
 let adminNetworkFeePackageState=null;
 let adminNetworkFeePackageBusy=false;
+let adminNetworkFeePackageReadTicket=null;
+function adminNetworkFeePackageForget(){
+  adminNetworkFeePackageState=null;
+  if(adminNetworkFeePackageReadTicket){adminNetworkFeePackageReadTicket=null;adminNetworkFeePackageBusy=false;}
+}
 async function adminNetworkFeePackageRefresh(){
-  if(adminNetworkFeePackageBusy||!['superadmin','finance'].includes(adminCurrentRole()))return;
+  const actor=String(adminRuntime.session?.user?.id||''),role=adminCurrentRole();
+  if(!actor||!adminReady()||adminNetworkFeePackageBusy||!['superadmin','finance'].includes(role))return;
+  const ticket={};
+  adminNetworkFeePackageReadTicket=ticket;
   adminNetworkFeePackageBusy=true;
+  adminNetworkFeePackageState=null;
+  const current=()=>adminNetworkFeePackageReadTicket===ticket&&adminReady()&&
+    actor===String(adminRuntime.session?.user?.id||'')&&role===adminCurrentRole();
+  render();
   try{
-    const result=await adminPerform('network-fee-package-status',{});
+    const result=await adminInvoke({action:'network-fee-package-status'});
+    if(!current())return;
     if(result?.source!=='network_fee_package_admin_v1_1030'||
       result?.readOnly!==true||result?.payoutsEnabled!==false||
       result.payouts?.source!=='network_payout_overview_v1_1031'||
@@ -4063,10 +4079,15 @@ async function adminNetworkFeePackageRefresh(){
          Number.isSafeInteger(Number(x.heldForReview))&&
          Number.isSafeInteger(Number(x.heldMicrocents))))
       throw Error('O relatório do fundo de publicidade não foi validado.');
-    adminNetworkFeePackageState=result;
+    if(current())adminNetworkFeePackageState=result;
   }catch(e){
-    adminNetworkFeePackageState={error:String(e?.message||e)};
-  }finally{adminNetworkFeePackageBusy=false;render();}
+    if(current())adminNetworkFeePackageState={error:String(e?.message||e)};
+  }finally{
+    if(adminNetworkFeePackageReadTicket===ticket){
+      adminNetworkFeePackageReadTicket=null;adminNetworkFeePackageBusy=false;
+      if(adminReady())render();
+    }
+  }
 }
 async function adminNetworkFeePackageToggle(enabled){
   if(adminCurrentRole()!=='superadmin'||adminNetworkFeePackageBusy)return;
@@ -4314,7 +4335,7 @@ function adminNetworkFeePackagePanel(){
     return BRL.format(Math.floor((Number.isSafeInteger(n)&&n>=0?n:0)/1000000)/100);
   };
   const label=d?.error?'Diagnóstico indisponível':
-    !d?'Ainda não consultado':d.accrualEnabled?'Pacotes habilitados':(d.adsPool?.accrualEnabled?'Pacotes pendentes • anúncios em apuração':'Apuração pausada');
+    !d?(adminNetworkFeePackageReadTicket?'Consultando valores da Rede…':'Ainda não consultado'):d.accrualEnabled?'Pacotes habilitados':(d.adsPool?.accrualEnabled?'Pacotes pendentes • anúncios em apuração':'Apuração pausada');
   return '<section class="section admin-network-fee-packages">'+
     '<div class="section-head"><div><span class="section-kicker">REDE TAMÃO • FINANCEIRO</span>'+
     '<h3>Fundo coletivo: pacotes e publicidade</h3>'+
@@ -4620,6 +4641,9 @@ function adminSetSection(section){
   if(next==='growth'&&adminGrowthWorkspaceTab==='benefits'&&
      typeof adminWelcomeCampaignLoad==='function')
     adminWelcomeCampaignLoad({silent:true}).catch(()=>{});
+  if(next==='growth'&&adminGrowthWorkspaceTab==='benefits'&&
+     ['superadmin','finance'].includes(adminCurrentRole()))
+    adminNetworkFeePackageRefresh().catch(()=>{});
   if(next==='finance')adminLoadFinanceHistory().catch(()=>{});
   if(next==='finance')adminLoadMerchantFinance().catch(()=>{});
   // Direct tasks and the primary menu must initialize the same authorized
