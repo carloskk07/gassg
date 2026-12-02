@@ -66,3 +66,19 @@ for(const part of [
 ])assert.ok(ui.includes(part),'Missing truthful admin display: '+part);
 assert.match(workflow,/- name: TAMÃO Ads V1\.234 audience evidence and revenue safety\s+run: node tests\/ads-audience-readiness-v1-234\.mjs/);
 console.log('V1.234 PASS — organic event provenance, city demand only, no fake ad delivery or payment');
+
+// These are historical merchant diagnostics, not platform-wide Ads revenue.
+for(const [name,labels] of Object.entries({
+ adminAdsPlacementSection:['Neste fluxo de preparação','Espaços publicados neste fluxo','Receita deste fluxo'],
+ adminAdsPreviewSummarySection:['Impressões comerciais das prévias','Receita das prévias','As prévias internas não constituem veiculação comercial'],
+ adminAdsAudienceSection:['Escopo desta medição','neste diagnóstico','Esta fonte não comprova'],
+ adminAdsDemandSection:['A pesquisa não ativa campanhas','Receita desta pesquisa','Pesquisa sem cobrança']
+})){
+ const start=ui.indexOf('function '+name+'(){');
+ const end=ui.indexOf('\n}',start);
+ assert.ok(start>=0&&end>start,name);
+ const view=ui.slice(start,end);
+ for(const label of labels)assert.ok(view.includes(label),name+' must clarify '+label);
+ assert.doesNotMatch(view,/O banco impede ativação pública nesta versão|Portão comercial fechado:|Campanhas pagas não habilitadas|Não há publicidade veiculada/);
+}
+console.log('Merchant Ads diagnostic scope: no platform-wide revenue or delivery claims from historical evidence.');
