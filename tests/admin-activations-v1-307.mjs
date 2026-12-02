@@ -15,6 +15,7 @@ assert.ok(styles.includes('.admin-activation-grid'));
 assert.ok(!src.includes('adminPerform(\'ads-publish'), 'read-only modules never publish Ads');
 
 let role='superadmin',user='owner',calls=[],scrolls=[],show=true,focuses=[],journeyPresent=true;
+let delayedRead=null;
 const governance={source:'admin_governance_gates_v1_304',readOnly:true,
   runtime:{merchantDirectPaymentsEnabled:false},
   cities:[{city:'São Gabriel',commerceEnabled:false}]};
@@ -103,14 +104,14 @@ const env=vm.createContext({
   adminRuntime:runtime,adminCurrentRole:()=>role,adminReady:()=>show,
   adminRoleCanSection:s=>['superadmin','operations'].includes(role)&&
     (role==='superadmin'||s!=='finance'),adminInvoke:async({action})=>{
-      calls.push(action);return providers[action];
+      calls.push(action);if(action==='ads-placement-readiness'&&delayedRead)return delayedRead;return providers[action];
   },adminLoadGovernanceGates:async()=>{runtime.governance.loadedFor=user;runtime.governance.role=role;return governance},
   adminPushReliabilityLoadFromUi:async()=>null,adminSetSection:s=>calls.push('go:'+s),
   requestAnimationFrame:fn=>fn(),document:{querySelector:s=>({scrollIntoView:()=>scrolls.push(s)}),getElementById:id=>journeyPresent?{focus:()=>focuses.push(id),scrollIntoView:()=>scrolls.push(id)}:null},
   esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
   formatDateTime:s=>String(s),render:()=>{},Number,String,Date,Promise
 });
-vm.runInContext(src+'\nthis.load=adminActivationLoad;this.view=adminActivationDeskView;this.go=adminActivationGo;this.jump=adminActivationJump;',env);
+vm.runInContext(src+'\nthis.load=adminActivationLoad;this.view=adminActivationDeskView;this.go=adminActivationGo;this.jump=adminActivationJump;this.forget=adminActivationForget;this.desk=adminActivationDesk;',env);
 assert.equal(await env.load({force:true})!=null,true);
 assert.equal(calls.filter(x=>typeof x==='string').length,25);
 let view=env.view({commercialPolicy:{policy_version:4}});
@@ -149,6 +150,36 @@ await env.load({force:true});view=env.view({});
 assert.match(view,/Publicidade para revendas \(legada\)/);
 assert.match(view,/Não confirmado/);
 assert.doesNotMatch(view,/Exibição bloqueada/);
+// A logout/relogin of the same actor must not admit an older privileged result.
+let finishOld;
+delayedRead=new Promise(resolve=>{finishOld=resolve;});
+const oldLoad=env.load({force:true});
+assert.equal(env.desk.loading,true);
+env.forget();
+assert.equal(env.desk.data,null);
+assert.equal(env.desk.loading,false);
+assert.equal(env.desk.checkedAt,null);
+delayedRead=null;
+const replacement=await env.load({force:true});
+assert.ok(replacement);
+finishOld(providers['ads-placement-readiness']);
+assert.equal(await oldLoad,null,'Revoked read must not publish evidence after same-account login');
+assert.equal(env.desk.data,replacement);
+assert.equal(env.desk.loading,false);
+let finishPrevious;
+delayedRead=new Promise(resolve=>{finishPrevious=resolve;});
+const previous=env.load({force:true});
+user='other';runtime.session={user:{id:user}};
+delayedRead=null;
+const otherEvidence=await env.load({force:true});
+assert.ok(otherEvidence);
+finishPrevious(providers['ads-placement-readiness']);
+assert.equal(await previous,null);
+assert.equal(env.desk.actor,'other');
+assert.equal(env.desk.data,otherEvidence);
+assert.equal(env.desk.loading,false);
+assert.match(admin,/function adminPurgeSensitiveReads\(\)\{\s*if\(typeof adminActivationForget==='function'\)adminActivationForget\(\)/);
+assert.match(admin,/async function adminSignOut\(\)\{\s*if\(typeof adminActivationForget==='function'\)adminActivationForget\(\)/);
 role='readonly';runtime.governance.role=role;
 view=env.view({});assert.equal(view,'','readonly cannot see the restricted activation desk');
 assert.equal(env.jump('payments'),false,'readonly cannot jump within forbidden section');
