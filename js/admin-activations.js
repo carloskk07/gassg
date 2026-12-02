@@ -1,14 +1,23 @@
 // TAMÃO V1.307 — only read protected evidence; never issue activation commands.
-const adminActivationDesk={data:null,actor:null,role:null,checkedAt:null,loading:false,error:null};
+const adminActivationDesk={data:null,actor:null,role:null,checkedAt:null,loading:false,error:null,request:null};
+function adminActivationForget(){
+  Object.assign(adminActivationDesk,{data:null,actor:null,role:null,checkedAt:null,loading:false,error:null,request:null});
+}
 async function adminActivationLoad({force=false}={}){
   const actor=String(adminRuntime.session?.user?.id||''),role=adminCurrentRole();
   // Keep lazy data loaders aligned with the effective administrative RBAC.
   // The 23 commercial read endpoints are not authorized for readonly users.
   if(!adminReady()||!actor||!['superadmin','operations'].includes(role)
     ||!adminRoleCanSection('activations',role))return null;
+  if(adminActivationDesk.actor!==actor||adminActivationDesk.role!==role)adminActivationForget();
   if(adminActivationDesk.loading)return null;
   if(!force&&adminActivationDesk.actor===actor&&adminActivationDesk.role===role&&
      Date.now()-Date.parse(adminActivationDesk.checkedAt||'')<120000)return adminActivationDesk.data;
+  const ticket={};
+  adminActivationDesk.request=ticket;adminActivationDesk.actor=actor;adminActivationDesk.role=role;
+  const current=()=>adminActivationDesk.request===ticket&&adminReady()&&
+    actor===String(adminRuntime.session?.user?.id||'')&&role===adminCurrentRole()&&
+    adminRoleCanSection('activations',role);
   adminActivationDesk.loading=true;adminActivationDesk.error=null;render();
   try{
     const specs=[
@@ -43,7 +52,7 @@ async function adminActivationLoad({force=false}={}){
       role==='superadmin'?adminInvoke({action:'clube-coupon-commercial-status'}):Promise.resolve(null),
       role==='superadmin'?adminInvoke({action:'ads-independent-read'}):Promise.resolve(null)
     ]);
-    if(!adminReady()||actor!==String(adminRuntime.session?.user?.id||'')||role!==adminCurrentRole())return null;
+    if(!current())return null;
     const evidence={};
     specs.forEach(([key,,source],i)=>{
       const d=values[i].status==='fulfilled'?values[i].value:null;
@@ -245,11 +254,18 @@ async function adminActivationLoad({force=false}={}){
     adminActivationDesk.role=role;adminActivationDesk.checkedAt=new Date().toISOString();
     return evidence;
   }catch(error){
-    if(actor===String(adminRuntime.session?.user?.id||'')){
+    if(current()){
       adminActivationDesk.data=null;adminActivationDesk.error='Não foi possível conferir as ativações.';
     }
     return null;
-  }finally{adminActivationDesk.loading=false;render();}
+  }finally{
+    if(adminActivationDesk.request===ticket){
+      if(current()){
+        adminActivationDesk.request=null;adminActivationDesk.loading=false;
+        if(adminRuntime.section==='activations')render();
+      }else adminActivationForget();
+    }
+  }
 }
 
 // Navigate only to the existing guarded workflows; never perform a mutation.
@@ -400,7 +416,7 @@ function adminActivationDeskView(d){
     '<button type="button" class="primary small" '+(adminActivationDesk.loading?'disabled':'')+
     ' onclick="adminActivationLoad({force:true})">'+(adminActivationDesk.loading?'Conferindo…':'Atualizar tudo')+
     '</button></div>'+
-    (adminActivationDesk.error?'<p class="notice danger">'+esc(adminActivationDesk.error)+'</p>':'')+
+    (adminActivationDesk.actor===actor&&adminActivationDesk.role===role&&adminActivationDesk.error?'<p class="notice danger">'+esc(adminActivationDesk.error)+'</p>':'')+
     '<p class="tiny muted">Última consulta: '+
     esc(current?formatDateTime(adminActivationDesk.checkedAt):'não confirmada')+
     '. Uma falha na consulta é mostrada como “Não confirmado”, nunca como recurso desligado.</p>'+
