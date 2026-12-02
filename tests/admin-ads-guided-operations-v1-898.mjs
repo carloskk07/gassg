@@ -94,17 +94,17 @@ assert.match(html,/As vendas de período fixo estão habilitadas na consulta atu
 assert.match(html,/CPM do modelo anterior/);
 assert.match(html,/créditos por visualização têm controles próprios/);
 assert.match(html,/Interrompe a entrega das campanhas/);
-assert.doesNotMatch(html,/contratação pública permanece separada e desligada|autorize um único checkout REAL|id="ads-homologation-confirm"/i);
+assert.doesNotMatch(html,/contratação pública permanece separada e desligada|autorize um único checkout REAL|id="ads-homologation-check-confirm"/i);
 context.adminIndependentAdsState.fixedFeeSalesEnabled=false;
 context.adminIndependentAdsState.deliveryEnabled=false;
 html=context.view();
 assert.match(html,/As vendas de período fixo estão desligadas na consulta atual/);
-assert.match(html,/id="ads-homologation-confirm"/);
+assert.match(html,/id="ads-homologation-check-confirm"/);
 assert.match(html,/Habilita a exibição das campanhas aprovadas/);
 context.adminIndependentAdsState.loadedFor=null;
 html=context.view();
 assert.match(html,/Estado comercial ainda não confirmado/);
-assert.doesNotMatch(html,/name="independent-ads-control-preset"|name="independent-ads-sales-preset"|id="ads-homologation-confirm"/);
+assert.doesNotMatch(html,/name="independent-ads-control-preset"|name="independent-ads-sales-preset"|id="ads-homologation-check-confirm"/);
 assert.doesNotMatch(html,/As vendas de período fixo estão (habilitadas|desligadas)/);
 
 // The task picker must select the exact Ads sub-workspace with existing role gates.
