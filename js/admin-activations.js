@@ -1,7 +1,7 @@
 // TAMÃO V1.307 — only read protected evidence; never issue activation commands.
-const adminActivationDesk={data:null,actor:null,role:null,checkedAt:null,loading:false,error:null,request:null};
+const adminActivationDesk={data:null,actor:null,role:null,checkedAt:null,loading:false,error:null,request:null,durationMs:null};
 function adminActivationForget(){
-  Object.assign(adminActivationDesk,{data:null,actor:null,role:null,checkedAt:null,loading:false,error:null,request:null});
+  Object.assign(adminActivationDesk,{data:null,actor:null,role:null,checkedAt:null,loading:false,error:null,request:null,durationMs:null});
 }
 // Bound the desk's read fan-out without changing evidence order, contracts or
 // individual failures. Check the authorization ticket before each queued task.
@@ -28,7 +28,7 @@ async function adminActivationLoad({force=false}={}){
   if(adminActivationDesk.loading)return null;
   if(!force&&adminActivationDesk.actor===actor&&adminActivationDesk.role===role&&
      Date.now()-Date.parse(adminActivationDesk.checkedAt||'')<120000)return adminActivationDesk.data;
-  const ticket={};
+  const startedAt=Date.now(),ticket={};
   adminActivationDesk.request=ticket;adminActivationDesk.actor=actor;adminActivationDesk.role=role;
   const current=()=>adminActivationDesk.request===ticket&&adminReady()&&
     actor===String(adminRuntime.session?.user?.id||'')&&role===adminCurrentRole()&&
@@ -267,10 +267,11 @@ async function adminActivationLoad({force=false}={}){
       Date.now()-Date.parse(push.checkedAt||'')<120000?push.data:null;
     adminActivationDesk.data=evidence;adminActivationDesk.actor=actor;
     adminActivationDesk.role=role;adminActivationDesk.checkedAt=new Date().toISOString();
+    adminActivationDesk.durationMs=Math.max(0,Date.now()-startedAt);
     return evidence;
   }catch(error){
     if(current()){
-      adminActivationDesk.data=null;adminActivationDesk.error='Não foi possível conferir as ativações.';
+      adminActivationDesk.data=null;adminActivationDesk.durationMs=null;adminActivationDesk.error='Não foi possível conferir as ativações.';
     }
     return null;
   }finally{
@@ -342,6 +343,26 @@ function adminActivationJourneyNav(){
     ADMIN_ACTIVATION_JOURNEYS.map(([id,,label])=>'<button type="button" class="secondary" onclick="adminActivationJump(\''+
       id+'\')">'+esc(label)+'</button>').join('')+'</div></nav>';
 }
+// Only fixed, human-readable source labels reach the interface. No raw
+// transport errors, identifiers or server response bodies are exposed.
+const ADMIN_ACTIVATION_EVIDENCE_LABELS=Object.freeze({
+ ads:'Publicidade para revendas',adsQueue:'Fila de criativos',clube:'Propostas do Clube',
+ terms:'Termos do Clube',intake:'Recebimento de propostas',adsSalesPlans:'Planejamento comercial',
+ adsOffers:'Ofertas comerciais',adsDossiers:'Dossiês comerciais',adsInstruments:'Aceites comerciais',
+ adsReceivables:'Demonstrativos de cobrança',adsPsp:'Provedor de pagamentos',
+ adsMpInbox:'Eventos Mercado Pago',adsMpTriage:'Triagem Mercado Pago',
+ adsPspFreshness:'Atualidade das conferências',adsPspMerchantReviews:'Pedidos de reconferência',
+ adsLaunch:'Prontidão comercial Ads',adsLeads:'Interesses em publicidade',
+ adsAssistance:'Solicitações de atendimento',adsContacts:'Histórico de contatos',
+ adsFeedback:'Avaliações das revendas',adsFeedbackReturns:'Planejamento de retornos',
+ adsReturnExecution:'Tentativas de retorno',adsReturnCloseout:'Confirmação dos retornos',
+ governance:'Governança e cidades',push:'Avisos às revendas',
+ paidCoupons:'Cupons pagos',independentAds:'Publicidade independente'
+});
+function adminActivationEvidenceKeys(role){
+ return Object.keys(ADMIN_ACTIVATION_EVIDENCE_LABELS).filter(key=>
+  role==='superadmin'||!['paidCoupons','independentAds'].includes(key));
+}
 function adminActivationDeskView(d){
   if(!adminRoleCanSection('activations'))return '';
   const actor=String(adminRuntime.session?.user?.id||''),role=adminCurrentRole();
@@ -350,9 +371,17 @@ function adminActivationDeskView(d){
   const age=Date.now()-Date.parse(owned?adminActivationDesk.checkedAt||'':'');
   const current=!!snapshot&&Number.isFinite(age)&&age>=0&&age<120000;
   const e=current?snapshot:{};
-  const expected=role==='superadmin'?27:25;
-  const verified=current?Object.entries(e).filter(([key,value])=>
-    value!=null&&(role==='superadmin'||!['paidCoupons','independentAds'].includes(key))).length:0;
+  const expectedKeys=adminActivationEvidenceKeys(role);
+  const expected=expectedKeys.length;
+  const missing=current?expectedKeys.filter(key=>e[key]==null):[];
+  const verified=current?expected-missing.length:0;
+  const diagnostics=current&&!adminActivationDesk.loading?
+    '<p class="tiny muted">'+(Number.isFinite(adminActivationDesk.durationMs)?
+      'Duração da última consulta: '+(adminActivationDesk.durationMs/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' s.':'')+'</p>'+
+    (missing.length?'<details class="card flat"><summary>Quais consultas precisam de conferência ('+
+      missing.length+')</summary><p>Estas fontes não apresentaram evidência válida nesta consulta. Atualize tudo para conferir novamente.</p><ul>'+
+      missing.map(key=>'<li>'+esc(ADMIN_ACTIVATION_EVIDENCE_LABELS[key])+'</li>').join('')+'</ul></details>':''):'';
+
   const coverage=owned&&adminActivationDesk.loading?'Consulta em andamento.':
     current?(verified===expected?'Consultas confirmadas: ':'Consultas parcialmente confirmadas: ')+
       verified+' de '+expected+'.':
@@ -444,7 +473,7 @@ function adminActivationDeskView(d){
     '<p class="tiny muted">Última consulta: '+
     esc(snapshot&&adminActivationDesk.checkedAt?formatDateTime(adminActivationDesk.checkedAt):'não confirmada')+
     '. Uma falha na consulta é mostrada como “Não confirmado”, nunca como recurso desligado.</p>'+
-    '<p class="notice" role="status">'+esc(coverage)+'</p>'+
+    '<p class="notice" role="status">'+esc(coverage)+'</p>'+diagnostics+
     adminActivationJourneyNav()+
     adminActivationJourney('modules',
       '<p class="tiny muted">Os estados abaixo vêm de consultas autorizadas. Escolher Abrir fluxo oficial apenas muda de seção, sem ativar vendas.</p>'+
