@@ -480,20 +480,21 @@ function adminAdsIndependentSection(){
    adsPane('finance','Configuração e vendas',0)+'</div>'+
   (pane==='credit'?'':'<div class="merchant-kpis"><div class="kpi"><span class="label">Entrega pública independente</span>'+
    '<strong>'+(v?(delivery?'Habilitada':'Desligada'):'Não conferida')+'</strong></div>'+
-   '<div class="kpi"><span class="label">CPM por visualizações</span><strong>Inativo</strong></div>'+
+   '<div class="kpi"><span class="label">CPM do modelo anterior</span><strong>Inativo</strong></div>'+
    '<div class="kpi"><span class="label">Vendas de período fixo</span><strong>'+
      (v?(sales?'Habilitadas':'Desligadas'):'Não conferidas')+'</strong></div>'+
    '<div class="kpi"><span class="label">Campanhas consultadas</span><strong>'+(v?v.rows.length:'—')+'</strong><small>Até 50 registros da consulta</small></div></div>')+
   (pane==='finance'?(
-  (canAct?'<div class="card flat"><h4>Teste financeiro de publicidade dentro do Admin</h4>'+
-    '<p>Primeiro, confira o recebedor e o webhook sem cobrar. Depois, selecione uma campanha comercial aprovada e autorize um único checkout REAL de R$ 19,90, no painel abaixo. '+
-    'A contratação pública permanece separada e desligada até sua homologação.</p>'+
+  (canAct?'<div class="card flat"><h4>'+(v&&!sales?'Teste financeiro de publicidade dentro do Admin':'Conferência financeira de publicidade')+'</h4>'+
+    (!v?'<p role="status">Estado comercial ainda não confirmado. Atualize campanhas antes de tomar decisões de venda ou entrega.</p>':sales?
+      '<p>As vendas de período fixo estão habilitadas na consulta atual. Confira o recebedor, os eventos de pagamento e o webhook sem cobrar novamente. A habilitação não comprova liquidação bancária nem a disponibilidade de todo checkout.</p>':
+      '<p>As vendas de período fixo estão desligadas na consulta atual. Primeiro, confira o recebedor e o webhook sem cobrar. Depois, se houver campanha elegível, autorize um único checkout REAL de R$ 19,90 no painel abaixo, sem liberar vendas públicas.</p>')+
     '<p><strong>Alternativa:</strong> o laboratório Pix permite verificar um recebimento pequeno, '+
     'mas esse ensaio não comprova o checkout ou webhook de publicidade.</p>'+
     '<div class="order-actions"><button type="button" class="primary small" onclick="adminOpenFinanceHomologation()">Abrir central de homologação financeira no Admin</button>'+ 
     '<button type="button" class="secondary small" onclick="adminAdsOpenFinanceLab()">Abrir laboratório Pix (sem gerar cobrança)</button></div>'+
     '</div>':'')+
-  (canAct?'<div class="card flat"><fieldset><legend>Marque o motivo da alteração</legend>'+
+  (canAct&&v?'<div class="card flat"><fieldset><legend>Marque o motivo da alteração</legend>'+
     '<label class="admin-option-row"><input type="radio" name="independent-ads-control-preset" value="'+
     (delivery?'Entrega interrompida preventivamente para revisão operacional do inventário.':
      'Inventário e conteúdo de campanhas conferidos para entrega sem faturamento.')+'"> '+
@@ -505,7 +506,7 @@ function adminAdsIndependentSection(){
     (delivery?'disable_delivery':'enable_delivery')+'\')" '+
     (adminIndependentAdsBusy?'disabled':'')+'>'+
     (delivery?'Interromper entrega imediatamente':'Habilitar exibição de anúncios')+'</button>'+
-    '<p class="tiny muted">Habilita a exibição das campanhas aprovadas. Cada publicação exige sua decisão; esta ação não gera Pix ou outra cobrança.</p></div>':'')+
+    '<p class="tiny muted">'+(delivery?'Interrompe a entrega das campanhas. Não desfaz pagamentos já realizados.':'Habilita a exibição das campanhas aprovadas. Cada publicação exige sua decisão.')+' Esta ação não gera Pix ou outra cobrança.</p></div>':'')+
   (canAct&&v?'<div class="card flat"><h4>Conferência segura do Mercado Pago</h4>'+
     '<p>Consulta somente leitura. Não emite Pix, pagamento ou reembolso.</p>'+
     '<button type="button" class="secondary small" onclick="adminIndependentAdsCheckProvider()" '+
@@ -570,7 +571,7 @@ function adminAdsIndependentSection(){
     '<p class="tiny muted">Revogação não desfaz pagamentos já enviados ao Mercado Pago. '+
     'Confira webhook, pagamento e estorno antes da abertura comercial.</p></div>':'')+
   (canAct&&v?'<div class="card flat"><h4>Contratação por período fixo</h4>'+
-    '<p>Novos pagamentos só podem ser ativados com credenciais comerciais, vendedor verificado e webhook assinado. A taxa de CPM por visualização continua inativa.</p>'+
+    '<p>'+(sales?'Vendas de período fixo habilitadas. Confira a situação antes de interromper novas compras.':'Novos pagamentos só podem ser ativados com credenciais comerciais, vendedor verificado e webhook assinado.')+' O CPM do modelo anterior permanece inativo; créditos por visualização têm controles próprios na subaba correspondente.</p>'+
     '<p>Total aprovado pelo provedor (bruto, não é conciliação bancária): '+
       adminMoney(Number(v.providerApprovedGrossCents||0))+'</p>'+
     '<fieldset><legend>Marque o motivo da decisão</legend>'+
