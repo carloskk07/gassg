@@ -345,9 +345,18 @@ function adminActivationJourneyNav(){
 function adminActivationDeskView(d){
   if(!adminRoleCanSection('activations'))return '';
   const actor=String(adminRuntime.session?.user?.id||''),role=adminCurrentRole();
-  const current=adminActivationDesk.actor===actor&&adminActivationDesk.role===role&&
-    adminActivationDesk.data&&Date.now()-Date.parse(adminActivationDesk.checkedAt||'')<600000;
-  const e=current?adminActivationDesk.data:{};
+  const owned=adminActivationDesk.actor===actor&&adminActivationDesk.role===role;
+  const snapshot=owned?adminActivationDesk.data:null;
+  const age=Date.now()-Date.parse(owned?adminActivationDesk.checkedAt||'':'');
+  const current=!!snapshot&&Number.isFinite(age)&&age>=0&&age<120000;
+  const e=current?snapshot:{};
+  const expected=role==='superadmin'?27:25;
+  const verified=current?Object.entries(e).filter(([key,value])=>
+    value!=null&&(role==='superadmin'||!['paidCoupons','independentAds'].includes(key))).length:0;
+  const coverage=owned&&adminActivationDesk.loading?'Consulta em andamento.':
+    current?(verified===expected?'Consultas confirmadas: ':'Consultas parcialmente confirmadas: ')+
+      verified+' de '+expected+'.':
+    snapshot?'Consulta expirada. Atualize para confirmar as evidências.':'Consulta ainda não confirmada.';
   const fmt=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString('pt-BR'):'—';
   const card=(key,title,status,detail,evidence,section)=>{
     const action=adminRoleCanSection(section)
@@ -433,8 +442,9 @@ function adminActivationDeskView(d){
     '</button></div>'+
     (adminActivationDesk.actor===actor&&adminActivationDesk.role===role&&adminActivationDesk.error?'<p class="notice danger">'+esc(adminActivationDesk.error)+'</p>':'')+
     '<p class="tiny muted">Última consulta: '+
-    esc(current?formatDateTime(adminActivationDesk.checkedAt):'não confirmada')+
+    esc(snapshot&&adminActivationDesk.checkedAt?formatDateTime(adminActivationDesk.checkedAt):'não confirmada')+
     '. Uma falha na consulta é mostrada como “Não confirmado”, nunca como recurso desligado.</p>'+
+    '<p class="notice" role="status">'+esc(coverage)+'</p>'+
     adminActivationJourneyNav()+
     adminActivationJourney('modules',
       '<p class="tiny muted">Os estados abaixo vêm de consultas autorizadas. Escolher Abrir fluxo oficial apenas muda de seção, sem ativar vendas.</p>'+
