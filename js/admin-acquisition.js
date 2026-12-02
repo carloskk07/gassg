@@ -239,7 +239,7 @@ function adminAdsPlacementSection(){
       '<div class="kpi"><span class="label">Espaços publicados neste fluxo</span><strong>0</strong></div>'+
       '<div class="kpi"><span class="label">Receita deste fluxo</span><strong>R$ 0</strong></div></div>':
       '<p class="muted tiny">Consulte os bloqueios deste fluxo.</p>')+
-    '<p class="tiny muted">Sem publicação, faturamento ou mudança na ordem de ofertas neste fluxo. Outros modelos: Campanhas e pagamentos.</p>'+
+    '<p class="tiny muted">O banco impede ativação pública neste fluxo, sem faturamento ou mudança na ordem de ofertas. Outros modelos: Campanhas e pagamentos.</p>'+
     '</section>';
 }
 // V1.235 — administrative preview diagnostics; never public ad impressions.
