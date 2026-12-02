@@ -231,15 +231,15 @@ function adminAdsPlacementSection(){
   return '<section class="section admin-ads-placement">'+
     '<div class="section-head"><div><span class="section-kicker">TAMÃO ADS • CONTROLES DE EXIBIÇÃO</span>'+
     '<h3>Preparação do espaço patrocinado</h3>'+
-    '<p>Diagnóstico do espaço patrocinado de revendas, separado da lista orgânica. Neste fluxo de preparação, publicação e cobrança não são permitidas.</p></div>'+
+    '<p>Espaço patrocinado de revendas, fora da lista orgânica. Neste fluxo de preparação, não se publica nem cobra.</p></div>'+
     '<button class="secondary small" type="button" onclick="adminAdsPlacementLoadFromUi()">Conferir bloqueios</button></div>'+
     (data?'<div class="merchant-kpis">'+
       '<div class="kpi"><span class="label">Criativos revisados</span><strong>'+data.approvedCreatives+'</strong></div>'+
       '<div class="kpi"><span class="label">Revendas com peça potencialmente elegível</span><strong>'+data.potentialMerchantCreatives+'</strong></div>'+
       '<div class="kpi"><span class="label">Espaços publicados neste fluxo</span><strong>0</strong></div>'+
       '<div class="kpi"><span class="label">Receita deste fluxo</span><strong>R$ 0</strong></div></div>':
-      '<p class="muted tiny">Consulte os bloqueios antes de qualquer experimento público.</p>')+
-    '<p class="tiny muted">O fluxo de preparação não autoriza publicação, faturamento nem alteração de classificação de ofertas. Consulte Campanhas e pagamentos para os demais modelos de publicidade.</p>'+
+      '<p class="muted tiny">Consulte os bloqueios deste fluxo.</p>')+
+    '<p class="tiny muted">Sem publicação, faturamento ou mudança na ordem de ofertas neste fluxo. Outros modelos: Campanhas e pagamentos.</p>'+
     '</section>';
 }
 // V1.235 — administrative preview diagnostics; never public ad impressions.
@@ -273,7 +273,7 @@ function adminAdsPreviewSummarySection(){
   return '<section class="section admin-ads-preview-summary">'+
    '<div class="section-head"><div><span class="section-kicker">TAMÃO ADS • QUALIDADE</span>'+
    '<h3>Diagnóstico de visualização interna</h3>'+
-   '<p>Testes de peças por administradores — não são anúncios ao público.</p></div>'+
+   '<p>Prévias administrativas, não anúncios públicos.</p></div>'+
    '<button type="button" class="secondary small" onclick="adminAdsPreviewSummaryLoadFromUi()">Consultar testes</button></div>'+
    (data?'<div class="merchant-kpis">'+
      '<div class="kpi"><span class="label">Pré-visualizações emitidas</span><strong>'+data.previewChallenges+'</strong></div>'+
@@ -281,8 +281,8 @@ function adminAdsPreviewSummarySection(){
      '<div class="kpi"><span class="label">Impressões comerciais das prévias</span><strong>0</strong></div>'+
      '<div class="kpi"><span class="label">Receita das prévias</span><strong>R$ 0</strong></div></div>':
      '<p class="muted tiny">Consulte os testes internos das últimas quatro semanas.</p>')+
-   '<p class="tiny muted">Relatos não são provas independentes de impressão. '+
-   'As prévias internas não constituem veiculação comercial, compromisso de compra ou cobrança.</p></section>';
+   '<p class="tiny muted">Relatos não comprovam impressões. '+
+   'As prévias internas não constituem veiculação comercial nem cobrança.</p></section>';
 }
 async function adminAdsPreviewRunFromUi(merchantId){
   if(!['superadmin','compliance'].includes(String(adminCurrentRole())))return;
@@ -423,13 +423,13 @@ function adminAdsAudienceSection(){
       '<p class="muted tiny">Ainda não há procura por publicidade associada a revendas cadastradas.</p>')+
     '<div class="notice"><strong>Escopo desta medição:</strong> 0 impressões publicitárias comprovadas, '+
       '0 cliques validados e R$ 0 em receita de anúncios neste diagnóstico. '+ 
-      'Esta fonte não comprova medição geográfica confiável, deduplicação de visitantes, filtragem auditada de tráfego inválido '+ 
-      'nem anúncio efetivamente veiculado. Nenhum desses contadores pode fundamentar uma cobrança. Para campanhas comerciais, consulte Campanhas e pagamentos.</div>':
-    '<p class="muted tiny">Consulte os eventos observados e a procura das revendas, sem confundir acesso ao site com exibição publicitária.</p>';
+      'Esta fonte não comprova localização, visitantes únicos, filtragem auditada de tráfego inválido '+ 
+      'nem entrega de anúncios. Esses contadores não autorizam cobrança. Outros modelos: Campanhas e pagamentos.</div>':
+    '<p class="muted tiny">Consulte acessos e demanda das revendas, não impressões publicitárias.</p>';
   return '<section class="section admin-ads-audience-readiness">'+
     '<div class="section-head"><div><span class="section-kicker">TAMÃO ADS • MEDIÇÃO</span>'+
     '<h3>Audiência observada e prontidão de anúncios</h3>'+
-    '<p>Acompanhe os sinais de acesso ao TAMÃO sem prometer alcance local não comprovado.</p></div>'+
+    '<p>Sinais de acesso ao TAMÃO, sem promessa de alcance local.</p></div>'+
     '<button class="secondary small" type="button" onclick="adminAdsAudienceLoadFromUi()" '+
       (adminAdsAudienceBusy?'disabled':'')+'>Conferir audiência</button></div>'+
     breakdown+'</section>';
@@ -1616,7 +1616,7 @@ function adminAdsDemandSection(){
   return '<section class="section admin-ads-demand">'+
     '<div class="section-head"><div><span class="section-kicker">TAMÃO NEGÓCIOS • ADS</span>'+
     '<h3>Interesse de revendas em publicidade local</h3>'+
-    '<p>Pesquisa voluntária de interesse de revendas. A pesquisa não ativa campanhas, cobranças ou receitas.</p></div>'+
+    '<p>Interesse voluntário de revendas. A pesquisa não ativa campanhas nem cobranças.</p></div>'+
     '<button class="secondary small" onclick="adminAdsDemandLoadFromUi()" '+
     (adminAdsDemandBusy?'disabled':'')+'>Consultar interessados</button></div>'+
     (data?'<div class="merchant-kpis">'+
@@ -1625,7 +1625,7 @@ function adminAdsDemandSection(){
       '<div class="kpi"><span class="label">Receita desta pesquisa</span><strong>R$ 0</strong><small>Pesquisa sem cobrança</small></div>'+
       '</div><div class="list" style="margin-top:12px">'+
       (rows||'<p class="muted">Ainda não existem revendas interessadas registradas.</p>')+'</div>':
-      '<p class="muted tiny">Consulte para descobrir objetivos e investimento potencial por cidade, sem dados pessoais.</p>')+
+      '<p class="muted tiny">Consulte objetivos e investimento potencial por cidade, sem dados pessoais.</p>')+
     '</section>';
 }
 let adminGrowthReferralReviewQueue=null;
