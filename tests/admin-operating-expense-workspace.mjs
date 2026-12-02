@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {splitAdminOperationalViews,splitAdminFinanceTestViews,splitAdminBillingClubViews} from '../scripts/build-live-portals.mjs';
 const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
-const source=read('js/admin.js');
-new vm.Script(source,{filename:'js/admin.js'});
+const canonical=read('js/admin.js');
+// Use exactly the production split sequence, without loading deferred Lab views.
+const operational=splitAdminOperationalViews(canonical);
+const financeSplit=splitAdminFinanceTestViews(operational.startup);
+const source=splitAdminBillingClubViews(financeSplit.startup).startup;
+new vm.Script(source,{filename:'admin.js (production startup)'});
+for(const name of ['adminExpenseAllowed','adminExpenseState','adminExpenseLoad','adminExpenseWorkspaceView','adminExpenseRetry','adminExpenseExport']){
+ assert.ok(source.includes('function '+name+'('),'production startup must retain '+name);
+ assert.ok(!financeSplit.deferred.includes('function '+name+'('),'ERP must not depend on Lab: '+name);
+}
 const from=source.indexOf('const adminExpenseLabels=');
 const to=source.indexOf('function adminFinanceRenderPart(',from);
 assert.ok(from>=0&&to>from);
@@ -37,6 +46,7 @@ const c=vm.createContext({
 });
 vm.runInContext(source.slice(from,to)+'\nthis.view=adminExpenseWorkspaceView;this.state=adminExpenseState;this.load=adminExpenseLoad;this.history=adminExpenseHistory;this.retry=adminExpenseRetry;this.save=adminExpensePendingSave;this.csv=adminExpenseReportCsv;this.exportAvailable=adminExpenseExportAvailable;',c);
 const state=c.state();state.month='2026-11';
+assert.match(c.view(),/Consulte a competência antes de registrar despesas/);
 await c.load();
 assert.match(c.view(),/Registrar obrigação/);
 assert.match(c.view(),/&lt;unsafe>/);
