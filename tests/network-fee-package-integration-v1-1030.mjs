@@ -82,7 +82,9 @@ const tabStart=adminUi.indexOf('function adminGrowthSetWorkspaceTab(');
 const tabEnd=adminUi.indexOf('function adminOrdersSetWorkspaceTab(',tabStart);
 const sectionStart=adminUi.indexOf('function adminSetSection(section){');
 const sectionEnd=adminUi.indexOf('function adminMenuTaskButton(',sectionStart);
-assert.ok(start>=0&&end>start&&tabStart>=0&&tabEnd>tabStart&&sectionStart>=0&&sectionEnd>sectionStart);
+const purgeStart=adminUi.indexOf('function adminPurgeSensitiveReads(');
+const purgeEnd=adminUi.indexOf('function adminSensitiveReadCurrent(',purgeStart);
+assert.ok(start>=0&&end>start&&tabStart>=0&&tabEnd>tabStart&&sectionStart>=0&&sectionEnd>sectionStart&&purgeStart>=0&&purgeEnd>purgeStart);
 let role='superadmin',ready=true;
 const runtime={section:'growth',session:{user:{id:'owner'}}};
 const reads=[],deferred=[];
@@ -101,8 +103,8 @@ const ctx=vm.createContext({
  adminPerform:()=>{throw Error('Read-only navigation must not use adminPerform');}
 });
 vm.runInContext(adminUi.slice(start,end)+adminUi.slice(tabStart,tabEnd)+
- adminUi.slice(sectionStart,sectionEnd)+
- '\nthis.read=adminNetworkFeePackageRefresh;this.forget=adminNetworkFeePackageForget;'+
+ adminUi.slice(sectionStart,sectionEnd)+adminUi.slice(purgeStart,purgeEnd)+
+ '\nthis.read=adminNetworkFeePackageRefresh;this.forget=adminNetworkFeePackageForget;this.purge=adminPurgeSensitiveReads;'+
  'this.state=()=>adminNetworkFeePackageState;this.busy=()=>adminNetworkFeePackageBusy;'+
  'this.enter=adminSetSection;this.tab=adminGrowthSetWorkspaceTab;',ctx);
 const fixture={
@@ -127,7 +129,7 @@ assert.equal(ctx.state().source,fixture.source);assert.equal(ctx.busy(),false);
 ctx.tab('acquisition');assert.equal(reads.length,1);
 ctx.tab('benefits');assert.equal(reads.length,2,'internal tab performs the same read');
 const old=deferred.shift();
-ctx.forget();runtime.session={user:{id:'other'}};
+ctx.purge();runtime.session={user:{id:'other'}};
 const newRead=ctx.read();
 assert.equal(reads.length,3);
 old.resolve(fixture);await flush();
@@ -136,7 +138,7 @@ assert.equal(ctx.busy(),true,'old completion cannot release the new read');
 deferred.shift().resolve({...fixture,source:'unexpected'});await newRead;
 assert.match(ctx.state().error,/não validada/);
 assert.equal(ctx.busy(),false);
-ctx.forget();role='operations';
+ctx.purge();role='operations';
 ctx.tab('benefits');await ctx.read();assert.equal(reads.length,3);
 role='finance';ready=false;await ctx.read();assert.equal(reads.length,3);
 ready=true;
