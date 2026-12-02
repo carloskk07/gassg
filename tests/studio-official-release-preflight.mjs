@@ -5,10 +5,57 @@ import {studioPublicEnabled} from '../scripts/cloudflare-functions-routes-v1-107
 import {STUDIO_PUBLIC_ENDPOINT} from '../scripts/studio-public-route-v1.mjs';
 // Official read-only preflight. Never create accounts, drafts, reviews or
 // reports in production. The API's normal abuse counters may increment.
+// Retry only the observed transport timeout, never an HTTP response or assertion.
+function createReadOnlyRequest(fetchImpl=fetch,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms)),warn=console.warn){
+ return async function request(url,options={}){
+  for(let attempt=1;attempt<=2;attempt++){
+   try{
+    return await fetchImpl(url,{...options,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
+   }catch(error){
+    if(error?.name!=='TimeoutError'||attempt===2)throw error;
+    warn('STUDIO_PREFLIGHT_TIMEOUT_RETRY: '+new URL(url).origin+' attempt=2/2');
+    await delay(750);
+   }
+  }
+ };
+}
+async function verifyRetryContract(){
+ const url='https://example.invalid/probe';
+ const timeout=()=>new DOMException('test timeout','TimeoutError');
+ let calls=0,signals=[],delays=[],warnings=[];
+ const recovered=createReadOnlyRequest(async(_url,options)=>{
+  calls++;signals.push(options.signal);
+  assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');
+  assert.equal(options.method,'POST');assert.equal(options.body,'{"action":"mine"}');
+  if(calls===1)throw timeout();
+  return new Response('{}',{status:400});
+ },async ms=>delays.push(ms),message=>warnings.push(message));
+ assert.equal((await recovered(url,{method:'POST',body:'{"action":"mine"}'})).status,400);
+ assert.equal(calls,2);assert.notEqual(signals[0],signals[1]);
+ assert.deepEqual(delays,[750]);assert.equal(warnings.length,1);
+ calls=0;
+ const persistent=createReadOnlyRequest(async()=>{calls++;throw timeout();},async()=>{},()=>{});
+ await assert.rejects(persistent(url),{name:'TimeoutError'});assert.equal(calls,2);
+ for(const status of [401,403,404,429,503]){
+  calls=0;
+  const rejected=createReadOnlyRequest(async()=>{calls++;return new Response('{}',{status});},async()=>assert.fail('unexpected delay'),()=>assert.fail('unexpected retry'));
+  assert.equal((await rejected(url)).status,status);assert.equal(calls,1);
+ }
+ for(const error of [new TypeError('redirect disallowed'),new DOMException('aborted','AbortError')]){
+  calls=0;
+  const invalid=createReadOnlyRequest(async()=>{calls++;throw error;},async()=>assert.fail('unexpected delay'),()=>assert.fail('unexpected retry'));
+  await assert.rejects(invalid(url),e=>e===error);assert.equal(calls,1);
+ }
+ console.log('STUDIO_PREFLIGHT_RETRY_CONTRACT_OK: bounded timeout retry, fresh signal, HTTP and other errors not retried');
+}
+
+if(process.argv.includes('--self-test')){
+ await verifyRetryContract();
+}else{
 const backend=readFileSync(new URL('../js/backend.js',import.meta.url),'utf8');
 const key=backend.match(/publishableKey:'(sb_publishable_[A-Za-z0-9_-]+)'/)[1];
 const slug='studio-probe-'+randomUUID().replaceAll('-','');
-const request=async(url,options={})=>fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),...options});
+const request=createReadOnlyRequest();
 async function edge(body,extra={}){
  const res=await request(STUDIO_PUBLIC_ENDPOINT,{method:'POST',headers:{apikey:key,'Content-Type':'application/json',...extra},body:JSON.stringify(body)});
  assert.match(res.headers.get('cache-control')||'',/no-store/);
@@ -43,4 +90,5 @@ if(process.env.TAMAO_REQUIRE_STUDIO_PUBLIC_ROUTE==='1'&&studioPublicEnabled()){
   assert.ok(absent.status===404||!((await absent.text()).includes('export function createStudioModerationController')),origin+' leaked Admin module');
  }
  console.log('STUDIO_OFFICIAL_ROUTE_OK: canonical 404, no-store, noindex, owner/Admin assets and role isolation');
+}
 }
