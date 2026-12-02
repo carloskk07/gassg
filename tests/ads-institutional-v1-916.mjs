@@ -142,6 +142,33 @@ await retryCtx.refreshPaid();
 assert.equal(retryCtx.adminIndependentAdsPane,'institutional',
  'Initial founder workspace should select the free institutional campaign tab');
 
+// Explicit pane selection wins even when institutional data has not loaded.
+await new Promise(resolve=>setImmediate(resolve));
+retryCtx.getFree().loadedFor=null;
+vm.runInContext("adminIndependentAdsOpenPane('campaigns')",retryCtx);
+assert.equal(retryCtx.adminRuntime.adsExplicitPaneActor,'owner');
+await retryCtx.refreshPaid();
+assert.equal(retryCtx.adminIndependentAdsPane,'campaigns','manual tab must survive the first asynchronous read');
+await new Promise(resolve=>setImmediate(resolve));
+retryCtx.getFree().loadedFor=null;
+const navShell=read('js/admin.js');
+const navStart=navShell.indexOf('// This selector navigates only to known read/workspaces.');
+const navEnd=navShell.indexOf('function adminQuickGo(',navStart);
+assert.ok(navStart>=0&&navEnd>navStart);
+retryCtx.adminSetSection=s=>{retryCtx.adminRuntime.section=s};
+vm.runInContext(navShell.slice(navStart,navEnd)+'\nthis.openTask=adminOpenTask;',retryCtx);
+retryCtx.adminRuntime.adsExplicitPaneActor=null;
+assert.equal(retryCtx.openTask('ads-campaigns'),true);
+assert.equal(retryCtx.adminRuntime.adsExplicitPaneActor,'owner');
+await retryCtx.refreshPaid();
+assert.equal(retryCtx.adminIndependentAdsPane,'campaigns','deep link must not redirect to free Ads');
+await new Promise(resolve=>setImmediate(resolve));
+retryCtx.getFree().loadedFor=null;
+retryCtx.adminRuntime.adsExplicitPaneActor='another-account';
+await retryCtx.refreshPaid();
+assert.equal(retryCtx.adminIndependentAdsPane,'institutional','other-account choice must not suppress initial default');
+
+
 // V1.918: one financial-homologation workspace reuses existing read-only
 // provider checks and Pix Lab. No request is issued merely by opening it.
 const financeShell=read('js/admin.js');

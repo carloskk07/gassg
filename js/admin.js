@@ -67,6 +67,7 @@ const adminRuntime={
   pollPending:false,
   lastPollAt:0,
   taskLinkConsumed:false,
+  adsExplicitPaneActor:null,
   searchQuery:'',
   searchResults:[],
   searchPending:false,
@@ -455,6 +456,7 @@ async function adminSignOut(){
   adminRuntime.salePaymentHistory={attempts:[],interruptedOrders:[],nextCursor:null,hasMore:false,loading:false,error:null,started:false,checkedAt:null};
   adminRuntime.financeHistory={data:null,loading:false,error:null,checkedAt:null};
   adminRuntime.operatingExpenses=null;
+  adminRuntime.adsExplicitPaneActor=null;
   adminRuntime.merchantFinance={data:null,loading:false,error:null,checkedAt:null};
   // Clear previous account's payment details before a new login.
   adminFinanceLabLiveCancelAutoCheck();
@@ -552,6 +554,7 @@ async function adminRefresh({silent=false}={}){
       adminRuntime.salePaymentHistory={attempts:[],interruptedOrders:[],nextCursor:null,hasMore:false,loading:false,error:null,started:false,checkedAt:null};
   adminRuntime.financeHistory={data:null,loading:false,error:null,checkedAt:null};
   adminRuntime.operatingExpenses=null;
+  adminRuntime.adsExplicitPaneActor=null;
   adminRuntime.merchantFinance={data:null,loading:false,error:null,checkedAt:null};
       adminRuntime.enablementMerchants=[];
       adminRuntime.enablementLoaded=false;
@@ -581,6 +584,7 @@ async function adminRefresh({silent=false}={}){
       adminRuntime.salePaymentHistory={attempts:[],interruptedOrders:[],nextCursor:null,hasMore:false,loading:false,error:null,started:false,checkedAt:null};
   adminRuntime.financeHistory={data:null,loading:false,error:null,checkedAt:null};
   adminRuntime.operatingExpenses=null;
+  adminRuntime.adsExplicitPaneActor=null;
   adminRuntime.merchantFinance={data:null,loading:false,error:null,checkedAt:null};
       adminRuntime.searchQuery='';
       adminRuntime.searchResults=[];
@@ -4551,7 +4555,10 @@ function adminOpenTask(taskId){
  if(task.section==='partners')adminPartnersWorkspaceTab=task.tab;
  if(task.section==='ads'){
   adminAdsWorkspaceTab=task.tab;
-  if(task.pane&&['campaigns','finance','refunds','credit','institutional'].includes(task.pane))adminIndependentAdsPane=task.pane;
+  if(task.pane&&['campaigns','finance','refunds','credit','institutional'].includes(task.pane)){
+   adminIndependentAdsPane=task.pane;
+   adminRuntime.adsExplicitPaneActor=String(adminRuntime.session?.user?.id||'');
+  }
  }
  if(task.section==='growth')adminGrowthWorkspaceTab=task.tab;
  if(task.section==='finance')adminRuntime.financeWorkspace=task.tab;
@@ -8859,6 +8866,7 @@ function adminFinanceHomologationOpenAds(pane){
  if(!adminReady()||adminCurrentRole()!=='superadmin'||!adminRoleCanSection('ads')||
    !['finance','campaigns'].includes(pane))return false;
  adminAdsWorkspaceTab='campaigns';adminIndependentAdsPane=pane;
+ adminRuntime.adsExplicitPaneActor=String(adminRuntime.session?.user?.id||'');
  adminSetSection('ads');
  if(typeof adminIndependentAdsRefresh==='function')
   adminIndependentAdsRefresh().catch(()=>{});

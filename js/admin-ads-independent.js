@@ -48,6 +48,7 @@ async function adminIndependentAdsRefresh(){
   // Put the owner's free Ads first on the first protected workspace load.
   // A later manual tab choice is not overwritten by ordinary refreshes.
   if(adminCurrentRole()==='superadmin'&&adminIndependentAdsPane==='campaigns'&&
+     adminRuntime.adsExplicitPaneActor!==actor&&
      adminInstitutionalAdsState.loadedFor!==actor)adminIndependentAdsPane='institutional';
   render();
   if(adminCurrentRole()==='superadmin')adminInstitutionalAdsRefresh().catch(()=>{});
@@ -290,6 +291,7 @@ function adminIndependentAdsOpenPane(pane){
    !adminReady()||adminRuntime.section!=='ads'||adminAdsWorkspaceTab!=='campaigns'||
    !['superadmin','operations','compliance','finance'].includes(adminCurrentRole()))return;
  adminIndependentAdsPane=pane;
+ adminRuntime.adsExplicitPaneActor=String(adminRuntime.session?.user?.id||'');
  render();
  if(pane==='credit')adminCreditAdsLoad();
 }
