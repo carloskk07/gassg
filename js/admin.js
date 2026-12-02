@@ -12655,9 +12655,9 @@ function adminProductRegistrySection(d){
         <div class="input-wrap"><label for="registry-category-filter">Filtrar categoria</label><select id="registry-category-filter" class="input" onchange="adminFilterRegistry()"><option value="">Todas</option>${categoryOptions}</select></div>
         <div class="input-wrap"><label for="registry-state-filter">Situação do cadastro</label><select id="registry-state-filter" class="input" onchange="adminFilterRegistry()"><option value="">Todas</option><option value="active">Ativos</option><option value="paused">Pausados</option></select></div>
       </div>
-      <small class="field-help">Os filtros não alteram o catálogo. Cadastro ativo não significa oferta, preço ou estoque disponível na revenda.</small>
+      <small class="field-help">Os filtros não alteram o catálogo. Cadastro ativo não significa oferta, preço ou estoque disponível na revenda.</small><button type="button" class="secondary small" onclick="adminClearRegistryFilters()">Limpar filtros</button>
     </div>
-    <div class="card flat" style="margin-top:12px"><h3>Produtos gerais • <span id="registry-visible-count" aria-live="polite">${general.length}</span> no filtro</h3><div class="list">${productRows||'<div class="tiny muted">Nenhum produto geral cadastrado.</div>'}</div></div>
+    <div class="card flat" style="margin-top:12px"><h3>Produtos gerais • <span id="registry-visible-count" aria-live="polite">${general.length}</span> no filtro</h3><div class="list">${productRows||'<div class="tiny muted">Nenhum produto geral cadastrado.</div>'}</div><div id="registry-filter-empty" class="empty" role="status" hidden>Nenhum produto corresponde aos filtros. Limpe os filtros ou ajuste a busca.</div></div>
     <div class="card flat" style="margin-top:12px"><h3>Categorias</h3><div class="list">${categoryCards||'<div class="tiny muted">Nenhuma categoria cadastrada.</div>'}</div></div>
     <details class="card flat" style="margin-top:12px"><summary>Cadastrar categoria ou produto</summary><div class="form-stack">
       <h3>Nova categoria</h3>
@@ -13549,7 +13549,8 @@ function adminFilterRegistry(){
   const category=String(document.getElementById('registry-category-filter')?.value||'').trim();
   const state=String(document.getElementById('registry-state-filter')?.value||'');
   let visible=0;
-  document.querySelectorAll('.admin-registry-product').forEach(row=>{
+  const rows=document.querySelectorAll('.admin-registry-product');
+  rows.forEach(row=>{
     const hay=normalize(row.dataset.productSearch);
     const cat=String(row.dataset.productCategory||'');
     const show=(!query||hay.includes(query))&&(!category||cat===category)&&(!state||row.dataset.productState===state);
@@ -13558,6 +13559,16 @@ function adminFilterRegistry(){
   });
   const count=document.getElementById('registry-visible-count');
   if(count)count.textContent=String(visible);
+  const empty=document.getElementById('registry-filter-empty');
+  if(empty)empty.hidden=rows.length===0||visible!==0;
+}
+function adminClearRegistryFilters(){
+  for(const id of ['registry-search','registry-category-filter','registry-state-filter']){
+    const input=document.getElementById(id);
+    if(input)input.value='';
+  }
+  adminFilterRegistry();
+  document.getElementById('registry-search')?.focus?.();
 }
 
 async function adminCreateProductCategory(){
