@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {createPremiumCheckoutClient} from '../scripts/studio-premium-checkout-client-candidate.mjs';
 const a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002',orderId='10000000-0000-4000-8000-000000000003';
-let account={id:a,verified:true},clock=Date.now(),calls=[],mode='normal',release;
+let account={id:a,verified:true,sessionKey:'generation-1'},clock=Date.now(),calls=[],mode='normal',release;
 const pix={copyPaste:'0002010102122600000000000000000053039865802BR6304ABCD',grossCents:1990,expiresAt:new Date(clock+60000).toISOString()};
 const reply=(state,extra={})=>({source:'studio_premium_checkout_candidate_v1',state,...extra});
-const deps={currentAccount:()=>account,orderId,now:()=>clock,invoke:async(body,owner)=>{
- calls.push([body,owner]);
+const deps={currentAccount:()=>account,orderId,now:()=>clock,invoke:async(body,owner,options)=>{
+ assert.equal(options.sessionGuard(),true);calls.push([body,owner]);
  if(mode==='delay')await new Promise(ok=>release=ok);
  if(mode==='lost')throw Error('timeout');
  if(mode==='invalid')return reply('payable',{pix:{...pix,grossCents:-1}});
@@ -25,7 +25,12 @@ for(const next of ['payment_confirmed','access_active','access_expired','held','
  mode=next;await c.recover();assert.equal(c.getState().state,next);assert.equal(c.getState().pix,null);await assert.rejects(c.request({confirmed:true}),{code:'RECOVER_ONLY'});
 }
 mode='invalid';await assert.rejects(c.recover(),{code:'UNAVAILABLE'});assert.equal(c.getState().pix,null);
-mode='delay';const inFlight=c.recover();account={id:b,verified:true};c.getState();release();await assert.rejects(inFlight,{code:'ACCOUNT_CHANGED'});assert.equal(c.getState().actor,b);assert.equal(c.getState().pix,null);
+mode='normal';await c.recover();assert.ok(c.getState().pix);
+mode='delay';const oldLogin=c.recover();account={id:a,verified:true,sessionKey:'generation-2'};
+assert.equal(c.getState().pix,null);release();await assert.rejects(oldLogin,{code:'ACCOUNT_CHANGED'});assert.equal(c.getState().state,'idle');
+account={id:a,verified:true};await assert.rejects(c.recover(),{code:'LOGIN_REQUIRED'});
+account={id:a,verified:true,sessionKey:'generation-3'};
+mode='delay';const inFlight=c.recover();account={id:b,verified:true,sessionKey:'generation-b'};c.getState();release();await assert.rejects(inFlight,{code:'ACCOUNT_CHANGED'});assert.equal(c.getState().actor,b);assert.equal(c.getState().pix,null);
 mode='lost';await assert.rejects(c.request({confirmed:true}));assert.equal(c.getState().attempted,true);await assert.rejects(c.request({confirmed:true}),{code:'RECOVER_ONLY'});
 mode='normal';await c.recover();assert.ok(c.getState().pix);c.dispose();assert.equal(c.getState().pix,null);await assert.rejects(c.recover(),{code:'LOGIN_REQUIRED'});
 console.log('STUDIO_PREMIUM_CHECKOUT_CLIENT_OK: explicit confirmation, single issuance attempt, recovery only, expiry, session fence, invalid DTO and disposal');
