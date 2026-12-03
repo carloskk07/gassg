@@ -31,6 +31,12 @@ const box={
  adminReady:()=>true,adminCurrentRole:()=>role.value,
  adminRoleCanSection:()=>true,adminRuntime:{session:{user:{id:'id1'}}},
  adminSetSection:section=>calls.push(section),
+ adminOpenTask:id=>{
+   calls.push('task:'+id);
+   if(!['ads-finance','ads-credit'].includes(id))return false;
+   box.adminAdsWorkspaceTab='campaigns';box.adminIndependentAdsPane=id==='ads-credit'?'credit':'finance';
+   return true;
+ },
  requestAnimationFrame:fn=>fn(),document:{querySelector:()=>null},
  formatDateTime:x=>x,esc:x=>String(x),Date,Number,
  adminAdsLaunchReadinessView:()=>'',adminAdsLeadsView:()=>'',adminAdsAssistanceView:()=>'',adminAdsContactsView:()=>'',
@@ -53,13 +59,21 @@ assert.doesNotMatch(html,/Clube e patrocínios<\/strong><span class="status-pill
 assert.match(html,/muda de seção, sem ativar vendas/);
 box.go('paidCoupons');box.go('independentAds');box.go('merchant');
 box.go('mobility');box.go('discovery');
-assert.equal(JSON.stringify(calls),JSON.stringify(['finance','ads','enablement','orders','discovery']));
+assert.equal(JSON.stringify(calls),JSON.stringify(['finance','task:ads-finance','enablement','orders','discovery']));
 assert.equal(box.adminRuntime.financeWorkspace,'policy',
  'Clube shortcut must open the real Financeiro commercial-policy workspace');
 assert.equal(box.adminAdsWorkspaceTab,'campaigns');
 assert.equal(box.adminIndependentAdsPane,'finance',
  'Ads shortcut must open the existing financial provider verification task');
+box.go('creditAds');
+assert.equal(calls.at(-1),'task:ads-credit');
+assert.equal(box.adminIndependentAdsPane,'credit');
+assert.match(read('js/admin.js'),/id:'ads-credit',section:'ads',tab:'campaigns',pane:'credit'/);
+assert.match(read('js/admin.js'),/id:'ads-finance',section:'ads',tab:'campaigns',pane:'finance'/);
 const before=calls.length;box.go('bad');assert.equal(calls.length,before);
+box.adminRoleCanSection=section=>section!=='ads';
+box.go('creditAds');box.go('independentAds');assert.equal(calls.length,before);
+box.adminRoleCanSection=()=>true;
 box.adminActivationDesk.data={paidCoupons:{enabled:true,emergencyStop:true},
  independentAds:{salesEnabled:true,deliveryEnabled:true,campaignCount:3}};
 html=box.view({launchReadiness:{commerceEnabled:true}});
