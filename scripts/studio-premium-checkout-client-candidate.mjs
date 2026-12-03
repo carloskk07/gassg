@@ -5,13 +5,16 @@ const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const fault=code=>Object.assign(Error(code),{code});
 const known=new Set(['disabled','review','recover','expired','not_payable','payment_confirmed','access_active','access_expired','held','reversed']);
 export function createPremiumCheckoutClient({enabled=false,currentAccount,invoke,orderId,onChange=()=>{},now=Date.now}={}){
- let actor=null,epoch=0,busy=false,disposed=false,attempted=false,state='idle',pix=null;
+ let actor=null,sessionScope='',epoch=0,busy=false,disposed=false,attempted=false,state='idle',pix=null;
  const snapshot=()=>({actor,orderId,busy,attempted,state,pix:pix?{...pix}:null});
  const emit=()=>{if(!disposed)onChange(snapshot());};
- function sync(){
+ function identity(){
   const a=enabled===true&&!disposed?currentAccount?.():null;
-  const next=a?.verified===true&&uuid(a.id)&&uuid(orderId)?a.id:null;
-  if(next!==actor){actor=next;epoch++;busy=false;attempted=false;state='idle';pix=null;emit();}
+  return a?.verified===true&&uuid(a.id)&&uuid(orderId)&&typeof a.sessionKey==='string'&&a.sessionKey.length>0?{id:a.id,scope:JSON.stringify([a.id,a.sessionKey])}:null;
+ }
+ function sync(){
+  const next=identity(),scope=next?.scope||'';
+  if(scope!==sessionScope){sessionScope=scope;actor=next?.id||null;epoch++;busy=false;attempted=false;state='idle';pix=null;emit();}
   if(pix&&Date.parse(pix.expiresAt)<=now()){pix=null;state='expired';emit();}
   return actor;
  }
@@ -26,23 +29,26 @@ export function createPremiumCheckoutClient({enabled=false,currentAccount,invoke
  async function run(action){
   if(!sync())throw fault('LOGIN_REQUIRED');
   if(busy)throw fault('BUSY');
-  const owner=actor,lease=epoch;
+  const owner=actor,lease=epoch,scope=sessionScope;
+  const current=()=>!disposed&&epoch===lease&&sessionScope===scope&&identity()?.scope===scope;
   if(action==='request'){if(attempted||pix||['not_payable','expired','review','recover','payment_confirmed','access_active','access_expired','held','reversed'].includes(state))throw fault('RECOVER_ONLY');attempted=true;}
   busy=true;pix=null;state='loading';emit();
   try{
-   const result=await invoke({action,orderId},owner);
-   if(sync()!==owner||epoch!==lease||disposed)throw fault('ACCOUNT_CHANGED');
+   if(!current())throw fault('ACCOUNT_CHANGED');
+   const result=await invoke({action,orderId},owner,{sessionGuard:current});
+   if(!current())throw fault('ACCOUNT_CHANGED');
    accept(result,action);
    return snapshot();
   }catch(error){
-   if(!disposed&&sync()===owner&&epoch===lease){state='review';pix=null;attempted=true;}
+   if(!current()){sync();throw fault('ACCOUNT_CHANGED');}
+   state='review';pix=null;attempted=true;
    throw error;
-  }finally{if(!disposed&&sync()===owner&&epoch===lease){busy=false;emit();}}
+  }finally{if(current()){busy=false;emit();}}
  }
  return {
   getState(){sync();return snapshot();},
   async request({confirmed=false}={}){if(confirmed!==true)throw fault('CONFIRM_REQUIRED');const owner=sync(),lease=epoch;await run('request');if(sync()!==owner||epoch!==lease)throw fault('ACCOUNT_CHANGED');if(state==='recover')return run('recover');return snapshot();},
   recover:()=>run('recover'),
-  dispose(){disposed=true;epoch++;actor=null;pix=null;busy=false;attempted=false;state='idle';}
+  dispose(){disposed=true;epoch++;actor=null;sessionScope='';pix=null;busy=false;attempted=false;state='idle';}
  };
 }
