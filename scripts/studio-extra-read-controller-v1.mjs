@@ -37,7 +37,7 @@ export function createStudioExtraReadController({currentAccount,invoke,onChange=
  function failure(current,e,listing){
   if(!current())return false;
   phase='error';selected=null;
-  if(listing){projects=[];listed=false;}
+  if(listing||e?.status===401||e?.status===403){projects=[];listed=false;}
   error=e?.code==='INVALID_RESPONSE'?'INVALID_RESPONSE':e?.status===429?'RATE_LIMITED':e?.status===401||e?.status===403?'ACCESS_DENIED':'UNAVAILABLE';
   emit();return false;
  }
