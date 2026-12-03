@@ -177,6 +177,16 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
   assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),'1');
   acceptDialog=true;await click('Excluir criação');await wait(contains('Criação excluída da conta.'),'confirmed deletion');
   assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),'0');
+  assert.match(await ev("document.querySelector('#studio-save-help').textContent"),/Informe um título/);
+  await ev("(()=>{const [title,slug]=document.querySelectorAll('#studio-account-root input');title.value='João — Criação Premium';title.dispatchEvent(new Event('input',{bubbles:true}));slug.value='A b';slug.dispatchEvent(new Event('input',{bubbles:true}));})()");
+  assert.equal(await ev(find('Salvar na conta')+'.disabled'),true);
+  assert.equal(await ev("document.querySelectorAll('#studio-account-root input')[1].getAttribute('aria-invalid')"),'true');
+  assert.match(await ev("document.querySelector('#studio-save-help').textContent"),/endereço válido/);
+  await click('Sugerir endereço pelo título');
+  assert.equal(await ev("document.querySelectorAll('#studio-account-root input')[1].value"),'joao-criacao-premium');
+  assert.equal(await ev(find('Salvar na conta')+'.disabled'),false);
+  assert.match(await ev("document.querySelector('#studio-save-help').textContent"),/Isso não publica/);
+  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),'0');
   await ev("(()=>{const [title,slug]=document.querySelectorAll('#studio-account-root input');title.value='Nova criação Chrome CI';title.dispatchEvent(new Event('input',{bubbles:true}));slug.value="+JSON.stringify(reserved)+";slug.dispatchEvent(new Event('input',{bubbles:true}));})()");
   await click('Salvar na conta');await wait(contains('Criação salva. Continua privada.'),'create replacement after deletion');
   assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),'1');
