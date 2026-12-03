@@ -66,12 +66,42 @@ const free=await freeEdge(a,{action:'create',requestId:randomUUID(),slug:'extra-
 assert.equal(free.status,200);assert.equal(free.data.page.revision,1);
 const id=randomUUID(),create={action:'create',projectId:id,requestId:randomUUID(),document:doc};
 assert.equal((await edge(a,create)).status,403);
+const catalog=(identity,body,origin='https://tamao.com.br')=>http('/functions/v1/studio-premium-catalog-candidate',{token:identity?.token,body,origin});
+const emptyCatalog=await catalog(a,{action:'catalog'});
+assert.equal(emptyCatalog.status,200);assert.equal(emptyCatalog.cache,'private, no-store');
+assert.deepEqual(emptyCatalog.data,{source:'studio_premium_catalog_candidate_v1',offer:null,intentAvailable:false});
 const offer=randomUUID();
 sql("insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days) values("+q(offer)+",'studio_extra_projects','fixture-edge','fixture-terms',1990,30); update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true");
 
  // Real gateway and Auth, but deliberately no real provider POST. The
  // request claims once, even with simultaneous authenticated requests.
- const checkoutOrder=await rpc('studio_premium_intent_candidate_v1',{p_owner:a.id,p_key:randomUUID(),p_offer:offer,p_terms:'fixture-terms'});
+ const offerResponse=await catalog(a,{action:'catalog'});
+ assert.equal(offerResponse.status,200);
+ assert.deepEqual(offerResponse.data,{source:'studio_premium_catalog_candidate_v1',offer:{id:offer,productKey:'studio_extra_projects',policyVersion:'fixture-edge',termsVersion:'fixture-terms',grossCents:1990,durationDays:30,currency:'BRL'},intentAvailable:true});
+ const intent={action:'intent',offerId:offer,policyVersion:'fixture-edge',termsVersion:'fixture-terms',requestId:randomUUID(),termsAccepted:true};
+ assert.equal((await catalog(null,intent)).status,401);
+ assert.equal((await catalog({token:'invalid-token'},intent)).status,401);
+ assert.equal((await catalog(a,intent,'https://evil.example')).status,403);
+ assert.equal((await catalog(a,{...intent,ownerId:b.id})).status,400);
+ assert.equal((await catalog(a,{...intent,priceCents:1})).status,400);
+ assert.equal((await catalog(a,{...intent,termsAccepted:false})).status,400);
+ assert.equal((await catalog(a,{...intent,termsVersion:'old'})).status,409);
+ const unauthorizedIntent=await http('/rest/v1/rpc/studio_premium_intent_candidate_v1',{token:b.token,body:{p_owner:a.id,p_key:intent.requestId,p_offer:offer,p_terms:'fixture-terms'}});
+ assert.ok([401,403,404].includes(unauthorizedIntent.status));
+ sql("update public.studio_premium_controls_candidate_v1 set checkout_enabled=false");
+ assert.equal((await catalog(a,intent)).status,503);
+ assert.equal(sql("select count(*) from public.studio_premium_orders_candidate_v1"),'0');
+ sql("update public.studio_premium_controls_candidate_v1 set checkout_enabled=true");
+ const concurrent=await Promise.all([catalog(a,intent),catalog(a,intent)]);
+ for(const r of concurrent){assert.equal(r.status,200);assert.equal(r.data.state,'intent_created');assert.equal(r.cache,'private, no-store');}
+ assert.deepEqual(concurrent[0].data,concurrent[1].data);
+ const checkoutOrder=concurrent[0].data.orderId;
+ assert.equal(sql("select count(*) from public.studio_premium_orders_candidate_v1 where id="+q(checkoutOrder)+" and owner_id="+q(a.id)+" and request_key="+q(intent.requestId)+" and offer_id="+q(offer)),'1');
+ assert.equal(sql("select count(*) from public.studio_premium_orders_candidate_v1"),'1');
+ assert.equal(sql("select count(*) from public.studio_premium_receipts_candidate_v1"),'0');
+ assert.equal(sql("select count(*) from public.studio_premium_grants_candidate_v1"),'0');
+ assert.deepEqual((await catalog(a,intent)).data,concurrent[0].data);
+ console.log('STUDIO_PREMIUM_REAL_AUTH_CATALOG_OK: real Auth, gateway, explicit offer, versioned consent, DB gate, concurrent exact replay and no receipts or grants');
  await rpc('studio_premium_anchor_candidate_v1',{p_order:checkoutOrder,p_owner:a.id,p_seller:'123456789'});
  const checkoutBody={action:'request',orderId:checkoutOrder};
  const checkoutEdge=(actor,body,origin='https://tamao.com.br')=>http('/functions/v1/studio-premium-checkout-candidate',{token:actor?.token,body,origin});
