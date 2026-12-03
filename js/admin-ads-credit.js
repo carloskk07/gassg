@@ -9,6 +9,7 @@ function adminCreditAdsForget(){
  adminCreditAdsEpoch++;
  adminCreditAdsState={actor:'',status:'idle',rows:[],gate:null,totals:null,error:''};
  adminCreditAdsBusy=false;adminCreditCommercialBusy=false;adminCreditAdsFilter='all';
+ adminCreditPilotState={actor:'',login:'',revision:++adminCreditPilotRevision,data:null,error:'',busy:false,sequence:0};
 }
 function adminCreditAdsScope(){
  const actor=String(adminRuntime?.session?.user?.id||''),role=adminCurrentRole(),epoch=adminCreditAdsEpoch;
