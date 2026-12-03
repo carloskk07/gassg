@@ -11,7 +11,14 @@ export function studioPrivateEnabled(env=process.env){
  if(flag==='0')return false;
  throw Error('TAMAO_STUDIO_PRIVATE_ENABLED must be 0 or 1');
 }
-export function writeStudioAccountAssets(target,{publicationEnabled=false}={}){
+// Separate, closed-by-default candidate UI gate. This never grants access.
+export function studioExtraUiEnabled(env=process.env){
+ const flag=env.TAMAO_STUDIO_EXTRA_UI_ENABLED;
+ if(flag===undefined||flag==='0')return false;
+ if(flag==='1')return true;
+ throw Error('TAMAO_STUDIO_EXTRA_UI_ENABLED must be 0 or 1');
+}
+export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false}={}){
  const dir=path.join(target,'js');
  for(const name of ['studio-document-v1','studio-account-controller-v1','studio-account-workspace-v1']){
   const src=new URL('./'+name+'.mjs',import.meta.url);
@@ -20,6 +27,20 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false}={}){
  }
  for(const name of ['studio-account-portal-candidate.js','studio-account-route-v1.js']){
   fs.copyFileSync(new URL('./'+name,import.meta.url),path.join(dir,name));
+ }
+ if(extraEnabled===true){
+  const names=['studio-extra-workspace-candidate','studio-extra-workspace-ui-candidate','studio-extra-customer-transport-v1','studio-extra-customer-mount-v1'];
+  for(const name of names){
+   let output=fs.readFileSync(new URL('./'+name+'.mjs',import.meta.url),'utf8');
+   for(const dep of [...names,'studio-document-v1'])output=output.replaceAll("'./"+dep+".mjs'","'./"+dep+".js'");
+   fs.writeFileSync(path.join(dir,name+'.js'),output,'utf8');
+  }
+  const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const extraEnabled=false;';
+  if(source.split(anchor).length!==2)throw Error('Studio extra UI gate changed');
+  fs.writeFileSync(portal,source.replace(anchor,'const extraEnabled=true;'),'utf8');
+  const route=path.join(dir,'studio-account-route-v1.js'),text=fs.readFileSync(route,'utf8'),copy='uma página por conta';
+  if(text.split(copy).length!==2)throw Error('Studio free capacity copy changed');
+  fs.writeFileSync(route,text.replace(copy,'uma página gratuita por conta'),'utf8');
  }
  if(publicationEnabled){
   const portal=path.join(dir,'studio-account-portal-candidate.js');
