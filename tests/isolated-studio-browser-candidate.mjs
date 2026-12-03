@@ -101,6 +101,30 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
   await wait('location.hash==="#club"&&!document.querySelector("#studio-account-root")','confirmed discard');
   await ev("go('studio')");await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'reopen persisted version');
   assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
+  // Simulate the lifecycle of a history-restored document. Private content
+  // must be removed on pagehide and re-opened through a fresh account read.
+  const historyRevision=sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid");
+  await ev("window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))");
+  assert.equal(await ev("document.querySelector('#studio-account-root').children.length"),0);
+  await ev("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
+  await click('Abrir minha criação');
+  await wait(contains('Criação recuperada.'),'history-restored Studio');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
+  assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),historyRevision);
+  // Delay the first readiness response, leave the route and return. The
+  // obsolete response cannot remount or erase the newly loaded editor.
+  await ev("window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))");
+  await ev("(()=>{const original=globalThis.chamaFetch;let held=false;globalThis.chamaFetch=async(input,init,...rest)=>{const res=await original(input,init,...rest);if(!held&&String(input).endsWith('/functions/v1/studio-private')&&JSON.parse(init?.body||'{}').action==='mine'){held=true;await new Promise(resolve=>{globalThis.releaseOldStudioRead=resolve});}return res;};})()");
+  await ev("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
+  await wait("typeof globalThis.releaseOldStudioRead==='function'",'held readiness response');
+  await ev("go('club')");
+  await wait('location.hash==="#club"&&!document.querySelector("#studio-account-root")','leave pending Studio');
+  await ev("go('studio')");
+  await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'fresh Studio readiness');
+  await ev("globalThis.releaseOldStudioRead()");
+  await sleep(300);
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
+  assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),historyRevision);
   const reserved=await ev('document.querySelectorAll("#studio-account-root input")[1].value');
   assert.ok(reserved);
   acceptDialog=false;await click('Excluir criação');
