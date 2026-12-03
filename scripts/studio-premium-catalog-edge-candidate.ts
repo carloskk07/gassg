@@ -35,8 +35,21 @@ Deno.serve(createStudioPremiumCatalogHandler({
   for(const row of data){
    const offer=row.studio_premium_offers_candidate_v1;
    const {data:state,error:statusError}=await admin.rpc("studio_premium_checkout_status_candidate_v1",{p_order:row.id,p_owner:owner});
-   if(statusError||typeof state!=="string"||!offer||Array.isArray(offer))throw Error("DISPOSABLE_HISTORY_UNAVAILABLE");
-   result.push({id:row.id,createdAt:String(row.created_at).replace(/\+00:00$/,"Z"),productKey:offer.product_key,grossCents:offer.price_cents,durationDays:offer.duration_days,state});
+   if(statusError||!offer||Array.isArray(offer))throw Error("DISPOSABLE_HISTORY_UNAVAILABLE");
+   let historyState=state;
+   // The checkout-status RPC intentionally joins an existing payment anchor.
+   // An intent can exist before that anchor. Do not change checkout guards:
+   // classify an unanchored order only after checking both canonical records.
+   if(state===null){
+    const [anchor,grant]=await Promise.all([
+     admin.from("studio_premium_receipt_anchors_candidate_v1").select("order_id").eq("order_id",row.id).maybeSingle(),
+     admin.from("studio_premium_grants_candidate_v1").select("order_id").eq("order_id",row.id).maybeSingle()
+    ]);
+    if(anchor.error||grant.error)throw Error("DISPOSABLE_HISTORY_UNAVAILABLE");
+    historyState=anchor.data===null&&grant.data===null?"awaiting_payment":"review";
+   }
+   if(typeof historyState!=="string")throw Error("DISPOSABLE_HISTORY_UNAVAILABLE");
+   result.push({id:row.id,createdAt:String(row.created_at).replace(/\+00:00$/,"Z"),productKey:offer.product_key,grossCents:offer.price_cents,durationDays:offer.duration_days,state:historyState});
   }
   return result;
  },
