@@ -296,6 +296,7 @@ function adminActivationGo(key){
     merchant:['enablement','.admin-enablement'],
     paidCoupons:['finance','.admin-finance-workspace-panel'],
     independentAds:['ads','.admin-ads-workspace'],
+    creditAds:['ads','.admin-ads-workspace'],
     mobility:['orders','.admin-orders'],
     discovery:['discovery','.admin-discovery']
   };
@@ -305,10 +306,10 @@ function adminActivationGo(key){
   // Navigate to the actual commercial task, not an unrelated default tab.
   // Choosing a tab never submits a form or relaxes the server's payment gates.
   if(key==='paidCoupons')adminRuntime.financeWorkspace='policy';
-  if(key==='independentAds'&&typeof adminAdsWorkspaceTab!=='undefined'&&
-      typeof adminIndependentAdsPane!=='undefined'){
-    adminAdsWorkspaceTab='campaigns';
-    adminIndependentAdsPane='finance';
+  if(['independentAds','creditAds'].includes(key)){
+    if(typeof adminOpenTask!=='function'||!adminOpenTask(key==='creditAds'?'ads-credit':'ads-finance'))return;
+    requestAnimationFrame(()=>document.querySelector(target[1])?.scrollIntoView({block:'start'}));
+    return;
   }
   adminSetSection(target[0]);
   requestAnimationFrame(()=>document.querySelector(target[1])?.scrollIntoView({block:'start'}));
@@ -419,12 +420,15 @@ function adminActivationDeskView(d){
       !e.paidCoupons?'Sem consulta financeira confirmada':
       e.paidCoupons.enabled&&!e.paidCoupons.emergencyStop?'Contrato comercial registrado; conferir recebimentos e saldo.':
       'Venda bloqueada ou em revisão.','finance'),
-    card('independentAds','Publicidade independente',!e.independentAds?'Não confirmado':
+    card('independentAds','Publicidade independente — período fixo',!e.independentAds?'Não confirmado':
       e.independentAds.salesEnabled?'Contratação habilitada':'Contratação desabilitada',
-      'Anunciantes sem revenda; vendas e exibição são controles distintos, com homologação financeira própria.',
+      'Histórico e controles de campanhas por período fixo; não representa recargas nem débitos por visualização.',
       !e.independentAds?'Sem consulta comercial confirmada':
-      fmt(e.independentAds.campaignCount)+' campanhas • Entrega '+
+      fmt(e.independentAds.campaignCount)+' campanhas consultadas • Entrega por período '+
         (e.independentAds.deliveryEnabled?'habilitada':'desligada'),'ads'),
+    card('creditAds','Publicidade por créditos','Consultar painel de créditos',
+      'Modelo pré-pago por visualização elegível, com carteira, campanhas e recargas Pix próprias.',
+      'Esta Central não consulta o saldo nem a abertura dos créditos. Confira o estado no painel oficial.','ads'),
     card('mobility','Moto e carro','Exige validação de atendimento',
       'Solicitação e cobrança de taxa dependem de motorista apto, aceite e corrida confirmada.',
       'Abra Pedidos para conferir viagens e Financeiro para conferir taxas.','orders'),
@@ -480,10 +484,10 @@ function adminActivationDeskView(d){
       '<div class="admin-activation-grid">'+modernCards.join('')+'</div>')+
     adminActivationJourney('governance','<details><summary>Propostas legadas e governança</summary>'+
       '<div class="admin-activation-grid">'+cards+'</div></details>')+
-    adminActivationJourney('opportunities',adminAdsLaunchReadinessView()+adminAdsLeadsView()+adminAdsAssistanceView()+
+    adminActivationJourney('opportunities','<p class="tiny muted">Fluxo de propostas para revendas (legado). Não é o diagnóstico de abertura dos créditos por visualização.</p>'+adminAdsLaunchReadinessView()+adminAdsLeadsView()+adminAdsAssistanceView()+
       adminAdsContactsView()+adminAdsFeedbackView()+adminAdsFeedbackReturnsView()+adminAdsReturnExecutionView()+adminAdsReturnCloseoutView())+
-    adminActivationJourney('proposals',adminMarketingIntakeView()+adminAdsSalesPlansView()+adminAdsDossiersView()+adminAdsInstrumentsView())+
-    adminActivationJourney('payments',adminAdsReceivablesView()+adminAdsPspView()+adminAdsMpInboxView()+
+    adminActivationJourney('proposals','<p class="tiny muted">Documentação de propostas e aceites para revendas; não corresponde a recargas pré-pagas.</p>'+adminMarketingIntakeView()+adminAdsSalesPlansView()+adminAdsDossiersView()+adminAdsInstrumentsView())+
+    adminActivationJourney('payments','<p class="tiny muted">Cobranças e conferências do fluxo legado de propostas. Recargas por visualização têm controles próprios no painel de créditos.</p>'+adminAdsReceivablesView()+adminAdsPspView()+adminAdsMpInboxView()+
       adminAdsMpTriageView()+adminAdsPspFreshnessView()+adminAdsPspMerchantReviewsView())+
     '<p class="tiny muted">Publicidade pública, vendas de cupons e automação de avisos exigem homologação e gates reais no servidor. Nenhum controle desta página contorna esses requisitos.</p></section>';
 }
@@ -1457,7 +1461,7 @@ function adminAdsLaunchReadinessView(){
  const current=adminActivationDesk.actor===actor&&adminActivationDesk.role===role&&
    Date.now()-Date.parse(adminActivationDesk.checkedAt||'')<120000;
  const d=current?adminActivationDesk.data?.adsLaunch:null;
- if(!d)return '<section class="section admin-ads-launch-readiness"><h2>Prontidão comercial do TAMÃO Ads</h2>'+
+ if(!d)return '<section class="section admin-ads-launch-readiness"><h2>Prontidão comercial do TAMÃO Ads — propostas legadas</h2>'+
   '<p class="muted">Diagnóstico ainda não confirmado. Atualize a Central de Ativações para conferir as etapas reais.</p></section>';
  const stages=[
   ['Criativos aprovados',d.creativesApproved,'Prepare e aprove um anúncio real da revenda'],
@@ -1492,8 +1496,8 @@ function adminAdsLaunchReadinessView(){
    'Todas as etapas têm registros. Isso não comprova que a operação está pronta.';
  return '<section class="section admin-ads-launch-readiness">'+
   '<div class="section-head"><div><span class="section-kicker">V1.320 • PRONTIDÃO PARA O MERCADO</span>'+
-  '<h2>O que falta para faturar com TAMÃO Ads?</h2>'+
-  '<p>Funil comercial extraído do banco, com bloqueios operacionais reais e sem promessas de receita.</p></div></div>'+
+  '<h2>O que falta para faturar com propostas legadas de revendas?</h2>'+
+  '<p>Funil de propostas para revendas extraído do banco. Não representa o modelo de créditos por visualização nem sua receita.</p></div></div>'+
   '<p><strong>'+esc(earliest)+'</strong></p>'+
   '<div class="admin-ads-launch-steps">'+cards+'</div>'+
   '<h3>Condições técnicas e autorizações</h3><div class="admin-ads-launch-flags">'+flagsHtml+'</div>'+
