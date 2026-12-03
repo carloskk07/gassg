@@ -40,3 +40,11 @@ fs.mkdirSync(adminDest);
 fs.copyFileSync('scripts/studio-premium-admin-edge-candidate.ts',adminDest+'/index.ts');
 fs.appendFileSync(config,'\n[functions.studio-premium-admin-candidate]\nverify_jwt = false\n');
 console.log('STUDIO_PREMIUM_ADMIN_EDGE_STAGED_DISPOSABLE_ONLY');
+
+const catalogDest='supabase/functions/studio-premium-catalog-candidate';
+assert.ok(!fs.existsSync(catalogDest));
+assert.ok(!raw.includes('[functions.studio-premium-catalog-candidate]'));
+fs.mkdirSync(catalogDest);
+fs.copyFileSync('scripts/studio-premium-catalog-edge-candidate.ts',catalogDest+'/index.ts');
+fs.appendFileSync(config,'\n[functions.studio-premium-catalog-candidate]\nverify_jwt = false\n');
+console.log('STUDIO_PREMIUM_CATALOG_STAGED_DISPOSABLE_ONLY');
