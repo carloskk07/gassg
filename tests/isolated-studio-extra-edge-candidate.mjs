@@ -96,6 +96,21 @@ sql("insert into public.studio_premium_offers_candidate_v1(id,product_key,policy
  for(const r of concurrent){assert.equal(r.status,200);assert.equal(r.data.state,'intent_created');assert.equal(r.cache,'private, no-store');}
  assert.deepEqual(concurrent[0].data,concurrent[1].data);
  const checkoutOrder=concurrent[0].data.orderId;
+ const historyBody={action:'history',cursor:null};
+ const ownHistory=await catalog(a,historyBody);
+ assert.equal(ownHistory.status,200);assert.equal(ownHistory.cache,'private, no-store');
+ assert.equal(ownHistory.data.orders.length,1);assert.equal(ownHistory.data.nextCursor,null);
+ const own=ownHistory.data.orders[0];
+ assert.deepEqual(own,{id:checkoutOrder,createdAt:own.createdAt,productKey:'studio_extra_projects',grossCents:1990,durationDays:30,currency:'BRL',state:'awaiting_payment'});
+ assert.deepEqual((await catalog(b,historyBody)).data.orders,[]);
+ assert.equal((await catalog(null,historyBody)).status,401);
+ assert.equal((await catalog(a,{...historyBody,ownerId:b.id})).status,400);
+ assert.equal((await catalog(a,{action:'history',cursor:{createdAt:'invalid',id:checkoutOrder}})).status,400);
+ assert.deepEqual((await catalog(a,{action:'history',cursor:{createdAt:own.createdAt,id:own.id}})).data.orders,[]);
+ // History remains readable with purchasing disabled.
+ sql("update public.studio_premium_controls_candidate_v1 set checkout_enabled=false");
+ assert.deepEqual((await catalog(a,historyBody)).data,ownHistory.data);
+ sql("update public.studio_premium_controls_candidate_v1 set checkout_enabled=true");
  assert.equal(sql("select count(*) from public.studio_premium_orders_candidate_v1 where id="+q(checkoutOrder)+" and owner_id="+q(a.id)+" and request_key="+q(intent.requestId)+" and offer_id="+q(offer)),'1');
  assert.equal(sql("select count(*) from public.studio_premium_orders_candidate_v1"),'1');
  assert.equal(sql("select count(*) from public.studio_premium_receipts_candidate_v1"),'0');
@@ -185,6 +200,13 @@ const {testExtraRealBrowser}=await import('./isolated-studio-extra-workspace-rea
 await testExtraRealBrowser({base,anon,a,b,id,revoke:async()=>{assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'b'.repeat(64),p_status:'refunded',p_reversed:1990}),'revoked');}});
 assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'c'.repeat(64)}),'revoked');
 const reversedStatus=await checkoutEdge(a,{action:'recover',orderId:order});assert.deepEqual(reversedStatus.data,{source:'studio_premium_checkout_candidate_v1',state:'reversed'});
+const historyAfter=await catalog(a,{action:'history',cursor:null});
+assert.equal(historyAfter.status,200);
+assert.deepEqual(historyAfter.data.orders.map(r=>[r.id,r.state]),[[order,'reversed'],[checkoutOrder,'awaiting_payment']]);
+const otherHistory=await catalog(b,{action:'history',cursor:null});
+assert.equal(otherHistory.status,200);assert.deepEqual(otherHistory.data.orders.map(r=>[r.id,r.state]),[[liveOrder,'reversed']]);
+assert.ok(!JSON.stringify(historyAfter.data).includes(a.id)&&!JSON.stringify(historyAfter.data).includes(b.id)&&!JSON.stringify(historyAfter.data).includes('1234567890'));
+console.log('STUDIO_PREMIUM_REAL_AUTH_HISTORY_OK: scoped read, cursor, disabled purchase, canonical status and no provider identifiers');
 assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
 const preserved=await edge(a,{action:'list'});
 assert.equal(preserved.status,200);assert.equal(preserved.data.projects.length,1);
