@@ -3,7 +3,7 @@
 import {createExtraWorkspace} from './studio-extra-workspace-candidate.mjs';
 import {THEME_KEYS,MAX_BLOCKS,validateDocument} from './studio-document-v1.mjs';
 export function mountExtraWorkspace(root,{currentAccount,invoke,requestId,enabled=false,confirmAction=()=>false,downloadHtml}){
- if(enabled!==true)return {refresh(){},dispose(){}};
+ if(enabled!==true)return {refresh(){},hasUnsaved:()=>false,dispose(){}};
  const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
  const button=(txt,fn)=>{const e=el('button',txt);e.type='button';e.addEventListener('click',fn);return e;};
  const shell=el('section',undefined,'studio-extra-workspace'),list=el('section',undefined,'card'),editor=el('section',undefined,'card'),notice=el('p','','notice');
@@ -51,5 +51,5 @@ export function mountExtraWorkspace(root,{currentAccount,invoke,requestId,enable
  grid.append(list,editor);shell.append(el('h2','Seu espaço de criação'),el('p','Organize suas ideias e mantenha seus arquivos privados.','muted'),notice,grid);root.append(shell);
  c=createExtraWorkspace({currentAccount,invoke,requestId,enabled,onChange:render});render(c.getState());
  // Existing route must call refresh on session changes; no polling or token storage.
- return {refresh:()=>render(c.getState()),dispose(){disposed=true;c.dispose();shell.remove();}};
+ return {refresh:()=>render(c.getState()),hasUnsaved(){if(disposed)return false;const s=c.getState();return s.dirty||s.hasRetry||s.busy;},dispose(){disposed=true;c.dispose();shell.remove();}};
 }
