@@ -54,7 +54,7 @@ async function adminCreditAdsRequest(action,body={}){
 }
 async function adminCreditAdsRefresh(){
  const actor=String(adminRuntime?.session?.user?.id||'');
- if(!actor||!adminReady()||adminCreditAdsBusy)return false;
+ if(!actor||!adminReady()||adminCreditAdsBusy||adminCreditCommercialBusy)return false;
  const current=adminCreditAdsScope();
  adminCreditAdsBusy=true;
  const pilot=adminCreditPilotScope();
@@ -91,19 +91,22 @@ function adminCreditAdsPanel(){
  const names={submitted:'Em análise',approved:'Aprovada',active:'Em divulgação',
   paused:'Pausada',rejected:'Rejeitada',ended:'Encerrada'};
  const deliveryOpen=current&&data.gate.rechargeEnabled===true&&data.gate.billingEnabled===true&&data.gate.evidenceEnabled===true;
+ const anyGate=current&&[data.gate.rechargeEnabled,data.gate.billingEnabled,data.gate.evidenceEnabled].some(v=>v===true);
+ const partial=anyGate&&!deliveryOpen;
+ const busy=adminCreditAdsBusy||adminCreditCommercialBusy;
  const commercialControl=current&&adminCurrentRole()==='superadmin'?
   '<div class="card flat form-stack" aria-label="Abertura comercial da publicidade">'+
-  '<h4>'+(deliveryOpen?'Publicidade por visualização habilitada':'Abertura comercial de anúncios')+'</h4>'+
+  '<h4>'+(deliveryOpen?'Publicidade por visualização habilitada':partial?'Configuração parcialmente habilitada — requer revisão':'Abertura comercial de anúncios')+'</h4>'+
   '<p>'+(deliveryOpen?'Recargas e débitos por visualização estão ativos. A pausa interrompe novas cobranças sem alterar os saldos.':
-   'Abra somente após conferir os testes financeiros. O valor será R$ 0,02 por visualização elegível.')+'</p>'+
+   partial?'Existem controles ativos e outros desligados. Pause todos antes de revisar a abertura comercial.':'Abra somente após conferir os testes financeiros. O valor será R$ 0,02 por visualização elegível.')+'</p>'+
   '<label class="admin-option-row"><input type="checkbox" id="credit-commercial-ack"'+
-  (adminCreditCommercialBusy?' disabled':'')+'> '+
-  (deliveryOpen?'Confirmo que desejo interromper novas cobranças e recargas.':
+  (busy?' disabled':'')+'> '+
+  (anyGate?'Confirmo que desejo interromper novas cobranças e recargas.':
    'Conferi os testes financeiros e autorizo a abertura comercial por créditos.')+'</label>'+
-  '<button type="button" class="'+(deliveryOpen?'secondary':'primary')+
-  ' small" onclick="adminCreditCommercialRun(&quot;'+(deliveryOpen?'pause':'open')+
-  '&quot;,'+Number(data.gate.version)+')"'+(adminCreditCommercialBusy?' disabled':'')+'>'+
-  (deliveryOpen?'Pausar cobranças e recargas':'Abrir publicidade por visualização')+
+  '<button type="button" class="'+(anyGate?'secondary':'primary')+
+  ' small" onclick="adminCreditCommercialRun(&quot;'+(anyGate?'pause':'open')+
+  '&quot;,'+Number(data.gate.version)+')"'+(busy?' disabled':'')+'>'+
+  (anyGate?'Pausar cobranças e recargas':'Abrir publicidade por visualização')+
   '</button></div>':'';
  const actions=c=>{
   if(!canAct)return '';
@@ -123,7 +126,7 @@ function adminCreditAdsPanel(){
    '<label class="admin-option-row"><input type="checkbox" id="credit-ack-'+id+'"> '+
     'Conferi o anúncio e autorizo a decisão selecionada.</label>'+
    '<button type="button" class="secondary small" onclick="adminCreditAdsDecide(\''+id+'\','+
-     Number(c.version)+')"'+(adminCreditAdsBusy?' disabled':'')+'>Confirmar ação marcada</button>';
+     Number(c.version)+')"'+(busy?' disabled':'')+'>Confirmar ação marcada</button>';
  };
  const allRows=current?data.rows:[];
  const priorities={submitted:0,approved:1,paused:2,active:3,rejected:4,ended:5};
@@ -153,7 +156,7 @@ function adminCreditAdsPanel(){
   '<div class="section-head"><div><span class="section-kicker">PUBLICIDADE POR CRÉDITOS</span>'+
   '<h3>Campanhas por visualização</h3>'+
   '<p>Revisão de criativos e controle dos saldos, sem pacote de dias. Os lançamentos antigos permanecem no histórico anterior.</p></div>'+
-  '<button type="button" class="secondary small" onclick="adminCreditAdsRefresh()">Atualizar</button></div>'+
+  '<button type="button" class="secondary small" onclick="adminCreditAdsRefresh()"'+(busy?' disabled':'')+'>Atualizar</button></div>'+
   (current?(deliveryOpen?
    '<details class="card flat admin-credit-pilot-history"><summary>Consultar homologação financeira anterior</summary>'+adminCreditPilotPanel()+'</details>':
    adminCreditPilotPanel())+'<div class="merchant-kpis">'+
@@ -170,8 +173,10 @@ function adminCreditAdsPanel(){
    ' · Validação de evidências '+(g.evidenceEnabled?'habilitada':'desligada')+'</p>'+commercialControl+
    '<p class="tiny muted">'+counts.submitted+' aguardando revisão · '+counts.approved+
    ' aguardando publicação · '+counts.active+' em divulgação · '+counts.paused+' pausadas.</p>'+ 
+   '<p class="tiny muted">Contagens da consulta: '+allRows.length+' de até 50 campanhas recentes, não o total histórico. Os valores da carteira são agregados pelo servidor.</p>'+ 
    filters+
-  '<div class="grid cards-2">'+(rows||'<p>Nenhuma campanha nesta situação.</p>')+'</div>':
+  '<div class="grid cards-2">'+(rows||'<p role="status">Nenhuma campanha nesta situação.</p>'+ 
+    (adminCreditAdsFilter!=='all'?'<button type="button" class="secondary small" onclick="adminCreditAdsChooseFilter(&quot;all&quot;)">Ver todas as campanhas consultadas</button>':''))+'</div>':
    '<p role="status">'+esc(data.error||'Consultando campanhas e saldos…')+'</p>')+
   '</section>';
 }
@@ -183,6 +188,9 @@ async function adminCreditCommercialRun(operation,expectedVersion){
  if(!['open','pause'].includes(operation)||
    !Number.isSafeInteger(Number(expectedVersion))||
    Number(expectedVersion)!==Number(adminCreditAdsState.gate?.version))return false;
+ const gate=adminCreditAdsState.gate;
+ const anyGate=[gate?.rechargeEnabled,gate?.billingEnabled,gate?.evidenceEnabled].some(v=>v===true);
+ if(operation!==(anyGate?'pause':'open'))return false;
  if(document.getElementById('credit-commercial-ack')?.checked!==true){
   toast('Marque a confirmação antes de alterar a abertura comercial.');return false;
  }
@@ -209,7 +217,7 @@ async function adminCreditCommercialRun(operation,expectedVersion){
 }
 async function adminCreditAdsDecide(id,version){
  const actor=String(adminRuntime?.session?.user?.id||'');
- if(!actor||!adminReady()||adminCreditAdsBusy||adminCreditAdsState.actor!==actor||
+ if(!actor||!adminReady()||adminCreditAdsBusy||adminCreditCommercialBusy||adminCreditAdsState.actor!==actor||
     adminCreditAdsState.status!=='ready')return false;
  const row=adminCreditAdsState.rows.find(c=>c.id===id&&Number(c.version)===version);
  const decision=String(document.querySelector('input[name="credit-admin-'+id+'"]:checked')?.value||'');
