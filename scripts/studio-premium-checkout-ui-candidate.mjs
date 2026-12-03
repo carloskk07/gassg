@@ -10,7 +10,7 @@ function qrLibrary(){
  }).catch(e=>{qrLoad=null;throw e;});
  return qrLoad;
 }
-export function mountPremiumCheckout(root,{enabled=false,currentAccount,invoke,orderId,confirmAction=()=>false,copyText=text=>navigator.clipboard.writeText(text),loadQr=qrLibrary}={}){
+export function mountPremiumCheckout(root,{enabled=false,issuanceEnabled=false,currentAccount,invoke,orderId,confirmAction=()=>false,copyText=text=>navigator.clipboard.writeText(text),loadQr=qrLibrary}={}){
  if(enabled!==true)return {refresh(){},dispose(){}};
  const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
  const shell=el('section',undefined,'card studio-premium-checkout'),status=el('p','','notice'),amount=el('h3',''),expiry=el('p','','muted'),panel=el('div'),canvas=el('canvas'),code=el('textarea'),notice=el('p','','muted');
@@ -26,7 +26,7 @@ export function mountPremiumCheckout(root,{enabled=false,currentAccount,invoke,o
  const button=(txt,fn)=>{const b=el('button',txt);b.type='button';b.addEventListener('click',fn);return b;};
  const scope=()=>{const a=currentAccount?.();return !disposed&&a?.verified===true&&typeof a.sessionKey==='string'&&a.sessionKey.length>0?JSON.stringify([a.id,a.sessionKey]):'';};
  async function task(fn){const before=scope();try{notice.textContent='';await fn();}catch(e){if(!disposed&&before&&scope()===before&&e?.code!=='ACCOUNT_CHANGED')notice.textContent='Não foi possível confirmar a operação. Consulte a cobrança novamente.';}}
- const request=button('Gerar Pix',()=>task(async()=>{const owner=c.getState().actor,before=scope();if(owner&&before&&await confirmAction('Confirma a solicitação de Pix para este pedido?')&&scope()===before&&c.getState().actor===owner)await c.request({confirmed:true});}));
+ const request=button('Gerar Pix',()=>task(async()=>{const owner=c.getState().actor,before=scope();if(issuanceEnabled===true&&owner&&before&&await confirmAction('Confirma a solicitação de Pix para este pedido?')&&scope()===before&&c.getState().actor===owner)await c.request({confirmed:true});}));
  const check=button('Consultar cobrança',()=>task(()=>{polls=0;return c.recover();}));
  const copy=button('Copiar código Pix',()=>task(async()=>{const s=c.getState(),before=scope();if(!before||!s.pix||s.state!=='payable')return;await copyText(s.pix.copyPaste);if(!disposed&&scope()===before&&c.getState().actor===s.actor&&c.getState().pix?.copyPaste===s.pix.copyPaste)notice.textContent='Código copiado. Confira o recebedor e o valor no aplicativo do seu banco.';}));
  const messages={idle:'Consulte ou gere a cobrança vinculada ao seu pedido.',loading:'Consultando com segurança…',disabled:'Checkout indisponível no momento.',review:'Não foi possível confirmar a cobrança. Consulte novamente, sem gerar outro Pix.',recover:'A cobrança ainda está em recuperação. Consulte novamente.',expired:'O prazo desta cobrança terminou. Não utilize o código anterior.',not_payable:'Não há Pix pendente disponível. Isso não confirma a entrega do benefício.',payable:'Aguardando pagamento Pix',payment_confirmed:'Pagamento confirmado. Aguardando liberação do benefício.',access_active:'Benefício Premium ativo. Seus projetos adicionais estão disponíveis.',access_expired:'A validade do benefício terminou. Seus projetos continuam acessíveis.',held:'Benefício suspenso para conferência. Seus projetos continuam acessíveis.',reversed:'Pagamento revertido. Seus projetos continuam acessíveis.'};
@@ -35,8 +35,9 @@ export function mountPremiumCheckout(root,{enabled=false,currentAccount,invoke,o
   if(disposed)return;
   const before=s.actor?scope():'';
   if(renderedScope!==before){renderedScope=before;polls=0;notice.textContent='';clearQr();}
-  status.textContent=!s.actor?'Entre na sua conta TAMÃO para continuar.':messages[s.state]||messages.review;
-  request.disabled=!s.actor||s.busy||s.attempted||!['idle','disabled'].includes(s.state);
+  status.textContent=!s.actor?'Entre na sua conta TAMÃO para continuar.':s.state==='idle'&&issuanceEnabled!==true?'Consulte a cobrança existente. A emissão de novos Pix não está disponível.':messages[s.state]||messages.review;
+  request.hidden=issuanceEnabled!==true;
+  request.disabled=issuanceEnabled!==true||!s.actor||s.busy||s.attempted||!['idle','disabled'].includes(s.state);
   check.disabled=!s.actor||s.busy;
   panel.hidden=!s.pix;copy.disabled=!s.pix||s.busy;
   code.value=s.pix?.copyPaste||'';amount.textContent=s.pix?new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(s.pix.grossCents/100):'';
