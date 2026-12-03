@@ -87,8 +87,29 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
   await click('Tentar o mesmo salvamento');await wait(contains('Criação salva. Continua privada.'),'exact replay');
   assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),revision);
   assert.equal(await ev('document.querySelector("#studio-account-root input").disabled'),false);
-  await ev("go('club')");
+  // The actual opt-in build mounts the extra UI lazily beside the free editor.
+  // Do not call the extra Edge here: its receipt-gated persistence is proved
+  // separately in the real extra Auth/Edge integration, with disposable grants.
+  await wait('!!document.querySelector(".studio-extra-access")','candidate extra access');
+  assert.equal(await ev('!!document.querySelector(".studio-extra-workspace")'),false);
+  await ev("(()=>{const original=globalThis.chamaFetch;globalThis.extraRouteCalls=0;globalThis.chamaFetch=async(input,init,...rest)=>{if(String(input).endsWith('/functions/v1/studio-extra'))globalThis.extraRouteCalls++;return original(input,init,...rest);};})()");
+  await click('Abrir biblioteca adicional');
+  await wait('!!document.querySelector(".studio-extra-workspace")','lazy extra mount');
+  assert.equal(await ev('globalThis.extraRouteCalls'),0);
+  assert.equal(await ev('document.querySelector(".studio-free-workspace input").value'),retryTitle);
+  await click('Novo projeto');
+  await ev("(()=>{const e=document.querySelector('.studio-extra-workspace input');e.value='Projeto adicional local CI';e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+  assert.equal(await ev('globalThis.tamaoStudioAccountHasUnsaved()'),true);
+  acceptDialog=false;await ev("go('club')");
+  await wait('location.hash==="#studio"&&document.querySelector(".studio-extra-workspace input")?.value==="Projeto adicional local CI"','cancel extra-only unsaved navigation');
+  assert.equal(await ev('document.querySelector(".studio-free-workspace input").value'),retryTitle);
+  assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),revision);
+  assert.equal(await ev('globalThis.extraRouteCalls'),0);
+  acceptDialog=true;await ev("go('club')");
   await wait('location.hash==="#club"&&!document.querySelector("#studio-account-root")','private route teardown');
+  assert.equal(await ev('!!document.querySelector(".studio-extra-workspace")'),false);
+  assert.equal(await ev('globalThis.tamaoStudioAccountHasUnsaved()'),false);
+  console.log('STUDIO_EXTRA_CUSTOMER_ROUTE_OK: real disposable customer route, lazy mount, no extra API call, free revision preserved, cancel and discard navigation');
   await ev("go('studio')");
   await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'reopen from actual route');
   assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);

@@ -1,7 +1,7 @@
 // Customer portal candidate. The existing customer runtime is the only auth
 // transport. No second Supabase client, no copied access token, no storage.
 (function(){
- let current=null,extra=null,extraSurface=null,epoch=0;
+ let current=null,extra=null,extraSurface=null,freeSurface=null,epoch=0;
  const extraEnabled=false; // candidate build opt-in only, never a server entitlement
  const publicationEnabled=false; // replaced only by the gated official build
  function valid(){
@@ -13,7 +13,7 @@
   return u&&u.is_anonymous===false&&u.email_confirmed_at?{id:u.id,verified:true,sessionKey:JSON.stringify([liveRuntime.authGeneration||0,String(u.last_sign_in_at||'')])}:null;
  }
  function close(){
-  epoch++;extra?.dispose();extra=null;extraSurface?.remove();extraSurface=null;current?.dispose();current=null;
+  epoch++;extra?.dispose();extra=null;extraSurface?.remove();extraSurface=null;current?.dispose();current=null;freeSurface?.remove();freeSurface=null;
  }
  globalThis.tamaoStudioAccountCandidateClose=close;
  globalThis.tamaoStudioAccountHasUnsaved=()=>current?.hasUnsaved()===true||extra?.hasUnsaved()===true;
@@ -26,7 +26,7 @@
   let freeRoot=root;
   if(extraEnabled){
    freeRoot=document.createElement('div');freeRoot.className='studio-free-workspace';
-   root.replaceChildren(freeRoot);
+   root.replaceChildren(freeRoot);freeSurface=freeRoot;
   }
   current=module.mountStudioAccountWorkspace(freeRoot,{
    currentAccount:account,
@@ -48,23 +48,26 @@
    const host=document.createElement('div');surface.append(heading,note,open,status,host);
    root.append(surface);extraSurface=surface;
    const initial=account();
-   const available=()=>{const a=account();return epoch===lease&&root.isConnected&&host.isConnected&&route()==='studio'&&!!initial&&a?.id===initial.id&&a?.sessionKey===initial.sessionKey;};
+   // Keep the local edit alive until the parent navigation guard decides
+   // whether to discard it. The hash may already be changing at that point.
+   const available=()=>{const a=account();return epoch===lease&&root.isConnected&&host.isConnected&&!!initial&&a?.id===initial.id&&a?.sessionKey===initial.sessionKey;};
+   const canUse=()=>available()&&route()==='studio';
    open.addEventListener('click',async()=>{
-    if(!available()||extra||open.disabled)return;
+    if(!canUse()||extra||open.disabled)return;
     open.disabled=true;status.textContent='Abrindo biblioteca…';
     try{
      const candidate=await import('./studio-extra-customer-mount-v1.js');
-     if(!available())return;
-     const mounted=candidate.mountStudioExtraCustomer(host,{enabled:true,available,currentAccount:account,liveInvoke,
+     if(!canUse())return;
+     const mounted=candidate.mountStudioExtraCustomer(host,{enabled:true,available,currentAccount:account,liveInvoke:(name,body,options)=>liveInvoke(name,body,{sessionGuard:()=>canUse()&&options.sessionGuard()===true}),
       requestId:()=>crypto.randomUUID(),confirmAction:message=>confirm(message),
       downloadHtml:html=>{
-       if(!available()||!confirm('Baixar a cópia privada em HTML? Ela não será publicada no TAMÃO.')||!available())return;
+       if(!canUse()||!confirm('Baixar a cópia privada em HTML? Ela não será publicada no TAMÃO.')||!canUse())return;
        const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
        const a=document.createElement('a');a.href=url;a.download='projeto-adicional-tamao.html';
        try{host.append(a);a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
       }
      });
-     if(!available()){mounted.dispose();return;}
+     if(!canUse()){mounted.dispose();return;}
      if(!mounted.mounted)throw Error('STUDIO_EXTRA_UNAVAILABLE');
      extra=mounted;status.textContent='';open.hidden=true;
     }catch{if(available()){status.textContent='Não foi possível abrir a biblioteca. Sua criação gratuita continua disponível.';open.disabled=false;}}
