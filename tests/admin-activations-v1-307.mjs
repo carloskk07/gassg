@@ -107,6 +107,7 @@ const env=vm.createContext({
       calls.push(action);if(action==='ads-placement-readiness'&&delayedRead)return delayedRead;return providers[action];
   },adminLoadGovernanceGates:async()=>{runtime.governance.loadedFor=user;runtime.governance.role=role;return governance},
   adminPushReliabilityLoadFromUi:async()=>null,adminSetSection:s=>calls.push('go:'+s),
+  adminOpenTask:id=>{calls.push('task:'+id);return true;},
   requestAnimationFrame:fn=>fn(),document:{querySelector:s=>({scrollIntoView:()=>scrolls.push(s)}),getElementById:id=>journeyPresent?{focus:()=>focuses.push(id),scrollIntoView:()=>scrolls.push(id)}:null},
   esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
   formatDateTime:s=>String(s),render:()=>{},Number,String,Date,Promise
@@ -164,7 +165,13 @@ assert.equal(env.jump('modules'),false);
 runtime.section='activations';
 assert.match(view,/Clube — cupons pagos/);
 assert.match(view,/Autorizado/);
-assert.match(view,/Publicidade independente/);
+assert.match(view,/Publicidade independente — período fixo/);
+assert.match(view,/Publicidade por créditos/);
+assert.match(view,/Consultar painel de créditos/);
+assert.match(view,/Esta Central não consulta o saldo nem a abertura dos créditos/);
+assert.match(view,/O que falta para faturar com propostas legadas de revendas/);
+assert.match(view,/Não é o diagnóstico de abertura dos créditos por visualização/);
+assert.match(view,/Recargas por visualização têm controles próprios no painel de créditos/);
 assert.match(view,/Contratação desabilitada/);
 assert.match(view,/Propostas legadas e governança/);
 assert.doesNotMatch(view,/Vendas bloqueadas/,'a legacy Club proposal is not a paid-coupon sale gate');
@@ -187,6 +194,12 @@ env.desk.loading=false;
 assert.match(view,/Nenhum controle desta página/i);
 assert.doesNotMatch(view,/onclick="adminPerform/);
 env.go('ads');assert.ok(calls.includes('go:partners'));assert.ok(scrolls.includes('.admin-ads-campaigns'));
+const beforeAdsNav=calls.length;
+env.go('creditAds');env.go('independentAds');
+assert.deepEqual(calls.slice(beforeAdsNav),['task:ads-credit','task:ads-finance']);
+assert.ok(scrolls.includes('.admin-ads-workspace'));
+assert.match(admin,/id:'ads-credit',section:'ads',tab:'campaigns',pane:'credit'/);
+assert.match(admin,/id:'ads-finance',section:'ads',tab:'campaigns',pane:'finance'/);
 providers['ads-placement-readiness']={source:'unknown',publicEnabled:true};
 await env.load({force:true});view=env.view({});
 assert.match(view,/Publicidade para revendas \(legada\)/);
@@ -250,6 +263,9 @@ assert.doesNotMatch(refreshedOperationsView,/<li>(Avisos às revendas|Cupons pag
 role='readonly';runtime.governance.role=role;
 view=env.view({});assert.equal(view,'','readonly cannot see the restricted activation desk');
 assert.equal(env.jump('payments'),false,'readonly cannot jump within forbidden section');
+const beforeDeniedAds=calls.length;
+env.go('creditAds');env.go('independentAds');
+assert.equal(calls.length,beforeDeniedAds,'readonly cannot navigate to advertising tasks from restricted desk');
 const requestsBeforeReadonly=calls.length;
 assert.equal(await env.load({force:true}),null,'readonly cannot fetch forbidden activation sources');
 assert.equal(calls.length,requestsBeforeReadonly,'readonly cannot issue the 25 protected reads');
