@@ -51,5 +51,6 @@ console.log('STUDIO_PUBLICATION_CANONICAL_EDGE_VERIFIED');
  assert.match(publicationLocal,/origin!==adminOrigin&&origin!==localAdminOrigin/);
  fs.writeFileSync(path.join(root,'_shared/studio-publication-api-v1.mjs'),publicationLocal);
 
-writeStudioAccountAssets('.');
+// The disposable Chrome rehearsal exercises the real opt-in customer composition.
+writeStudioAccountAssets('.',{extraEnabled:true});
 console.log('STUDIO_EDGE_STAGED_LOCAL_ONLY');
