@@ -46,6 +46,16 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  Object.assign(editor.style,{minWidth:'0',overflowWrap:'anywhere'});
  const controls=node('div',undefined,'actions');controls.setAttribute('aria-label','Ações da criação');
  const title=field('Nome ou título',90),subtitle=field('Apresentação',180,true),address=field('Endereço reservado',48);
+ const slugValid=value=>typeof value==='string'&&value.length>=4&&value.length<=48&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+ const addressHelp=node('p','','muted');addressHelp.id='studio-address-help';
+ address.input.setAttribute('aria-describedby',addressHelp.id);
+ const suggestAddress=button('Sugerir endereço pelo título',()=>{
+  if(!session()||!loaded||locked()||c.getState().page)return;
+  const suggested=String(draft.title).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48).replace(/-+$/,'');
+  if(!slugValid(suggested)){setStatus('Informe um título com pelo menos quatro caracteres úteis para sugerir o endereço.');return;}
+  slug=suggested;address.input.value=slug;change();address.input.focus();setStatus('Sugestão preenchida. A disponibilidade será confirmada somente ao salvar.');
+ });
+ const saveHelp=node('p','','muted');saveHelp.id='studio-save-help';
  const theme=node('select');const themes={forest:'Verde elegante',midnight:'Noite premium',sand:'Editorial natural',ocean:'Azul contemporâneo'};
  for(const key of THEME_KEYS){const opt=node('option',themes[key]);opt.value=key;theme.append(opt);}
  const themeLabel=node('label',undefined,'input-wrap');themeLabel.append(node('span','Estilo'),theme);
@@ -89,14 +99,22 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  function update(){
   if(disposed)return;
   const next=currentAccount();if(actor!==(next?.verified===true?next.id:null)){session();return;}
-  const s=c.getState(),valid=(()=>{try{validateDocument(draft);return true;}catch{return false;}})();
+  const s=c.getState();
+  let documentError='';
+  try{validateDocument(draft);}catch(e){documentError=String(e?.message||'Revise o conteúdo da criação.');}
+  const valid=!documentError,validAddress=!!s.page||slugValid(slug);
   const active=Boolean(actor)&&loaded,lock=importing||s.busy||s.hasRetry,conflict=s.error==='REVISION_CONFLICT';
   editor.hidden=!active;preview.hidden=!active;
   address.input.disabled=!!s.page||lock;title.input.disabled=subtitle.input.disabled=theme.disabled=lock;
+  suggestAddress.hidden=!!s.page;suggestAddress.disabled=!active||lock||conflict;
+  address.input.setAttribute('aria-invalid',String(active&&!s.page&&!!slug&&!validAddress));
+  addressHelp.textContent=s.page?'O endereço reservado não muda ao editar sua criação.':'Use 4 a 48 caracteres: letras minúsculas, números e hífens entre palavras. A disponibilidade é conferida ao salvar.';
   blocks.querySelectorAll('input,textarea,button').forEach(e=>{e.disabled=lock||e.dataset.boundary==='true';});
   addText.disabled=addLink.disabled=lock||draft.blocks.length>=MAX_BLOCKS;
   modelGrid.querySelectorAll('button').forEach(b=>b.disabled=!active||lock||conflict);
-  open.disabled=!actor||s.busy||importing;save.disabled=!active||lock||conflict||!valid||(!s.page&&!slug)||(!dirty&&!!s.page);
+  open.disabled=!actor||s.busy||importing;save.disabled=!active||lock||conflict||!valid||!validAddress||(!dirty&&!!s.page);
+  saveHelp.hidden=!active;
+  saveHelp.textContent=conflict?'Abra a versão mais recente antes de salvar.':lock?'Conclua a operação atual antes de salvar.':documentError||(!validAddress?'Escolha um endereço válido antes de salvar.':s.page&&!dirty?'Nenhuma alteração para salvar.':'Pronto para salvar na conta. Isso não publica a criação.');
   retry.hidden=!s.hasRetry;retry.disabled=s.busy;retry.textContent=s.publicationRetry?'Repetir solicitação de publicação':'Tentar o mesmo salvamento';
   remove.hidden=!s.page;remove.disabled=!active||lock||conflict;
   backup.disabled=!active||!valid||s.busy||importing;
@@ -144,6 +162,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  function add(type){if(locked()||draft.blocks.length>=MAX_BLOCKS)return;draft.blocks.push(type==='text'?{type,heading:'',body:''}:{type,label:'',url:''});renderBlocks();change();}
  const addText=button('+ Texto',()=>add('text')),addLink=button('+ Link',()=>add('link'));
  const open=button('Abrir minha criação',load),save=button('Salvar na conta',()=>persist()),retry=button('Tentar o mesmo salvamento',()=>persist(true));
+ save.setAttribute('aria-describedby',saveHelp.id);
  const remove=button('Excluir criação',async()=>{
   if(!session()||!loaded||locked()||!c.getState().page||!confirm('Excluir definitivamente a criação salva da sua conta? Alterações locais também serão descartadas.'))return;
   const lease=++serial;setStatus('');
@@ -259,8 +278,8 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  title.input.addEventListener('input',()=>{draft.title=title.input.value;change();});subtitle.input.addEventListener('input',()=>{draft.subtitle=subtitle.input.value;change();});
  address.input.addEventListener('input',()=>{slug=address.input.value;change();});theme.addEventListener('change',()=>{draft.theme=theme.value;change();});
  controls.append(open,save,retry,backup,importButton,exportPage,remove);
- editor.append(modelPanel,title.wrap,subtitle.wrap,address.wrap,themeLabel,blocks,addText,addLink);
- workspace.append(editor,preview);root.replaceChildren(summary,controls,exportHelp,status,workspace,publicationPanel,importInput);
+ editor.append(modelPanel,title.wrap,subtitle.wrap,address.wrap,addressHelp,suggestAddress,themeLabel,blocks,addText,addLink);
+ workspace.append(editor,preview);root.replaceChildren(summary,controls,saveHelp,exportHelp,status,workspace,publicationPanel,importInput);
  session();hydrate();
  return Object.freeze({sync:session,hasUnsaved:()=>dirty||importing||c.getState().hasRetry||c.getState().busy,dispose(){disposed=true;serial++;importEpoch++;importing=false;c.reset();draft=empty();slug='';root.replaceChildren();}});
 }
