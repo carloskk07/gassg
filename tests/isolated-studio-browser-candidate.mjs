@@ -146,6 +146,31 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
   assert.equal(sql("select draft->>'title' from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),retryTitle);
   await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'restore saved creation after import');
   assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
+  // The local HTML download is the same safe document renderer, not a
+  // publication request. Intercept only the local Blob and download click.
+  const exportRevision=sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid");
+  await ev("(()=>{const original=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;globalThis.studioExportBlobs=[];globalThis.studioExportNames=[];URL.createObjectURL=function(blob){globalThis.studioExportBlobs.push(blob);return original.call(URL,blob)};HTMLAnchorElement.prototype.click=function(){if(this.download){globalThis.studioExportNames.push(this.download);return;}return click.call(this)};globalThis.restoreStudioExport=()=>{URL.createObjectURL=original;HTMLAnchorElement.prototype.click=click;delete globalThis.studioExportBlobs;delete globalThis.studioExportNames;};})()");
+  try{
+   acceptDialog=false;await click('Baixar página HTML');
+   assert.equal(await ev('globalThis.studioExportBlobs.length'),0);
+   acceptDialog=true;await click('Baixar página HTML');
+   await wait(contains('Arquivo HTML preparado.'),'local HTML export');
+   assert.equal(await ev('globalThis.studioExportNames[0]'),'pagina-tamao.html');
+   const exported=await ev('globalThis.studioExportBlobs[0].text()');
+   assert.match(exported,/<!doctype html>/i);
+   assert.ok(exported.includes(retryTitle));
+   assert.match(exported,/noindex,nofollow/);
+   assert.match(exported,/Content-Security-Policy/);
+   assert.doesNotMatch(exported,/<script\b|<iframe\b|<form\b/i);
+   assert.ok(!exported.includes(a.id));
+   await click('Baixar projeto editável');
+   assert.equal(await ev('globalThis.studioExportNames[1]'),'projeto-tamao.json');
+   const editable=JSON.parse(await ev('globalThis.studioExportBlobs[1].text()'));
+   assert.equal(editable.title,retryTitle);
+   assert.deepEqual(Object.keys(editable).sort(),['blocks','subtitle','theme','title','version']);
+  }finally{await ev('globalThis.restoreStudioExport()');}
+  assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),exportRevision);
+  assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid and published_document is not null"),'0');
   const reserved=await ev('document.querySelectorAll("#studio-account-root input")[1].value');
   assert.ok(reserved);
   acceptDialog=false;await click('Excluir criação');

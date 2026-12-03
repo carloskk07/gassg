@@ -1,7 +1,7 @@
 // Account workspace, using the same document contract and account controller.
 // Candidate module: activation must follow full local Auth/Edge/browser proof.
 import {createStudioAccountController} from './studio-account-controller-v1.mjs';
-import {validateDocument,MAX_BLOCKS,THEME_KEYS} from './studio-document-v1.mjs';
+import {validateDocument,renderDocument,MAX_BLOCKS,THEME_KEYS} from './studio-document-v1.mjs';
 const empty=()=>({version:1,theme:'forest',title:'',subtitle:'',blocks:[]});
 // Models are local editable outlines, never sample identities or automatic writes.
 const models=Object.freeze([
@@ -100,6 +100,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
   retry.hidden=!s.hasRetry;retry.disabled=s.busy;retry.textContent=s.publicationRetry?'Repetir solicitação de publicação':'Tentar o mesmo salvamento';
   remove.hidden=!s.page;remove.disabled=!active||lock||conflict;
   backup.disabled=!active||!valid||s.busy||importing;
+  exportPage.disabled=backup.disabled;exportHelp.hidden=!active;
   importButton.disabled=!active||lock||conflict;importInput.disabled=importButton.disabled;
   summary.textContent=!actor?'Use o acesso da sua conta existente para abrir suas criações.':!loaded?'Abra a criação salva ou comece uma nova.':importing?'Conferindo o arquivo local…':s.busy?'Operação em andamento…':s.hasRetry?'Salvamento sem confirmação. Repita a mesma solicitação ou consulte a versão salva.':conflict?'Existe uma versão mais recente. Baixe seu projeto e abra a criação salva.':dirty?'Alterações ainda não salvas.':s.page?'Versão '+s.page.revision+' salva na conta.':'Nova criação, ainda não salva.';
   publicationPanel.hidden=!s.publicationEnabled||!active||!s.page;
@@ -238,12 +239,28 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
   }catch{if(current())setStatus('Arquivo inválido. Use um projeto JSON exportado pelo Studio. Nenhuma alteração foi aplicada.');}
   finally{if(current()){importing=false;update();}}
  });
- const backup=button('Baixar projeto editável',()=>{if(!session()||!loaded)return;try{const d=validateDocument(draft),url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='projeto-tamao.json';root.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch{setStatus('Complete a criação antes de baixar.');}});
+ function downloadLocal(kind){
+  if(disposed||!session()||!loaded||c.getState().busy||importing)return;
+  try{
+   const d=validateDocument(draft);
+   const html=kind==='html';
+   if(html&&!confirm('Baixar uma cópia da edição atual para abrir fora do TAMÃO? O arquivo pode conter seus dados pessoais. Ele não publica nem altera a página no TAMÃO.'))return;
+   if(disposed||!session()||!loaded)return;
+   const content=html?renderDocument(d):JSON.stringify(d,null,2);
+   const url=URL.createObjectURL(new Blob([content],{type:html?'text/html;charset=utf-8':'application/json'}));
+   const a=node('a');a.href=url;a.download=html?'pagina-tamao.html':'projeto-tamao.json';
+   try{root.append(a);a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+   setStatus(html?'Arquivo HTML preparado. Abra no navegador ou imprima. Nada foi publicado no TAMÃO.':'Projeto editável preparado para baixar.');
+  }catch{setStatus('Complete a criação e tente baixar novamente.');}
+ }
+ const backup=button('Baixar projeto editável',()=>downloadLocal('json'));
+ const exportPage=button('Baixar página HTML',()=>downloadLocal('html'));
+ const exportHelp=node('p','O JSON permite voltar a editar. O HTML permite abrir a cópia local no navegador, mesmo sem conexão (links externos exigem internet). Nenhum arquivo é publicado automaticamente.','muted');
  title.input.addEventListener('input',()=>{draft.title=title.input.value;change();});subtitle.input.addEventListener('input',()=>{draft.subtitle=subtitle.input.value;change();});
  address.input.addEventListener('input',()=>{slug=address.input.value;change();});theme.addEventListener('change',()=>{draft.theme=theme.value;change();});
- controls.append(open,save,retry,backup,importButton,remove);
+ controls.append(open,save,retry,backup,importButton,exportPage,remove);
  editor.append(modelPanel,title.wrap,subtitle.wrap,address.wrap,themeLabel,blocks,addText,addLink);
- workspace.append(editor,preview);root.replaceChildren(summary,controls,status,workspace,publicationPanel,importInput);
+ workspace.append(editor,preview);root.replaceChildren(summary,controls,exportHelp,status,workspace,publicationPanel,importInput);
  session();hydrate();
  return Object.freeze({sync:session,hasUnsaved:()=>dirty||importing||c.getState().hasRetry||c.getState().busy,dispose(){disposed=true;serial++;importEpoch++;importing=false;c.reset();draft=empty();slug='';root.replaceChildren();}});
 }
