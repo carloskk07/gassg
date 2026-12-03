@@ -38,7 +38,7 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  const node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
  const button=(txt,run)=>{const e=node('button',txt);e.type='button';e.addEventListener('click',run);return e;};
  const field=(label,max,area=false)=>{const wrap=node('label',undefined,'input-wrap'),caption=node('span',label),input=node(area?'textarea':'input');input.maxLength=max;input.autocomplete='off';wrap.append(caption,input);return {wrap,input};};
- let draft=empty(),slug='',disposed=false,dirty=false,loaded=false,serial=0,actor=null;
+ let draft=empty(),slug='',disposed=false,dirty=false,loaded=false,serial=0,actor=null,importing=false,importEpoch=0;
  const status=node('p','','notice');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const summary=node('p','','muted'),editor=node('section',undefined,'card'),blocks=node('div'),preview=node('section',undefined,'card');
  const workspace=node('div',undefined,'studio-account-grid');
@@ -67,10 +67,10 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  const setStatus=(t)=>{status.textContent=t;};
  function session(){
   const a=currentAccount(),next=a?.verified===true?a.id:null;
-  if(actor!==next){actor=next;serial++;draft=empty();slug='';dirty=false;loaded=false;consent.checked=false;setStatus('');c.reset();hydrate();}
+  if(actor!==next){actor=next;serial++;importEpoch++;importing=false;draft=empty();slug='';dirty=false;loaded=false;consent.checked=false;setStatus('');c.reset();hydrate();}
   return next;
  }
- function locked(){const s=c.getState();return s.busy||s.hasRetry;}
+ function locked(){const s=c.getState();return importing||s.busy||s.hasRetry;}
  function change(){if(locked())return;dirty=true;consent.checked=false;update();}
  function hydrate(){
   title.input.value=draft.title;subtitle.input.value=draft.subtitle;address.input.value=slug;theme.value=draft.theme;renderBlocks();update();
@@ -90,17 +90,18 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
   if(disposed)return;
   const next=currentAccount();if(actor!==(next?.verified===true?next.id:null)){session();return;}
   const s=c.getState(),valid=(()=>{try{validateDocument(draft);return true;}catch{return false;}})();
-  const active=Boolean(actor)&&loaded,lock=s.busy||s.hasRetry,conflict=s.error==='REVISION_CONFLICT';
+  const active=Boolean(actor)&&loaded,lock=importing||s.busy||s.hasRetry,conflict=s.error==='REVISION_CONFLICT';
   editor.hidden=!active;preview.hidden=!active;
   address.input.disabled=!!s.page||lock;title.input.disabled=subtitle.input.disabled=theme.disabled=lock;
   blocks.querySelectorAll('input,textarea,button').forEach(e=>{e.disabled=lock||e.dataset.boundary==='true';});
   addText.disabled=addLink.disabled=lock||draft.blocks.length>=MAX_BLOCKS;
   modelGrid.querySelectorAll('button').forEach(b=>b.disabled=!active||lock||conflict);
-  open.disabled=!actor||s.busy;save.disabled=!active||lock||conflict||!valid||(!s.page&&!slug)||(!dirty&&!!s.page);
+  open.disabled=!actor||s.busy||importing;save.disabled=!active||lock||conflict||!valid||(!s.page&&!slug)||(!dirty&&!!s.page);
   retry.hidden=!s.hasRetry;retry.disabled=s.busy;retry.textContent=s.publicationRetry?'Repetir solicitação de publicação':'Tentar o mesmo salvamento';
   remove.hidden=!s.page;remove.disabled=!active||lock||conflict;
-  backup.disabled=!valid||s.busy;
-  summary.textContent=!actor?'Use o acesso da sua conta existente para abrir suas criações.':!loaded?'Abra a criação salva ou comece uma nova.':s.busy?'Operação em andamento…':s.hasRetry?'Salvamento sem confirmação. Repita a mesma solicitação ou consulte a versão salva.':conflict?'Existe uma versão mais recente. Baixe seu projeto e abra a criação salva.':dirty?'Alterações ainda não salvas.':s.page?'Versão '+s.page.revision+' salva na conta.':'Nova criação, ainda não salva.';
+  backup.disabled=!active||!valid||s.busy||importing;
+  importButton.disabled=!active||lock||conflict;importInput.disabled=importButton.disabled;
+  summary.textContent=!actor?'Use o acesso da sua conta existente para abrir suas criações.':!loaded?'Abra a criação salva ou comece uma nova.':importing?'Conferindo o arquivo local…':s.busy?'Operação em andamento…':s.hasRetry?'Salvamento sem confirmação. Repita a mesma solicitação ou consulte a versão salva.':conflict?'Existe uma versão mais recente. Baixe seu projeto e abra a criação salva.':dirty?'Alterações ainda não salvas.':s.page?'Versão '+s.page.revision+' salva na conta.':'Nova criação, ainda não salva.';
   publicationPanel.hidden=!s.publicationEnabled||!active||!s.page;
   if(!publicationPanel.hidden){
    const p=s.publication,labels={private:'Privada',pending:'Em análise',approved:'Publicada',rejected:'Não aprovada',withdrawn:'Retirada',blocked:'Publicação bloqueada'};
@@ -127,14 +128,14 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
   for(const b of draft.blocks){const card=node('div',undefined,'card flat');card.style.backgroundColor=colors[1];card.style.color=colors[2];card.style.overflowWrap='anywhere';if(b.type==='text')card.append(node('h3',b.heading),node('p',b.body));else card.append(node('p',b.label+' ↗'));preview.append(card);}
  }
  async function load(){
-  if(!session())return;
+  if(!session()||importing)return;
   if((dirty||c.getState().hasRetry)&&!confirmDiscard())return;
   const lease=++serial;setStatus('');consent.checked=false;
   try{const s=await c.load({discardRetry:true});if(disposed||lease!==serial||!session())return;draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;loaded=true;hydrate();setStatus(s.page?'Criação recuperada.':'Você pode criar sua primeira página privada.');}
   catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
  }
  async function persist(replaying=false){
-  if(!session()||!loaded)return;
+  if(!session()||!loaded||importing)return;
   const lease=++serial;setStatus('');const publicationRetry=replaying&&c.getState().publicationRetry;
   try{const s=await (replaying?c.retry():c.save({slug,document:structuredClone(draft)}));if(disposed||lease!==serial||!session())return;if(!publicationRetry){draft=s.page?structuredClone(s.page.draft):empty();slug=s.page?.slug||'';dirty=false;hydrate();}consent.checked=false;update();setStatus(publicationRetry?'Solicitação confirmada. Confira a situação da publicação.':s.page?(s.publicationEnabled?'Criação salva. As alterações não são publicadas automaticamente.':'Criação salva. Continua privada.'):'Criação excluída da conta.');}
   catch(e){if(!disposed&&lease===serial)setStatus(msg(e));}
@@ -211,12 +212,38 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  const publicationControls=node('div',undefined,'actions');publicationControls.append(submit,withdraw,publicLink);
  consent.addEventListener('change',update);
  publicationPanel.append(node('p','TAMÃO STUDIO • PUBLICAÇÃO','eyebrow'),node('h2','Sua página na internet'),publicationBadge,publicationInfo,consentWrap,publicationControls,sharePanel);
+ // The exported document contains only editable blocks, never owner, slug,
+ // revision, publication state or credentials. Import uses the same contract.
+ const importInput=node('input');importInput.type='file';importInput.accept='.json,application/json';
+ importInput.hidden=true;importInput.setAttribute('aria-label','Arquivo de projeto editável');
+ const importButton=button('Importar projeto editável',()=>{
+  if(session()&&loaded&&!locked()&&c.getState().error!=='REVISION_CONFLICT')importInput.click();
+ });
+ importInput.addEventListener('change',async()=>{
+  const file=importInput.files?.[0];importInput.value='';
+  const owner=session();
+  if(!file||!owner||!loaded||locked()||c.getState().error==='REVISION_CONFLICT')return;
+  if(file.size>65536){setStatus('O arquivo deve ter até 64 KB. Escolha um projeto JSON do Studio.');return;}
+  const lease=++importEpoch,revision=serial;
+  const current=()=>!disposed&&importEpoch===lease&&serial===revision&&currentAccount()?.verified===true&&currentAccount()?.id===owner;
+  importing=true;setStatus('');update();
+  try{
+   const raw=await file.text();
+   if(!current())return;
+   const next=validateDocument(JSON.parse(raw));
+   if((dirty||draft.title||draft.blocks.length)&&!confirm('Substituir apenas a edição local pelo arquivo? A versão salva e a página publicada permanecem intactas até você decidir salvar e publicar.'))return;
+   if(!current())return;
+   draft=next;dirty=true;consent.checked=false;hydrate();
+   setStatus('Projeto importado. Revise os dados e salve na conta quando estiver pronto.');
+  }catch{if(current())setStatus('Arquivo inválido. Use um projeto JSON exportado pelo Studio. Nenhuma alteração foi aplicada.');}
+  finally{if(current()){importing=false;update();}}
+ });
  const backup=button('Baixar projeto editável',()=>{if(!session()||!loaded)return;try{const d=validateDocument(draft),url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='projeto-tamao.json';root.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch{setStatus('Complete a criação antes de baixar.');}});
  title.input.addEventListener('input',()=>{draft.title=title.input.value;change();});subtitle.input.addEventListener('input',()=>{draft.subtitle=subtitle.input.value;change();});
  address.input.addEventListener('input',()=>{slug=address.input.value;change();});theme.addEventListener('change',()=>{draft.theme=theme.value;change();});
- controls.append(open,save,retry,backup,remove);
+ controls.append(open,save,retry,backup,importButton,importInput,remove);
  editor.append(modelPanel,title.wrap,subtitle.wrap,address.wrap,themeLabel,blocks,addText,addLink);
  workspace.append(editor,preview);root.replaceChildren(summary,controls,status,workspace,publicationPanel);
  session();hydrate();
- return Object.freeze({sync:session,hasUnsaved:()=>dirty||c.getState().hasRetry||c.getState().busy,dispose(){disposed=true;serial++;c.reset();draft=empty();slug='';root.replaceChildren();}});
+ return Object.freeze({sync:session,hasUnsaved:()=>dirty||importing||c.getState().hasRetry||c.getState().busy,dispose(){disposed=true;serial++;importEpoch++;importing=false;c.reset();draft=empty();slug='';root.replaceChildren();}});
 }
