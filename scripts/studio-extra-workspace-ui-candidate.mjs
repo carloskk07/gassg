@@ -10,16 +10,26 @@ export function mountExtraWorkspace(root,{currentAccount,invoke,requestId,enable
  notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
  const grid=el('div',undefined,'studio-account-grid');Object.assign(grid.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,320px),1fr))',gap:'20px',alignItems:'start'});
  for(const panel of [list,editor])Object.assign(panel.style,{minWidth:'0',overflowWrap:'anywhere'});
- const summary=el('p','','muted'),rows=el('div'),fields=el('div'),actions=el('div',undefined,'actions');
+ const summary=el('p','','muted'),inventory=el('p','','muted'),rows=el('div'),fields=el('div'),actions=el('div',undefined,'actions');
+ inventory.setAttribute('role','status');inventory.setAttribute('aria-live','polite');
  let disposed=false,lastRender='',lastIdentity='',lastStructure='',c;
  const errors={STUDIO_EXTRA_ACCESS_REQUIRED:'A edição adicional não está disponível. Seus arquivos continuam acessíveis.',STUDIO_EXTRA_REVISION_CONFLICT:'Há uma versão mais recente. Exporte seu conteúdo antes de recarregar.',STUDIO_EXTRA_CAPACITY:'Limite de projetos atingido.',DISCARD_REQUIRED:'Confirme antes de descartar alterações.',LOGIN_REQUIRED:'Entre na sua conta TAMÃO.',UNAVAILABLE:'Não foi possível confirmar. Confira sua conexão.'};
  const sessionScope=()=>{const a=currentAccount();return a?.verified===true&&typeof a.sessionKey==='string'?JSON.stringify([a.id,a.sessionKey]):'';};
  async function task(fn){const scope=sessionScope();try{notice.textContent='';await fn();}catch(e){if(!disposed&&scope&&sessionScope()===scope&&e?.code!=='ACCOUNT_CHANGED')notice.textContent=errors[e?.code]||'Não foi possível concluir a operação.';}}
  const reload=button('Atualizar projetos',()=>task(()=>c.list()));
  const create=button('Novo projeto',()=>task(()=>c.newProject({discard:!c.getState().dirty&&!c.getState().hasRetry||confirmAction('Descartar as alterações locais?')})));
- const save=button('Salvar na conta',()=>task(async()=>{await c.save();await c.list();}));
- const retry=button('Repetir a mesma solicitação',()=>task(async()=>{await c.replay();await c.list();}));
- const remove=button('Excluir projeto',()=>task(async()=>{if(confirmAction('Excluir definitivamente este projeto privado?')){await c.remove({confirmDelete:true});await c.list();}}));
+ // A confirmed save/delete is distinct from the follow-up list. Never
+ // describe a failed refresh as a failed mutation or query a new login.
+ async function updateInventoryAfter(action){
+  const scope=sessionScope();await action();
+  if(disposed||!scope||sessionScope()!==scope)return;
+  try{await c.list();}catch(e){
+   if(!disposed&&sessionScope()===scope&&e?.code!=='ACCOUNT_CHANGED')notice.textContent='Operação confirmada. Não foi possível atualizar a lista de projetos. Use Atualizar projetos.';
+  }
+ }
+ const save=button('Salvar na conta',()=>task(()=>updateInventoryAfter(()=>c.save())));
+ const retry=button('Repetir a mesma solicitação',()=>task(()=>updateInventoryAfter(()=>c.replay())));
+ const remove=button('Excluir projeto',()=>task(async()=>{if(confirmAction('Excluir definitivamente este projeto privado?'))await updateInventoryAfter(()=>c.remove({confirmDelete:true}));}));
  const exportBtn=button('Exportar HTML',()=>task(()=>downloadHtml(c.exportHtml())));
  function field(label,value,max,handler,area=false){const wrap=el('label',undefined,'input-wrap'),input=el(area?'textarea':'input');input.value=value;input.maxLength=max;input.autocomplete='off';input.addEventListener('input',()=>handler(input.value));wrap.append(el('span',label),input);return wrap;}
  function edit(fn){const d=c.getState().draft;fn(d);try{c.edit(d);}catch(e){notice.textContent=errors[e?.code]||'Editor indisponível.';}}
@@ -27,7 +37,10 @@ export function mountExtraWorkspace(root,{currentAccount,invoke,requestId,enable
   if(disposed)return;
   const locked=s.busy||s.hasRetry||s.error==='STUDIO_EXTRA_REVISION_CONFLICT';
   summary.textContent=!s.actor?'Acesse sua conta para consultar os projetos.':s.busy?'Processando…':s.hasRetry?'Solicitação sem confirmação. Repita a mesma operação.':s.dirty?'Alterações não salvas.':s.page?'Versão '+s.page.revision+' salva.':'Projetos privados, independentes da criação gratuita.';
-  reload.disabled=!s.actor||s.busy||s.hasRetry;create.disabled=!s.actor||locked;editor.hidden=!s.actor||!s.loaded;
+  const full=s.inventory==='confirmed'&&s.projects.length>=4;
+  inventory.textContent=!s.actor?'':s.inventory==='loading'?'Consultando projetos…':s.inventory==='unavailable'?'Lista indisponível. Atualize para consultar seus projetos.':s.inventory==='confirmed'?(s.projects.length===0?'Nenhum projeto adicional salvo.':s.projects.length+' de até 4 projetos adicionais salvos.'):'Lista ainda não consultada. Use Atualizar projetos.';
+  if(full)inventory.textContent+=' Capacidade ocupada. A confirmação final sempre pertence ao servidor.';
+  reload.disabled=!s.actor||s.busy||s.hasRetry;create.disabled=!s.actor||locked||full;editor.hidden=!s.actor||!s.loaded;
   const valid=(()=>{try{validateDocument(s.draft);return true;}catch{return false;}})();
   save.disabled=locked||!s.dirty||!valid;retry.hidden=!s.hasRetry;retry.disabled=s.busy;remove.hidden=!s.page;remove.disabled=locked;exportBtn.disabled=s.busy||!s.loaded||!valid||typeof downloadHtml!=='function';
   rows.replaceChildren();for(const p of s.projects){const b=button(p.title,()=>task(()=>c.open(p.id,{discard:!c.getState().dirty&&!c.getState().hasRetry||confirmAction('Descartar as alterações locais?')})));b.className='studio-model-option';b.disabled=s.busy;b.append(el('small','Versão '+p.revision));rows.append(b);}
@@ -47,7 +60,7 @@ export function mountExtraWorkspace(root,{currentAccount,invoke,requestId,enable
   }}
   fields.querySelectorAll('input,textarea,select,button').forEach(x=>x.disabled=locked);
  }
- list.append(el('h3','Meus projetos'),summary,reload,create,rows);editor.append(el('h3','Editor privado'),fields,actions);actions.append(save,retry,exportBtn,remove);
+ list.append(el('h3','Meus projetos'),summary,inventory,reload,create,rows);editor.append(el('h3','Editor privado'),fields,actions);actions.append(save,retry,exportBtn,remove);
  grid.append(list,editor);shell.append(el('h2','Seu espaço de criação'),el('p','Organize suas ideias e mantenha seus arquivos privados.','muted'),notice,grid);root.append(shell);
  c=createExtraWorkspace({currentAccount,invoke,requestId,enabled,onChange:render});render(c.getState());
  // Existing route must call refresh on session changes; no polling or token storage.
