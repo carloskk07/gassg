@@ -202,6 +202,7 @@ async function adminBackendInit(){
       globalThis.clearSupabaseAuthFragment?.('admin');
     }
     if(String(adminRuntime.session?.user?.id||'')!==String(session?.user?.id||'')){
+      if(typeof adminDiscoveryForget==='function')adminDiscoveryForget();
       if(typeof adminNetworkFeePackageForget==='function')adminNetworkFeePackageForget();
       if(typeof adminActivationForget==='function')adminActivationForget();
     }
@@ -428,6 +429,7 @@ async function adminSendLogin(email){
 
 async function adminSignOut(){
   if(typeof adminActivationForget==='function')adminActivationForget();
+  if(typeof adminDiscoveryForget==='function')adminDiscoveryForget();
   if(typeof adminNetworkFeePackageForget==='function')adminNetworkFeePackageForget();
   adminRuntime.studioPremiumSummary=null;
   // Revoke every in-flight privileged read before the asynchronous sign-out.
@@ -701,6 +703,7 @@ function adminLoginFromUi(){
 
 function adminPurgeSensitiveReads(){
   if(typeof adminActivationForget==='function')adminActivationForget();
+  if(typeof adminDiscoveryForget==='function')adminDiscoveryForget();
   if(typeof adminNetworkFeePackageForget==='function')adminNetworkFeePackageForget();
   adminRuntime.studioPremiumSummary=null;
   adminRuntime.searchRequest=null;
@@ -2961,7 +2964,10 @@ function adminOperationalAlertsView(){
 }
 
 /* TAMÃO Discovery: one moderation workspace in the existing protected admin portal. */
-const adminDiscoveryDesk={status:'idle',items:[],reports:[],live:[],cities:[],readiness:null,readinessStatus:'idle',error:'',pending:false,documents:{},documentPending:null};
+const adminDiscoveryInitial=()=>({status:'idle',items:[],reports:[],live:[],cities:[],readiness:null,readinessStatus:'idle',error:'',pending:false,documents:{},documentPending:null});
+let adminDiscoveryDesk=adminDiscoveryInitial();
+function adminDiscoveryForget(){adminDiscoveryDesk=adminDiscoveryInitial()}
+function adminDiscoveryCurrent(d){return d===adminDiscoveryDesk&&adminReady()&&adminCurrentRole()==='superadmin'}
 function adminDiscoveryImage(key){
   if(!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/.test(String(key||'')))return '';
   return String(CHAMA_BACKEND.url||'').replace(/\/+$/,'')+
@@ -2971,21 +2977,25 @@ function adminDiscoveryImage(key){
 async function adminDiscoveryLoad(){
   if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending)return;
   const d=adminDiscoveryDesk;
-  d.pending=true;d.status='loading';d.error='';
+  d.pending=true;d.status='loading';d.error='';d.documents={};d.documentPending=null;
   try{
     const {data,error}=await adminRuntime.client.rpc('discovery_admin_review_queue',{p_limit:50});
+    if(!adminDiscoveryCurrent(d))return;
     if(error)throw error;
     if(!Array.isArray(data))throw Error('Invalid discovery review response');
     d.items=data.filter(x=>x&&/^[0-9a-f-]{36}$/.test(String(x.id||''))&&x.status==='review');
     const reports=await adminRuntime.client.rpc('discovery_admin_report_queue',{p_limit:50});
+    if(!adminDiscoveryCurrent(d))return;
     if(reports.error||!Array.isArray(reports.data))throw Error('DISCOVERY_REPORT_QUEUE_UNAVAILABLE');
     d.reports=reports.data.filter(x=>x&&Number.isSafeInteger(Number(x.id))&&
       Number(x.id)>0&&/^[0-9a-f-]{36}$/.test(String(x.listing_id||''))&&x.status==='open');
     const overview=await adminRuntime.client.rpc('discovery_admin_listing_overview',{p_limit:100});
+    if(!adminDiscoveryCurrent(d))return;
     if(overview.error||!Array.isArray(overview.data))throw Error('DISCOVERY_LISTING_OVERVIEW_UNAVAILABLE');
     d.live=overview.data.filter(x=>x&&/^[0-9a-f-]{36}$/.test(String(x.id||''))&&
       ['published','paused'].includes(x.status)&&['professionals','rides','stays'].includes(x.vertical));
     const cityResult=await adminRuntime.client.rpc('discovery_admin_city_matrix',{p_limit:100});
+    if(!adminDiscoveryCurrent(d))return;
     if(cityResult.error||!Array.isArray(cityResult.data))throw Error('DISCOVERY_CITY_MATRIX_UNAVAILABLE');
     d.cities=cityResult.data.filter(x=>x&&
       ['professionals','rides','stays'].includes(x.vertical)&&
@@ -2995,6 +3005,8 @@ async function adminDiscoveryLoad(){
     d.documents={}; // Never retain expiring signed document links across refreshes.
     d.status='ready';
   }catch(e){
+    if(!adminDiscoveryCurrent(d))return;
+    d.items=[];d.reports=[];d.live=[];d.cities=[];
     d.status='error';d.error='Não foi possível consultar a fila de revisão. Verifique a conexão ou a instalação da modalidade.';
   }
   d.pending=false;
@@ -3008,11 +3020,13 @@ async function adminDiscoveryReadiness(){
   if(adminRuntime.section==='discovery')render();
   try{
     const {data,error}=await adminRuntime.client.rpc('discovery_admin_readiness');
+    if(!adminDiscoveryCurrent(d))return;
     if(error||!data||data.source!=='discovery_admin_readiness_v1'||
        !Number.isSafeInteger(data.rlsTables)||!Number.isSafeInteger(data.expectedRlsTables))
       throw Error('UNVERIFIED_DISCOVERY_READINESS');
     d.readiness=data;d.readinessStatus='ready';
   }catch{
+    if(!adminDiscoveryCurrent(d))return;
     d.readiness=null;d.readinessStatus='error';
   }
   if(adminRuntime.section==='discovery')render();
@@ -3095,10 +3109,12 @@ async function adminDiscoverySetCity(enabled){
       p_vertical:vertical,p_state:state,p_city_key:adminDiscoveryCitySlug(city),
       p_city_name:city,p_enabled:enabled,p_reason:reason
     });
+    if(!adminDiscoveryCurrent(d))return;
     if(error)throw error;
     toast(enabled?'Modalidade habilitada nesta cidade.':'Modalidade suspensa nesta cidade.');
     d.pending=false;await adminDiscoveryLoad();
   }catch(e){
+    if(!adminDiscoveryCurrent(d))return;
     d.pending=false;toast('Não foi possível alterar a modalidade na cidade.');
   }
 }
@@ -3286,10 +3302,12 @@ async function adminDiscoveryChangeLive(id,next){
     const {error}=await adminRuntime.client.rpc('discovery_transition_listing',{
       p_listing_id:id,p_next_status:next,p_reason:note
     });
+    if(!adminDiscoveryCurrent(d))return;
     if(error)throw error;
     toast(next==='paused'?'Publicação suspensa.':'Anúncio reativado após conferência.');
     d.pending=false;await adminDiscoveryLoad();
   }catch(e){
+    if(!adminDiscoveryCurrent(d))return;
     d.pending=false;
     toast('Não foi possível confirmar a alteração. Confira situação e requisitos.');
   }
@@ -3312,10 +3330,12 @@ async function adminDiscoverySuspendReportedListing(id,selectedReportId=null){
     const {error}=await adminRuntime.client.rpc('discovery_transition_listing',{
       p_listing_id:id,p_next_status:'paused',p_reason:note
     });
+    if(!adminDiscoveryCurrent(d))return;
     if(error)throw error;
     toast('Anúncio suspenso; a denúncia continua aberta para análise.');
     d.pending=false;await adminDiscoveryLoad();
   }catch(e){
+    if(!adminDiscoveryCurrent(d))return;
     d.pending=false;toast('Não foi possível suspender o anúncio. Confira a situação atual.');
   }
 }
@@ -3332,11 +3352,13 @@ async function adminDiscoveryReviewReport(id,status){
     const {error}=await adminRuntime.client.rpc('discovery_review_report',{
       p_report_id:id,p_status:status,p_note:value
     });
+    if(!adminDiscoveryCurrent(d))return;
     if(error)throw error;
     toast('Denúncia analisada e registrada.');
     d.pending=false;
     await adminDiscoveryLoad();
   }catch(e){
+    if(!adminDiscoveryCurrent(d))return;
     d.pending=false;
     toast('Não foi possível registrar a decisão; tente novamente.');
   }
@@ -3357,11 +3379,13 @@ async function adminDiscoveryDecision(id,status){
     const {error}=await adminRuntime.client.rpc('discovery_transition_listing',{
       p_listing_id:id,p_next_status:status,p_reason:reason
     });
+    if(!adminDiscoveryCurrent(d))return;
     if(error)throw error;
     toast(status==='published'?'Anúncio aprovado.':'Anúncio devolvido ao anunciante.');
     d.pending=false;
     await adminDiscoveryLoad();
   }catch(e){
+    if(!adminDiscoveryCurrent(d))return;
     d.pending=false;
     toast('Não foi possível confirmar esta decisão. Confira as condições de publicação e tente novamente.');
   }
@@ -3373,11 +3397,14 @@ async function adminDiscoveryDocuments(id){
      !/^[0-9a-f-]{36}$/.test(String(id||''))||adminDiscoveryDesk.documentPending||
      !adminDiscoveryDesk.items.some(x=>x.id===id&&x.status==='review'))return;
   const d=adminDiscoveryDesk;
-  d.documentPending=id;d.documents[id]=null;render();
+  const documents=d.documents;
+  const current=()=>adminDiscoveryCurrent(d)&&documents===d.documents;
+  d.documentPending=id;documents[id]=null;render();
   try{
     const client=adminRuntime.client;
     const result=await client.from('discovery_documents')
       .select('id,kind,object_path').eq('listing_id',id).limit(20);
+    if(!current())return;
     if(result.error||!Array.isArray(result.data))throw Error('PRIVATE_DOCUMENT_LOOKUP_FAILED');
     const allowed=String(CHAMA_BACKEND.url||'').replace(/\/+$/,'')+
       '/storage/v1/object/sign/tamao-discovery-documents/';
@@ -3386,12 +3413,14 @@ async function adminDiscoveryDocuments(id){
       const key=String(doc.object_path||'');
       if(!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|jpg|jpeg|png|webp)$/.test(key))throw Error('UNSAFE_DOCUMENT_PATH');
       const signed=await client.storage.from('tamao-discovery-documents').createSignedUrl(key,90,{download:true});
+      if(!current())return;
       if(signed.error||typeof signed.data?.signedUrl!=='string'||
          !signed.data.signedUrl.startsWith(allowed))throw Error('UNSAFE_DOCUMENT_LINK');
       links.push({kind:String(doc.kind||'de verificação'),signedUrl:signed.data.signedUrl});
     }
     d.documents[id]=links;
   }catch(e){
+    if(!current())return;
     delete d.documents[id];
     toast('Não foi possível abrir os comprovantes privados. Verifique as permissões e tente novamente.');
   }
