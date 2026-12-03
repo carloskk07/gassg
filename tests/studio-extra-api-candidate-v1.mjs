@@ -55,8 +55,9 @@ console.log('STUDIO_EXTRA_API_CANDIDATE_OK: closed gate, verified owner adapter,
  const requests=[];
  const reader=createStudioExtraReadController({currentAccount:()=>account,invoke:async(body,options)=>{
   assert.equal(options.sessionGuard(),true);requests.push(body);
+  const deferred=hold;
   const result=await post(body,{token:account.id===a?'a':'b'});
-  if(hold)await hold;
+  if(deferred)await deferred;
   if(result.status!==200)throw Object.assign(Error('HTTP'),{status:result.status});
   return bad?{...result.data,ownerId:a}:result.data;
  }});
