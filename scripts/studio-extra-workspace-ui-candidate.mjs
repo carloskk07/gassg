@@ -13,7 +13,8 @@ export function mountExtraWorkspace(root,{currentAccount,invoke,requestId,enable
  const summary=el('p','','muted'),rows=el('div'),fields=el('div'),actions=el('div',undefined,'actions');
  let disposed=false,lastRender='',lastIdentity='',lastStructure='',c;
  const errors={STUDIO_EXTRA_ACCESS_REQUIRED:'A edição adicional não está disponível. Seus arquivos continuam acessíveis.',STUDIO_EXTRA_REVISION_CONFLICT:'Há uma versão mais recente. Exporte seu conteúdo antes de recarregar.',STUDIO_EXTRA_CAPACITY:'Limite de projetos atingido.',DISCARD_REQUIRED:'Confirme antes de descartar alterações.',LOGIN_REQUIRED:'Entre na sua conta TAMÃO.',UNAVAILABLE:'Não foi possível confirmar. Confira sua conexão.'};
- async function task(fn){try{notice.textContent='';await fn();}catch(e){if(!disposed)notice.textContent=errors[e?.code]||'Não foi possível concluir a operação.';}}
+ const sessionScope=()=>{const a=currentAccount();return a?.verified===true&&typeof a.sessionKey==='string'?JSON.stringify([a.id,a.sessionKey]):'';};
+ async function task(fn){const scope=sessionScope();try{notice.textContent='';await fn();}catch(e){if(!disposed&&scope&&sessionScope()===scope&&e?.code!=='ACCOUNT_CHANGED')notice.textContent=errors[e?.code]||'Não foi possível concluir a operação.';}}
  const reload=button('Atualizar projetos',()=>task(()=>c.list()));
  const create=button('Novo projeto',()=>task(()=>c.newProject({discard:!c.getState().dirty&&!c.getState().hasRetry||confirmAction('Descartar as alterações locais?')})));
  const save=button('Salvar na conta',()=>task(async()=>{await c.save();await c.list();}));
@@ -30,7 +31,7 @@ export function mountExtraWorkspace(root,{currentAccount,invoke,requestId,enable
   const valid=(()=>{try{validateDocument(s.draft);return true;}catch{return false;}})();
   save.disabled=locked||!s.dirty||!valid;retry.hidden=!s.hasRetry;retry.disabled=s.busy;remove.hidden=!s.page;remove.disabled=locked;exportBtn.disabled=s.busy||!s.loaded||!valid||typeof downloadHtml!=='function';
   rows.replaceChildren();for(const p of s.projects){const b=button(p.title,()=>task(()=>c.open(p.id,{discard:!c.getState().dirty&&!c.getState().hasRetry||confirmAction('Descartar as alterações locais?')})));b.className='studio-model-option';b.disabled=s.busy;b.append(el('small','Versão '+p.revision));rows.append(b);}
-  const identity=JSON.stringify([s.actor,s.page?.id,s.page?.revision,s.loaded]);
+  const identity=JSON.stringify([sessionScope(),s.actor,s.page?.id,s.page?.revision,s.loaded]);
   const changedIdentity=identity!==lastIdentity;lastIdentity=identity;
   if(changedIdentity)notice.textContent='';
   const structure=JSON.stringify(s.draft.blocks.map(b=>b.type));
