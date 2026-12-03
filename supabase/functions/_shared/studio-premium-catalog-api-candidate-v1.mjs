@@ -12,7 +12,26 @@ function approvedOffer(row){
  if(!row||!uuid(row.id)||row.product_key!=='studio_extra_projects'||!version(row.policy_version)||!version(row.terms_version)||!Number.isSafeInteger(row.price_cents)||row.price_cents<1||row.price_cents>1_000_000_000||!Number.isSafeInteger(row.duration_days)||row.duration_days<1||row.duration_days>366)throw Error('INVALID_OFFER');
  return {id:row.id,productKey:row.product_key,policyVersion:row.policy_version,termsVersion:row.terms_version,grossCents:row.price_cents,durationDays:row.duration_days,currency:'BRL'};
 }
-export function createStudioPremiumCatalogHandler({enabled=false,intentEnabled=false,authenticate,quota,loadApprovedOffer,createIntent}={}){
+const HISTORY_LIMIT=10;
+const historyStates=new Set(['awaiting_payment','payment_confirmed','access_active','access_expired','held','reversed','review']);
+const instant=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(x)&&Number.isFinite(Date.parse(x));
+const cursorValid=x=>exact(x,['createdAt','id'])&&instant(x.createdAt)&&uuid(x.id);
+function historyPage(rows,cursor){
+ if(!Array.isArray(rows)||rows.length>HISTORY_LIMIT+1)throw Error('INVALID_HISTORY');
+ const seen=new Set();
+ // Preserve the database's microsecond ordering. Truncating to milliseconds
+ // in a pagination cursor could skip orders created within the same ms.
+ const key=r=>r.createdAt.replace(/(?:\.(\d+))?Z$/,(_,fraction)=>'.'+(fraction||'').padEnd(6,'0')+'Z')+'|'+r.id;
+ let previous=cursor?key(cursor):null;
+ const parsed=rows.map(r=>{
+  if(!r||!uuid(r.id)||!instant(r.createdAt)||r.productKey!=='studio_extra_projects'||!Number.isSafeInteger(r.grossCents)||r.grossCents<1||r.grossCents>1_000_000_000||!Number.isSafeInteger(r.durationDays)||r.durationDays<1||r.durationDays>366||!historyStates.has(r.state)||seen.has(r.id))throw Error('INVALID_HISTORY');
+  const next=key(r);if(previous!==null&&next>=previous)throw Error('INVALID_HISTORY_ORDER');previous=next;seen.add(r.id);
+  return {id:r.id,createdAt:r.createdAt,productKey:r.productKey,grossCents:r.grossCents,durationDays:r.durationDays,currency:'BRL',state:r.state};
+ });
+ const orders=parsed.slice(0,HISTORY_LIMIT),last=orders.at(-1);
+ return {source,orders,nextCursor:parsed.length>HISTORY_LIMIT?{createdAt:last.createdAt,id:last.id}:null};
+}
+export function createStudioPremiumCatalogHandler({enabled=false,intentEnabled=false,historyEnabled=false,authenticate,quota,loadApprovedOffer,createIntent,loadHistory}={}){
  return async req=>{
   const origin=req.headers.get('Origin'),allowed=!origin||origins.has(origin);
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','Vary':'Origin','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type'};
@@ -33,6 +52,11 @@ export function createStudioPremiumCatalogHandler({enabled=false,intentEnabled=f
    if(exact(body,['action'])&&body.action==='catalog'){
     const offer=approvedOffer(await loadApprovedOffer());
     return reply({source,offer,intentAvailable:offer!==null&&intentEnabled===true});
+   }
+   if(body?.action==='history'){
+    if(!exact(body,['action','cursor'])||!(body.cursor===null||cursorValid(body.cursor)))return reply({error:'INVALID_REQUEST'},400);
+    if(historyEnabled!==true)return reply({error:'UNAVAILABLE'},503);
+    return reply(historyPage(await loadHistory(u.id,body.cursor,HISTORY_LIMIT+1),body.cursor));
    }
    if(!exact(body,['action','offerId','policyVersion','termsVersion','requestId','termsAccepted'])||body.action!=='intent'||!uuid(body.offerId)||!uuid(body.requestId)||!version(body.policyVersion)||!version(body.termsVersion)||body.termsAccepted!==true)return reply({error:'INVALID_REQUEST'},400);
    if(intentEnabled!==true)return reply({error:'UNAVAILABLE'},503);
