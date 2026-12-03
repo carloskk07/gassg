@@ -4,17 +4,22 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import {buildLivePortals} from '../scripts/build-live-portals.mjs';
-import {studioPrivateEnabled} from '../scripts/build-studio-account-assets.mjs';
+import {studioPrivateEnabled,studioExtraUiEnabled} from '../scripts/build-studio-account-assets.mjs';
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-release-'));
 const env={CHAMA_CUSTOMER_ORIGIN:'https://tamao.com.br',CHAMA_MERCHANT_ORIGIN:'https://parceiro.tamao.com.br',CHAMA_ADMIN_ORIGIN:'https://admin.tamao.com.br',CHAMA_TURNSTILE_SITE_KEY:'0x4AAAAAAFNKDvnzxtYQ9WM2',CHAMA_SOURCE_SHA:'studio-release-contract'};
 const modules=['studio-document-v1.js','studio-account-controller-v1.js','studio-account-workspace-v1.js','studio-account-portal-candidate.js','studio-account-route-v1.js'];
+const extraModules=['studio-extra-workspace-candidate.js','studio-extra-workspace-ui-candidate.js','studio-extra-customer-transport-v1.js','studio-extra-customer-mount-v1.js'];
 try{
+ assert.equal(studioExtraUiEnabled({}),false);
+ assert.equal(studioExtraUiEnabled({TAMAO_STUDIO_EXTRA_UI_ENABLED:'0'}),false);
+ assert.equal(studioExtraUiEnabled({TAMAO_STUDIO_EXTRA_UI_ENABLED:'1'}),true);
+ assert.throws(()=>studioExtraUiEnabled({TAMAO_STUDIO_EXTRA_UI_ENABLED:'unknown'}));
  const off=path.join(root,'off'),on=path.join(root,'on');
  assert.equal(studioPrivateEnabled({}),true);
  assert.equal(studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'1'}),true);
  assert.equal(studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'0'}),false);
  assert.throws(()=>studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'unknown'}));
- buildLivePortals({...env,TAMAO_STUDIO_PRIVATE_ENABLED:'0',TAMAO_STUDIO_PUBLIC_ENABLED:'0'},{outputRoot:off});
+ buildLivePortals({...env,TAMAO_STUDIO_PRIVATE_ENABLED:'0',TAMAO_STUDIO_PUBLIC_ENABLED:'0',TAMAO_STUDIO_EXTRA_UI_ENABLED:'1'},{outputRoot:off});
  buildLivePortals({...env,TAMAO_STUDIO_PUBLIC_ENABLED:'0'},{outputRoot:on});
  for(const [dir,enabled] of [[off,false],[on,true]]){
   for(const role of ['customer','merchant','admin']){
@@ -22,6 +27,7 @@ try{
    const html=fs.readFileSync(path.join(base,'index.html'),'utf8');
    assert.equal(html.includes('href="#studio"'),expected,role+' menu gate');
    for(const name of modules)assert.equal(fs.existsSync(path.join(base,'js',name)),expected,role+' '+name);
+   for(const name of extraModules)assert.equal(fs.existsSync(path.join(base,'js',name)),false,role+' closed extra UI '+name);
    const bootstrap=fs.readFileSync(path.join(base,'js/bootstrap.js'),'utf8');
    assert.equal(bootstrap.includes("import('./studio-account-route-v1.js')"),expected);
    new vm.Script(bootstrap);
@@ -53,6 +59,28 @@ try{
   assert.ok(!fs.existsSync(path.join(normal,'js','studio-moderation-admin-v1.js')));
   assert.doesNotMatch(fs.readFileSync(path.join(normal,'js/bootstrap.js'),'utf8'),/tamaoStudioAdminSync/);
  }
+ // Candidate opt-in: no extra assets in other portals or default production.
+ const extraCandidate=path.join(root,'extra-candidate');
+ buildLivePortals({...env,TAMAO_STUDIO_EXTRA_UI_ENABLED:'1'},{outputRoot:extraCandidate});
+ for(const role of ['customer','merchant','admin']){
+  const base=path.join(extraCandidate,role),expected=role==='customer';
+  for(const name of extraModules){
+   assert.equal(fs.existsSync(path.join(base,'js',name)),expected,role+' candidate '+name);
+   assert.ok(!fs.existsSync(path.join(publicCandidate,role,'js',name)),role+' default extra asset');
+   if(expected)assert.doesNotMatch(fs.readFileSync(path.join(base,'js',name),'utf8'),/from ['"][^'"]+\.mjs['"]/);
+  }
+  const html=fs.readFileSync(path.join(base,'index.html'),'utf8'),sw=fs.readFileSync(path.join(base,'sw.js'),'utf8');
+  assert.doesNotMatch(html,/<script[^>]+src="[^"]*studio-extra/);
+  assert.doesNotMatch(sw,/studio-extra-/);
+  if(expected){
+   const portal=fs.readFileSync(path.join(base,'js','studio-account-portal-candidate.js'),'utf8');
+   assert.match(portal,/const extraEnabled=true;/);new vm.Script(portal);
+   assert.match(portal,/import\('\.\/studio-extra-customer-mount-v1\.js'\)/);
+   assert.match(fs.readFileSync(path.join(publicCandidate,role,'js','studio-account-portal-candidate.js'),'utf8'),/const extraEnabled=false;/);
+   assert.match(fs.readFileSync(path.join(base,'js','studio-account-route-v1.js'),'utf8'),/uma página gratuita por conta/);
+  }
+ }
+ console.log('STUDIO_EXTRA_UI_BUILD_OK: independent closed default, customer-only candidate assets, lazy import, no startup script or precache');
  console.log('STUDIO_PUBLIC_RELEASE_BUILD_OK: customer-only owner controls and route, Admin-only moderation, default enabled, explicit rollback and no precache');
  console.log('STUDIO_PRIVATE_RELEASE_BUILD_OK: versioned on, explicit off switch, customer-only assets, lazy route, no private sitemap or precache');
 }finally{fs.rmSync(root,{recursive:true,force:true});}
