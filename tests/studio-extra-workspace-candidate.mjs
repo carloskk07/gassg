@@ -27,3 +27,32 @@ actor={id:a,verified:true};await assert.rejects(c.list(),{code:'LOGIN_REQUIRED'}
 actor={id:a,verified:true,sessionKey:'session-3'};
 mode='delay';const pending=c.list();actor={id:b,verified:true,sessionKey:'session-b'};c.getState();release();await assert.rejects(pending,{code:'ACCOUNT_CHANGED'});assert.equal(c.getState().actor,b);assert.deepEqual(c.getState().projects,[]);assert.equal(c.getState().draft.title,'');c.dispose();assert.equal(c.getState().actor,null);
 console.log('STUDIO_EXTRA_WORKSPACE_CANDIDATE_OK: disabled gate, exact retry, safe export, explicit discard/delete, denied save retains draft, account switch clears private data');
+
+
+ // Customer adapter contract: only the canonical Edge and five private
+ // operations; never an implicit purchase or unguarded session lookup.
+ const {createStudioExtraCustomerTransport}=await import('../scripts/studio-extra-customer-transport-v1.mjs');
+ let login={id:a,verified:true,sessionKey:'generation-1'},available=true,guard=true,wireCalls=[],unblock,held=false;
+ const dependencies={currentAccount:()=>login,available:()=>available,liveInvoke:async(name,body,options)=>{
+  assert.equal(name,'studio-extra');
+  if(held)await new Promise(ok=>unblock=ok);
+  assert.equal(options.sessionGuard(),guard&&available&&login.sessionKey==='generation-1');
+  if(!options.sessionGuard())throw Error('revoked');
+  wireCalls.push(body);return {source:'studio_extra_candidate_v1',projects:[]};
+ }};
+ const disabledTransport=createStudioExtraCustomerTransport(dependencies);
+ assert.equal(disabledTransport.currentAccount(),null);
+ await assert.rejects(disabledTransport.invoke({action:'list'},a,{sessionGuard:()=>true}),{code:'ACCOUNT_CHANGED'});
+ const transport=createStudioExtraCustomerTransport({...dependencies,enabled:true});
+ assert.deepEqual(await transport.invoke({action:'list'},a,{sessionGuard:()=>guard}),{source:'studio_extra_candidate_v1',projects:[]});
+ await assert.rejects(transport.invoke({action:'checkout'},a,{sessionGuard:()=>true}),{code:'INVALID_REQUEST'});
+ await assert.rejects(transport.invoke({action:'list',ownerId:b},a,{sessionGuard:()=>true}),{code:'INVALID_REQUEST'});
+ await assert.rejects(transport.invoke({action:'list'},b,{sessionGuard:()=>true}),{code:'ACCOUNT_CHANGED'});
+ held=true;const delayed=transport.invoke({action:'list'},a,{sessionGuard:()=>guard});
+ login={...login,sessionKey:'generation-2'};unblock();
+ await assert.rejects(delayed,{code:'ACCOUNT_CHANGED'});
+ assert.equal(wireCalls.length,1);
+ available=false;assert.equal(transport.currentAccount(),null);
+ available=true;transport.dispose();assert.equal(transport.currentAccount(),null);
+ await assert.rejects(transport.invoke({action:'list'},a,{sessionGuard:()=>true}),{code:'ACCOUNT_CHANGED'});
+ console.log('STUDIO_EXTRA_CUSTOMER_TRANSPORT_OK: closed default, canonical Edge, private actions, pre-send session guard, same-user revocation, disposal');
