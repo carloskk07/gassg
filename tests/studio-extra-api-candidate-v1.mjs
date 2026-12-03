@@ -45,3 +45,41 @@ quotaError=true;assert.equal((await post(save)).status,429);quotaError=false;
 assert.equal((await post('{"action":"list","extra":"'+'x'.repeat(51000)+'"}')).status,413);
 assert.equal((await post('{bad')).status,400);
 console.log('STUDIO_EXTRA_API_CANDIDATE_OK: closed gate, verified owner adapter, bounded DTO, strict document and revision, quota, private read/delete, no public or financial actions');
+
+
+ // Exercise the future customer reader against the actual candidate HTTP
+ // handler. No browser build hook or commercial gate is enabled here.
+ const {createStudioExtraReadController}=await import('../scripts/studio-extra-read-controller-v1.mjs');
+ rows=[{id,revision:1,title:doc.title,updatedAt:'2026-11-29T18:00:00Z'}];
+ let account={id:a,verified:true,sessionKey:'local-login-1'},hold=null,bad=false;
+ const requests=[];
+ const reader=createStudioExtraReadController({currentAccount:()=>account,invoke:async(body,options)=>{
+  assert.equal(options.sessionGuard(),true);requests.push(body);
+  const deferred=hold;
+  const result=await post(body,{token:account.id===a?'a':'b'});
+  if(deferred)await deferred;
+  if(result.status!==200)throw Object.assign(Error('HTTP'),{status:result.status});
+  return bad?{...result.data,ownerId:a}:result.data;
+ }});
+ assert.equal(await reader.read(id),false);
+ assert.equal(await reader.list(),true);
+ assert.equal(reader.getState().projects.length,1);
+ assert.equal(await reader.read(id),true);
+ assert.deepEqual(reader.getState().selected.draft,doc);
+ const copy=reader.getState();copy.selected.draft.title='changed';
+ assert.equal(reader.getState().selected.draft.title,doc.title);
+ bad=true;assert.equal(await reader.list(),false);assert.equal(reader.getState().listed,false);assert.deepEqual(reader.getState().projects,[]);
+ bad=false;assert.equal(await reader.list(),true);
+ let release;hold=new Promise(resolve=>{release=resolve;});
+ const old=reader.read(id);
+ account={id:a,verified:true,sessionKey:'local-login-2'};
+ assert.equal(reader.getState().selected,null);assert.deepEqual(reader.getState().projects,[]);
+ hold=null;assert.equal(await reader.list(),true);
+ release();assert.equal(await old,false);assert.equal(reader.getState().selected,null);
+ account={id:b,verified:true,sessionKey:'local-login-3'};
+ assert.equal(reader.getState().listed,false);
+ assert.equal(await reader.list(),true);assert.deepEqual(reader.getState().projects,[]);
+ assert.equal(await reader.read(id),false);
+ reader.dispose();assert.equal(await reader.list(),false);assert.deepEqual(reader.getState().projects,[]);
+ assert.ok(requests.every(r=>['list','read'].includes(r.action)&&!Object.hasOwn(r,'ownerId')));
+ console.log('STUDIO_EXTRA_READ_CONTROLLER_OK: authenticated DTO, read-only transport, stale login isolation and defensive copies');
