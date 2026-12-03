@@ -4,6 +4,30 @@ let adminCreditAdsState={actor:'',status:'idle',rows:[],gate:null,totals:null,er
 let adminCreditAdsBusy=false;
 let adminCreditCommercialBusy=false;
 let adminCreditAdsFilter='all';
+let adminCreditAdsEpoch=0;
+function adminCreditAdsForget(){
+ adminCreditAdsEpoch++;
+ adminCreditAdsState={actor:'',status:'idle',rows:[],gate:null,totals:null,error:''};
+ adminCreditAdsBusy=false;adminCreditCommercialBusy=false;adminCreditAdsFilter='all';
+ adminCreditPilotState={actor:'',login:'',revision:++adminCreditPilotRevision,data:null,error:'',busy:false,sequence:0};
+}
+function adminCreditAdsScope(){
+ const actor=String(adminRuntime?.session?.user?.id||''),role=adminCurrentRole(),epoch=adminCreditAdsEpoch;
+ return ()=>adminReady()&&!!actor&&epoch===adminCreditAdsEpoch&&
+   actor===String(adminRuntime?.session?.user?.id||'')&&role===adminCurrentRole();
+}
+function adminCreditAdsValidRead(r){
+ const g=r?.gate;
+ return r?.source==='ads_credit_admin_read_v1_1098'&&!!g&&
+  ['rechargeEnabled','billingEnabled','evidenceEnabled'].every(k=>typeof g[k]==='boolean')&&
+  Number.isSafeInteger(g.centsPerView)&&g.centsPerView>0&&
+  Number.isSafeInteger(g.version)&&g.version>0&&
+  ['wallets','loadedCents','spentCents','remainingCents'].every(k=>Number.isSafeInteger(r[k]))&&
+  r.wallets>=0&&Array.isArray(r.rows)&&r.rows.length<=50&&
+  r.rows.every(c=>c&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(String(c.id||''))&&
+   Number.isSafeInteger(c.version)&&c.version>0&&Number.isSafeInteger(c.views)&&c.views>=0&&
+   ['submitted','approved','active','paused','rejected','ended'].includes(c.status));
+}
 function adminCreditAdsChooseFilter(value){
  const allowed=['all','submitted','approved','active','paused','rejected','ended'];
  if(!allowed.includes(value))return false;
@@ -13,9 +37,10 @@ function adminCreditAdsChooseFilter(value){
 }
 async function adminCreditAdsRequest(action,body={}){
  const actor=String(adminRuntime?.session?.user?.id||''),role=adminCurrentRole();
+ const current=adminCreditAdsScope();
  const pilot=(action.startsWith('admin-pilot-')||action==='reconcile')?adminCreditPilotScope():null;
  const token=await adminAccessToken();
- if((pilot&&pilot!==adminCreditPilotScope())||!adminReady()||!token||!actor||actor!==String(adminRuntime?.session?.user?.id||'')||role!==adminCurrentRole())throw Error('A autenticação administrativa expirou.');
+ if((pilot&&pilot!==adminCreditPilotScope())||!current()||!token||!actor||actor!==String(adminRuntime?.session?.user?.id||'')||role!==adminCurrentRole())throw Error('A autenticação administrativa expirou.');
  const response=await globalThis.chamaFetch(CHAMA_BACKEND.url+'/functions/v1/ads-credit',{
   method:'POST',cache:'no-store',
   headers:{'Content-Type':'application/json','apikey':CHAMA_BACKEND.publishableKey,
@@ -23,12 +48,14 @@ async function adminCreditAdsRequest(action,body={}){
   body:JSON.stringify({action,...body})
  });
  const data=await response.json().catch(()=>null);
+ if(!current())throw Error('A autenticação administrativa expirou.');
  if(!response.ok)throw Error(data?.message||data?.error||'Erro de publicidade por créditos');
  return data;
 }
 async function adminCreditAdsRefresh(){
  const actor=String(adminRuntime?.session?.user?.id||'');
  if(!actor||!adminReady()||adminCreditAdsBusy)return false;
+ const current=adminCreditAdsScope();
  adminCreditAdsBusy=true;
  const pilot=adminCreditPilotScope();
  const readingPilot=pilot.actor?adminCreditPilotRead(pilot):null;
@@ -37,31 +64,30 @@ async function adminCreditAdsRefresh(){
  else adminCreditAdsState.status='loading';
  try{
   const r=await adminCreditAdsRequest('admin-read');
-  if(actor!==String(adminRuntime?.session?.user?.id||''))return false;
-  if(r?.source!=='ads_credit_admin_read_v1_1098'||!Array.isArray(r.rows)||
-     !r.gate||!Number.isSafeInteger(r.gate.centsPerView))
+  if(!current())return false;
+  if(!adminCreditAdsValidRead(r))
    throw Error('Não foi possível confirmar os créditos no banco.');
   adminCreditAdsState={actor,status:'ready',rows:r.rows,gate:r.gate,
    totals:{wallets:r.wallets,loaded:r.loadedCents,spent:r.spentCents,
     remaining:r.remainingCents},error:''};
   return true;
  }catch(e){
-  if(actor===String(adminRuntime?.session?.user?.id||'')){
-   adminCreditAdsState.status='error';
-   adminCreditAdsState.error='Os dados financeiros não puderam ser confirmados.';
-  }
+  if(current())adminCreditAdsState={actor,status:'error',rows:[],gate:null,totals:null,
+   error:'Os dados financeiros não puderam ser confirmados.'};
   return false;
  }finally{
   await readingPilot;
-  adminCreditAdsBusy=false;
-  if(adminRuntime?.section==='ads')render();
+  if(current()){
+   adminCreditAdsBusy=false;
+   if(adminRuntime?.section==='ads')render();
+  }
  }
 }
 function adminCreditAdsPanel(){
  const actor=String(adminRuntime?.session?.user?.id||'');
- const current=adminCreditAdsState.actor===actor&&adminCreditAdsState.status==='ready';
+ const current=adminReady()&&!!actor&&adminCreditAdsState.actor===actor&&adminCreditAdsState.status==='ready';
  const data=adminCreditAdsState,canAct=['superadmin','compliance'].includes(adminCurrentRole());
- const money=value=>adminMoney(Number(value)||0);
+ const money=value=>Number.isSafeInteger(value)?adminMoney(value):'—';
  const names={submitted:'Em análise',approved:'Aprovada',active:'Em divulgação',
   paused:'Pausada',rejected:'Rejeitada',ended:'Encerrada'};
  const deliveryOpen=current&&data.gate.rechargeEnabled===true&&data.gate.billingEnabled===true&&data.gate.evidenceEnabled===true;
@@ -160,25 +186,25 @@ async function adminCreditCommercialRun(operation,expectedVersion){
  if(document.getElementById('credit-commercial-ack')?.checked!==true){
   toast('Marque a confirmação antes de alterar a abertura comercial.');return false;
  }
+ const current=adminCreditAdsScope();
  adminCreditCommercialBusy=true;
  try{
   const result=await adminCreditAdsRequest('admin-commercial',{
    operation,expectedVersion:Number(expectedVersion),
    acknowledgeFinancialControls:true
   });
-  if(actor!==String(adminRuntime?.session?.user?.id||'')||
+  if(!current()||
     result?.source!=='ads_credit_commercial_controls_v1_1105'||
     !Number.isSafeInteger(result.version))return false;
   toast(operation==='pause'?'Novas cobranças e recargas pausadas.':
    'Publicidade por visualização habilitada. Campanhas ainda exigem aprovação.');
   return true;
  }catch(e){
-  if(actor===String(adminRuntime?.session?.user?.id||''))toast(
+  if(current())toast(
    'Não foi possível alterar a abertura comercial. Atualize o painel e tente novamente.');
   return false;
  }finally{
-  adminCreditCommercialBusy=false;
-  if(actor===String(adminRuntime?.session?.user?.id||''))await adminCreditAdsRefresh();
+  if(current()){adminCreditCommercialBusy=false;await adminCreditAdsRefresh();}
  }
 }
 async function adminCreditAdsDecide(id,version){
@@ -206,18 +232,19 @@ async function adminCreditAdsDecide(id,version){
   resume:'Campanha retomada após verificação de saldo e conteúdo.',
   end:'Campanha encerrada por decisão administrativa documentada.'
  };
+ const current=adminCreditAdsScope();
  adminCreditAdsBusy=true;
  try{
   const r=await adminCreditAdsRequest('admin-action',{
    campaignId:id,version,decision,reason:manuallyEntered.length>=12?manuallyEntered:reasons[decision]});
-  if(actor!==String(adminRuntime?.session?.user?.id||''))return false;
+  if(!current())return false;
   if(r?.source!=='ads_credit_admin_action_v1_1098'||r.campaignId!==id)
    throw Error('A decisão não foi confirmada no servidor.');
   toast('Decisão registrada.');
   return true;
- }catch(e){if(actor===String(adminRuntime?.session?.user?.id||''))
+ }catch(e){if(current())
    toast(String(e?.message||'Não foi possível aplicar a decisão.'));return false;
- }finally{adminCreditAdsBusy=false;await adminCreditAdsRefresh();}
+ }finally{if(current()){adminCreditAdsBusy=false;await adminCreditAdsRefresh();}}
 }
 let adminCreditPilotRevision=0;
 let adminCreditPilotState={actor:'',login:'',revision:0,data:null,error:'',busy:false,sequence:0};

@@ -203,6 +203,7 @@ async function adminBackendInit(){
     }
     if(String(adminRuntime.session?.user?.id||'')!==String(session?.user?.id||'')){
       if(typeof adminDiscoveryForget==='function')adminDiscoveryForget();
+      if(typeof adminCreditAdsForget==='function')adminCreditAdsForget();
       if(typeof adminNetworkFeePackageForget==='function')adminNetworkFeePackageForget();
       if(typeof adminActivationForget==='function')adminActivationForget();
     }
@@ -430,6 +431,7 @@ async function adminSendLogin(email){
 async function adminSignOut(){
   if(typeof adminActivationForget==='function')adminActivationForget();
   if(typeof adminDiscoveryForget==='function')adminDiscoveryForget();
+  if(typeof adminCreditAdsForget==='function')adminCreditAdsForget();
   if(typeof adminNetworkFeePackageForget==='function')adminNetworkFeePackageForget();
   adminRuntime.studioPremiumSummary=null;
   // Revoke every in-flight privileged read before the asynchronous sign-out.
@@ -704,6 +706,7 @@ function adminLoginFromUi(){
 function adminPurgeSensitiveReads(){
   if(typeof adminActivationForget==='function')adminActivationForget();
   if(typeof adminDiscoveryForget==='function')adminDiscoveryForget();
+  if(typeof adminCreditAdsForget==='function')adminCreditAdsForget();
   if(typeof adminNetworkFeePackageForget==='function')adminNetworkFeePackageForget();
   adminRuntime.studioPremiumSummary=null;
   adminRuntime.searchRequest=null;

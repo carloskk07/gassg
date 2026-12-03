@@ -146,4 +146,67 @@ context.document.visibilityState='visible';
 context.adminIndependentAdsPane='finance';
 assert.equal(await context.adminCreditPilotWatchTick(),false,'Never poll outside the Ads credit pane');
 console.log('PASS V1.1102: live Pix confirmation refreshes Admin wallet and Ads totals without a second charge.');
+// Test the actual read path separately, with no mocked refresh or request.
+let evidenceRole='finance',evidenceReady=true,evidenceCalls=0;
+let payload={source:'ads_credit_admin_read_v1_1098',
+ rows:[row(first,'submitted','Evidência autorizada')],
+ gate:{centsPerView:2,version:1,rechargeEnabled:true,billingEnabled:true,evidenceEnabled:true},
+ wallets:1,loadedCents:1990,spentCents:0,remainingCents:1990};
+let pendingResponse=null;
+const evidenceCtx={
+ ...context,adminRuntime:{section:'ads',session:{user:{id:'owner'}}},
+ adminReady:()=>evidenceReady,adminCurrentRole:()=>evidenceRole,
+ chamaFetch:async()=>{evidenceCalls++;const result=pendingResponse?await pendingResponse:payload;
+   return {ok:true,json:async()=>result};},render:()=>{},toast:()=>{}
+};
+vm.createContext(evidenceCtx);
+vm.runInContext(client,evidenceCtx);
+assert.equal(await evidenceCtx.adminCreditAdsRefresh(),true);
+assert.match(evidenceCtx.adminCreditAdsPanel(),/Evidência autorizada/);
+assert.match(evidenceCtx.adminCreditAdsPanel(),/R\$ 19\.90/);
+const good=payload;
+for(const malformed of [
+ {...good,remainingCents:null},
+ {...good,gate:{...good.gate,billingEnabled:undefined}},
+ {...good,rows:[{...good.rows[0],id:"'bad"}]},
+ {...good,rows:[{...good.rows[0],views:null}]}
+]){
+ payload=malformed;
+ assert.equal(await evidenceCtx.adminCreditAdsRefresh(),false);
+ const html=evidenceCtx.adminCreditAdsPanel();
+ assert.match(html,/dados financeiros não puderam ser confirmados/);
+ assert.doesNotMatch(html,/Saldo total|Evidência autorizada|Recargas habilitadas|R\$ 0\.00/);
+}
+payload=good;
+assert.equal(await evidenceCtx.adminCreditAdsRefresh(),true);
+let finishOld;
+pendingResponse=new Promise(resolve=>{finishOld=resolve;});
+const countBefore=evidenceCalls;
+const old=evidenceCtx.adminCreditAdsRefresh();
+while(evidenceCalls===countBefore)await Promise.resolve();
+evidenceCtx.adminCreditAdsForget();
+assert.doesNotMatch(evidenceCtx.adminCreditAdsPanel(),/Evidência autorizada|Saldo total/);
+let finishNew;
+pendingResponse=new Promise(resolve=>{finishNew=resolve;});
+const newCount=evidenceCalls;
+const fresh=evidenceCtx.adminCreditAdsRefresh();
+while(evidenceCalls===newCount)await Promise.resolve();
+finishOld({...good,rows:[row(first,'submitted','Evidência antiga')]});
+assert.equal(await old,false);
+assert.equal(await evidenceCtx.adminCreditAdsRefresh(),false,'revoked request must not release the current lock');
+finishNew(good);
+assert.equal(await fresh,true);
+assert.match(evidenceCtx.adminCreditAdsPanel(),/Evidência autorizada/);
+assert.doesNotMatch(evidenceCtx.adminCreditAdsPanel(),/Evidência antiga/);
+evidenceCtx.adminCreditAdsForget();
+assert.doesNotMatch(evidenceCtx.adminCreditAdsPanel(),/Saldo total/);
+evidenceRole='superadmin';
+const oldPilot=evidenceCtx.adminCreditPilotScope();
+oldPilot.data={status:'pix_pending',topupId:first};
+evidenceCtx.adminCreditAdsForget();
+assert.notEqual(evidenceCtx.adminCreditPilotScope(),oldPilot);
+assert.equal(evidenceCtx.adminCreditPilotScope().data,null);
+const admin=read('js/admin.js');
+assert.equal(admin.split("if(typeof adminCreditAdsForget==='function')adminCreditAdsForget();").length-1,3);
+console.log('PASS credit evidence: reject incomplete financial responses, revoked session and stale locks, purge Pix pilot.');
 console.log('PASS V1.1099: admin Ads moderation priority, exact status filtering, real rejection reason, stale-version guard and disabled billing visibility.');
