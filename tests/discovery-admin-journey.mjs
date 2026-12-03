@@ -18,7 +18,7 @@ const queue=[{
 }];
 const docKey='00000000-0000-0000-0000-000000000011/'+validId+
  '/22222222-2222-2222-2222-222222222222.pdf';
-let documentReads=0,documentSigns=0,unsafeSigned=false;
+let documentReads=0,documentSigns=0,unsafeSigned=false,holdQueue=null,holdSign=null,failMatrix=false;
 const selections=new Map();
 const mark=(name,value,note)=>selections.set(name,{value,dataset:{reason:note||'Revisão administrativa registrada por opção selecionada.'}});
 const reports=[{id:17,listing_id:validId,vertical:'professionals',title:'<script>alert(1)</script>',listing_status:'published',reason:'suspected_fraud',details:'<img src=x onerror=alert(1)>',status:'open'}];
@@ -45,15 +45,16 @@ const client={
  };},
  storage:{from(bucket){assert.equal(bucket,'tamao-discovery-documents');return{
   createSignedUrl:async(key,seconds,options)=>{assert.equal(key,docKey);assert.equal(seconds,90);assert.equal(options?.download,true);documentSigns++;
+   if(holdSign)await holdSign;
    return {data:{signedUrl:unsafeSigned?'https://evil.test/steal':
      'https://project.supabase.co/storage/v1/object/sign/tamao-discovery-documents/'+key+'?token=temporary'},error:null};}
  };}},
  rpc:async(name,args)=>{
  requested.push([name,args]);
- if(name==='discovery_admin_review_queue')return {data:queue,error:null};
+ if(name==='discovery_admin_review_queue')return holdQueue?await holdQueue:{data:queue,error:null};
  if(name==='discovery_admin_report_queue')return {data:reports,error:null};
  if(name==='discovery_admin_listing_overview')return {data:active,error:null};
- if(name==='discovery_admin_city_matrix')return {data:cities,error:null};
+ if(name==='discovery_admin_city_matrix')return failMatrix?{data:null,error:Error('unavailable')}:{data:cities,error:null};
  if(name==='discovery_admin_readiness')return {data:{
   source:'discovery_admin_readiness_v1',infrastructureReady:true,
   rlsTables:10,expectedRlsTables:10,publicPhotoBucketReady:true,
@@ -201,6 +202,42 @@ await ctx.adminDiscoveryChangeLive(validId,'paused');
 assert.equal(requested.filter(x=>x[0]==='discovery_transition_listing'&&
   x[1].p_listing_id===validId&&x[1].p_reason==='Revisão de publicação após checagem de contatos').length,0);
 role='superadmin';
+// Revoking a session removes the mounted evidence and prevents old responses
+// from issuing further requests or restoring documents in a replacement desk.
+let releaseQueue;
+holdQueue=new Promise(resolve=>{releaseQueue=resolve});
+const oldQueue=ctx.adminDiscoveryLoad();
+ctx.adminDiscoveryForget();
+holdQueue=null;
+await ctx.adminDiscoveryLoad();
+const callsBeforeOld=requested.length;
+releaseQueue({data:queue,error:null});
+await oldQueue;
+assert.equal(requested.length,callsBeforeOld,'revoked queue cannot start further RPCs');
+assert.match(ctx.adminDiscoveryView(),/Aguardando revisão<\/span><strong>1/);
+let releaseSign;
+holdSign=new Promise(resolve=>{releaseSign=resolve});
+const oldDocs=ctx.adminDiscoveryDocuments(validId);
+while(documentSigns<3)await Promise.resolve();
+ctx.adminDiscoveryForget();
+holdSign=null;
+await ctx.adminDiscoveryLoad();
+releaseSign();
+await oldDocs;
+assert.doesNotMatch(ctx.adminDiscoveryView(),/link temporário/);
+await ctx.adminDiscoveryDocuments(validId);
+assert.match(ctx.adminDiscoveryView(),/link temporário/);
+failMatrix=true;
+await ctx.adminDiscoveryLoad();
+assert.match(ctx.adminDiscoveryView(),/Não foi possível consultar a fila/);
+assert.doesNotMatch(ctx.adminDiscoveryView(),/link temporário|Bagé \/ RS/);
+failMatrix=false;
+await ctx.adminDiscoveryLoad();
+assert.match(ctx.adminDiscoveryView(),/Bagé \/ RS/);
+ctx.adminDiscoveryForget();
+assert.match(ctx.adminDiscoveryView(),/Fila ainda não confirmada/);
+assert.doesNotMatch(ctx.adminDiscoveryView(),/link temporário|Bagé \/ RS/);
+assert.ok(src.includes("if(typeof adminDiscoveryForget==='function')adminDiscoveryForget();"));
 assert.ok(src.includes("discovery:new Set(['superadmin'])"));
 assert.ok(src.includes("adminMenuButton('discovery','Moderação de anúncios'"));
 assert.ok(src.includes("adminPanel('discovery'"));
