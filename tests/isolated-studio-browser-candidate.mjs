@@ -125,6 +125,27 @@ export async function testStudioBrowser({base,anon,a,b,sql,q}){
   await sleep(300);
   assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
   assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),historyRevision);
+  // Import is a purely local restoration of a validated exported document.
+  // File selection is simulated in the disposable browser, without filesystem
+  // access or network writes. The reserved slug and saved revision stay intact.
+  const imported={version:1,theme:'ocean',title:'Projeto restaurado CI',subtitle:'Recuperado de arquivo',blocks:[{type:'text',heading:'Sobre',body:'Texto restaurado'}]};
+  const importFile=async value=>ev("(()=>{const e=document.querySelector('#studio-account-root input[type=file]');const transfer=new DataTransfer();transfer.items.add(new File(["+JSON.stringify(value)+"],'projeto.json',{type:'application/json'}));e.files=transfer.files;e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  const beforeImportRevision=sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid");
+  await importFile(JSON.stringify({...imported,owner:'not allowed'}));
+  await wait(contains('Arquivo inválido'),'strict import schema');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
+  await importFile(' '.repeat(65537));
+  await wait(contains('até 64 KB'),'bounded import');
+  acceptDialog=false;await importFile(JSON.stringify(imported));
+  await wait("!"+find('Importar projeto editável')+".disabled",'declined import');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
+  acceptDialog=true;await importFile(JSON.stringify(imported));
+  await wait(contains('Projeto importado.'),'valid import');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),imported.title);
+  assert.equal(sql("select revision from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),beforeImportRevision);
+  assert.equal(sql("select draft->>'title' from public.studio_personal_drafts_v1 where owner_id="+q(a.id)+"::uuid"),retryTitle);
+  await click('Abrir minha criação');await wait(contains('Criação recuperada.'),'restore saved creation after import');
+  assert.equal(await ev('document.querySelector("#studio-account-root input").value'),retryTitle);
   const reserved=await ev('document.querySelectorAll("#studio-account-root input")[1].value');
   assert.ok(reserved);
   acceptDialog=false;await click('Excluir criação');
