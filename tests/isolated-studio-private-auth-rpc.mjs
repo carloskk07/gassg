@@ -91,8 +91,23 @@ try{
   assert.equal((await edge(b,{action:'save',requestId:randomUUID(),documentId:first.data.page.id,expectedRevision:3,document:doc})).status,404);
   assert.equal(sql("select count(*) from public.studio_personal_drafts_v1 where published_document is not null"),'0');
   console.log('STUDIO_PRIVATE_EDGE_OK: real gateway, verified Auth, saved draft, replay, revision conflict, owner isolation, no public routes');
+  // Keep the browser's expanded journey under its own real per-account
+  // quota, rather than resetting counters or relaxing the production limit.
+  const browserOwner=await actor();
+  const browserDraft=await edge(browserOwner,{...create,requestId:randomUUID(),
+   slug:'studio-browser-ci-'+randomUUID().slice(0,12),document:{...doc,title:'Edge CI'}});
+  assert.equal(browserDraft.status,200,JSON.stringify(browserDraft.data));
   const {testStudioBrowser}=await import('./isolated-studio-browser-candidate.mjs');
-  await testStudioBrowser({base,anon,a,b,sql,q});
+  await testStudioBrowser({base,anon,a:browserOwner,b,sql,q});
+  // Explicitly demonstrate that the exercised browser account still has a
+  // real request ceiling. The API account below must remain independent.
+  let quotaReached=false;
+  for(let i=0;i<31;i++){
+   const limited=await edge(browserOwner,{action:'mine'});
+   if(limited.status===429){quotaReached=true;break;}
+   assert.equal(limited.status,200);
+  }
+  assert.equal(quotaReached,true,'real Studio per-account quota must reject excess requests');
   const current=await edge(a,{action:'mine'});
   const del={action:'delete',requestId:randomUUID(),documentId:current.data.page.id,expectedRevision:current.data.page.revision,confirmDelete:true};
   assert.equal((await edge(a,{...del,confirmDelete:false})).status,400);

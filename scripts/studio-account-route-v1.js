@@ -1,14 +1,15 @@
 // Studio private workspace route. Only installed in the customer release.
 // No account contents in URL, browser storage, analytics or server-rendered HTML.
 (function(){
- let currentRoot=null,loadEpoch=0,pending=false,dirtyGuard=false,active=false;
+ let currentRoot=null,currentOwner='',loadEpoch=0,pending=false,dirtyGuard=false,active=false;
  const allowed=()=>globalThis.CHAMA_PORTAL_ROLE==='customer'&&
   globalThis.adminPortalRequested?.()!==true&&globalThis.merchantPortalRequested?.()!==true&&
   typeof customerOriginSafe==='function'&&customerOriginSafe();
  const verified=()=>typeof liveReady==='function'&&liveReady()&&
   liveRuntime.session?.user?.is_anonymous===false&&Boolean(liveRuntime.session?.user?.email_confirmed_at);
+ const ownerKey=()=>verified()?JSON.stringify([String(liveRuntime.session.user.id||''),liveRuntime.authGeneration||0,String(liveRuntime.session.user.last_sign_in_at||'')]):'';
  function close(){
-  loadEpoch++;pending=false;active=false;dirtyGuard=false;
+  loadEpoch++;pending=false;active=false;dirtyGuard=false;currentOwner='';
   globalThis.tamaoStudioAccountCandidateClose?.();currentRoot=null;
  }
  function shouldDiscard(){
@@ -25,9 +26,11 @@
   root.replaceChildren(panel);
  }
  function start(root){
-  if(!allowed()||!root?.isConnected||route()!=='studio'||pending)return;
-  if(active&&currentRoot===root){globalThis.tamaoStudioAccountSync?.();return;}
-  if(currentRoot!==root){close();currentRoot=root;}
+  if(!allowed()||!root?.isConnected||route()!=='studio')return;
+  const owner=ownerKey();
+  if(currentRoot!==root||currentOwner!==owner){close();currentRoot=root;currentOwner=owner;}
+  if(pending)return;
+  if(active){globalThis.tamaoStudioAccountSync?.();return;}
   if(!verified()){
    if(typeof liveRuntime!=='undefined'&&liveRuntime.status==='loading'){show(root,'Conectando à sua conta TAMÃO…');return;}
    if(typeof liveRuntime!=='undefined'&&liveRuntime.status==='guest'){
@@ -46,22 +49,23 @@
    return;
   }
   const lease=++loadEpoch;pending=true;
+  const current=()=>lease===loadEpoch&&root.isConnected&&route()==='studio'&&allowed()&&ownerKey()===owner&&!!owner;
+  const restart=()=>{if(lease===loadEpoch){close();if(root.isConnected&&route()==='studio')start(root);}};
   show(root,'Abrindo o Studio privado…');
   import('./studio-account-portal-candidate.js').then(async()=>{
-   if(lease!==loadEpoch||route()!=='studio'||!root.isConnected)return;
-   if(!verified()){pending=false;start(root);return;}
+   if(!current()){restart();return;}
    // Confirm storage readiness before mounting the editor, without creating anything.
-   const ready=await liveInvoke('studio-private',{action:'mine'},{sessionGuard:()=>lease===loadEpoch&&root.isConnected&&route()==='studio'&&verified()});
-   if(lease!==loadEpoch||!root.isConnected||route()!=='studio')return;
+   const ready=await liveInvoke('studio-private',{action:'mine'},{sessionGuard:current});
+   if(!current()){restart();return;}
    if(ready?.source!=='studio_private_v1')throw Error('STUDIO_BACKEND_UNAVAILABLE');
    const ok=await globalThis.tamaoStudioAccountCandidateMount(root);
-   if(lease!==loadEpoch||!root.isConnected)return;
+   if(!current()){restart();return;}
    pending=false;active=ok===true;dirtyGuard=active;
    if(!active)show(root,'Não foi possível abrir o editor.',()=>start(root),'Tentar novamente');
-  }).catch(()=>{if(lease===loadEpoch&&root.isConnected){pending=false;show(root,'Não foi possível abrir o editor.',()=>start(root),'Tentar novamente');}});
+  }).catch(()=>{if(!current()){restart();return;}pending=false;show(root,'Não foi possível abrir o editor.',()=>start(root),'Tentar novamente');});
  }
  globalThis.tamaoStudioPrivateRender=function(app,r){
-  if(!allowed())return false;
+  if(!allowed()){if(currentRoot)close();return false;}
   if(r!=='studio'){
    if(currentRoot&&dirtyGuard&&!shouldDiscard()){
     history.replaceState(history.state,'',location.pathname+location.search+'#studio');return true;
@@ -83,4 +87,7 @@
  };
  window.addEventListener('beforeunload',event=>{if(dirtyGuard&&globalThis.tamaoStudioAccountHasUnsaved?.()){event.preventDefault();event.returnValue='';}});
  window.addEventListener('pagehide',close);
+ // A history-restored document has had its private DOM disposed. Re-enter
+ // through the same authenticated read gate, never resurrect old editor data.
+ window.addEventListener('pageshow',event=>{if(event.persisted&&allowed()&&route()==='studio')render();});
 })();
