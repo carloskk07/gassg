@@ -228,11 +228,25 @@ assert.equal(env.desk.loading,false);
 assert.match(admin,/function adminPurgeSensitiveReads\(\)\{\s*if\(typeof adminActivationForget==='function'\)adminActivationForget\(\)/);
 assert.match(admin,/async function adminSignOut\(\)\{\s*if\(typeof adminActivationForget==='function'\)adminActivationForget\(\)/);
 role='operations';
+// The previous actor's push evidence must not count for the new actor.
+// The UI loader is a no-op in this VM, so the stale cache remains intentional.
 const operations=await env.load({force:true});
 assert.ok(operations);
+assert.equal(operations.push,null,'Reject cached push evidence from another actor');
+assert.equal(runtime.pushReliability.loadedFor,'owner');
 const operationsView=env.view({});
-assert.match(operationsView,/Consultas parcialmente confirmadas: 24 de 25\./);
+assert.match(operationsView,/Consultas parcialmente confirmadas: 23 de 25\./);
+assert.match(operationsView,/<li>Publicidade para revendas<\/li>/);
+assert.match(operationsView,/<li>Avisos às revendas<\/li>/);
 assert.doesNotMatch(operationsView,/<li>(Cupons pagos|Publicidade independente)<\/li>/);
+// Model a successful fresh push read for the current actor separately.
+runtime.pushReliability={...runtime.pushReliability,loadedFor:user,checkedAt:new Date().toISOString()};
+const refreshedOperations=await env.load({force:true});
+assert.ok(refreshedOperations.push);
+const refreshedOperationsView=env.view({});
+assert.match(refreshedOperationsView,/Consultas parcialmente confirmadas: 24 de 25\./);
+assert.match(refreshedOperationsView,/<li>Publicidade para revendas<\/li>/);
+assert.doesNotMatch(refreshedOperationsView,/<li>(Avisos às revendas|Cupons pagos|Publicidade independente)<\/li>/);
 role='readonly';runtime.governance.role=role;
 view=env.view({});assert.equal(view,'','readonly cannot see the restricted activation desk');
 assert.equal(env.jump('payments'),false,'readonly cannot jump within forbidden section');
