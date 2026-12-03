@@ -15,16 +15,17 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'studio-extra-chrome-'));
 const html=`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio extra CI</title><style>*{box-sizing:border-box}body{font:16px system-ui;margin:12px}section{min-width:0}button,input,textarea,select{font:inherit;max-width:100%;min-height:42px}button{white-space:normal;overflow-wrap:anywhere;margin:4px}label{display:block;margin:8px 0}label span{display:block}input,textarea,select{width:100%}fieldset{min-width:0}.card{border:1px solid #aaa;padding:12px;border-radius:14px}.actions{display:flex;flex-wrap:wrap}[hidden]{display:none!important}</style><main id="app"></main><script type="module">
 import {mountExtraWorkspace} from '/scripts/studio-extra-workspace-ui-candidate.mjs';
 const accounts=${JSON.stringify([a,b])};
-let actor=accounts[0];globalThis.downloaded='';
-const invoke=async(body,owner)=>{
- if(actor.id!==owner)throw Object.assign(Error('account changed'),{code:'ACCOUNT_CHANGED'});
+let actor=accounts[0],sessionGeneration=1;globalThis.downloaded='';
+const invoke=async(body,owner,options)=>{
+ if(actor.id!==owner||options.sessionGuard()!==true)throw Object.assign(Error('account changed'),{code:'ACCOUNT_CHANGED'});
  const r=await fetch('/api/extra',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+actor.token},body:JSON.stringify(body)});
  const data=await r.json();
  if(!r.ok)throw Object.assign(Error('operation rejected'),{code:data.error||'UNAVAILABLE'});
  return data;
 };
-const mount=mountExtraWorkspace(document.querySelector('#app'),{currentAccount:()=>({id:actor.id,verified:true}),invoke,requestId:()=>crypto.randomUUID(),enabled:true,confirmAction:()=>true,downloadHtml:s=>globalThis.downloaded=s});
-globalThis.switchAccount=()=>{actor=accounts[1];mount.refresh();};
+const mount=mountExtraWorkspace(document.querySelector('#app'),{currentAccount:()=>({id:actor.id,verified:true,sessionKey:String(sessionGeneration)}),invoke,requestId:()=>crypto.randomUUID(),enabled:true,confirmAction:()=>true,downloadHtml:s=>globalThis.downloaded=s});
+globalThis.reloginSameAccount=()=>{sessionGeneration++;mount.refresh();};
+globalThis.switchAccount=()=>{actor=accounts[1];sessionGeneration++;mount.refresh();};
 globalThis.ready=true;
 </script></html>`;
 const allowed=new Set(['studio-extra-workspace-ui-candidate.mjs','studio-extra-workspace-candidate.mjs','studio-document-v1.mjs']);
@@ -85,6 +86,16 @@ try{
  assert.equal(await ev('document.querySelector("#app input").value'),oldTitle);
  await click('Exportar HTML');
  assert.ok((await ev('downloaded')).includes('<title>'+oldTitle+'</title>'));
+ // Simulate a new session generation for the same disposable Auth identity.
+ // The previous document must disappear before any new authorized read.
+ await ev('reloginSameAccount()');
+ assert.equal(await ev('document.querySelector("#app input").value'),'');
+ assert.equal(await ev('document.querySelectorAll("#app .studio-model-option").length'),0);
+ await click('Atualizar projetos');
+ await wait('document.querySelector("#app").innerText.includes("Versão 2")');
+ await ev('('+open+').click()');
+ await wait('document.querySelector("#app").innerText.includes("Versão 2 salva.")');
+ assert.equal(await ev('document.querySelector("#app input").value'),oldTitle);
  await ev('switchAccount()');assert.equal(await ev('document.querySelector("#app input").value'),'');
  await click('Atualizar projetos');await wait('!document.querySelector("#app").innerText.includes("Processando")');
  assert.equal(await ev('document.querySelectorAll("#app .studio-model-option").length'),0);

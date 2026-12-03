@@ -11,9 +11,10 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'studio-extra-chrome-'));
 const html=`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio extra CI</title><style>*{box-sizing:border-box}body{font:16px system-ui;margin:12px}section{min-width:0}button,input,textarea,select{font:inherit;max-width:100%;min-height:42px}button{white-space:normal;overflow-wrap:anywhere;margin:4px}label{display:block;margin:8px 0}label span{display:block}input,textarea,select{width:100%}fieldset{min-width:0}.card{border:1px solid #aaa;padding:12px;border-radius:14px}.actions{display:flex;flex-wrap:wrap}[hidden]{display:none!important}</style><main id="app"></main><script type="module">
 import {mountExtraWorkspace} from '/scripts/studio-extra-workspace-ui-candidate.mjs';
 const a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002';
-let actor={id:a,verified:true},saved=null,n=10,allow=false,denied=false,holdRead=false,resolveRead=null;
+let actor={id:a,verified:true,sessionKey:'session-1'},saved=null,n=10,allow=false,denied=false,holdRead=false,resolveRead=null;
 globalThis.downloaded='';globalThis.calls=[];
-const invoke=async(body,owner)=>{
+const invoke=async(body,owner,options)=>{
+ if(!options.sessionGuard())throw Error('stale session');
  calls.push({body:structuredClone(body),owner});
  const src={source:'studio_extra_candidate_v1'};
  if(body.action==='list')return {...src,projects:owner===a&&saved?[{id:saved.id,revision:saved.revision,title:saved.draft.title,updatedAt:'2026-11-29T00:00:00Z'}]:[]};
@@ -24,7 +25,8 @@ const invoke=async(body,owner)=>{
  return {...src,project:structuredClone(saved)};
 };
 const mount=mountExtraWorkspace(document.querySelector('#app'),{currentAccount:()=>actor,invoke,requestId:()=>a.slice(0,-3)+String(n++).padStart(3,'0'),enabled:true,confirmAction:()=>allow,downloadHtml:s=>globalThis.downloaded=s});
-globalThis.switchAccount=()=>{actor={id:b,verified:true};mount.refresh();};
+globalThis.switchAccount=()=>{actor={id:b,verified:true,sessionKey:'session-b'};mount.refresh();};
+globalThis.relogin=()=>{actor={id:a,verified:true,sessionKey:'session-2'};mount.refresh();};
 globalThis.allowDiscard=()=>{allow=true;};globalThis.denyWrite=()=>{denied=true;};
 globalThis.hold=()=>{holdRead=true;};globalThis.release=()=>{resolveRead?.();};
 globalThis.ready=true;
@@ -66,6 +68,9 @@ try{
  for(const width of [320,390,1280]){await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});await wait('innerWidth==='+width);assert.ok(await ev('document.documentElement.scrollWidth<=innerWidth+1'),'workspace overflow '+width);}
  await input(0,'Rascunho não salvo');await ev('denyWrite()');await click('Salvar na conta');await wait('document.querySelector("#app").innerText.includes("Seus arquivos continuam acessíveis.")');
  assert.equal(await ev('document.querySelector("#app input").value'),'Rascunho não salvo');
+ await ev('relogin()');
+ assert.equal(await ev('document.querySelector("#app input").value'),'');
+ assert.equal(await ev('document.querySelector("#app").innerText.includes("Seus arquivos continuam acessíveis.")'),false);
  await ev('switchAccount()');assert.equal(await ev('document.querySelector("#app input").value'),'');assert.equal(await ev('document.querySelector("#app").innerText.includes("Projeto <privado>")'),false);
  await click('Atualizar projetos');await wait('globalThis.calls.some(x=>x.owner.endsWith("002")&&x.body.action==="list")');
  assert.equal(await ev('document.querySelector("#app input").value'),'');
