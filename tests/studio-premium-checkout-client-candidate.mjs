@@ -67,3 +67,43 @@ console.log('STUDIO_PREMIUM_CHECKOUT_CLIENT_OK: explicit confirmation, single is
  transport.dispose();assert.equal(transport.currentAccount(),null);
  issuance.dispose();
  console.log('STUDIO_PREMIUM_CHECKOUT_TRANSPORT_OK: closed default, recovery-only, fixed order, pre-send guard and explicit issuance opt-in');
+
+
+ // Candidate server catalog/intent: only a trusted approved offer, explicit
+ // consent and the owner from Auth. The fixture cannot reach a PSP.
+ {
+ const {createStudioPremiumCatalogHandler}=await import('../supabase/functions/_shared/studio-premium-catalog-api-candidate-v1.mjs');
+ const approved={id:'10000000-0000-4000-8000-000000000004',product_key:'studio_extra_projects',policy_version:'fixture-v1',terms_version:'fixture-terms',price_cents:1990,duration_days:30};
+ const requestId='10000000-0000-4000-8000-000000000005';
+ let row=null,invocations=[];
+ const options={authenticate:async token=>token==='a'?{id:a,is_anonymous:false,email:'owner@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z'}:null,quota:async owner=>assert.equal(owner,a),loadApprovedOffer:async()=>row,createIntent:async args=>{invocations.push(args);return orderId;}};
+ const post=async(handler,body,token='a',origin='https://tamao.com.br')=>{
+  const res=await handler(new Request('https://fixture.invalid/catalog',{method:'POST',headers:{Authorization:'Bearer '+token,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}));
+  assert.equal(res.headers.get('cache-control'),'private, no-store');
+  return {status:res.status,data:await res.json()};
+ };
+ const closed=createStudioPremiumCatalogHandler(options);
+ assert.equal((await post(closed,{action:'catalog'})).status,503);
+ const reader=createStudioPremiumCatalogHandler({...options,enabled:true});
+ assert.deepEqual((await post(reader,{action:'catalog'})).data,{source:'studio_premium_catalog_candidate_v1',offer:null,intentAvailable:false});
+ row=approved;
+ const catalog=(await post(reader,{action:'catalog'})).data;
+ assert.deepEqual(catalog,{source:'studio_premium_catalog_candidate_v1',offer:{id:approved.id,productKey:'studio_extra_projects',policyVersion:'fixture-v1',termsVersion:'fixture-terms',grossCents:1990,durationDays:30,currency:'BRL'},intentAvailable:false});
+ const intent={action:'intent',offerId:approved.id,policyVersion:approved.policy_version,termsVersion:approved.terms_version,requestId,termsAccepted:true};
+ assert.equal((await post(reader,intent)).status,503);
+ const writer=createStudioPremiumCatalogHandler({...options,enabled:true,intentEnabled:true});
+ assert.equal((await post(writer,intent,'bad')).status,401);
+ assert.equal((await post(writer,intent,'a','https://evil.invalid')).status,403);
+ assert.equal((await post(writer,{...intent,ownerId:b})).status,400);
+ assert.equal((await post(writer,{...intent,priceCents:1})).status,400);
+ assert.equal((await post(writer,{...intent,termsAccepted:false})).status,400);
+ assert.equal((await post(writer,{...intent,termsVersion:'old'})).status,409);
+ row={...approved,product_key:'studio_page_insights'};
+ assert.equal((await post(writer,{action:'catalog'})).status,503);
+ assert.equal(invocations.length,0);
+ row=approved;
+ assert.equal((await post(writer,{action:'catalog'})).data.intentAvailable,true);
+ for(let i=0;i<2;i++)assert.deepEqual((await post(writer,intent)).data,{source:'studio_premium_catalog_candidate_v1',state:'intent_created',orderId});
+ assert.deepEqual(invocations,[{p_owner:a,p_key:requestId,p_offer:approved.id,p_terms:approved.terms_version},{p_owner:a,p_key:requestId,p_offer:approved.id,p_terms:approved.terms_version}]);
+ console.log('STUDIO_PREMIUM_CATALOG_INTENT_OK: closed default, approved offer only, authenticated ownership, explicit versioned consent, exact replay arguments, no Pix or entitlement');
+ }
