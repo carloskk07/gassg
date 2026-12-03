@@ -241,9 +241,9 @@ export function mountStudioAccountWorkspace(root,{currentAccount,invoke,invokePu
  const backup=button('Baixar projeto editável',()=>{if(!session()||!loaded)return;try{const d=validateDocument(draft),url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='projeto-tamao.json';root.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch{setStatus('Complete a criação antes de baixar.');}});
  title.input.addEventListener('input',()=>{draft.title=title.input.value;change();});subtitle.input.addEventListener('input',()=>{draft.subtitle=subtitle.input.value;change();});
  address.input.addEventListener('input',()=>{slug=address.input.value;change();});theme.addEventListener('change',()=>{draft.theme=theme.value;change();});
- controls.append(open,save,retry,backup,importButton,importInput,remove);
+ controls.append(open,save,retry,backup,importButton,remove);
  editor.append(modelPanel,title.wrap,subtitle.wrap,address.wrap,themeLabel,blocks,addText,addLink);
- workspace.append(editor,preview);root.replaceChildren(summary,controls,status,workspace,publicationPanel);
+ workspace.append(editor,preview);root.replaceChildren(summary,controls,status,workspace,publicationPanel,importInput);
  session();hydrate();
  return Object.freeze({sync:session,hasUnsaved:()=>dirty||importing||c.getState().hasRetry||c.getState().busy,dispose(){disposed=true;serial++;importEpoch++;importing=false;c.reset();draft=empty();slug='';root.replaceChildren();}});
 }
