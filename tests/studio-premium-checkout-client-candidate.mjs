@@ -107,3 +107,41 @@ console.log('STUDIO_PREMIUM_CHECKOUT_CLIENT_OK: explicit confirmation, single is
  assert.deepEqual(invocations,[{p_owner:a,p_key:requestId,p_offer:approved.id,p_terms:approved.terms_version},{p_owner:a,p_key:requestId,p_offer:approved.id,p_terms:approved.terms_version}]);
  console.log('STUDIO_PREMIUM_CATALOG_INTENT_OK: closed default, approved offer only, authenticated ownership, explicit versioned consent, exact replay arguments, no Pix or entitlement');
  }
+
+
+ {
+ const {createStudioPremiumCatalogClient}=await import('../scripts/studio-premium-catalog-client-v1.mjs');
+ const offer={id:'10000000-0000-4000-8000-000000000004',productKey:'studio_extra_projects',policyVersion:'fixture-v1',termsVersion:'fixture-terms',grossCents:1990,durationDays:30,currency:'BRL'};
+ const source='studio_premium_catalog_candidate_v1',key='10000000-0000-4000-8000-000000000005';
+ let login={id:a,verified:true,sessionKey:'1'},mode='normal',release,requests=[],keys=0;
+ const deps={currentAccount:()=>login,requestId:()=>{keys++;return key;},invoke:async(body,owner,options)=>{
+  assert.equal(options.sessionGuard(),true);requests.push([body,owner]);
+  if(mode==='delay')await new Promise(ok=>release=ok);
+  if(body.action==='catalog')return {source,offer:mode==='empty'?null:mode==='invalid'?{...offer,grossCents:-1}:offer,intentAvailable:mode!=='empty'};
+  if(mode==='changed')throw Object.assign(Error('changed'),{code:'OFFER_CHANGED'});
+  if(mode==='lost')throw Error('lost acknowledgement');
+  return {source,state:'intent_created',orderId};
+ }};
+ const off=createStudioPremiumCatalogClient(deps);await assert.rejects(off.load(),{code:'LOGIN_REQUIRED'});assert.equal(requests.length,0);
+ const client=createStudioPremiumCatalogClient({...deps,enabled:true});
+ mode='empty';await client.load();assert.equal(client.getState().state,'empty');
+ mode='invalid';await assert.rejects(client.load(),{code:'UNAVAILABLE'});assert.equal(client.getState().offer,null);
+ mode='normal';await client.load();assert.deepEqual(client.getState().offer,offer);
+ await assert.rejects(client.begin({displayedOffer:offer}),{code:'CONFIRM_REQUIRED'});
+ await assert.rejects(client.begin({displayedOffer:{...offer,grossCents:1},termsAccepted:true}),{code:'OFFER_CHANGED'});
+ assert.equal(keys,0);
+ mode='lost';await assert.rejects(client.begin({displayedOffer:offer,termsAccepted:true}));assert.equal(client.getState().hasRetry,true);
+ await assert.rejects(client.load(),{code:'RECOVER_ONLY'});
+ await assert.rejects(client.begin({displayedOffer:offer,termsAccepted:true}),{code:'RECOVER_ONLY'});
+ const original=requests.at(-1);mode='normal';await client.retry();assert.deepEqual(requests.at(-1),original);assert.equal(keys,1);
+ assert.equal(client.getState().orderId,orderId);assert.equal(client.getState().intentAvailable,false);
+ await assert.rejects(client.begin({displayedOffer:offer,termsAccepted:true}),{code:'RECOVER_ONLY'});
+ login={...login,sessionKey:'2'};assert.equal(client.getState().orderId,null);await client.load();
+ mode='changed';await assert.rejects(client.begin({displayedOffer:offer,termsAccepted:true}),{code:'OFFER_CHANGED'});
+ assert.equal(client.getState().hasRetry,false);assert.equal(client.getState().offer,null);
+ mode='normal';await client.load();mode='delay';const old=client.begin({displayedOffer:offer,termsAccepted:true});
+ login={...login,sessionKey:'3'};assert.equal(client.getState().hasRetry,false);release();await assert.rejects(old,{code:'ACCOUNT_CHANGED'});
+ assert.equal(client.getState().orderId,null);assert.equal(client.getState().offer,null);
+ client.dispose();await assert.rejects(client.load(),{code:'LOGIN_REQUIRED'});
+ console.log('STUDIO_PREMIUM_CATALOG_CLIENT_OK: exact displayed offer, explicit consent, identical retry, no duplicate intent, changed offer and stale session');
+ }
