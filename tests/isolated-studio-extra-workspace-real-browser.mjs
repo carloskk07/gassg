@@ -24,6 +24,7 @@ const invoke=async(body,owner,options)=>{
  return data;
 };
 const mount=mountExtraWorkspace(document.querySelector('#app'),{currentAccount:()=>({id:actor.id,verified:true,sessionKey:String(sessionGeneration)}),invoke,requestId:()=>crypto.randomUUID(),enabled:true,confirmAction:()=>true,downloadHtml:s=>globalThis.downloaded=s});
+globalThis.reloginSameAccount=()=>{sessionGeneration++;mount.refresh();};
 globalThis.switchAccount=()=>{actor=accounts[1];sessionGeneration++;mount.refresh();};
 globalThis.ready=true;
 </script></html>`;
@@ -85,6 +86,16 @@ try{
  assert.equal(await ev('document.querySelector("#app input").value'),oldTitle);
  await click('Exportar HTML');
  assert.ok((await ev('downloaded')).includes('<title>'+oldTitle+'</title>'));
+ // Simulate a new session generation for the same disposable Auth identity.
+ // The previous document must disappear before any new authorized read.
+ await ev('reloginSameAccount()');
+ assert.equal(await ev('document.querySelector("#app input").value'),'');
+ assert.equal(await ev('document.querySelectorAll("#app .studio-model-option").length'),0);
+ await click('Atualizar projetos');
+ await wait('document.querySelector("#app").innerText.includes("Versão 2")');
+ await ev('('+open+').click()');
+ await wait('document.querySelector("#app").innerText.includes("Versão 2 salva.")');
+ assert.equal(await ev('document.querySelector("#app input").value'),oldTitle);
  await ev('switchAccount()');assert.equal(await ev('document.querySelector("#app input").value'),'');
  await click('Atualizar projetos');await wait('!document.querySelector("#app").innerText.includes("Processando")');
  assert.equal(await ev('document.querySelectorAll("#app .studio-model-option").length'),0);
