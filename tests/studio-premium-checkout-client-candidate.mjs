@@ -145,3 +145,22 @@ console.log('STUDIO_PREMIUM_CHECKOUT_CLIENT_OK: explicit confirmation, single is
  client.dispose();await assert.rejects(client.load(),{code:'LOGIN_REQUIRED'});
  console.log('STUDIO_PREMIUM_CATALOG_CLIENT_OK: exact displayed offer, explicit consent, identical retry, no duplicate intent, changed offer and stale session');
  }
+
+
+ {
+ const {createStudioPremiumCatalogHandler}=await import('../supabase/functions/_shared/studio-premium-catalog-api-candidate-v1.mjs');
+ const rows=Array.from({length:11},(_,i)=>({id:'10000000-0000-4000-8000-'+String(20-i).padStart(12,'0'),createdAt:'2026-01-01T00:00:00.123'+String(999-i).padStart(3,'0')+'Z',productKey:'studio_extra_projects',grossCents:1990,durationDays:30,state:'awaiting_payment',ownerId:a}));
+ let result=rows,readCount=0;
+ const deps={enabled:true,authenticate:async()=>({id:a,is_anonymous:false,email:'owner@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z'}),quota:async()=>{},loadHistory:async(owner,cursor,limit)=>{assert.equal(owner,a);assert.equal(limit,11);readCount++;return result;}};
+ const send=async(handler,body)=>{const res=await handler(new Request('https://fixture.invalid/catalog',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json'},body:JSON.stringify(body)}));return {status:res.status,data:await res.json()};};
+ const closed=createStudioPremiumCatalogHandler(deps),reader=createStudioPremiumCatalogHandler({...deps,historyEnabled:true});
+ assert.equal((await send(closed,{action:'history',cursor:null})).status,503);assert.equal(readCount,0);
+ const first=await send(reader,{action:'history',cursor:null});assert.equal(first.status,200);assert.equal(first.data.orders.length,10);
+ assert.equal(first.data.nextCursor.createdAt,rows[9].createdAt);assert.equal(first.data.nextCursor.id,rows[9].id);
+ assert.ok(first.data.orders.every(r=>!Object.hasOwn(r,'ownerId')));
+ result=[rows[10]];const next=await send(reader,{action:'history',cursor:first.data.nextCursor});assert.equal(next.status,200);assert.equal(next.data.orders.length,1);assert.equal(next.data.nextCursor,null);
+ result=[rows[9]];assert.equal((await send(reader,{action:'history',cursor:first.data.nextCursor})).status,503);
+ result=[rows[0],rows[0]];assert.equal((await send(reader,{action:'history',cursor:null})).status,503);
+ result=[{...rows[0],state:'paid'}];assert.equal((await send(reader,{action:'history',cursor:null})).status,503);
+ console.log('STUDIO_PREMIUM_HISTORY_PAGE_OK: separate gate, bounded pages, exact microsecond cursor, no internal owner fields or invalid states');
+ }
