@@ -61,7 +61,7 @@ let html=ctx.board(rows);
 assert.match(html,/Fila de solicitações dos clientes/);
 assert.match(html,/Total não confirmado/);
 assert.match(html,/3 atendimento\(s\) exibido\(s\)/);
-assert.doesNotMatch(html,/status-pill online/);
+assert.match(html,/status-pill risk">Total não confirmado/);
 assert.match(ctx.board(undefined),/Aguardam análise<\/small><strong>—/);
 ctx.adminRuntime.data={supportCasesPendingTotal:3};
 assert.match(ctx.board(rows),/3 pendente\(s\)/);
