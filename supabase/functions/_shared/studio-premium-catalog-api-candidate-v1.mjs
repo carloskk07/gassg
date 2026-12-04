@@ -68,6 +68,7 @@ export function createStudioPremiumCatalogHandler({enabled=false,intentEnabled=f
    if(!uuid(id))throw Error('INVALID_ORDER');
    return reply({source,state:'intent_created',orderId:id});
   }catch(e){
+   if(e instanceof DomainError&&e.code==='ORDER_EXISTS'&&e.status===409)return reply({error:'ORDER_EXISTS'},409);
    if(e instanceof DomainError&&[400,413,429].includes(e.status))return reply({error:e.status===429?'TOO_MANY_REQUESTS':'INVALID_REQUEST'},e.status);
    return reply({error:'UNAVAILABLE'},503);
   }
