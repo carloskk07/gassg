@@ -9,7 +9,7 @@ assert.equal(process.env.CI,'true');
 const chrome=execFileSync('bash',['-c','command -v google-chrome || command -v chromium || command -v chromium-browser'],{encoding:'utf8'}).trim();
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'studio-extra-chrome-'));
 const html="<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Checkout CI</title><style>*{box-sizing:border-box}body{font:16px system-ui;margin:12px}button,textarea{font:inherit;max-width:100%;min-height:42px}button{white-space:normal;margin:4px}.card{border:1px solid #aaa;border-radius:14px}[hidden]{display:none!important}</style><main id=\"app\"></main><script type=\"module\">\nimport {mountPremiumCheckout} from '/scripts/studio-premium-checkout-ui-candidate.mjs';\nconst a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002',orderId='10000000-0000-4000-8000-000000000003';\nlet actor={id:a,verified:true,sessionKey:'generation-1'},allow=false,mode='normal',release;\nglobalThis.calls=[];globalThis.copied='';\nconst tlv=(tag,v)=>tag+String(v.length).padStart(2,'0')+v;\nconst raw='000201010212'+tlv('26',tlv('00','br.gov.bcb.pix')+tlv('25','pix.example.invalid/fixture'))+'520400005303986540519.905802BR'+tlv('59','FIXTURE')+tlv('60','SAO GABRIEL')+'6304';\nlet crc=65535;for(const byte of new TextEncoder().encode(raw)){crc^=byte<<8;for(let j=0;j<8;j++)crc=((crc<<1)^((crc&32768)?4129:0))&65535;}\nconst code=raw+crc.toString(16).toUpperCase().padStart(4,'0');globalThis.fixtureCode=code;\nconst reply=(state,extra={})=>({source:'studio_premium_checkout_candidate_v1',state,...extra});\nconst invoke=async(body,owner,options)=>{if(!options.sessionGuard())throw Error('stale session');calls.push({body,owner});if(mode==='delay')await new Promise(ok=>release=ok);if(mode==='paid')return reply('not_payable');if(['payment_confirmed','access_active','access_expired','held','reversed'].includes(mode))return reply(mode);if(mode==='expired')return reply('payable',{pix:{copyPaste:code,expiresAt:new Date(Date.now()-1000).toISOString(),grossCents:1990}});return body.action==='request'?reply('recover'):reply('payable',{pix:{copyPaste:code,expiresAt:new Date(Date.now()+60000).toISOString(),grossCents:1990}});};\nconst checkoutOptions={enabled:true,currentAccount:()=>actor,orderId,invoke,confirmAction:()=>allow,copyText:async v=>{globalThis.copied=v;}};\nconst recovery=mountPremiumCheckout(document.querySelector('#app'),checkoutOptions);\nif(![...document.querySelectorAll('#app button')].find(b=>b.textContent==='Gerar Pix')?.hidden)throw Error('Recovery mode exposed issuance');\nrecovery.dispose();\nconst mount=mountPremiumCheckout(document.querySelector('#app'),{...checkoutOptions,issuanceEnabled:true});\nglobalThis.approve=()=>{allow=true;};globalThis.setMode=v=>{mode=v;};globalThis.release=()=>release?.();globalThis.relogin=()=>{actor={id:a,verified:true,sessionKey:'generation-2'};mount.refresh();};globalThis.switchAccount=()=>{actor={id:b,verified:true,sessionKey:'generation-b'};mount.refresh();};globalThis.dispose=()=>mount.dispose();globalThis.ready=true;\n</script></html>";
-const allowed=new Set(['studio-premium-checkout-ui-candidate.mjs','studio-premium-checkout-client-candidate.mjs','studio-premium-admin-ui-candidate.mjs','studio-premium-catalog-ui-v1.mjs','studio-premium-catalog-client-v1.mjs','studio-premium-checkout-transport-v1.mjs','studio-premium-commercial-journey-v1.mjs']);
+const allowed=new Set(['studio-premium-checkout-ui-candidate.mjs','studio-premium-checkout-client-candidate.mjs','studio-premium-admin-ui-candidate.mjs','studio-premium-catalog-ui-v1.mjs','studio-premium-catalog-client-v1.mjs','studio-premium-checkout-transport-v1.mjs','studio-premium-commercial-journey-v1.mjs','studio-premium-history-ui-v1.mjs']);
 const sharedAllowed=new Set(['studio-premium-admin-api-candidate-v1.mjs','domain.js']);
 const server=createServer((req,res)=>{
  if(req.method!=='GET'){res.writeHead(405);return res.end();}
@@ -122,6 +122,53 @@ try{
  assert.equal(await ev('document.querySelector("#app").children.length'),0);
  await ev('journeyDispose()');
  console.log('STUDIO_PREMIUM_COMMERCIAL_JOURNEY_OK: explicit order to recovery, no issuance, one checkout and revoked session disposal');
+ await ev(`(async()=>{
+ const {mountStudioCommercialJourney}=await import('/scripts/studio-premium-commercial-journey-v1.mjs');
+ const root=document.querySelector('#app'),id='10000000-0000-4000-8000-000000000001';
+ let actor={id,verified:true,sessionKey:'fresh-login'},mode='normal',release;
+ const items=Array.from({length:11},(_,i)=>({id:'10000000-0000-4000-8000-'+String(30-i).padStart(12,'0'),createdAt:'2026-01-01T00:00:00.123'+String(999-i).padStart(3,'0')+'Z',productKey:'studio_extra_projects',grossCents:1990,durationDays:30,currency:'BRL',state:i===0?'reversed':'awaiting_payment'}));
+ globalThis.historyCalls=[];globalThis.historyItems=items;
+ const deps={enabled:true,historyEnabled:true,available:()=>true,currentAccount:()=>actor,liveInvoke:async(name,body,options)=>{
+ if(!options.sessionGuard())throw Error('stale');historyCalls.push({name,body});
+ if(name==='studio-premium-catalog'&&body.action==='history'){
+  if(mode==='fail')throw Error('offline');
+  if(mode==='empty')return {source:'studio_premium_catalog_candidate_v1',orders:[],nextCursor:null};
+  const last=items[9];return {source:'studio_premium_catalog_candidate_v1',orders:body.cursor?[items[10]]:items.slice(0,10),nextCursor:body.cursor?null:{id:last.id,createdAt:last.createdAt}};
+ }
+ if(name==='studio-premium-checkout'&&body.action==='recover'){if(mode==='delay')await new Promise(ok=>release=ok);return {source:'studio_premium_checkout_candidate_v1',state:'payment_confirmed'};}
+ throw Error('unexpected operation');
+ }};
+ let view=mountStudioCommercialJourney(root,deps);
+ globalThis.historyMode=v=>{mode=v;};globalThis.historyRelease=()=>release?.();
+ globalThis.historyRelogin=()=>{actor={...actor,sessionKey:'another-login'};view.refresh();};
+ globalThis.historyRemount=()=>{view=mountStudioCommercialJourney(root,deps);};
+ globalThis.historyDispose=()=>view.dispose();
+ })()`);
+ assert.equal(await ev('historyCalls.length'),0);
+ await ev('historyMode("empty")');await click('Consultar meus pedidos');await wait('document.querySelector("#app").innerText.includes("Nenhum pedido encontrado.")');
+ await ev('historyMode("fail")');await click('Consultar meus pedidos');await wait('document.querySelector("#app").innerText.includes("Histórico indisponível")');
+ assert.equal(await ev('document.querySelectorAll(".studio-premium-history article").length'),0);
+ await ev('historyMode("normal")');await click('Consultar meus pedidos');await wait('document.querySelectorAll(".studio-premium-history article").length===10');
+ assert.ok(await ev('document.querySelector(".studio-premium-history").innerText.includes("Pagamento estornado")'));
+ for(const width of [320,390,1280]){await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});await wait('innerWidth==='+width);assert.ok(await ev('document.documentElement.scrollWidth<=innerWidth+1'),'history overflow '+width);}
+ await click('Próximos pedidos');await wait('document.querySelector(".studio-premium-history").innerText.includes("Página 2")');
+ assert.deepEqual(await ev('historyCalls.at(-1).body.cursor'),await ev('({id:historyItems[9].id,createdAt:historyItems[9].createdAt})'));
+ await click('Consultar pedido');await wait('document.querySelectorAll(".studio-premium-checkout").length===1');
+ assert.equal(await ev('('+find('Gerar Pix')+').hidden'),true);
+ await ev('historyMode("delay")');await click('Consultar cobrança');await wait('historyCalls.at(-1).body.action==="recover"');
+ assert.equal(await ev('historyCalls.at(-1).body.orderId'),await ev('historyItems[10].id'));
+ await ev('historyMode("normal")');await click('Consultar meus pedidos');await wait('document.querySelectorAll(".studio-premium-history article").length===10');
+ await click('Consultar pedido');await wait('document.querySelectorAll(".studio-premium-checkout").length===1');
+ await ev('historyRelease()');await sleep(200);
+ assert.equal(await ev('document.querySelector(".studio-premium-checkout").innerText.includes("Aguardando liberação")'),false);
+ await click('Consultar cobrança');await wait('document.querySelector(".studio-premium-checkout").innerText.includes("Aguardando liberação")');
+ assert.equal(await ev('historyCalls.at(-1).body.orderId'),await ev('historyItems[0].id'));
+ await ev('historyRelogin()');assert.equal(await ev('document.querySelector("#app").children.length'),0);
+ await ev('historyRemount()');await click('Consultar meus pedidos');await wait('document.querySelectorAll(".studio-premium-history article").length===10');
+ await click('Consultar pedido');await click('Consultar cobrança');await wait('document.querySelector(".studio-premium-checkout").innerText.includes("Aguardando liberação")');
+ assert.equal(await ev('historyCalls.some(x=>x.body.action==="request"||x.body.action==="intent")'),false);
+ await ev('historyDispose()');assert.equal(await ev('document.querySelector("#app").children.length'),0);
+ console.log('STUDIO_PREMIUM_HISTORY_BROWSER_OK: empty/error, microsecond cursor, responsive widths, fixed-order recovery, stale checkout disposal and fresh login');
 
  await ev(`(async()=>{
  const {mountStudioPremiumAdmin}=await import('/scripts/studio-premium-admin-ui-candidate.mjs');
