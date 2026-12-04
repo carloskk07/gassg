@@ -7,6 +7,18 @@ Mandato #1283. Pacote fechado, sem oferta comercial e sem novo cron. Código hom
 - SHA-256: 54d61ad37e20c5fcc01bbe2c994144e8c864fafb7ad39a00eccaadec55b18fdf. Reconstrução da main conferida byte a byte pelo hash. Original: run 46446264396, artifact 15392270932.
 - Audit 46446264176; visual 46446264177; integração isolada 46446264396: todos SUCCESS.
 - 18 tabelas RLS, 29 RPCs de serviço, controles fechados, nenhum registro comercial; não confundir com saldo disponível.
+## Estado hospedado confirmado em 04/12/2026
+O baseline histórico já consta no histórico hospedado como `20261130152515 studio_premium_release_v1`. A consulta somente leitura confirmou 18 tabelas RLS, controles comerciais fechados, zero pedidos/ofertas/recibos/concessões/realizações/projetos extras e ausência do schema privado de intenções. Portanto NÃO reaplicar o baseline nem o pacote integral atualizado.
+
+## Candidato incremental preservado
+- PR #1402, integrada em `7369259b9e782519e18d5099b170e5396c207c8d`; CI #47332373050 tentativa 1, commit testado `56a5348084b52eb873469be2ce2db6b3f044b6d8`.
+- Arquivo permanente: `scripts/releases/20261204121906_studio_premium_intent_upgrade_v1.sql`, fora de migrations.
+- SHA-256 SQL: `a92338b97af0c6644c6f03527450863457f038d5173cbe3977681c419222ea69`.
+- Artefato original 15840045641, ZIP SHA-256 `75ce9fc587f079f5e5dbe0aaf3622817654eb0ea4415c4c425bdfe9b25bc69ff`. ZIP conferido; arquivo e três evidências preservados byte a byte (Git blob SHA correspondente); cinco fontes idênticas entre commit testado e merge #1402.
+- Evidência em `scripts/releases/studio-premium-intent-upgrade-evidence/`: manifesto e checksums originais. Não editar estes arquivos históricos. Instalação e ativação permanecem não autorizadas.
+- Homologação: preflight fechado, locks NOWAIT, 18 tabelas RLS, 29 RPCs de serviço, bloqueio de escritor legado, teste de realização e rejeição de gate aberto/schema parcial; rollback integral.
+- Para futura instalação incremental: revalidar baseline, estado atual e backup/restore recentes; executar o SQL exato em uma única transação somente após aprovação específica. Nenhuma criação de ofertas, flags ou transações. A prova isolada não equivale a instalação hospedada.
+
 ## Evidência de candidato atualizado
 O gerador `scripts/generate-studio-premium-release-package.sh` produz o artefato `studio-premium-release-package-candidate` somente após testar o SQL exato em PostgreSQL descartável e reverter a transação. `manifest.json` identifica o commit realmente testado, workflow/run/attempt, nome e SHA-256 do SQL, escopo de teste e autorização de instalação/ativação explicitamente falsa. `SHA256SUMS` verifica a cópia do pacote; `SOURCE-SHA256SUMS` vincula os 16 módulos em ordem. Não confundir SHA de merge sintético da PR com o head ou a main. Antes de qualquer instalação futura, exigir prova de equivalência ao commit aprovado e conservar os bytes e evidências fora de artefatos temporários. O manifesto não é uma autorização de instalação.
 
