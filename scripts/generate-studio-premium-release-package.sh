@@ -15,6 +15,8 @@ trap 'rm -f "$file"' EXIT
  printf '%s\n' '-- PREPARATION ONLY: not approved for hosted installation or activation.'
  cat scripts/studio-premium-ledger-candidate.sql
  printf '\n'
+ cat scripts/studio-premium-guarded-intent-candidate.sql
+ printf '\n'
  cat scripts/studio-premium-receipt-bridge-candidate.sql
  printf '\n'
  cat scripts/studio-extra-projects-candidate.sql
