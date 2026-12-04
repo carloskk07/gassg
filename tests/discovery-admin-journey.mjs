@@ -90,7 +90,7 @@ assert.match(html,/Denúncias abertas<\/span><strong>—/);
 assert.match(html,/Fila ainda não confirmada/);
 assert.match(html,/<details class="card flat"><summary>Diagnóstico técnico e infraestrutura/);
 await ctx.adminDiscoveryLoad();
-assert.equal(rendered,1);
+assert.equal(rendered,2,'render loading immediately, then confirmed snapshot');
 html=ctx.adminDiscoveryView();
 assert.match(html,/&lt;script&gt;/);
 assert.doesNotMatch(html,/<script>alert/);
@@ -207,6 +207,18 @@ role='superadmin';
 let releaseQueue;
 holdQueue=new Promise(resolve=>{releaseQueue=resolve});
 const oldQueue=ctx.adminDiscoveryLoad();
+const loadingHtml=ctx.adminDiscoveryView();
+assert.match(loadingHtml,/Decisões indisponíveis até a confirmação da fila/);
+assert.match(loadingHtml,/Denúncias abertas<\/span><strong>—/);
+assert.doesNotMatch(loadingHtml,/Conferir comprovantes privados|Confirmar modalidade marcada|Bagé \/ RS|link temporário/);
+const beforeLoadingActions=requested.length,beforeLoadingDocs=documentReads;
+await ctx.adminDiscoveryDocuments(validId);
+await ctx.adminDiscoverySetCity(true);
+await ctx.adminDiscoveryDecision(validId,'published');
+await ctx.adminDiscoveryChangeLive(pausedId,'published');
+await ctx.adminDiscoveryReviewReport(17,'resolved');
+assert.equal(requested.length,beforeLoadingActions,'loading snapshot must block all mutations');
+assert.equal(documentReads,beforeLoadingDocs,'loading snapshot must block old private document read');
 ctx.adminDiscoveryForget();
 holdQueue=null;
 await ctx.adminDiscoveryLoad();
@@ -230,10 +242,28 @@ assert.match(ctx.adminDiscoveryView(),/link temporário/);
 failMatrix=true;
 await ctx.adminDiscoveryLoad();
 assert.match(ctx.adminDiscoveryView(),/Não foi possível consultar a fila/);
-assert.doesNotMatch(ctx.adminDiscoveryView(),/link temporário|Bagé \/ RS/);
+assert.doesNotMatch(ctx.adminDiscoveryView(),/link temporário|Bagé \/ RS|Confirmar modalidade marcada/);
+const failedCalls=requested.length;
+await ctx.adminDiscoverySetCity(true);
+assert.equal(requested.length,failedCalls,'failed snapshot must not authorize a city action');
 failMatrix=false;
 await ctx.adminDiscoveryLoad();
 assert.match(ctx.adminDiscoveryView(),/Bagé \/ RS/);
+reports.push(
+ {id:31,listing_id:validId,vertical:'professionals',title:'Informação a revisar',listing_status:'published',reason:'incorrect_information',details:'',status:'open'},
+ {id:32,listing_id:pausedId,vertical:'stays',title:'Segurança em anúncio pausado',listing_status:'paused',reason:'unsafe_content',details:'',status:'open'},
+ {id:33,listing_id:validId,vertical:'professionals',title:'Segurança em anúncio publicado',listing_status:'published',reason:'unsafe_content',details:'',status:'open'},
+ {id:34,listing_id:validId,vertical:'professionals',title:'Fraude em anúncio publicado',listing_status:'published',reason:'suspected_fraud',details:'',status:'open'}
+);
+await ctx.adminDiscoveryLoad();
+const triage=ctx.adminDiscoveryView();
+assert.match(triage,/Denúncias abertas<\/span><strong>4/);
+assert.match(triage,/2 denúncia\(s\) prioritária\(s\) entre os registros consultados/);
+assert.equal((triage.match(/Prioridade de análise/g)||[]).length,2);
+assert.ok(triage.indexOf('Segurança em anúncio publicado')<triage.indexOf('Fraude em anúncio publicado'));
+assert.ok(triage.indexOf('Fraude em anúncio publicado')<triage.indexOf('Segurança em anúncio pausado'));
+assert.ok(triage.indexOf('Segurança em anúncio pausado')<triage.indexOf('Informação a revisar'));
+assert.deepEqual(reports.map(x=>x.id),[31,32,33,34],'display priority must not mutate original queue');
 ctx.adminDiscoveryForget();
 assert.match(ctx.adminDiscoveryView(),/Fila ainda não confirmada/);
 assert.doesNotMatch(ctx.adminDiscoveryView(),/link temporário|Bagé \/ RS/);
