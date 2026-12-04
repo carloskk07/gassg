@@ -46,7 +46,7 @@ console.log('STUDIO_OFFICIAL_EDGE_CLOSED_OK: actual hosted entrypoints, no schem
 const doc={version:1,theme:'forest',title:'Projeto privado CI',subtitle:'',blocks:[]};
 const edge=(actor,body,origin='https://tamao.com.br')=>http('/functions/v1/studio-extra-candidate',{token:actor?.token,body,origin});
 assert.equal(sql("select to_regclass('public.studio_extra_projects_candidate_v1') is null"),'t');
-psql(['--single-transaction','-f','scripts/studio-premium-ledger-candidate.sql','-f','scripts/studio-premium-receipt-bridge-candidate.sql','-f','scripts/studio-extra-projects-candidate.sql']);
+psql(['--single-transaction','-f','scripts/studio-premium-ledger-candidate.sql','-f','scripts/studio-premium-guarded-intent-candidate.sql','-f','scripts/studio-premium-receipt-bridge-candidate.sql','-f','scripts/studio-extra-projects-candidate.sql']);
 sql("notify pgrst, 'reload schema'");
 const a=await actor(),b=await actor();
 let ready=false;
@@ -92,7 +92,16 @@ sql("insert into public.studio_premium_offers_candidate_v1(id,product_key,policy
  assert.equal((await catalog(a,intent)).status,503);
  assert.equal(sql("select count(*) from public.studio_premium_orders_candidate_v1"),'0');
  sql("update public.studio_premium_controls_candidate_v1 set checkout_enabled=true");
- const concurrent=await Promise.all([catalog(a,intent),catalog(a,intent)]);
+ const aFresh=await a.relogin();
+ const alternate={...intent,requestId:randomUUID()};
+ const raceIntent=await Promise.all([catalog(a,intent),catalog(aFresh,alternate)]);
+ assert.deepEqual(raceIntent.map(r=>r.status).sort((x,y)=>x-y),[200,409]);
+ const rejected=raceIntent.find(r=>r.status===409);assert.deepEqual(rejected.data,{error:'ORDER_EXISTS'});
+ if(raceIntent[1].status===200)intent.requestId=alternate.requestId;
+ const concurrent=await Promise.all([catalog(a,intent),catalog(aFresh,intent)]);
+ assert.equal(sql("select count(*) from public.studio_premium_orders_candidate_v1"),'1');
+ assert.deepEqual((await catalog(aFresh,{...intent,requestId:randomUUID()})).data,{error:'ORDER_EXISTS'});
+ console.log('STUDIO_PREMIUM_CROSS_DEVICE_INTENT_OK: distinct real sessions and keys, one order, exact replay and explicit history recovery');
  for(const r of concurrent){assert.equal(r.status,200);assert.equal(r.data.state,'intent_created');assert.equal(r.cache,'private, no-store');}
  assert.deepEqual(concurrent[0].data,concurrent[1].data);
  const checkoutOrder=concurrent[0].data.orderId;
@@ -197,7 +206,6 @@ const unauthorizedWrite=await http('/rest/v1/rpc/studio_extra_write_candidate_v1
 assert.ok([401,403,404].includes(unauthorizedWrite.status),'direct browser write RPC denied');
 assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
 const {testExtraRealBrowser}=await import('./isolated-studio-extra-workspace-real-browser.mjs');
-const aFresh=await a.relogin();
 await testExtraRealBrowser({base,anon,a,b,aFresh,id,order,checkoutOrder,liveOrder,revoke:async()=>{assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'b'.repeat(64),p_status:'refunded',p_reversed:1990}),'revoked');}});
 assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'c'.repeat(64)}),'revoked');
 const reversedStatus=await checkoutEdge(a,{action:'recover',orderId:order});assert.deepEqual(reversedStatus.data,{source:'studio_premium_checkout_candidate_v1',state:'reversed'});
