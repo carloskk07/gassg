@@ -31,6 +31,7 @@ function historyPage(rows,cursor){
  const orders=parsed.slice(0,HISTORY_LIMIT),last=orders.at(-1);
  return {source,orders,nextCursor:parsed.length>HISTORY_LIMIT?{createdAt:last.createdAt,id:last.id}:null};
 }
+/** @param {{enabled?:boolean,intentEnabled?:boolean,historyEnabled?:boolean,authenticate?:(token:string)=>Promise<unknown>,quota?:(owner:string)=>Promise<void>,loadApprovedOffer?:()=>Promise<unknown>,createIntent?:(args:{p_owner:string,p_key:string,p_offer:string,p_terms:string})=>Promise<unknown>,loadHistory?:(owner:string,cursor:{createdAt:string,id:string}|null,limit:number)=>Promise<unknown>}} options */
 export function createStudioPremiumCatalogHandler({enabled=false,intentEnabled=false,historyEnabled=false,authenticate,quota,loadApprovedOffer,createIntent,loadHistory}={}){
  return async req=>{
   const origin=req.headers.get('Origin'),allowed=!origin||origins.has(origin);

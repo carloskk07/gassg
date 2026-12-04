@@ -1956,12 +1956,13 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
     assert.ok(sql.includes("a.admin_role='superadmin'")&&sql.includes('SELF_APPROVAL_DENIED')&&
       sql.includes('security invoker set search_path=pg_catalog'),
       'Studio publication exige autorização transacional e funções invoker');
-  }else if(['studio-extra','studio-premium-admin','studio-premium-checkout'].includes(entry.name)){
+  }else if(['studio-extra','studio-premium-admin','studio-premium-checkout','studio-premium-catalog'].includes(entry.name)){
     // Official Studio adapters delegate parsing to versioned shared handlers.
     // Audit the actual imported module and the identity-bound quota before parsing.
     const contracts={
       'studio-extra':{module:'studio-extra-api-candidate-v1.mjs',factory:'createStudioExtraHandler',actor:'owner',limit:60,bytes:50000,quotaCall:'await quota(owner)',gate:'enabled:enabled("STUDIO_EXTRA_ENABLED")'},
       'studio-premium-admin':{module:'studio-premium-admin-api-candidate-v1.mjs',factory:'createStudioPremiumAdminHandler',actor:'actor',limit:30,bytes:1024,quotaCall:'await quota(user.id)',gate:'enabled:enabled("STUDIO_PREMIUM_ADMIN_ENABLED")'},
+      'studio-premium-catalog':{module:'studio-premium-catalog-api-candidate-v1.mjs',factory:'createStudioPremiumCatalogHandler',actor:'owner',limit:30,bytes:2048,quotaCall:'await quota(u.id)',gate:'enabled:enabled("STUDIO_PREMIUM_CATALOG_ROUTE_ENABLED")',identity:'u.is_anonymous!==false'},
       'studio-premium-checkout':{module:'studio-premium-checkout-api-candidate-v1.mjs',factory:'createStudioPremiumCheckoutHandler',actor:'owner',limit:30,bytes:2048,quotaCall:'await quota(ownerId)',gate:'enabled:enabled("STUDIO_PREMIUM_CHECKOUT_ROUTE_ENABLED")'}
     };
     const c=contracts[entry.name];
@@ -1976,7 +1977,7 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
     assert.ok(handler.includes("import {readJsonBody,DomainError} from './domain.js'")&&
       handler.includes(bounded)&&handler.includes(c.quotaCall)&&
       handler.indexOf(c.quotaCall)<handler.indexOf(bounded)&&
-      handler.includes('user.is_anonymous!==false')&&handler.includes('email_confirmed_at')&&
+      handler.includes(c.identity||'user.is_anonymous!==false')&&handler.includes('email_confirmed_at')&&
       !/\breq\.(?:json|text|arrayBuffer)\s*\(/.test(handler)&&
       !/\breq\.(?:json|text|arrayBuffer)\s*\(/.test(source),
       entry.name+' exige autenticação, quota e leitura limitada no módulo efetivamente chamado');
@@ -1984,6 +1985,13 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
       handler.includes("'X-Robots-Tag':'noindex, nofollow'")&&
       handler.includes("req.method!=='POST'")&&handler.includes("error:'ORIGIN_NOT_ALLOWED'"),
       entry.name+' exige privacidade, origem e método restritos');
+    if(entry.name==='studio-premium-catalog'){
+      assert.ok(source.includes('historyEnabled:enabled("STUDIO_PREMIUM_HISTORY_ENABLED")')&&source.includes('intentEnabled:false')&&
+        source.includes('loadApprovedOffer:async()=>null')&&source.includes('createIntent:async()=>{throw Error("STUDIO_INTENT_DISABLED");}')&&
+        source.includes('.eq("owner_id",owner)')&&source.includes('.limit(limit)')&&
+        !/\.(?:insert|update|upsert|delete)\s*\(/.test(source)&&!source.includes('studio_premium_guarded_intent_candidate_v1')&&!/\bfetch\s*\(/.test(source),
+        'Studio catalog oficial inicial deve ser somente leitura, sem oferta, emissão ou escrita financeira');
+    }
     if(entry.name==='studio-premium-checkout'){
       assert.ok(source.includes('checkoutEnabled:false,reconcileEnabled:false,deliveryEnabled:false')&&
         source.includes('readEnabled:enabled("STUDIO_PREMIUM_PROVIDER_READ_ENABLED")')&&
