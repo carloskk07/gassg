@@ -1,0 +1,13 @@
+{
+  "format": "studio-premium-intent-upgrade-candidate-v1",
+  "installationAuthorized": false,
+  "commercialActivationAuthorized": false,
+  "baselineHostedVersion": "20261130152515",
+  "baselineSource": "scripts/releases/20261130151110_studio_premium_release_v1.sql",
+  "testScope": "historical-baseline-disposable-rollback",
+  "commit": "56a5348084b52eb873469be2ce2db6b3f044b6d8",
+  "workflowRun": "47332373050",
+  "workflowAttempt": "1",
+  "file": "20261204121906_studio_premium_intent_upgrade_v1.sql",
+  "sha256": "a92338b97af0c6644c6f03527450863457f038d5173cbe3977681c419222ea69"
+}
