@@ -449,6 +449,17 @@ jobs:
           path: test-results/studio-premium-release-package/
           if-no-files-found: error
           retention-days: 7
+      - name: Verify incremental Studio intent upgrade over historical baseline (rollback only)
+        env:
+          TAMAO_DISPOSABLE_PREMIUM_PACKAGE: '1'
+        run: bash scripts/generate-studio-premium-intent-upgrade.sh
+      - name: Archive verified incremental Studio intent upgrade candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-premium-intent-upgrade-candidate
+          path: test-results/studio-premium-intent-upgrade/
+          if-no-files-found: error
+          retention-days: 7
       - name: Studio private API — real local Auth, RPC, quota and concurrent revisions
         env:
           TAMAO_DISPOSABLE_STUDIO_CANDIDATE: '1'
