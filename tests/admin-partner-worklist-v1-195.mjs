@@ -35,7 +35,7 @@ const escape=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').rep
 const rt={status:'ready',session:{user:'first'},section:'overview',data,lastSyncAt:new Date().toISOString()};
 let role='operations',repaints=0,focused=0,scrolled=0,messages=[],dom={};
 const ctx=vm.createContext({
- adminRuntime:rt,Date,Number,Object,esc:escape,
+ adminRuntime:rt,Date,Number,Object,esc:escape,adminCurrentRole:()=>role,adminPartnersWorkspaceTab:'queue',
  adminRoleCanSection:key=>key==='partners'&&['superadmin','operations','compliance'].includes(role),
  adminPilotNextActionCopy:p=>({review_and_convert:'Revisar dados reais e converter',partner_claim_invite:'Aguardar o parceiro',
  verify_compliance:'Validar CNPJ/ANP',go_online:'Colocar online'})[p?.onboarding?.nextAction]||'Conferir próximo passo',
@@ -44,8 +44,8 @@ const ctx=vm.createContext({
  document:{getElementById:id=>dom[id]||null},
  toast:x=>messages.push(x)
 });
-vm.runInContext(['adminMerchantOperationsQueue','adminMerchantOperationsQueueView','adminFocusMerchantOperationsRecord'].map(fn).join('\n')+
- '\nthis.queue=adminMerchantOperationsQueue;this.view=adminMerchantOperationsQueueView;this.focus=adminFocusMerchantOperationsRecord;',ctx);
+vm.runInContext(['adminMerchantOperationsQueue','adminMerchantWorklistSelection','adminMerchantWorklistChoose','adminMerchantOperationsQueueView','adminFocusMerchantOperationsRecord'].map(fn).join('\n')+
+ '\nthis.queue=adminMerchantOperationsQueue;this.view=adminMerchantOperationsQueueView;this.focus=adminFocusMerchantOperationsRecord;this.choose=adminMerchantWorklistChoose;',ctx);
 const result=ctx.queue(data);
 assert.equal(result.valid,true);
 assert.equal(result.total,6);
@@ -78,6 +78,14 @@ const limited=ctx.queue(many);
 assert.equal(limited.items.length,8);
 assert.equal(limited.sampled,true);
 assert.ok(ctx.view(many).includes('Outros parceiros podem estar fora da amostra'));
+assert.equal(limited.counts.pilot,300);
+assert.equal(ctx.queue(many,'pilot',1).items.length,8);
+assert.equal(ctx.queue(many,'pilot',1).items[0].id,uid(508));
+assert.equal(ctx.queue(many,'pilot',999).page,37);
+assert.equal(ctx.queue(many,'pilot',999).items.length,4);
+assert.equal(ctx.queue(many,'__proto__',0).filter,'all');
+assert.equal(ctx.queue(many,'merchant',0).filteredTotal,3);
+assert.match(ctx.view(many),/Página 1 de 38/);
 rt.lastSyncAt=new Date(Date.now()-12*60000).toISOString();
 assert.ok(ctx.view(data).includes('Dados desatualizados'));
 assert.ok(ctx.view(data).includes('Atualize os dados'));
@@ -105,6 +113,23 @@ rt.data=data;rt.status='unauthenticated';
 ctx.focus('application',uid(1));assert.equal(repaints,2);
 rt.status='ready';
 role='superadmin';assert.ok(ctx.view(data).includes('Parceiros que precisam de atenção'));
+rt.section='partners';ctx.adminPartnersWorkspaceTab='queue';rt.data=many;
+ctx.choose('pilot',1);
+assert.match(ctx.view(many),/Página 2 de 38/);
+assert.match(ctx.view(many),/9–16 de 300 neste filtro/);
+assert.match(ctx.view(many),/Fila 8</);
+assert.doesNotMatch(ctx.view(many),/Fila 0</);
+const previousRepaints=repaints;
+ctx.focus('pilot',uid(500));assert.equal(repaints,previousRepaints,'hidden page must not act as visible shortcut');
+dom['admin-partner-work-pilot-'+uid(508)]={focus(){},scrollIntoView(){}};
+ctx.focus('pilot',uid(508));assert.equal(repaints,previousRepaints+1);
+rt.session={user:'second'};
+assert.match(ctx.view(many),/Página 1 de 38/,'new session resets filters');
+ctx.adminPartnersWorkspaceTab='queue';ctx.choose('merchant',0);
+assert.match(ctx.view(many),/1–3 de 3 neste filtro/);
+assert.doesNotMatch(ctx.view(many),/Fila 8</);
+role='operations';assert.match(ctx.view(many),/Página 1 de 38/,'role change resets filters');
+role='finance';const beforeDenied=repaints;ctx.choose('pilot',1);assert.equal(repaints,beforeDenied);
 for(const [name,type,id] of [['adminApplicationCard','application','a.id'],['adminPilotPartnerCard','pilot','p.id'],['adminMerchantCard','merchant','m.id']]){
  const body=fn(name);
  assert.ok(body.includes('id="admin-partner-work-'+type+'-'));
