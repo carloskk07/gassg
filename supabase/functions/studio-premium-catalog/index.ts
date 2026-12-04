@@ -31,9 +31,9 @@ Deno.serve(createStudioPremiumCatalogHandler({
   const result=[];
   // Each status is derived from the existing conservative owner-scoped RPC.
   for(const row of data){
-   const offer=row.studio_premium_offers_candidate_v1;
+   const offer:unknown=row.studio_premium_offers_candidate_v1;
    const {data:state,error:statusError}=await admin.rpc("studio_premium_checkout_status_candidate_v1",{p_order:row.id,p_owner:owner});
-   if(statusError||!offer||Array.isArray(offer))throw Error("STUDIO_HISTORY_UNAVAILABLE");
+   if(statusError||!offer||typeof offer!=="object"||Array.isArray(offer)||!("product_key" in offer)||!("price_cents" in offer)||!("duration_days" in offer)||offer.product_key!=="studio_extra_projects"||typeof offer.price_cents!=="number"||typeof offer.duration_days!=="number")throw Error("STUDIO_HISTORY_UNAVAILABLE");
    let historyState=state;
    // The checkout-status RPC intentionally joins an existing payment anchor.
    // An intent can exist before that anchor. Do not change checkout guards:
