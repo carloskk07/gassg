@@ -172,3 +172,61 @@ assert.match(compact,/overflow-wrap:anywhere/);
 assert.match(compact,/minmax\(210px,1\.25fr\)/);
 assert.match(compact,/body:has\(\.admin-page\) \.topbar-inner/);
 console.log('Compact Admin desktop contract: scoped density, readable status, preserved controls and responsive boundaries.');
+
+ // Defense in depth: exact row, version and authority before any intervention.
+const orderStart=admin.indexOf('function adminOrderInterventionAllowed(');
+const orderEnd=admin.indexOf('// Browser-only, superadmin-accessible presentation',orderStart);
+const actionStart=admin.indexOf('const ADMIN_ORDER_ACTION_REASONS=');
+const actionEnd=admin.indexOf('async function adminVerifyLaunchPortals()',actionStart);
+assert.ok(orderStart>=0&&orderEnd>orderStart&&actionStart>=0&&actionEnd>actionStart);
+let operatorRole='superadmin',calls=[],messages=[],confirmations=0,result={ok:true};
+const orderId='11111111-1111-4111-8111-111111111111';
+const order={id:orderId,status:'PREPARING',version:3,items:[]};
+const orderCtx=vm.createContext({
+ adminCurrentRole:()=>operatorRole,adminReady:()=>true,
+ adminRoleCanSection:()=>['superadmin','operations','support','finance'].includes(operatorRole),
+ adminRuntime:{data:{controlOrders:[order],merchants:[]}},
+ adminOrderIsLate:()=>false,adminOrderStatusLabel:x=>x,adminMoney:()=> 'R$ —',
+ formatDateTime:()=>'',esc:x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;').replaceAll("'",'&#39;'),
+ document:{getElementById:id=>({value:'',checked:false})},
+ confirm:()=>{confirmations++;return true},toast:x=>messages.push(x),
+ adminPerform:async(action,payload)=>{calls.push({action,payload});return result}
+});
+vm.runInContext(admin.slice(orderStart,orderEnd)+admin.slice(actionStart,actionEnd)+
+ '\nthis.allowed=adminOrderInterventionAllowed;this.card=adminControlOrderCard;this.control=adminOrderControl;this.reasons=ADMIN_ORDER_ACTION_REASONS;',orderCtx);
+assert.match(orderCtx.card(order),/Buscar outra revenda/);
+assert.match(orderCtx.card(order),/Cancelar antes da saída/);
+assert.doesNotMatch(orderCtx.card(order),/Encerrar entrega com falha/);
+assert.equal(orderCtx.allowed({...order,version:null},'note'),false);
+assert.equal(orderCtx.allowed({...order,version:'3'},'cancel'),false);
+assert.equal(orderCtx.allowed({...order,status:'UNKNOWN'},'note'),false);
+assert.equal(orderCtx.allowed({...order,id:"');alert(1)//"},'note'),false);
+assert.doesNotMatch(orderCtx.card({...order,version:null}),/adminOrderControl\(/);
+assert.match(orderCtx.card({...order,version:null}),/versão não confirmada/);
+assert.doesNotMatch(orderCtx.card({...order,id:"');alert(1)//"}),/onclick="adminOpenEntity/);
+operatorRole='finance';
+assert.match(orderCtx.card(order),/Abrir 360°/);
+assert.doesNotMatch(orderCtx.card(order),/adminOrderControl\(/);
+await orderCtx.control(orderId,3,'cancel');
+assert.equal(calls.length,0);
+operatorRole='operations';
+await orderCtx.control(orderId,2,'cancel');
+await orderCtx.control('22222222-2222-4222-8222-222222222222',3,'cancel');
+assert.equal(calls.length,0);
+assert.equal(confirmations,0);
+orderCtx.document.getElementById=()=>({value:Object.keys(orderCtx.reasons.cancel)[0],checked:true});
+await orderCtx.control(orderId,3,'cancel');
+assert.equal(calls.length,1);
+assert.equal(calls[0].payload.expectedVersion,3);
+result=null;messages=[];
+await orderCtx.control(orderId,3,'cancel');
+assert.equal(messages.length,0,'a skipped mutation cannot report success');
+orderCtx.adminRuntime.refreshPending=true;
+await orderCtx.control(orderId,3,'cancel');
+assert.equal(calls.length,2);
+orderCtx.adminRuntime.refreshPending=false;
+const dispatched={...order,status:'ARRIVING',dispatched_at:'2026-12-04T12:00:00Z'};
+assert.equal(orderCtx.allowed(dispatched,'cancel'),false);
+assert.equal(orderCtx.allowed(dispatched,'cancel-after-dispatch'),true);
+assert.equal(orderCtx.allowed({...dispatched,status:'SETTLED'},'cancel-after-dispatch'),false);
+console.log('Order interventions: confirmed version, loaded row, RBAC, terminal and dispatch guards, no false success.');

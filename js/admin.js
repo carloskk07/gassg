@@ -12388,37 +12388,49 @@ function adminOrderIsLate(o){
   if(['PREPARING','AT_RISK'].includes(o.status)&&Number.isFinite(dispatch)&&dispatch<now)return true;
   return false;
 }
+// UI defense in depth: use the exact server mutation roles and versioned record.
+function adminOrderInterventionAllowed(o,action,role=adminCurrentRole()){
+  if(!['superadmin','operations','support'].includes(role)||!o||
+     !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(String(o.id||''))||
+     !Number.isSafeInteger(o.version)||o.version<1)return false;
+  if(!['OFFERED_TO_MERCHANT','MERCHANT_ACCEPTED','PREPARING','AT_RISK','REASSIGNING','REQUOTE_REQUIRED','OUT_FOR_DELIVERY','ARRIVING','DELIVERED','SETTLED','CANCELLED'].includes(o.status))return false;
+  if(action==='note')return true;
+  if(action==='cancel-after-dispatch')return ['OUT_FOR_DELIVERY','ARRIVING'].includes(o.status)&&!!o.dispatched_at;
+  return ['rescue','cancel'].includes(action)&&['OFFERED_TO_MERCHANT','PREPARING','AT_RISK','REASSIGNING','REQUOTE_REQUIRED'].includes(o.status)&&!o.dispatched_at;
+}
 function adminControlOrderCard(o){
   const merchant=(adminRuntime.data?.merchants||[]).find(x=>x.id===o.merchant_id);
   const proposed=(adminRuntime.data?.merchants||[]).find(x=>x.id===o.proposed_merchant_id);
   const items=(o.items||[]).map(i=>`${Number(i.quantity||0)}× ${esc(i.product_name||i.product_code||'Item')}`).join(' • ');
   const late=adminOrderIsLate(o);
   const risk=['AT_RISK','REASSIGNING','REQUOTE_REQUIRED'].includes(o.status)||late;
-  const rescueable=['OFFERED_TO_MERCHANT','PREPARING','AT_RISK','REASSIGNING','REQUOTE_REQUIRED'].includes(o.status)&&!o.dispatched_at;
-  const cancellable=rescueable;
-  const postDispatchIncident=['OUT_FOR_DELIVERY','ARRIVING'].includes(o.status)&&!!o.dispatched_at;
+  const canIntervene=adminOrderInterventionAllowed(o,'note');
+  const rescueable=adminOrderInterventionAllowed(o,'rescue');
+  const cancellable=adminOrderInterventionAllowed(o,'cancel');
+  const postDispatchIncident=adminOrderInterventionAllowed(o,'cancel-after-dispatch');
+  const validId=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(String(o.id||''));
   const customerPhone=String(o.customer_phone_digits||'').replace(/\D/g,'');
   const merchantWhatsapp=String(merchant?.businessDetails?.whatsapp||'').replace(/\D/g,'');
   const statusClass=['DELIVERED','SETTLED'].includes(o.status)?'online':o.status==='CANCELLED'?'offline':risk?'offline':'risk';
   const destination=[o.address_text,o.address_complement,o.delivery_reference].filter(Boolean).join(' • ');
   return `<article class="order-card ${risk?'new':''}">
     <div class="order-head"><div><div class="order-id">${esc(o.public_code||o.id)}</div><div class="tiny muted">${items||'Itens não carregados'}</div></div><div style="text-align:right"><span class="status-pill ${statusClass}">${esc(adminOrderStatusLabel(o.status))}</span>${late?'<div class="tiny" style="margin-top:4px"><strong>ATRASADO</strong></div>':''}</div></div>
-    <div class="order-line"><strong>${adminMoney(o.total_cents)}</strong> • pagamento ${esc(String(o.payment_method||'—').toUpperCase())} • versão ${Number(o.version||0)}</div>
+    <div class="order-line"><strong>${adminMoney(o.total_cents)}</strong> • pagamento ${esc(String(o.payment_method||'—').toUpperCase())} • versão ${Number.isSafeInteger(o.version)&&o.version>=1?o.version:'não confirmada'}</div>
     <div class="order-line"><strong>Revenda:</strong> ${esc(merchant?.name||o.supplier_name_snapshot||'Ainda não definida')}${proposed?' • alternativa '+esc(proposed.name):''}</div>
     ${destination?`<div class="order-line"><strong>Entrega:</strong> ${esc(destination)}</div>`:''}
     ${o.risk_reason?`<div class="notice danger" style="margin-top:8px"><strong>Risco:</strong> ${esc(o.risk_reason)}</div>`:''}
     <div class="tiny muted">Atualizado ${esc(formatDateTime(o.updated_at))}${o.promised_by?' • prometido '+esc(formatDateTime(o.promised_by)):''}</div>
     <div class="order-actions">
-      <button class="ghost small" onclick="adminOpenEntity('order','${o.id}')">Abrir 360°</button>
+      ${validId?`<button class="ghost small" onclick="adminOpenEntity('order','${esc(o.id)}')">Abrir 360°</button>`:''}
       ${customerPhone?`<button class="ghost small" onclick="adminOpenWhatsapp('${customerPhone}')">Cliente</button>`:''}
       ${merchantWhatsapp?`<button class="ghost small" onclick="adminOpenWhatsapp('${merchantWhatsapp}')">Revenda</button>`:''}
     </div>
-    <details class="admin-order-actions"><summary>Intervir no pedido (marcar motivo)</summary>
+    ${canIntervene?`<details class="admin-order-actions"><summary>Intervir no pedido (marcar motivo)</summary>
       ${adminOrderActionChoice(o,'note','Registrar observação','secondary')}
       ${rescueable?adminOrderActionChoice(o,'rescue','Buscar outra revenda','secondary'):''}
       ${cancellable?adminOrderActionChoice(o,'cancel','Cancelar antes da saída','danger-btn'):''}
       ${postDispatchIncident?adminOrderActionChoice(o,'cancel-after-dispatch','Encerrar entrega com falha','danger-btn'):''}
-    </details>
+    </details>`: '<p class="tiny muted">Intervenções indisponíveis para este perfil ou registro não confirmado.</p>'}
     ${postDispatchIncident?'<small class="field-help">Use apenas quando a entrega falhou definitivamente depois da saída. O pedido será encerrado e o cashback liberado, mas o estoque NÃO será devolvido automaticamente; a revenda deve reconciliar fisicamente o produto.</small>':''}
   </article>`;
 }
@@ -13788,6 +13800,7 @@ const ADMIN_ORDER_ACTION_REASONS=Object.freeze({
   })
 });
 function adminOrderActionChoice(o,action,label,buttonClass){
+  if(!adminOrderInterventionAllowed(o,action))return '';
   const options=ADMIN_ORDER_ACTION_REASONS[action]||{};
   const id=esc(String(o.id||'')),version=Number(o.version||0);
   const suffix=action==='cancel-after-dispatch'
@@ -13803,6 +13816,10 @@ function adminOrderActionChoice(o,action,label,buttonClass){
     id+'\','+version+',\''+esc(action)+'\')">'+esc(label)+'</button></details>';
 }
 async function adminOrderControl(orderId,expectedVersion,controlAction){
+  if(!adminReady()||adminRuntime.actionPending||adminRuntime.refreshPending||!adminRoleCanSection('orders'))return;
+  const row=Array.isArray(adminRuntime.data?.controlOrders)?adminRuntime.data.controlOrders.find(o=>o?.id===orderId):null;
+  if(!adminOrderInterventionAllowed(row,controlAction)||row.version!==expectedVersion)
+    return toast('Pedido ou versão não confirmada. Atualize a consulta antes de intervir.');
   const reasons=ADMIN_ORDER_ACTION_REASONS[controlAction];
   const chosen=String(document.getElementById('admin-order-reason-'+orderId+'-'+controlAction)?.value||'');
   if(!reasons||!Object.prototype.hasOwnProperty.call(reasons,chosen))
@@ -13816,6 +13833,7 @@ async function adminOrderControl(orderId,expectedVersion,controlAction){
   if(controlAction==='cancel-after-dispatch'&&!confirm('Encerrar esta entrega após a saída? O cashback será liberado e o PIN invalidado, mas o estoque NÃO será restaurado automaticamente. Use somente após confirmar que a entrega falhou.'))return;
   try{
     const result=await adminPerform('order-control',{orderId,expectedVersion,controlAction,reason});
+    if(result==null)return;
     toast(controlAction==='note'?'Observação registrada':controlAction==='rescue'?'Resgate executado':controlAction==='cancel-after-dispatch'?'Entrega falhada encerrada; revisar estoque físico':'Pedido cancelado');
     return result;
   }catch(e){toast(String(e?.message||e))}
