@@ -704,8 +704,8 @@ function adminLoginFromUi(){
 
 
 function adminPurgeSensitiveReads(){
-  adminRuntime.partnerWorklistSelection=null;
   if(typeof adminActivationForget==='function')adminActivationForget();
+  adminRuntime.partnerWorklistSelection=null;
   if(typeof adminDiscoveryForget==='function')adminDiscoveryForget();
   if(typeof adminCreditAdsForget==='function')adminCreditAdsForget();
   if(typeof adminNetworkFeePackageForget==='function')adminNetworkFeePackageForget();
