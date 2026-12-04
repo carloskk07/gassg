@@ -12,9 +12,10 @@ const secret=secrets.default||Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
 if(!url||!pub||!secret)throw Error("Studio catalog configuration unavailable");
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const auth=createClient(url,pub,options),admin=createClient(url,secret,options);
+const enabled=(key:string)=>Deno.env.get(key)==="true";
 Deno.serve(createStudioPremiumCatalogHandler({
- enabled:Deno.env.get("STUDIO_PREMIUM_CATALOG_ROUTE_ENABLED")==="true",
- historyEnabled:Deno.env.get("STUDIO_PREMIUM_HISTORY_ENABLED")==="true",
+ enabled:enabled("STUDIO_PREMIUM_CATALOG_ROUTE_ENABLED"),
+ historyEnabled:enabled("STUDIO_PREMIUM_HISTORY_ENABLED"),
  intentEnabled:false,
  authenticate:async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;},
  quota:async(owner:string)=>{await enforceApiQuota(admin,{userId:owner,actionName:"studio-premium-catalog-v1",limit:30,windowSeconds:60});},
