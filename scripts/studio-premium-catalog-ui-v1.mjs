@@ -11,7 +11,7 @@ export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,inv
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.addEventListener('click',fn);return b;};
  let c,disposed=false,shown=null,termsReady=false,renderKey='',termsEpoch=0;
  const scope=()=>{const a=currentAccount?.();return !disposed&&a?.verified===true&&typeof a.sessionKey==='string'&&a.sessionKey.length>0?JSON.stringify([a.id,a.sessionKey]):'';};
- async function task(fn){const before=scope();try{notice.textContent='';await fn();}catch(e){if(!disposed&&before&&scope()===before&&e?.code!=='ACCOUNT_CHANGED')notice.textContent='Não foi possível confirmar a solicitação. Confira as condições ou tente recuperar o mesmo pedido.';}}
+ async function task(fn){const before=scope();try{notice.textContent='';await fn();}catch(e){if(!disposed&&before&&scope()===before&&e?.code!=='ACCOUNT_CHANGED')notice.textContent=e?.code==='ORDER_EXISTS'?'Nenhum novo pedido foi criado.':'Não foi possível confirmar a solicitação. Confira as condições ou tente recuperar o mesmo pedido.';}}
  const load=button('Consultar oferta',()=>task(()=>c.load()));
  const start=button('Registrar pedido',()=>task(async()=>{if(!shown||!termsReady||!consent.checked)return;await c.begin({displayedOffer:shown,termsAccepted:true});}));
  const retry=button('Recuperar mesmo pedido',()=>task(()=>c.retry()));
@@ -32,7 +32,7 @@ export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,inv
     }).catch(()=>{if(!disposed&&lease===termsEpoch&&scope()===before){terms.textContent='Condições indisponíveis. Nenhum pedido pode ser registrado.';termsReady=false;render(c.getState());}});
    }
   }
-  const messages={idle:'Consulte a disponibilidade do Studio Premium.',loading:'Consultando oferta…',empty:'Não há oferta aprovada disponível.',offer:'Confira o valor, a duração e as condições.',unavailable:'Não foi possível consultar a oferta.',offer_changed:'A oferta mudou. Consulte as condições novamente.',intent_unconfirmed:'Pedido sem confirmação. Recupere a mesma solicitação.',intent_created:'Pedido registrado. Isso não confirma pagamento nem liberação do benefício.'};
+  const messages={idle:'Consulte a disponibilidade do Studio Premium.',loading:'Consultando oferta…',empty:'Não há oferta aprovada disponível.',offer:'Confira o valor, a duração e as condições.',unavailable:'Não foi possível consultar a oferta.',offer_changed:'A oferta mudou. Consulte as condições novamente.',order_exists:'Já existe um pedido deste produto. Consulte o histórico da sua conta antes de uma nova compra.',intent_unconfirmed:'Pedido sem confirmação. Recupere a mesma solicitação.',intent_created:'Pedido registrado. Isso não confirma pagamento nem liberação do benefício.'};
   status.textContent=!s.actor?'Entre na sua conta TAMÃO.':messages[s.state]||messages.unavailable;
   details.hidden=!s.offer||!!s.orderId;
   price.textContent=s.offer?new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(s.offer.grossCents/100):'';

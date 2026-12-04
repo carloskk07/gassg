@@ -119,6 +119,7 @@ console.log('STUDIO_PREMIUM_CHECKOUT_CLIENT_OK: explicit confirmation, single is
   if(mode==='delay')await new Promise(ok=>release=ok);
   if(body.action==='catalog')return {source,offer:mode==='empty'?null:mode==='invalid'?{...offer,grossCents:-1}:offer,intentAvailable:mode!=='empty'};
   if(mode==='changed')throw Object.assign(Error('changed'),{code:'OFFER_CHANGED'});
+  if(mode==='exists')throw Object.assign(Error('exists'),{code:'ORDER_EXISTS'});
   if(mode==='lost')throw Error('lost acknowledgement');
   return {source,state:'intent_created',orderId};
  }};
@@ -139,6 +140,8 @@ console.log('STUDIO_PREMIUM_CHECKOUT_CLIENT_OK: explicit confirmation, single is
  login={...login,sessionKey:'2'};assert.equal(client.getState().orderId,null);await client.load();
  mode='changed';await assert.rejects(client.begin({displayedOffer:offer,termsAccepted:true}),{code:'OFFER_CHANGED'});
  assert.equal(client.getState().hasRetry,false);assert.equal(client.getState().offer,null);
+ mode='normal';await client.load();mode='exists';await assert.rejects(client.begin({displayedOffer:offer,termsAccepted:true}),{code:'ORDER_EXISTS'});
+ assert.equal(client.getState().state,'order_exists');assert.equal(client.getState().hasRetry,false);assert.equal(client.getState().offer,null);
  mode='normal';await client.load();mode='delay';const old=client.begin({displayedOffer:offer,termsAccepted:true});
  login={...login,sessionKey:'3'};assert.equal(client.getState().hasRetry,false);release();await assert.rejects(old,{code:'ACCOUNT_CHANGED'});
  assert.equal(client.getState().orderId,null);assert.equal(client.getState().offer,null);

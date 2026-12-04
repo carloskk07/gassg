@@ -2,7 +2,7 @@
 // payment provider, or hosted deployment. The policy below is a CI fixture.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
-import {enforceApiQuota} from "../_shared/domain.js";
+import {enforceApiQuota,DomainError} from "../_shared/domain.js";
 import {createStudioPremiumCatalogHandler} from "../_shared/studio-premium-catalog-api-candidate-v1.mjs";
 const url=Deno.env.get("SUPABASE_URL")||"";
 const keys=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}");
@@ -54,7 +54,8 @@ Deno.serve(createStudioPremiumCatalogHandler({
   return result;
  },
  createIntent:async(args:Record<string,unknown>)=>{
-  const {data,error}=await admin.rpc("studio_premium_intent_candidate_v1",args);
+  const {data,error}=await admin.rpc("studio_premium_guarded_intent_candidate_v1",args);
+  if(error?.message==="PREMIUM_ORDER_EXISTS")throw new DomainError("ORDER_EXISTS","Pedido existente",409);
   if(error)throw Error("DISPOSABLE_INTENT_UNAVAILABLE");
   return data;
  }
