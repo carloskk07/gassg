@@ -12077,7 +12077,7 @@ function adminSupportPagerState(){
 }
 async function adminSupportLoadMore(){
   const pager=adminSupportPagerState();
-  if(!pager||pager.loading||pager.hasMore===false||
+  if(!pager||pager.loading||pager.invalidated||pager.hasMore===false||
      !['superadmin','operations','support'].includes(adminCurrentRole()))return;
   const page=pager.page;
   pager.loading=true;pager.error=null;render();
@@ -12090,17 +12090,26 @@ async function adminSupportLoadMore(){
        !result.items.every(x=>/^[0-9a-f-]{36}$/i.test(String(x?.id||''))&&
          ['open','in_review'].includes(x?.status)))
       throw new Error('A página de atendimentos não foi validada.');
-    if(adminRuntime.supportPager!==pager||adminRuntime.status!=='ready')return;
-    const seen=new Set([...(adminRuntime.data?.supportCases||[]),...pager.items].map(x=>x.id));
-    pager.items.push(...result.items.filter(x=>!seen.has(x.id)));
+    if(adminSupportPagerState()!==pager)return;
+    const seen=new Set([...(adminRuntime.data?.supportCases||[]),...pager.items].map(x=>String(x?.id||'').toLowerCase()));
+    // A moving offset can repeat records or return an inconsistent total.
+    // Keep the confirmed snapshot, never silently report a complete queue.
+    const ids=result.items.map(x=>x.id.toLowerCase());
+    const loadedPending=[...(adminRuntime.data?.supportCases||[]),...pager.items].filter(x=>['open','in_review'].includes(x?.status)).length;
+    if(new Set(ids).size!==ids.length||ids.some(id=>seen.has(id))||result.total<loadedPending+ids.length||
+       result.items.length!==Math.min(100,Math.max(0,result.total-page*100)))
+      throw Error('A fila mudou durante a consulta. Atualize os atendimentos antes de continuar.');
+    pager.items.push(...result.items);
     pager.total=result.total;
-    pager.hasMore=(page+1)*100<result.total&&result.items.length===100;
+    pager.hasMore=(page+1)*100<result.total;
     pager.page++;
   }catch(error){
-    if(adminRuntime.supportPager===pager&&adminRuntime.status==='ready')
-      pager.error=String(error?.message||'Falha ao carregar atendimentos.');
+    if(adminSupportPagerState()===pager){
+      pager.error='Não foi possível confirmar a página de atendimentos. Atualize a fila antes de continuar.';
+      pager.hasMore=null;pager.total=null;pager.invalidated=true;
+    }
   }finally{
-    if(adminRuntime.supportPager===pager){
+    if(adminSupportPagerState()===pager){
       pager.loading=false;render();
     }
   }
@@ -12225,10 +12234,11 @@ function adminSupportQueueMatches(item,filter,search){
 }
 function adminSupportQueueView(cases){
   const pager=adminSupportPagerState();
-  const sorted=adminSupportQueueSort([...(cases||[]),...(pager?.items||[])]);
+  const sorted=adminSupportQueueSort([...(Array.isArray(cases)?cases:[]),...(pager?.items||[])]);
   const pending=sorted.filter(x=>['open','in_review'].includes(x?.status));
-  const pendingTotal=Number(pager?.total??adminRuntime.data?.supportCasesPendingTotal??pending.length);
-  const more=pager?.hasMore===false?false:pendingTotal>pending.length;
+  const rawTotal=pager?.total??adminRuntime.data?.supportCasesPendingTotal;
+  const pendingTotal=!pager?.invalidated&&Number.isSafeInteger(rawTotal)&&rawTotal>=pending.length?rawTotal:null;
+  const more=pendingTotal!==null&&pager?.hasMore!==false&&pendingTotal>pending.length;
   const open=pending.filter(x=>x.status==='open').length;
   const review=pending.length-open;
   const resolved=sorted.filter(x=>x?.status==='resolved').length;
@@ -12240,11 +12250,12 @@ function adminSupportQueueView(cases){
     '<div class="section-head"><div><span class="section-kicker">ATENDIMENTO</span>'+
     '<h2>Fila de solicitações dos clientes</h2>'+
     '<p>Priorize chamados abertos e em análise. Cada atendimento permanece vinculado ao pedido e às decisões auditadas.</p></div>'+
-    '<span class="status-pill '+(pendingTotal?'risk':'online')+'">'+pendingTotal+' pendente(s)</span></div>'+
+    '<span class="status-pill '+(pendingTotal===0?'online':'risk')+'">'+(pendingTotal===null?'Total não confirmado':pendingTotal+' pendente(s)')+'</span></div>'+
+    (pendingTotal===null?'<p class="notice" role="status">O total da fila não foi confirmado. Contagens abaixo referem-se apenas aos registros carregados. <button type="button" class="secondary small" onclick="adminRefresh()">Atualizar dados</button></p>':'')+
     '<div class="admin-support-queue-kpis">'+
-      '<div><small>Aguardam análise</small><strong>'+open+'</strong></div>'+
-      '<div><small>Em análise</small><strong>'+review+'</strong></div>'+
-      '<div><small>Resolvidos exibidos</small><strong>'+resolved+'</strong></div>'+
+      '<div><small>Aguardam análise</small><strong>'+(Array.isArray(cases)?open:'—')+'</strong></div>'+
+      '<div><small>Em análise</small><strong>'+(Array.isArray(cases)?review:'—')+'</strong></div>'+
+      '<div><small>Resolvidos exibidos</small><strong>'+(Array.isArray(cases)?resolved:'—')+'</strong></div>'+
     '</div>'+
     '<div class="card flat admin-support-queue-tools"><div class="field-row">'+
       '<div class="input-wrap"><label for="admin-support-filter">Situação</label>'+
@@ -12256,7 +12267,7 @@ function adminSupportQueueView(cases){
       '<div class="input-wrap"><label for="admin-support-search">Localizar atendimento</label>'+
       '<input id="admin-support-search" class="input" maxlength="120" value="'+esc(q)+
       '" placeholder="Pedido, assunto ou situação" oninput="adminSupportQueueApplyFilter()"></div>'+
-    '</div><p class="admin-support-queue-disclosure">Primeiro os até 100 atendimentos pendentes mais antigos, depois até 30 resolvidos recentes. Os filtros agem sobre os registros carregados. Dados consultados: '+
+    '</div><p class="admin-support-queue-disclosure">Primeiro os até 100 atendimentos pendentes mais antigos, depois até 30 resolvidos recentes. Contagens por situação e filtros agem sobre os registros carregados. Dados consultados: '+
       esc(adminRelativeTime(adminRuntime.lastSyncAt))+'.</p>'+
     '<div id="admin-support-visible-count" role="status" aria-live="polite">'+initial+
       ' atendimento(s) exibido(s)</div></div>'+
