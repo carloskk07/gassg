@@ -704,6 +704,7 @@ function adminLoginFromUi(){
 
 
 function adminPurgeSensitiveReads(){
+  adminRuntime.partnerWorklistSelection=null;
   if(typeof adminActivationForget==='function')adminActivationForget();
   if(typeof adminDiscoveryForget==='function')adminDiscoveryForget();
   if(typeof adminCreditAdsForget==='function')adminCreditAdsForget();
@@ -4886,15 +4887,17 @@ function adminMerchantOperationsQueue(d,filter='all',page=0){
     sampled:['applications','pilotPartners','merchants'].some(k=>d[k].length>=300)};
 }
 function adminMerchantWorklistSelection(){
-  const previous=adminRuntime.partnerWorklistSelection;
-  return previous?.session===adminRuntime.session&&previous?.role===adminCurrentRole()?previous:{filter:'all',page:0};
+  const previous=adminRuntime.partnerWorklistSelection,actor=String(adminRuntime.session?.user?.id||'');
+  return actor&&previous?.actor===actor&&previous?.role===adminCurrentRole()?previous:{filter:'all',page:0};
 }
 function adminMerchantWorklistChoose(filter,page=0){
   if(adminRuntime.status!=='ready'||adminRuntime.section!=='partners'||adminPartnersWorkspaceTab!=='queue'||!adminRoleCanSection('partners')||!['all','application','pilot','merchant'].includes(filter)||!Number.isSafeInteger(page)||page<0)return;
   const q=adminMerchantOperationsQueue(adminRuntime.data,filter,page);
   if(!q.valid)return;
   const session=adminRuntime.session,role=adminCurrentRole();
-  adminRuntime.partnerWorklistSelection={session,role,filter:q.filter,page:q.page};
+  const actor=String(session?.user?.id||'');
+  if(!actor)return;
+  adminRuntime.partnerWorklistSelection={actor,role,filter:q.filter,page:q.page};
   render();
   requestAnimationFrame(()=>{
     if(adminRuntime.session===session&&adminCurrentRole()===role&&adminRuntime.section==='partners'&&adminPartnersWorkspaceTab==='queue')document.getElementById('admin-partner-worklist-heading')?.focus({preventScroll:true});
