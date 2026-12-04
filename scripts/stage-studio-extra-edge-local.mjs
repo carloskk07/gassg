@@ -48,3 +48,17 @@ fs.mkdirSync(catalogDest);
 fs.copyFileSync('scripts/studio-premium-catalog-edge-candidate.ts',catalogDest+'/index.ts');
 fs.appendFileSync(config,'\n[functions.studio-premium-catalog-candidate]\nverify_jwt = false\n');
 console.log('STUDIO_PREMIUM_CATALOG_STAGED_DISPOSABLE_ONLY');
+
+ // Rehearse the exact official read-only adapter in a distinct local route.
+ // The official route remains closed; only the disposable copy enables reads.
+ const readonlyDest='supabase/functions/studio-premium-catalog-readonly-ci';
+ assert.ok(!fs.existsSync(readonlyDest));
+ const readonlySource=fs.readFileSync('supabase/functions/studio-premium-catalog/index.ts','utf8');
+ assert.ok(readonlySource.includes('intentEnabled:false'));
+ const routeFlag='Deno.env.get("STUDIO_PREMIUM_CATALOG_ROUTE_ENABLED")==="true"';
+ const historyFlag='Deno.env.get("STUDIO_PREMIUM_HISTORY_ENABLED")==="true"';
+ assert.equal(readonlySource.split(routeFlag).length,2);
+ assert.equal(readonlySource.split(historyFlag).length,2);
+ fs.mkdirSync(readonlyDest);
+ fs.writeFileSync(readonlyDest+'/index.ts',readonlySource.replace(routeFlag,'true').replace(historyFlag,'true'));
+ fs.appendFileSync(config,'\n[functions.studio-premium-catalog-readonly-ci]\nverify_jwt = false\n');
