@@ -25,6 +25,8 @@ begin
  foreach r in array array['tamao_backup','supabase_read_only_user'] loop
   if exists(select 1 from pg_roles where rolname=r) then
    execute format('revoke all on schema studio_premium_intent_private from %I',r);
+   -- Catalog backup requires USAGE, never CREATE or function execution.
+   execute format('grant usage on schema studio_premium_intent_private to %I',r);
    execute format('revoke all on function studio_premium_intent_private.studio_premium_guarded_intent_candidate_v1(uuid,uuid,uuid,text) from %I',r);
    execute format('revoke all on function public.studio_premium_guarded_intent_candidate_v1(uuid,uuid,uuid,text) from %I',r);
    execute format('revoke all on function public.studio_premium_intent_candidate_v1(uuid,uuid,uuid,text) from %I',r);
