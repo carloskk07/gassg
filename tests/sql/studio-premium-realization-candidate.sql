@@ -1,6 +1,6 @@
 -- Called only in the release-package disposable transaction, after empty ACL proof.
 do $test$
-declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb; v_full_statement jsonb; v_page_statement jsonb; v_page integer; v_lease jsonb; v_old_token uuid; v_new_token uuid; o2 uuid; ref2 text; paid2 timestamptz; o_late uuid; o_late_key uuid:=gen_random_uuid(); o_after_binding uuid; o_ineligible uuid; o_future uuid;
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); excluded_admin uuid:=gen_random_uuid(); outside_member uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); o uuid; o_key uuid:=gen_random_uuid(); ref text; paid_at timestamptz; completed timestamptz; v_close timestamptz; v_admin_summary jsonb; v_full_statement jsonb; v_page_statement jsonb; v_page integer; v_lease jsonb; v_old_token uuid; v_new_token uuid; o2 uuid; ref2 text; paid2 timestamptz; o_late uuid; o_late_key uuid:=gen_random_uuid(); o_after_binding uuid; o_ineligible uuid; o_future uuid;
 begin
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[a,b,c,d,excluded_admin,outside_member]) uid;
@@ -11,7 +11,24 @@ begin
  values(f,'studio_extra_projects','realization-fixture','fixture-terms',1990,30);
  update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true,net_enabled=true;
  execute 'set local role service_role';
- o:=public.studio_premium_intent_candidate_v1(a,gen_random_uuid(),f,'fixture-terms');
+ o:=public.studio_premium_guarded_intent_candidate_v1(a,o_key,f,'fixture-terms');
+ if public.studio_premium_guarded_intent_candidate_v1(a,o_key,f,'fixture-terms') is distinct from o then raise exception 'STUDIO_GUARDED_REPLAY';end if;
+ begin
+  perform public.studio_premium_guarded_intent_candidate_v1(a,gen_random_uuid(),f,'fixture-terms');
+  raise exception 'STUDIO_GUARDED_DUPLICATE_ALLOWED';
+ exception when raise_exception then
+  if sqlerrm<>'PREMIUM_ORDER_EXISTS' then raise;end if;
+ end;
+ begin
+  perform public.studio_premium_intent_candidate_v1(a,gen_random_uuid(),f,'fixture-terms');
+  raise exception 'STUDIO_LEGACY_INTENT_ALLOWED';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+  insert into public.studio_premium_orders_candidate_v1(owner_id,request_key,offer_id,terms_version) values(a,gen_random_uuid(),f,'fixture-terms');
+  raise exception 'STUDIO_DIRECT_INSERT_ALLOWED';
+ exception when insufficient_privilege then null;
+ end;
  ref:=public.studio_premium_anchor_candidate_v1(o,a,'123456789');
  paid_at:=clock_timestamp();
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,1990,1970,paid_at,repeat('a',64),'mp-release:tamao-fixture.csv:1234567890') is distinct from 'disabled' then raise exception 'PREMIUM_REALIZATION_GATE';end if;
@@ -147,8 +164,10 @@ begin
  -- even when the original commission was reversed. Distinct PSP receipt,
  -- full delivery and immutable realization are required again.
  update public.studio_premium_direct_policy_candidate_v1 set enabled=true;
- execute 'set local role service_role';
+ -- Privileged fixture only: model a historical independent repeat purchase to
+ -- prove downstream recurring benefits without approving a renewal policy.
  o2:=public.studio_premium_intent_candidate_v1(a,gen_random_uuid(),f,'fixture-terms');
+ execute 'set local role service_role';
  ref2:=public.studio_premium_anchor_candidate_v1(o2,a,'123456789');
  execute 'reset role';
  paid2:=paid_at+interval '2 hours';
@@ -280,32 +299,32 @@ begin
  raise notice 'STUDIO_ALLOCATION_RECHECK_OK: replay safe, refund excluded, no redemption';
  -- New order without referral: late backdated binding must not change snapshot.
  execute 'set local role service_role';
- o_late:=public.studio_premium_intent_candidate_v1(outside_member,o_late_key,f,'fixture-terms');
+ o_late:=public.studio_premium_guarded_intent_candidate_v1(outside_member,o_late_key,f,'fixture-terms');
  execute 'reset role';
  insert into public.network_module_invite_bindings_v1_1041(referred_user_id,inviter_user_id,inviter_kind,referral_code,bound_at)
  values(outside_member,b,'customer','FIXTURE456',clock_timestamp()-interval '35 days');
  if not exists(select 1 from public.studio_premium_attribution_candidate_v1 where order_id=o_late and buyer_id=outside_member and state='unattributed' and inviter_id is null) then raise exception 'STUDIO_ATTRIBUTION_LATE_BACKDATE';end if;
  if not exists(select 1 from public.studio_premium_attribution_candidate_v1 where order_id=o2 and buyer_id=a and inviter_id=b and state='bound') then raise exception 'STUDIO_ATTRIBUTION_RECURRING';end if;
  execute 'set local role service_role';
- if public.studio_premium_intent_candidate_v1(outside_member,o_late_key,f,'fixture-terms') is distinct from o_late then raise exception 'STUDIO_ATTRIBUTION_ORDER_REPLAY';end if;
+ if public.studio_premium_guarded_intent_candidate_v1(outside_member,o_late_key,f,'fixture-terms') is distinct from o_late then raise exception 'STUDIO_ATTRIBUTION_ORDER_REPLAY';end if;
  execute 'reset role';
  if (select count(*) from public.studio_premium_attribution_candidate_v1 where order_id=o_late and state='unattributed')<>1 then raise exception 'STUDIO_ATTRIBUTION_REPLAY_CHANGED';end if;
  -- A genuine later order may use the now-existing binding, never the old one.
- execute 'set local role service_role';
+ -- Privileged historical fixture only; the live guarded route denies repeats.
  o_after_binding:=public.studio_premium_intent_candidate_v1(outside_member,gen_random_uuid(),f,'fixture-terms');
- execute 'reset role';
  if o_after_binding=o_late or not exists(select 1 from public.studio_premium_attribution_candidate_v1 where order_id=o_after_binding and buyer_id=outside_member and inviter_id=b and state='bound')
  or not exists(select 1 from public.studio_premium_attribution_candidate_v1 where order_id=o_late and state='unattributed' and inviter_id is null) then raise exception 'STUDIO_ATTRIBUTION_NEW_ORDER_ONLY';end if;
  insert into public.network_module_invite_bindings_v1_1041(referred_user_id,inviter_user_id,inviter_kind,referral_code,bound_at)
  values(c,excluded_admin,'customer','FIXTURE789',clock_timestamp()-interval '1 day'),
  (d,b,'customer','FIXTURE890',clock_timestamp()+interval '1 day');
  execute 'set local role service_role';
- o_ineligible:=public.studio_premium_intent_candidate_v1(c,gen_random_uuid(),f,'fixture-terms');
- o_future:=public.studio_premium_intent_candidate_v1(d,gen_random_uuid(),f,'fixture-terms');
+ o_ineligible:=public.studio_premium_guarded_intent_candidate_v1(c,gen_random_uuid(),f,'fixture-terms');
+ o_future:=public.studio_premium_guarded_intent_candidate_v1(d,gen_random_uuid(),f,'fixture-terms');
  execute 'reset role';
  if not exists(select 1 from public.studio_premium_attribution_candidate_v1 where order_id=o_ineligible and state='ineligible' and inviter_id is null)
  or not exists(select 1 from public.studio_premium_attribution_candidate_v1 where order_id=o_future and state='unattributed' and inviter_id is null)
  then raise exception 'STUDIO_ATTRIBUTION_ELIGIBILITY';end if;
+ raise notice 'STUDIO_PACKAGE_INTENT_FENCE_OK: protected replay, duplicate denial, legacy and direct write denied';
  raise notice 'STUDIO_ATTRIBUTION_OK: order snapshot, no redirection, no backdated eligibility, recurring purchase preserved';
  raise notice 'STUDIO_CURSOR_OK: claim, busy, expiration, stale fencing, durable progress and cycle reset';
  raise notice 'STUDIO_WORKER_PAGE_OK: bounded server selection, phase isolation, cursor, refund excluded';
