@@ -169,3 +169,6 @@ verify_jwt = false
 
 [functions.studio-premium-checkout]
 verify_jwt = false
+
+[functions.studio-premium-catalog]
+verify_jwt = false
