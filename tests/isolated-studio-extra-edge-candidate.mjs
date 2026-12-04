@@ -30,6 +30,7 @@ async function actor(){
 // installing any candidate tables. Defaults must not depend on database state.
 for(const [slug,origin,body] of [
  ['studio-premium-admin','https://admin.tamao.com.br',{days:30}],
+ ['studio-premium-catalog','https://tamao.com.br',{action:'catalog'}],
  ['studio-extra','https://tamao.com.br',{action:'list'}],
  ['studio-premium-checkout','https://tamao.com.br',{action:'request',orderId:randomUUID()}]
 ]){
@@ -322,3 +323,22 @@ assert.deepEqual((await catalog(fenced,historyBody)).data,fencedHistory.data);
 assert.equal((await catalog(fenced,winningIntent)).status,503);
 console.log('STUDIO_FENCED_REAL_AUTH_CONCURRENCY_OK: real JWTs, legacy and direct writers denied, one order per owner, replay and history, no receipt or grant');
 // The local stack is destroyed by the existing always-run teardown.
+
+ // Real Auth and real database, official adapter with ONLY read flags
+ // enabled in the disposable mirror; intent stays hard-disabled.
+ const readonly=(identity,body,origin='https://tamao.com.br')=>http('/functions/v1/studio-premium-catalog-readonly-ci',{token:identity?.token,body,origin});
+ assert.equal((await readonly(null,historyBody)).status,401);
+ assert.equal((await readonly(fenced,historyBody,'https://evil.example')).status,403);
+ assert.deepEqual((await readonly(fenced,{action:'catalog'})).data,{source:'studio_premium_catalog_candidate_v1',offer:null,intentAvailable:false});
+ assert.deepEqual((await readonly(fenced,historyBody)).data,fencedHistory.data);
+ assert.deepEqual((await readonly(independent,historyBody)).data.orders.map(x=>x.id),[independentResult.data.orderId]);
+ assert.equal((await readonly(fenced,{action:'history',cursor:null,ownerId:independent.id})).status,400);
+ // Even if the database purchase switch is accidentally opened, this adapter
+ // cannot create a new order, disclose an offer or issue payment.
+ sql("update public.studio_premium_controls_candidate_v1 set checkout_enabled=true");
+ const countBefore=sql("select count(*) from public.studio_premium_orders_candidate_v1");
+ assert.equal((await readonly(fenced,winningIntent)).status,503);
+ assert.equal((await readonly(independent,{...winningIntent,requestId:randomUUID()})).status,503);
+ assert.equal(sql("select count(*) from public.studio_premium_orders_candidate_v1"),countBefore);
+ sql("update public.studio_premium_controls_candidate_v1 set checkout_enabled=false");
+ console.log('STUDIO_OFFICIAL_READONLY_CATALOG_OK: closed default, isolated history, no approved offer or order writer');
