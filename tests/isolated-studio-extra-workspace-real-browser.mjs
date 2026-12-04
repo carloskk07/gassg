@@ -6,7 +6,7 @@ import {createServer} from 'node:http';
 import {execFileSync,spawn} from 'node:child_process';
 // Real Chrome with real disposable Auth tokens and an allowlisted loopback proxy.
 // The proxy is exclusively a CI transport, not a production authentication layer.
-export async function testExtraRealBrowser({base,anon,a,b,id,revoke}){
+export async function testExtraRealBrowser({base,anon,a,b,aFresh,id,order,checkoutOrder,liveOrder,revoke}){
 assert.equal(process.env.CI,'true');
 assert.equal(process.env.TAMAO_DISPOSABLE_EXTRA_EDGE,'1');
 assert.equal(base,'http://127.0.0.1:54321');
@@ -14,7 +14,8 @@ const chrome=execFileSync('bash',['-c','command -v google-chrome || command -v c
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'studio-extra-chrome-'));
 const html=`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio extra CI</title><style>*{box-sizing:border-box}body{font:16px system-ui;margin:12px}section{min-width:0}button,input,textarea,select{font:inherit;max-width:100%;min-height:42px}button{white-space:normal;overflow-wrap:anywhere;margin:4px}label{display:block;margin:8px 0}label span{display:block}input,textarea,select{width:100%}fieldset{min-width:0}.card{border:1px solid #aaa;padding:12px;border-radius:14px}.actions{display:flex;flex-wrap:wrap}[hidden]{display:none!important}</style><main id="app"></main><script type="module">
 import {mountStudioExtraCustomer} from '/scripts/studio-extra-customer-mount-v1.mjs';
-const accounts=${JSON.stringify([a,b])};
+import {mountStudioCommercialJourney} from '/scripts/studio-premium-commercial-journey-v1.mjs';
+const accounts=${JSON.stringify([a,b,aFresh])};
 let actor=accounts[0],sessionGeneration=1;globalThis.downloaded='';
 const currentAccount=()=>({id:actor.id,verified:true,sessionKey:String(sessionGeneration)});
 let surfaceAvailable=true;
@@ -35,10 +36,38 @@ globalThis.hasExtraUnsaved=()=>mount.hasUnsaved();
 globalThis.revokeSurface=()=>{surfaceAvailable=false;mount.refresh();};
 globalThis.reloginSameAccount=()=>{sessionGeneration++;mount.refresh();};
 globalThis.switchAccount=()=>{actor=accounts[1];sessionGeneration++;mount.refresh();};
+let commercial;
+const commercialOptions={enabled:true,historyEnabled:true,available:()=>document.querySelector('#app').isConnected,currentAccount,
+ liveInvoke:async(name,body,options)=>{
+  if(options.sessionGuard()!==true)throw Object.assign(Error('account changed'),{code:'ACCOUNT_CHANGED'});
+  const route=name==='studio-premium-catalog'&&body.action==='history'?'/api/history':name==='studio-premium-checkout'&&body.action==='recover'?'/api/recover':null;
+  if(!route)throw Error('Read-only browser proof');
+  const r=await fetch(route,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+actor.token},body:JSON.stringify(body)});
+  const data=await r.json();if(!r.ok)throw Object.assign(Error('operation rejected'),{code:data.error||'UNAVAILABLE',status:r.status});return data;
+ }};
+globalThis.commercialStart=index=>{actor=accounts[index];sessionGeneration++;commercial=mountStudioCommercialJourney(document.querySelector('#app'),commercialOptions);if(!commercial.mounted)throw Error('commercial mount unavailable');};
+globalThis.commercialSwitch=index=>{actor=accounts[index];sessionGeneration++;commercial.refresh();};
+globalThis.commercialDispose=()=>commercial.dispose();
 globalThis.ready=true;
 </script></html>`;
-const allowed=new Set(['studio-extra-workspace-ui-candidate.mjs','studio-extra-workspace-candidate.mjs','studio-document-v1.mjs','studio-extra-customer-transport-v1.mjs','studio-extra-customer-mount-v1.mjs']);
+const allowed=new Set(['studio-extra-workspace-ui-candidate.mjs','studio-extra-workspace-candidate.mjs','studio-document-v1.mjs','studio-extra-customer-transport-v1.mjs','studio-extra-customer-mount-v1.mjs','studio-premium-commercial-journey-v1.mjs','studio-premium-history-ui-v1.mjs','studio-premium-catalog-ui-v1.mjs','studio-premium-catalog-client-v1.mjs','studio-premium-checkout-transport-v1.mjs','studio-premium-checkout-ui-candidate.mjs','studio-premium-checkout-client-candidate.mjs']);
+const commercialReads=[];
 const server=createServer(async(req,res)=>{
+ if(req.method==='POST'&&['/api/history','/api/recover'].includes(req.url)){
+  try{
+   const authorization=req.headers.authorization||'';
+   const owner=[a,b,aFresh].find(account=>authorization==='Bearer '+account.token);
+   if(!owner){res.writeHead(401);return res.end('{}');}
+   let size=0;const chunks=[];
+   for await(const chunk of req){size+=chunk.length;if(size>2048){res.writeHead(413);return res.end('{}');}chunks.push(chunk);}
+   const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+   const history=req.url==='/api/history';
+   if(history?body?.action!=='history':body?.action!=='recover'){res.writeHead(400);return res.end('{}');}
+   commercialReads.push({owner:owner.id,fresh:owner===aFresh,action:body.action,orderId:body.orderId});
+   const upstream=await fetch(base+'/functions/v1/'+(history?'studio-premium-catalog-candidate':'studio-premium-checkout-candidate'),{method:'POST',headers:{apikey:anon,Authorization:authorization,Origin:'https://tamao.com.br','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+   res.writeHead(upstream.status,{'Content-Type':'application/json','Cache-Control':'private, no-store'});return res.end(await upstream.text());
+  }catch{if(!res.headersSent)res.writeHead(503,{'Content-Type':'application/json'});return res.end('{"error":"UNAVAILABLE"}');}
+ }
  if(req.method==='POST'&&req.url==='/api/extra'){
   try{
    const authorization=req.headers.authorization||'';
@@ -114,6 +143,32 @@ try{
  assert.equal(await ev('document.querySelector("#app").children.length'),0);
  assert.equal(await ev('globalThis.hasExtraUnsaved()'),false);
  console.log('STUDIO_EXTRA_REAL_BROWSER_OK: Chrome, real local Auth tokens, gateway, persisted project, export, refund denial, account isolation, responsive widths');
+ // Same Chrome, actual disposable Auth tokens, actual history and checkout
+ // RPCs through the local gateway. The fixture proxy accepts reads only.
+ await ev('commercialStart(0)');
+ assert.equal(commercialReads.length,0);
+ await click('Consultar meus pedidos');await wait('document.querySelectorAll(".studio-premium-history article").length===2');
+ assert.ok(await ev('document.querySelector(".studio-premium-history").innerText.includes("Pagamento estornado")&&document.querySelector(".studio-premium-history").innerText.includes("Aguardando pagamento")'));
+ await click('Consultar pedido');await wait('document.querySelectorAll(".studio-premium-checkout").length===1');
+ assert.equal(commercialReads.length,1);
+ assert.equal(await ev('('+find('Gerar Pix')+').hidden'),true);
+ await click('Consultar cobrança');await wait('document.querySelector(".studio-premium-checkout").innerText.includes("Pagamento revertido")');
+ assert.equal(commercialReads.at(-1).orderId,order);
+ const second='[...document.querySelectorAll(".studio-premium-history article button")][1]';
+ await ev('('+second+').click()');await click('Consultar cobrança');
+ await wait('document.querySelector(".studio-premium-checkout").innerText.includes("recuperação")');
+ assert.equal(commercialReads.at(-1).orderId,checkoutOrder);
+ await ev('commercialSwitch(2)');assert.equal(await ev('document.querySelector("#app").children.length'),0);
+ await ev('commercialStart(2)');await click('Consultar meus pedidos');await wait('document.querySelectorAll(".studio-premium-history article").length===2');
+ await click('Consultar pedido');await click('Consultar cobrança');await wait('document.querySelector(".studio-premium-checkout").innerText.includes("Pagamento revertido")');
+ assert.equal(commercialReads.at(-1).orderId,order);assert.equal(commercialReads.at(-1).fresh,true);
+ await ev('commercialSwitch(1)');assert.equal(await ev('document.querySelector("#app").children.length'),0);
+ await ev('commercialStart(1)');await click('Consultar meus pedidos');await wait('document.querySelectorAll(".studio-premium-history article").length===1');
+ await click('Consultar pedido');await click('Consultar cobrança');await wait('document.querySelector(".studio-premium-checkout").innerText.includes("Pagamento revertido")');
+ assert.equal(commercialReads.at(-1).orderId,liveOrder);assert.equal(commercialReads.at(-1).owner,b.id);
+ assert.ok(commercialReads.every(r=>r.action==='history'||r.action==='recover'));
+ await ev('commercialDispose()');assert.equal(await ev('document.querySelector("#app").children.length'),0);
+ console.log('STUDIO_PREMIUM_REAL_HISTORY_BROWSER_OK: actual local gateway, two real sessions of same owner, other owner, persisted orders, terminal refund, recovery only');
 }finally{ws?.close();child.kill('SIGTERM');await Promise.race([new Promise(ok=>child.once('exit',ok)),sleep(2000)]);if(child.exitCode===null)child.kill('SIGKILL');await new Promise(ok=>server.close(ok));fs.rmSync(root,{recursive:true,force:true});}
 
 }

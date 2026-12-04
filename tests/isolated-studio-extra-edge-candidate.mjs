@@ -24,7 +24,7 @@ async function actor(){
  const created=await http('/auth/v1/admin/users',{key:service,token:service,body:{email,password,email_confirm:true}});
  assert.ok([200,201].includes(created.status),'create disposable identity');
  const login=await http('/auth/v1/token?grant_type=password',{body:{email,password}});assert.equal(login.status,200);
- return {id:created.data.id,token:login.data.access_token};
+ return {id:created.data.id,token:login.data.access_token,relogin:async()=>{const fresh=await http('/auth/v1/token?grant_type=password',{body:{email,password}});assert.equal(fresh.status,200);assert.equal(fresh.data.user.id,created.data.id);assert.notEqual(fresh.data.access_token,login.data.access_token);return {id:created.data.id,token:fresh.data.access_token};}};
 }
 // Exercise the actual hosted entrypoints in the disposable gateway BEFORE
 // installing any candidate tables. Defaults must not depend on database state.
@@ -197,7 +197,8 @@ const unauthorizedWrite=await http('/rest/v1/rpc/studio_extra_write_candidate_v1
 assert.ok([401,403,404].includes(unauthorizedWrite.status),'direct browser write RPC denied');
 assert.deepEqual(await edge(a,{action:'read',projectId:id}),saved);
 const {testExtraRealBrowser}=await import('./isolated-studio-extra-workspace-real-browser.mjs');
-await testExtraRealBrowser({base,anon,a,b,id,revoke:async()=>{assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'b'.repeat(64),p_status:'refunded',p_reversed:1990}),'revoked');}});
+const aFresh=await a.relogin();
+await testExtraRealBrowser({base,anon,a,b,aFresh,id,order,checkoutOrder,liveOrder,revoke:async()=>{assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'b'.repeat(64),p_status:'refunded',p_reversed:1990}),'revoked');}});
 assert.equal(await rpc('studio_premium_record_receipt_candidate_v1',{...evidence,p_event:'c'.repeat(64)}),'revoked');
 const reversedStatus=await checkoutEdge(a,{action:'recover',orderId:order});assert.deepEqual(reversedStatus.data,{source:'studio_premium_checkout_candidate_v1',state:'reversed'});
 const historyAfter=await catalog(a,{action:'history',cursor:null});
