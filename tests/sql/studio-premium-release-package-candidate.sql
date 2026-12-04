@@ -31,7 +31,9 @@ begin
  foreach r in array array['anon','authenticated','service_role','tamao_backup','supabase_read_only_user'] loop
   if exists(select 1 from pg_roles where rolname=r) then
    if has_function_privilege(r,'public.studio_premium_intent_candidate_v1(uuid,uuid,uuid,text)','EXECUTE') then raise exception 'STUDIO_LEGACY_INTENT_ACCESS %',r;end if;
-   if r<>'service_role' and (has_schema_privilege(r,'studio_premium_intent_private','USAGE,CREATE') or has_function_privilege(r,'studio_premium_intent_private.studio_premium_guarded_intent_candidate_v1(uuid,uuid,uuid,text)','EXECUTE')) then raise exception 'STUDIO_PRIVATE_INTENT_ACCESS %',r;end if;
+   if r<>'service_role' and (has_schema_privilege(r,'studio_premium_intent_private','CREATE') or has_function_privilege(r,'studio_premium_intent_private.studio_premium_guarded_intent_candidate_v1(uuid,uuid,uuid,text)','EXECUTE')) then raise exception 'STUDIO_PRIVATE_INTENT_ACCESS %',r;end if;
+   if r in ('anon','authenticated') and has_schema_privilege(r,'studio_premium_intent_private','USAGE') then raise exception 'STUDIO_PRIVATE_BROWSER_USAGE %',r;end if;
+   if r in ('tamao_backup','supabase_read_only_user') and not has_schema_privilege(r,'studio_premium_intent_private','USAGE') then raise exception 'STUDIO_PRIVATE_BACKUP_USAGE %',r;end if;
   end if;
  end loop;
  if not has_schema_privilege('service_role','studio_premium_intent_private','USAGE') or has_schema_privilege('service_role','studio_premium_intent_private','CREATE') or not has_function_privilege('service_role','studio_premium_intent_private.studio_premium_guarded_intent_candidate_v1(uuid,uuid,uuid,text)','EXECUTE') then raise exception 'STUDIO_PRIVATE_INTENT_ACL';end if;
