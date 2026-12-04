@@ -4846,7 +4846,7 @@ function adminBootstrapErrorView(){
 }
 
 /* V1.195 — source-limited partner triage, navigation only. */
-function adminMerchantOperationsQueue(d,filter='all',page=0){
+function adminMerchantOperationsQueue(d,filter='all',page=0,query=''){
   if(!d||!['applications','pilotPartners','merchants'].every(k=>Array.isArray(d[k])))return {valid:false,items:[],total:0,sampled:false};
   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const rows=[],seen=new Set();
@@ -4880,33 +4880,42 @@ function adminMerchantOperationsQueue(d,filter='all',page=0){
   const counts={all:rows.length,application:0,pilot:0,merchant:0};
   for(const r of rows)counts[r.type]++;
   if(!Object.prototype.hasOwnProperty.call(counts,filter))filter='all';
-  const filtered=filter==='all'?rows:rows.filter(r=>r.type===filter);
+  query=String(query||'').slice(0,100).trim();
+  const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
+  const terms=normalize(query).split(/\s+/).filter(Boolean);
+  const filtered=rows.filter(r=>(filter==='all'||r.type===filter)&&terms.every(term=>normalize(r.title+' '+r.why).includes(term)));
   const pages=Math.max(1,Math.ceil(filtered.length/8));
   page=Number.isSafeInteger(page)?Math.max(0,Math.min(page,pages-1)):0;
-  return {valid:true,items:filtered.slice(page*8,page*8+8),total:rows.length,filteredTotal:filtered.length,counts,filter,page,pages,
+  return {valid:true,items:filtered.slice(page*8,page*8+8),total:rows.length,filteredTotal:filtered.length,counts,filter,page,pages,query,
     sampled:['applications','pilotPartners','merchants'].some(k=>d[k].length>=300)};
 }
 function adminMerchantWorklistSelection(){
   const previous=adminRuntime.partnerWorklistSelection,actor=String(adminRuntime.session?.user?.id||'');
-  return actor&&previous?.actor===actor&&previous?.role===adminCurrentRole()?previous:{filter:'all',page:0};
+  return actor&&previous?.actor===actor&&previous?.role===adminCurrentRole()?previous:{filter:'all',page:0,query:''};
 }
-function adminMerchantWorklistChoose(filter,page=0){
+function adminMerchantWorklistChoose(filter,page=0,query=adminMerchantWorklistSelection().query||''){
   if(adminRuntime.status!=='ready'||adminRuntime.section!=='partners'||adminPartnersWorkspaceTab!=='queue'||!adminRoleCanSection('partners')||!['all','application','pilot','merchant'].includes(filter)||!Number.isSafeInteger(page)||page<0)return;
-  const q=adminMerchantOperationsQueue(adminRuntime.data,filter,page);
+  const q=adminMerchantOperationsQueue(adminRuntime.data,filter,page,query);
   if(!q.valid)return;
   const session=adminRuntime.session,role=adminCurrentRole();
   const actor=String(session?.user?.id||'');
   if(!actor)return;
-  adminRuntime.partnerWorklistSelection={actor,role,filter:q.filter,page:q.page};
+  adminRuntime.partnerWorklistSelection={actor,role,filter:q.filter,page:q.page,query:q.query};
   render();
   requestAnimationFrame(()=>{
     if(adminRuntime.session===session&&adminCurrentRole()===role&&adminRuntime.section==='partners'&&adminPartnersWorkspaceTab==='queue')document.getElementById('admin-partner-worklist-heading')?.focus({preventScroll:true});
   });
 }
+function adminMerchantWorklistSearch(){
+  const selection=adminMerchantWorklistSelection();
+  const input=document.getElementById('admin-partner-worklist-search');
+  if(input)adminMerchantWorklistChoose(selection.filter,0,input.value);
+  return false;
+}
 function adminMerchantOperationsQueueView(d){
   if(!adminRoleCanSection('partners'))return '';
   const selection=adminMerchantWorklistSelection();
-  const q=adminMerchantOperationsQueue(d,selection.filter,selection.page);
+  const q=adminMerchantOperationsQueue(d,selection.filter,selection.page,selection.query);
   if(!q.valid)return `<section class='section admin-partner-worklist'><div class='notice danger'><strong>Fila de parceiros indisponível.</strong> Cadastros ou revendas não foram recebidos integralmente. Atualize o painel.</div></section>`;
   const age=Date.parse(String(adminRuntime.lastSyncAt||''));
   const fresh=Number.isFinite(age)&&age<=Date.now()+60000&&Date.now()-age<=5*60000;
@@ -4922,9 +4931,11 @@ function adminMerchantOperationsQueueView(d){
     <div class='card flat'><div class='admin-partner-work-heading'>
       <strong id='admin-partner-worklist-heading' tabindex='-1'>${q.total} registro(s) com atenção na amostra</strong><span class='tiny muted'>8 por página, em ordem de prioridade</span></div>
       <div class='field-row'><div class='input-wrap'><label for='admin-partner-worklist-filter'>Tipo de pendência</label><select class='input' id='admin-partner-worklist-filter' onchange="adminMerchantWorklistChoose(this.value,0)">${[['all','Todas'],['application','Cadastros recebidos'],['pilot','Parceiros em entrada'],['merchant','Revendas cadastradas']].map(([key,label])=>`<option value='${key}'${key===q.filter?' selected':''}>${label} (${q.counts[key]})</option>`).join('')}</select></div></div>
+      <form class='field-row' onsubmit='return adminMerchantWorklistSearch()'><div class='input-wrap'><label for='admin-partner-worklist-search'>Localizar pendência</label><input class='input' id='admin-partner-worklist-search' type='search' maxlength='100' autocomplete='off' placeholder='Nome ou próximo passo' value="${esc(q.query)}"></div><div class='order-actions'><button type='submit' class='secondary small'>Buscar</button>${q.query?`<button type='button' class='ghost small' onclick="adminMerchantWorklistChoose('${q.filter}',0,'')">Limpar busca</button>`:''}</div></form>
+      <p class='tiny muted'>A busca considera nomes e próximos passos dos registros carregados; não consulta dados adicionais.</p>
       ${!fresh?'<div class="notice danger">Atualize os dados antes de tomar decisões administrativas.</div>':''}
       ${q.sampled?'<p class="tiny muted">Uma lista atingiu 300 registros. Outros parceiros podem estar fora da amostra.</p>':''}
-      ${q.items.length?`<div class='admin-partner-work-grid'>${cards}</div>`:q.total?'<p role="status">Nenhum registro deste tipo na amostra. Escolha outro filtro.</p>':'<p class="tiny muted">Nenhuma pendência identificada nesta amostra. Isso não comprova que todas as revendas estejam habilitadas.</p>'}
+      ${q.items.length?`<div class='admin-partner-work-grid'>${cards}</div>`:q.total?'<p role="status">Nenhuma pendência corresponde à busca e ao filtro nesta amostra. Ajuste os critérios.</p>':'<p class="tiny muted">Nenhuma pendência identificada nesta amostra. Isso não comprova que todas as revendas estejam habilitadas.</p>'}
       <div class='order-actions'><span class='tiny muted' role='status'>${q.filteredTotal?`${q.page*8+1}–${q.page*8+q.items.length} de ${q.filteredTotal} neste filtro`:'0 neste filtro'}</span>${q.pages>1?`<button type='button' class='secondary small' ${q.page===0?'disabled':''} onclick="adminMerchantWorklistChoose('${q.filter}',${Math.max(0,q.page-1)})">Anterior</button><span class='tiny muted'>Página ${q.page+1} de ${q.pages}</span><button type='button' class='secondary small' ${q.page===q.pages-1?'disabled':''} onclick="adminMerchantWorklistChoose('${q.filter}',${Math.min(q.pages-1,q.page+1)})">Próxima</button>`:''}</div>
       <p class='tiny muted'>A fila apenas navega: não aprova cadastro, não valida CNPJ ou ANP e não ativa revendas.</p>
     </div>
@@ -4935,7 +4946,7 @@ function adminFocusMerchantOperationsRecord(type,id){
   if(!['application','pilot','merchant'].includes(type)
     ||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id||'')))return;
   const selection=adminMerchantWorklistSelection();
-  const q=adminMerchantOperationsQueue(adminRuntime.data,selection.filter,selection.page);
+  const q=adminMerchantOperationsQueue(adminRuntime.data,selection.filter,selection.page,selection.query);
   if(!q.valid||!q.items.some(r=>r.type===type&&r.id===id)){
     toast('Este registro mudou ou saiu da fila. Atualize os dados antes de continuar.');
     return;
@@ -15068,6 +15079,7 @@ globalThis.adminMerchantFinanceFilter=adminMerchantFinanceFilter;
 globalThis.adminSetFinanceWorkspace=adminSetFinanceWorkspace;
 globalThis.adminFocusMerchantOperationsRecord=adminFocusMerchantOperationsRecord;
 globalThis.adminMerchantWorklistChoose=adminMerchantWorklistChoose;
+globalThis.adminMerchantWorklistSearch=adminMerchantWorklistSearch;
 globalThis.adminSetMerchantNetworkFilter=adminSetMerchantNetworkFilter;
 globalThis.adminOpenMerchantNetworkRecord=adminOpenMerchantNetworkRecord;
 globalThis.adminFocusFinanceRecord=adminFocusFinanceRecord;
