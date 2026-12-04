@@ -42,6 +42,8 @@ trap 'rm -f "$file"' EXIT
  cat scripts/studio-premium-reconcile-cursor-candidate.sql
  printf '\n'
  cat scripts/studio-premium-release-backup-candidate.sql
+ printf '\n'
+ cat scripts/studio-premium-release-intent-fence-candidate.sql
 } > "$file"
 # Test exact bytes without persisting the migration or any fixture role.
 PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 <<SQL
