@@ -32,7 +32,7 @@ const data={
  ]
 };
 const escape=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-const rt={status:'ready',session:{user:'first'},section:'overview',data,lastSyncAt:new Date().toISOString()};
+const rt={status:'ready',session:{user:{id:'first'}},section:'overview',data,lastSyncAt:new Date().toISOString()};
 let role='operations',repaints=0,focused=0,scrolled=0,messages=[],dom={};
 const ctx=vm.createContext({
  adminRuntime:rt,Date,Number,Object,esc:escape,adminCurrentRole:()=>role,adminPartnersWorkspaceTab:'queue',
@@ -123,7 +123,7 @@ const previousRepaints=repaints;
 ctx.focus('pilot',uid(500));assert.equal(repaints,previousRepaints,'hidden page must not act as visible shortcut');
 dom['admin-partner-work-pilot-'+uid(508)]={focus(){},scrollIntoView(){}};
 ctx.focus('pilot',uid(508));assert.equal(repaints,previousRepaints+1);
-rt.session={user:'second'};
+rt.session={user:{id:'second'}};
 assert.match(ctx.view(many),/Página 1 de 38/,'new session resets filters');
 ctx.adminPartnersWorkspaceTab='queue';ctx.choose('merchant',0);
 assert.match(ctx.view(many),/1–3 de 3 neste filtro/);
