@@ -16,7 +16,7 @@ begin
   if t not in ('studio_premium_controls_candidate_v1','studio_premium_direct_policy_candidate_v1','studio_premium_reconcile_cursor_candidate_v1') then execute format('select count(*) from public.%I',t) into n;if n<>0 then raise exception 'PREMIUM_RELEASE_NOT_EMPTY %',t;end if;end if;
  end loop;
  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in
- ('studio_premium_intent_candidate_v1','studio_premium_apply_candidate_v1','studio_premium_active_candidate_v1','studio_premium_require_receipt_candidate_v1','studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1','studio_extra_validate_candidate_v1','studio_extra_write_candidate_v1','studio_extra_read_candidate_v1','studio_extra_list_candidate_v1','studio_premium_context_candidate_v1','studio_extra_deliver_candidate_v1','studio_premium_claim_issuance_candidate_v1','studio_premium_checkout_status_candidate_v1','studio_premium_record_net_candidate_v1','studio_premium_net_status_candidate_v1','studio_premium_net_context_candidate_v1','studio_premium_flag_net_review_candidate_v1','studio_premium_realize_candidate_v1','studio_premium_realization_status_candidate_v1','studio_premium_network_source_candidate_v1','studio_premium_pool_allocate_candidate_v1','studio_premium_admin_summary_candidate_v1','studio_premium_direct_allocate_candidate_v1','studio_premium_benefit_recheck_candidate_v1','studio_premium_reconcile_page_candidate_v1','studio_premium_reconcile_claim_candidate_v1','studio_premium_reconcile_finish_candidate_v1','studio_premium_allocate_rechecked_candidate_v1')
+ ('studio_premium_intent_candidate_v1','studio_premium_guarded_intent_candidate_v1','studio_premium_apply_candidate_v1','studio_premium_active_candidate_v1','studio_premium_require_receipt_candidate_v1','studio_premium_anchor_candidate_v1','studio_premium_record_receipt_candidate_v1','studio_extra_validate_candidate_v1','studio_extra_write_candidate_v1','studio_extra_read_candidate_v1','studio_extra_list_candidate_v1','studio_premium_context_candidate_v1','studio_extra_deliver_candidate_v1','studio_premium_claim_issuance_candidate_v1','studio_premium_checkout_status_candidate_v1','studio_premium_record_net_candidate_v1','studio_premium_net_status_candidate_v1','studio_premium_net_context_candidate_v1','studio_premium_flag_net_review_candidate_v1','studio_premium_realize_candidate_v1','studio_premium_realization_status_candidate_v1','studio_premium_network_source_candidate_v1','studio_premium_pool_allocate_candidate_v1','studio_premium_admin_summary_candidate_v1','studio_premium_direct_allocate_candidate_v1','studio_premium_benefit_recheck_candidate_v1','studio_premium_reconcile_page_candidate_v1','studio_premium_reconcile_claim_candidate_v1','studio_premium_reconcile_finish_candidate_v1','studio_premium_allocate_rechecked_candidate_v1')
  loop
   funcs:=funcs+1;
   if not has_function_privilege('service_role',f,'EXECUTE') then raise exception 'PREMIUM_SERVICE_RPC_MISSING %',f;end if;
@@ -26,7 +26,14 @@ begin
    end if;
   end loop;
  end loop;
- if funcs<>29 then raise exception 'PREMIUM_RPC_COUNT %',funcs;end if;
+ if funcs<>30 then raise exception 'PREMIUM_RPC_COUNT %',funcs;end if;
+ if to_regprocedure('public.studio_premium_guarded_intent_candidate_v1(uuid,uuid,uuid,text)') is null then raise exception 'PREMIUM_GUARDED_INTENT_MISSING';end if;
+ begin
+  perform public.studio_premium_guarded_intent_candidate_v1('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003','closed-package-test');
+  raise exception 'PREMIUM_GUARDED_INTENT_GATE_BYPASS';
+ exception when raise_exception then
+  if sqlerrm<>'PREMIUM_DISABLED' then raise;end if;
+ end;
  if has_table_privilege('service_role','public.studio_premium_controls_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') or has_table_privilege('service_role','public.studio_premium_offers_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'PREMIUM_GATE_OR_OFFER_MUTABLE';end if;
  if has_table_privilege('service_role','public.studio_premium_issuance_claims_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'PREMIUM_CLAIM_DIRECT_MUTATION';end if;
  if has_table_privilege('service_role','public.studio_premium_net_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') or has_table_privilege('service_role','public.studio_premium_net_review_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'PREMIUM_NET_DIRECT_MUTATION';end if;
@@ -47,5 +54,5 @@ begin
   if exists(select 1 from pg_roles where rolname=r) and has_function_privilege(r,'public.studio_premium_capture_attribution_candidate_v1()','EXECUTE') then raise exception 'STUDIO_ATTRIBUTION_TRIGGER_ACCESS %',r;end if;
  end loop;
  if (select count(*) from pg_trigger where not tgisinternal and tgfoid='public.studio_premium_capture_attribution_candidate_v1()'::regprocedure)<>1 then raise exception 'STUDIO_ATTRIBUTION_TRIGGER_COUNT';end if;
- raise notice 'STUDIO_PREMIUM_RELEASE_PACKAGE_OK: 18 RLS tables, 29 service-only RPCs, all six gates closed, zero offers or customer records, backup ACL';
+ raise notice 'STUDIO_PREMIUM_RELEASE_PACKAGE_OK: 18 RLS tables, 30 service-only RPCs, all six gates closed, zero offers or customer records, backup ACL';
 end $proof$;
