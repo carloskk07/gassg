@@ -274,3 +274,51 @@ console.log('STUDIO_EXTRA_REAL_EDGE_CANDIDATE_OK: real local Auth and gateway, p
  sql("update public.platform_admins set active=false where user_id="+q(finance.id));
  assert.equal((await adminEdge(finance)).status,403,'same JWT after role revocation denied');
  console.log('STUDIO_PREMIUM_ADMIN_REAL_EDGE_OK: real JWT, gateway, quota, finance role, no direct RPC, immediate role revocation and verified aggregate readback');
+
+// Final disposable test: all candidate modules are now present. Install the
+// identical release-package fence after the earlier historical fixtures.
+// Do not use the legacy RPC or table owner to create the new test orders.
+psql(['--single-transaction','-f','scripts/studio-premium-release-intent-fence-candidate.sql']);
+sql("notify pgrst, 'reload schema'");
+const fenced=await actor(),fencedFresh=await fenced.relogin(),independent=await actor();
+const fencedIntent={...intent,requestId:randomUUID()},fencedAlternate={...intent,requestId:randomUUID()};
+const rpcArgs={p_owner:fenced.id,p_key:randomUUID(),p_offer:offer,p_terms:'fixture-terms'};
+const serviceOptions={key:service,token:service,body:rpcArgs};
+let fencedReady=false;
+for(let i=0;i<30;i++){
+ const denied=await http('/rest/v1/rpc/studio_premium_intent_candidate_v1',serviceOptions);
+ if([401,403,404].includes(denied.status)){fencedReady=true;break;}
+ // Never retry a successful write; that would conceal a privilege regression.
+ assert.notEqual(denied.status,200,'legacy writer still executable');
+ await new Promise(ok=>setTimeout(ok,500));
+}
+assert.ok(fencedReady,'legacy writer denied after fence');
+assert.equal(sql("select has_table_privilege('service_role','public.studio_premium_orders_candidate_v1','INSERT,UPDATE,DELETE,TRUNCATE')"),'f');
+const directWrite=await http('/rest/v1/studio_premium_orders_candidate_v1',{key:service,token:service,body:{owner_id:fenced.id,request_key:randomUUID(),offer_id:offer,terms_version:'fixture-terms'}});
+assert.ok([401,403,404].includes(directWrite.status),'direct service write denied');
+const browserWrite=await http('/rest/v1/rpc/studio_premium_guarded_intent_candidate_v1',{token:fenced.token,body:rpcArgs});
+assert.ok([401,403,404].includes(browserWrite.status),'direct browser RPC denied');
+assert.equal(sql("select count(*) from public.studio_premium_orders_candidate_v1 where owner_id="+q(fenced.id)),'0');
+sql("update public.studio_premium_controls_candidate_v1 set checkout_enabled=true");
+const fencedRace=await Promise.all([catalog(fenced,fencedIntent),catalog(fencedFresh,fencedAlternate)]);
+assert.deepEqual(fencedRace.map(x=>x.status).sort((x,y)=>x-y),[200,409]);
+assert.deepEqual(fencedRace.find(x=>x.status===409).data,{error:'ORDER_EXISTS'});
+const winningIntent=fencedRace[0].status===200?fencedIntent:fencedAlternate;
+const winningOrder=fencedRace.find(x=>x.status===200).data.orderId;
+const exactReplay=await Promise.all([catalog(fenced,winningIntent),catalog(fencedFresh,winningIntent)]);
+assert.ok(exactReplay.every(x=>x.status===200&&x.data.orderId===winningOrder));
+assert.equal(sql("select count(*) from public.studio_premium_orders_candidate_v1 where owner_id="+q(fenced.id)),'1');
+// Different verified owners may legitimately buy the same product.
+const independentResult=await catalog(independent,{...intent,requestId:randomUUID()});
+assert.equal(independentResult.status,200);
+assert.notEqual(independentResult.data.orderId,winningOrder);
+const fencedHistory=await catalog(fenced,historyBody);
+assert.equal(fencedHistory.status,200);
+assert.deepEqual(fencedHistory.data.orders.map(x=>x.id),[winningOrder]);
+assert.equal(sql("select count(*) from public.studio_premium_receipts_candidate_v1 where order_id="+q(winningOrder)),'0');
+assert.equal(sql("select count(*) from public.studio_premium_grants_candidate_v1 where order_id="+q(winningOrder)),'0');
+sql("update public.studio_premium_controls_candidate_v1 set checkout_enabled=false,delivery_enabled=false");
+assert.deepEqual((await catalog(fenced,historyBody)).data,fencedHistory.data);
+assert.equal((await catalog(fenced,winningIntent)).status,503);
+console.log('STUDIO_FENCED_REAL_AUTH_CONCURRENCY_OK: real JWTs, legacy and direct writers denied, one order per owner, replay and history, no receipt or grant');
+// The local stack is destroyed by the existing always-run teardown.
