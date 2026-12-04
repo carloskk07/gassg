@@ -2981,6 +2981,9 @@ async function adminDiscoveryLoad(){
   if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending)return;
   const d=adminDiscoveryDesk;
   d.pending=true;d.status='loading';d.error='';d.documents={};d.documentPending=null;
+  // Discard the previous snapshot before requesting a new one. Never keep old decisions clickable.
+  d.items=[];d.reports=[];d.live=[];d.cities=[];
+  if(adminRuntime.section==='discovery')render();
   try{
     const {data,error}=await adminRuntime.client.rpc('discovery_admin_review_queue',{p_limit:50});
     if(!adminDiscoveryCurrent(d))return;
@@ -3079,7 +3082,7 @@ function adminDiscoveryCitySlug(raw){
     .toLowerCase().replace(/[^a-z0-9 -]/g,'').trim().replace(/\s+/g,'-').slice(0,110);
 }
 function adminDiscoveryPrefillCity(index){
-  if(!adminReady()||adminCurrentRole()!=='superadmin')return;
+  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending||adminDiscoveryDesk.status!=='ready')return;
   const city=adminDiscoveryDesk.cities[index];
   if(!city||!['professionals','rides','stays'].includes(city.vertical))return;
   const inputs={
@@ -3094,7 +3097,7 @@ function adminDiscoveryPrefillCity(index){
   document.getElementById('admin-discovery-city-actions')?.focus();
 }
 async function adminDiscoverySetCity(enabled){
-  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending)return;
+  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.status!=='ready'||adminDiscoveryDesk.pending)return;
   const value=id=>String(document.getElementById(id)?.value||'').trim();
   const vertical=value('admin-discovery-city-kind');
   const state=value('admin-discovery-city-state').toUpperCase();
@@ -3171,11 +3174,16 @@ function adminDiscoveryView(){
     }).join('');
   const reportReasonLabels={suspected_fraud:'Possível fraude',incorrect_information:'Informação incorreta',
     unsafe_content:'Conteúdo perigoso',other:'Outros problemas'};
+  // Prioritize safety/fraud reports on active listings inside the fetched batch only.
+  const reportPriority=x=>x.reason==='unsafe_content'||x.reason==='suspected_fraud'?(x.listing_status==='published'?0:1):2;
+  const prioritizedReports=d.status==='ready'?[...d.reports].sort((a,b)=>reportPriority(a)-reportPriority(b)):[];
+  const urgentCount=prioritizedReports.filter(x=>reportPriority(x)===0).length;
   const reportCards=d.status!=='ready'?'':d.reports.length?
-    d.reports.map(x=>{
+    prioritizedReports.map(x=>{
       const id=Number(x.id),kind=String(x.vertical||''),reason=reportReasonLabels[x.reason]||'Denúncia';
       return '<article class="card flat" style="margin-block:12px;padding:16px">'+
         '<h4>'+esc(reason)+' — '+esc(x.title)+'</h4>'+
+        (reportPriority(x)===0?'<p><strong>Prioridade de análise</strong> — anúncio publicado com denúncia de segurança ou possível fraude.</p>':'')+
         '<p class="tiny muted">'+esc(kind)+' • ID: '+esc(String(x.listing_id))+
           ' • Situação: '+esc(x.listing_status)+'</p>'+
         '<p>'+esc(String(x.details||'').slice(0,600))+'</p>'+
@@ -3276,22 +3284,23 @@ function adminDiscoveryView(){
   return '<section class="section"><div class="section-head"><div><h2>Revisão de anúncios</h2>'+
     '<p>Decisões reservadas ao superadministrador e auditadas no banco. Nenhum anúncio é aprovado automaticamente.</p>'+
     '</div><button class="secondary small" type="button" onclick="adminDiscoveryLoad()"'+
-      (d.pending?' disabled':'')+'>Atualizar fila</button></div>'+
+      (d.pending?' disabled':'')+'>'+(d.status==='loading'?'Consultando…':'Atualizar fila')+'</button></div>'+
+    (d.status==='loading'?'<p role="status">Atualizando os registros. Decisões indisponíveis até a confirmação da fila.</p>':d.status==='error'?'<p role="alert">Consulta não confirmada. Atualize a fila antes de decidir.</p>':'')+
     '<p class="tiny muted">Confira a veracidade do anúncio e as obrigações aplicáveis antes de aprovar. Fotos públicas não substituem documentação.</p>'+
     '<div class="merchant-kpis" aria-label="Registros consultados de moderação">'+
       '<div class="kpi"><span class="label">Denúncias abertas</span><strong>'+(d.status==='ready'?d.reports.length:'—')+'</strong><small>Até 50 registros</small></div>'+
       '<div class="kpi"><span class="label">Aguardando revisão</span><strong>'+(d.status==='ready'?d.items.length:'—')+'</strong><small>Até 50 registros</small></div>'+
       '<div class="kpi"><span class="label">Publicados ou pausados</span><strong>'+(d.status==='ready'?d.live.length:'—')+'</strong><small>Até 100 registros</small></div></div>'+
     '<section class="card flat" style="margin-top:20px;padding:18px"><h3>Denúncias de anúncios</h3>'+
-      (d.status==='ready'?reportCards:'<p role="status">Fila ainda não confirmada. Atualize para conferir.</p>')+'</section>'+
+      (d.status==='ready'?'<p class="tiny muted">'+urgentCount+' denúncia(s) prioritária(s) entre os registros consultados. A ordem auxilia a análise; não confirma infração nem autoriza medida automática.</p>'+reportCards:'<p role="status">Fila ainda não confirmada. Atualize para conferir.</p>')+'</section>'+
     '<section aria-label="Anúncios aguardando revisão"><h3>Anúncios aguardando revisão</h3>'+content+'</section>'+
     '<details class="card flat" style="margin-top:20px;padding:18px"><summary>Publicações e pausas</summary><p class="tiny muted">Até 100 anúncios recentes. A decisão exige justificativa e continua auditada no banco.</p>'+
       (d.status==='ready'?liveCards:'<p role="status">Publicações ainda não confirmadas.</p>')+'</details>'+
-    '<details class="card flat"><summary>Configuração de cidades e modalidades</summary>'+cityControls+'</details>'+
+    '<details class="card flat"><summary>Configuração de cidades e modalidades</summary>'+(d.status==='ready'?cityControls:'<p role="status">Consulte a fila antes de alterar a disponibilidade.</p>')+'</details>'+
     '<details class="card flat"'+(d.readinessStatus!=='idle'?' open':'')+'><summary>Diagnóstico técnico e infraestrutura</summary>'+readinessCard+'</details></section>';
 }
 async function adminDiscoveryChangeLive(id,next){
-  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending||
+  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.status!=='ready'||adminDiscoveryDesk.pending||
      !/^[0-9a-f-]{36}$/.test(String(id||''))||!['paused','published'].includes(next))return;
   const current=adminDiscoveryDesk.live.find(x=>x.id===id);
   if(!current||current.status===(next==='paused'?'paused':'published')||
@@ -3317,7 +3326,7 @@ async function adminDiscoveryChangeLive(id,next){
 }
 
 async function adminDiscoverySuspendReportedListing(id,selectedReportId=null){
-  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending||
+  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.status!=='ready'||adminDiscoveryDesk.pending||
      !/^[0-9a-f-]{36}$/.test(String(id||''))||
      !adminDiscoveryDesk.reports.some(x=>x.listing_id===id&&x.listing_status==='published'))return;
   const report=adminDiscoveryDesk.reports.find(x=>x.listing_id===id&&
@@ -3344,7 +3353,7 @@ async function adminDiscoverySuspendReportedListing(id,selectedReportId=null){
 }
 
 async function adminDiscoveryReviewReport(id,status){
-  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending||
+  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.status!=='ready'||adminDiscoveryDesk.pending||
      !Number.isSafeInteger(id)||id<=0||!['resolved','dismissed'].includes(status)||
      !adminDiscoveryDesk.reports.some(x=>Number(x.id)===id))return;
   const value=adminDiscoverySelectedReason('admin-discovery-report-action-'+id,
@@ -3368,7 +3377,7 @@ async function adminDiscoveryReviewReport(id,status){
 }
 
 async function adminDiscoveryDecision(id,status){
-  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending||
+  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.status!=='ready'||adminDiscoveryDesk.pending||
      !['published','rejected'].includes(status)||!/^[0-9a-f-]{36}$/.test(String(id||'')))return;
   const entry=adminDiscoveryDesk.items.find(x=>x.id===id&&x.status==='review');
   if(!entry||status==='published'&&entry.city_vertical_enabled!==true)return;
@@ -3396,7 +3405,7 @@ async function adminDiscoveryDecision(id,status){
 
 
 async function adminDiscoveryDocuments(id){
-  if(!adminReady()||adminCurrentRole()!=='superadmin'||
+  if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.status!=='ready'||adminDiscoveryDesk.pending||
      !/^[0-9a-f-]{36}$/.test(String(id||''))||adminDiscoveryDesk.documentPending||
      !adminDiscoveryDesk.items.some(x=>x.id===id&&x.status==='review'))return;
   const d=adminDiscoveryDesk;
