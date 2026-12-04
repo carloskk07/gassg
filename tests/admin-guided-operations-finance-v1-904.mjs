@@ -55,7 +55,7 @@ const ctx=vm.createContext({
 });
 const source=[
   span(admin,'const ADMIN_ORDER_ACTION_REASONS=','async function adminOrderControl('),
-  fn(admin,'adminOrderControl'),fn(admin,'adminControlOrderCard'),
+  fn(admin,'adminOrderInterventionAllowed'),fn(admin,'adminOrderControl'),fn(admin,'adminControlOrderCard'),
   span(admin,'const ADMIN_REFERRAL_REJECTION_REASONS=','async function adminReviewReferral('),
   fn(admin,'adminReviewReferral'),fn(admin,'adminReferralReviewCard'),
   span(admin,'const ADMIN_BILLING_CHOICE_REASONS=','async function adminSaveBillingPlan('),
@@ -76,18 +76,22 @@ vm.runInContext(source+'\nthis.api={order:adminOrderControl,orderUI:adminOrderAc
   'psp:adminAdsPspAction,pspUI:adminAdsPspView};',ctx);
 const t=ctx.api;
 // Orders: selections cannot mutate unobserved state, and dispatch failures require a second check.
-const order={id:uuid,version:3,merchant_id:uuid};
+const order={id:uuid,version:3,merchant_id:uuid,status:'PREPARING'};
+ctx.adminRuntime.data.controlOrders=[order];
+const dispatched={...order,status:'ARRIVING',version:4,dispatched_at:'2026-12-04T12:00:00Z'};
 assert.match(t.orderUI(order,'rescue','Buscar outra revenda','secondary'),/Marque o motivo real/);
-assert.match(t.orderUI(order,'cancel-after-dispatch','Encerrar entrega','danger-btn'),/admin-order-verified/);
+assert.match(t.orderUI(dispatched,'cancel-after-dispatch','Encerrar entrega','danger-btn'),/admin-order-verified/);
 await t.order(uuid,3,'cancel');assert.equal(writes.length,0);
 set('admin-order-reason-'+uuid+'-cancel','customer');
 await t.order(uuid,3,'cancel');
 assert.equal(writes.pop().payload.reason,'Cancelamento solicitado pelo cliente, conforme contato confirmado.');
 set('admin-order-reason-'+uuid+'-cancel-after-dispatch','failed');
-await t.order(uuid,3,'cancel-after-dispatch');assert.equal(writes.length,0);
+ctx.adminRuntime.data.controlOrders=[dispatched];
+await t.order(uuid,4,'cancel-after-dispatch');assert.equal(writes.length,0);
 fields.set('admin-order-verified-'+uuid,{checked:true});
-await t.order(uuid,3,'cancel-after-dispatch');
+await t.order(uuid,4,'cancel-after-dispatch');
 assert.equal(writes.pop().payload.controlAction,'cancel-after-dispatch');
+ctx.adminRuntime.data.controlOrders=[order];
 set('admin-order-reason-'+uuid+'-cancel','__proto__');
 await t.order(uuid,3,'cancel');assert.equal(writes.length,0);
 // Referrals: user must explicitly review; rejection requires actual reason.
