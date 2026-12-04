@@ -59,7 +59,17 @@ assert.equal(ctx.date('2038-12-20T10:00:00Z'),'');
 assert.ok(ctx.date(newer).includes('17/10/2026'));
 let html=ctx.board(rows);
 assert.match(html,/Fila de solicitações dos clientes/);
-assert.match(html,/3 pendente\(s\)/);
+assert.match(html,/Total não confirmado/);
+assert.match(html,/3 atendimento\(s\) exibido\(s\)/);
+assert.match(html,/status-pill risk">Total não confirmado/);
+assert.match(ctx.board(undefined),/Aguardam análise<\/small><strong>—/);
+ctx.adminRuntime.data={supportCasesPendingTotal:3};
+assert.match(ctx.board(rows),/3 pendente\(s\)/);
+ctx.adminRuntime.data.supportCasesPendingTotal=2;
+assert.match(ctx.board(rows),/Total não confirmado/);
+ctx.adminRuntime.data.supportCasesPendingTotal=0;
+assert.match(ctx.board([]),/0 pendente\(s\)/);
+ctx.adminRuntime.data.supportCasesPendingTotal=3;
 assert.match(html,/Aguardam análise<\/small><strong>2/);
 assert.match(html,/Em análise<\/small><strong>1/);
 assert.match(html,/Resolvidos exibidos<\/small><strong>1/);
@@ -159,13 +169,33 @@ ctx.board(fullPending);
 ctx.adminInvoke=()=>new Promise(resolve=>finish=resolve);
 const inFlight=ctx.loadMore();
 ctx.adminRuntime.session={user:{id:'operator-B'}};
-ctx.board(fullPending);
+// No intermediate render: the arriving response must re-check identity itself.
 finish({source:'admin_support_cases_page_v1_493',readOnly:true,page:1,
  pageSize:100,total:106,items:[{...rows[2],id:caseId(8000)}]});
 await inFlight;
 assert.equal(ctx.adminRuntime.supportPager.items.length,0,
  'old operator cannot refill support data after identity switch');
 assert.equal(ctx.adminRuntime.supportPager.loading,false);
+// Offset drift (duplicate rows within page or across pages) is not a completed queue.
+let driftCalls=0;
+ctx.adminRuntime.lastSyncAt='2026-10-19T12:00:00.000Z';
+ctx.adminRuntime.data.supportCasesPendingTotal=102;
+ctx.board(fullPending);
+ctx.adminInvoke=async()=>{driftCalls++;return {source:'admin_support_cases_page_v1_493',readOnly:true,page:1,pageSize:100,total:102,items:[fullPending[0],{...fullPending[0]}]}};
+await ctx.loadMore();
+assert.equal(ctx.adminRuntime.supportPager.items.length,0);
+assert.equal(ctx.adminRuntime.supportPager.invalidated,true);
+html=ctx.board(fullPending);
+assert.match(html,/Total não confirmado/);
+assert.match(html,/Atualizar dados/);
+assert.doesNotMatch(html,/Carregar mais atendimentos pendentes/);
+await ctx.loadMore();
+assert.equal(driftCalls,1,'invalidated snapshot requires refresh, not repeated offset');
+ctx.adminRuntime.lastSyncAt='2026-10-20T12:00:00.000Z';
+ctx.board(fullPending);
+ctx.adminInvoke=async()=>({source:'admin_support_cases_page_v1_493',readOnly:true,page:1,pageSize:100,total:102,items:[{...rows[2],id:caseId(9001)}]});
+await ctx.loadMore();
+assert.equal(ctx.adminRuntime.supportPager.invalidated,true,'short page cannot pretend total is complete');
 
 const page=admin.slice(admin.indexOf('function adminPage(){'),
  admin.indexOf('\nfunction adminFilterRegistry(',admin.indexOf('function adminPage(){')));
