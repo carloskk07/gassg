@@ -44,8 +44,8 @@ const ctx=vm.createContext({
  document:{getElementById:id=>dom[id]||null},
  toast:x=>messages.push(x)
 });
-vm.runInContext(['adminMerchantOperationsQueue','adminMerchantWorklistSelection','adminMerchantWorklistChoose','adminMerchantOperationsQueueView','adminFocusMerchantOperationsRecord'].map(fn).join('\n')+
- '\nthis.queue=adminMerchantOperationsQueue;this.view=adminMerchantOperationsQueueView;this.focus=adminFocusMerchantOperationsRecord;this.choose=adminMerchantWorklistChoose;',ctx);
+vm.runInContext(['adminMerchantOperationsQueue','adminMerchantWorklistSelection','adminMerchantWorklistChoose','adminMerchantWorklistSearch','adminMerchantOperationsQueueView','adminFocusMerchantOperationsRecord'].map(fn).join('\n')+
+ '\nthis.queue=adminMerchantOperationsQueue;this.view=adminMerchantOperationsQueueView;this.focus=adminFocusMerchantOperationsRecord;this.choose=adminMerchantWorklistChoose;this.search=adminMerchantWorklistSearch;',ctx);
 const result=ctx.queue(data);
 assert.equal(result.valid,true);
 assert.equal(result.total,6);
@@ -85,6 +85,11 @@ assert.equal(ctx.queue(many,'pilot',999).page,37);
 assert.equal(ctx.queue(many,'pilot',999).items.length,4);
 assert.equal(ctx.queue(many,'__proto__',0).filter,'all');
 assert.equal(ctx.queue(many,'merchant',0).filteredTotal,3);
+assert.equal(ctx.queue(data,'all',0,'validar cnpj').filteredTotal,1);
+assert.equal(ctx.queue(data,'all',0,'REVEnDA teste').items[0].id,uid(1));
+assert.equal(ctx.queue(data,'pilot',0,'revenda teste').filteredTotal,0);
+assert.equal(ctx.queue(many,'pilot',0,'Fila 299').items[0].id,uid(799));
+assert.equal(ctx.queue(data,'all',0,'x'.repeat(120)).query.length,100);
 assert.match(ctx.view(many),/Página 1 de 38/);
 rt.lastSyncAt=new Date(Date.now()-12*60000).toISOString();
 assert.ok(ctx.view(data).includes('Dados desatualizados'));
@@ -129,6 +134,16 @@ ctx.adminPartnersWorkspaceTab='queue';ctx.choose('merchant',0);
 assert.match(ctx.view(many),/1–3 de 3 neste filtro/);
 assert.doesNotMatch(ctx.view(many),/Fila 8</);
 role='operations';assert.match(ctx.view(many),/Página 1 de 38/,'role change resets filters');
+ctx.adminPartnersWorkspaceTab='queue';dom['admin-partner-worklist-search']={value:'Fila 299'};
+assert.equal(ctx.search(),false);
+assert.match(ctx.view(many),/1–1 de 1 neste filtro/);
+assert.match(ctx.view(many),/Fila 299</);
+assert.doesNotMatch(ctx.view(many),/Fila 298</);
+assert.match(ctx.view(many),/Limpar busca/);
+ctx.choose('merchant',0);assert.match(ctx.view(many),/0 neste filtro/);
+ctx.choose('all',0,'');assert.match(ctx.view(many),/Página 1 de 38/);
+ctx.choose('all',0,'<script>');assert.doesNotMatch(ctx.view(many),/<script>/);
+rt.session={user:{id:'third'}};assert.doesNotMatch(ctx.view(many),/Limpar busca/);
 role='finance';const beforeDenied=repaints;ctx.choose('pilot',1);assert.equal(repaints,beforeDenied);
 for(const [name,type,id] of [['adminApplicationCard','application','a.id'],['adminPilotPartnerCard','pilot','p.id'],['adminMerchantCard','merchant','m.id']]){
  const body=fn(name);
