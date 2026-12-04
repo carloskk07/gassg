@@ -31,6 +31,7 @@ export function createStudioPremiumCatalogClient({enabled=false,currentAccount,i
    if(!current()){sync();throw fault('ACCOUNT_CHANGED');}
    if(body.action==='intent'){
     if(e?.code==='OFFER_CHANGED'){pending=null;offer=null;intentAvailable=false;state='offer_changed';}
+    else if(e?.code==='ORDER_EXISTS'){pending=null;offer=null;intentAvailable=false;state='order_exists';}
     else state='intent_unconfirmed';
    }else{offer=null;intentAvailable=false;state='unavailable';}
    throw e;
