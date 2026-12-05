@@ -176,3 +176,32 @@ assert.ok(audit.includes('node tests/admin-launch-worklist-v1-305.mjs'));
 assert.ok(js.includes("adminLaunchControl(d.launchReadiness||{})"),
   'preserve separate permissioned launch control');
 console.log('V1.305 PASS — server-derived launch checklist, 4 real constraints, readonly roles, activation fail-closed.');
+
+
+ // Production control must not present missing evidence as a positive result.
+const productionStart=js.indexOf('function adminLaunchControl(');
+const productionEnd=js.indexOf('\n}',productionStart)+2;
+assert.ok(productionStart>=0&&productionEnd>productionStart);
+ctx.adminReadinessStateLabel=x=>x;
+ctx.adminOperationModePicker=()=> '';
+ctx.adminLaunchRequirementDecisionUI=()=> '';
+vm.runInContext(js.slice(productionStart,productionEnd)+'\nthis.production=adminLaunchControl;',ctx);
+const unavailable=ctx.production({});
+assert.match(unavailable,/Segurança ainda não verificada/);
+assert.match(unavailable,/Checklist operacional ainda não verificado/);
+assert.match(unavailable,/Admins ativos<\/span><strong>—<\/strong>/);
+assert.match(unavailable,/disponibilidade não verificada/);
+assert.doesNotMatch(unavailable,/Segurança estrutural sem bloqueios detectados|ATIVAR PLATAFORMA|Autorizar pedidos físicos/);
+const complete={...eligible,warningDetails:[],operationMode:'LIVE',activeAdminCount:1,availableNow:true};
+assert.match(ctx.production(complete),/Autorizar pedidos físicos/);
+assert.match(ctx.production(complete),/Segurança estrutural sem bloqueios detectados/);
+const actualZero=ctx.production({...waiting,warningDetails:[],activeAdminCount:0,availableNow:false});
+assert.match(actualZero,/Admins ativos<\/span><strong>0<\/strong>/);
+assert.match(actualZero,/nenhuma oferta real possível/);
+for(const incomplete of [{...complete,securityBlockers:undefined},{...complete,warningDetails:null},{...complete,securityBlockers:['unknown']},{...complete,commerceEnabled:undefined}]){
+ assert.doesNotMatch(ctx.production(incomplete),/Autorizar pedidos físicos/);
+ assert.match(ctx.production(incomplete),/Pausar a plataforma/);
+}
+assert.match(ctx.production({...complete,operationMode:'PRELAUNCH',securityBlockers:undefined}),/class="primary" disabled onclick="adminSetOperationMode/);
+assert.match(ctx.production({...complete,operationMode:'PRELAUNCH'}),/class="primary"  onclick="adminSetOperationMode/);
+console.log('Production control: unknown evidence, confirmed zero, server authority and pause path verified.');

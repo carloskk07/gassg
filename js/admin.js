@@ -12349,12 +12349,15 @@ function adminSecurityBlockerLabel(code){
   })[String(code||'')]||String(code||'Bloqueio técnico');
 }
 function adminLaunchControl(readiness={}){
-  const security=Array.isArray(readiness.securityBlockers)?readiness.securityBlockers:[];
-  const warningDetails=Array.isArray(readiness.warningDetails)?readiness.warningDetails:[];
-  const mode=String(readiness.operationMode|| (readiness.commerceEnabled?'LIVE':'PRELAUNCH')).toUpperCase();
-  const readinessState=String(readiness.readinessState|| (security.length?'BLOCKED_SECURITY':warningDetails.length?'READY_WITH_WARNINGS':'READY'));
-  const canActivate=readiness.canActivateOperation===true;
-  const canOpenPlatform=security.length===0&&readiness.portalsFresh===true&&Number(readiness.activeAdminCount)>0;
+  const securityKnown=Array.isArray(readiness.securityBlockers);
+  const warningsKnown=Array.isArray(readiness.warningDetails);
+  const security=securityKnown?readiness.securityBlockers:[];
+  const warningDetails=warningsKnown?readiness.warningDetails:[];
+  const count=value=>Number.isSafeInteger(value)&&value>=0?String(value):'—';
+  const mode=['PRELAUNCH','PILOT','LIVE','PAUSED'].includes(readiness.operationMode)?readiness.operationMode:'NÃO VERIFICADO';
+  const readinessState=security.length?'BLOCKED_SECURITY':!securityKnown||!warningsKnown?'NÃO VERIFICADO':String(readiness.readinessState|| (warningDetails.length?'READY_WITH_WARNINGS':'NÃO VERIFICADO'));
+  const canActivate=securityKnown&&warningsKnown&&security.length===0&&readiness.canActivateOperation===true;
+  const canOpenPlatform=security.length===0&&readiness.portalsFresh===true&&Number(readiness.activeAdminCount)>0&&securityKnown&&Number.isSafeInteger(readiness.activeAdminCount);
   const verifiedAt=readiness.portalsVerifiedAt
     ? new Date(readiness.portalsVerifiedAt).toLocaleString('pt-BR')
     : 'ainda não verificados';
@@ -12374,20 +12377,21 @@ function adminLaunchControl(readiness={}){
   }).join('');
   const securityHtml=security.length
     ? `<div class="notice danger"><strong>Bloqueios críticos — não podem ser ignorados</strong><br>${security.map(x=>'• '+esc(adminSecurityBlockerLabel(x))).join('<br>')}</div>`
+    : !securityKnown?'<div class="notice" role="status"><strong>Segurança ainda não verificada.</strong> Atualize a consulta antes de liberar a operação.</div>'
     : '<div class="notice success"><strong>Segurança estrutural sem bloqueios detectados.</strong><br>RLS, ACLs privilegiadas e autoridade administrativa permanecem fail-closed.</div>';
 
   return `<section class="section"><div class="section-head"><div><span class="section-kicker">CENTRAL DE PRODUÇÃO</span><h2>Operação real sob controle do administrador</h2><p>Segurança técnica continua obrigatória. Pendências comerciais e operacionais são exibidas com risco, recomendação e decisão auditada.</p></div><div class="order-actions"><span class="status-pill ${stateClass}">${esc(adminReadinessStateLabel(readinessState))}</span><span class="status-pill ${modeClass}">${esc(adminOperationModeLabel(mode))}</span></div></div>
     <div class="merchant-kpis">
-      <div class="kpi"><span class="label">Admins ativos</span><strong>${Number(readiness.activeAdminCount||0)}</strong></div>
-      <div class="kpi"><span class="label">Revendas configuradas</span><strong>${Number(readiness.configuredMerchantCount||0)}</strong></div>
-      <div class="kpi"><span class="label">Owner pronto</span><strong>${Number(readiness.ownerReadyMerchantCount||0)}</strong></div>
-      <div class="kpi"><span class="label">Pagamento pronto</span><strong>${Number(readiness.paymentReadyMerchantCount||0)}</strong></div>
-      <div class="kpi"><span class="label">Ofertável agora</span><strong>${Number(readiness.offerReadyMerchantCount||0)}</strong><small>${readiness.availableNow?'há oferta real possível':'nenhuma oferta real possível'}</small></div>
-      <div class="kpi"><span class="label">Portais</span><strong>${readiness.portalsFresh?'OK':'ATENÇÃO'}</strong><small>${esc(verifiedAt)}</small></div>
+      <div class="kpi"><span class="label">Admins ativos</span><strong>${count(readiness.activeAdminCount)}</strong></div>
+      <div class="kpi"><span class="label">Revendas configuradas</span><strong>${count(readiness.configuredMerchantCount)}</strong></div>
+      <div class="kpi"><span class="label">Owner pronto</span><strong>${count(readiness.ownerReadyMerchantCount)}</strong></div>
+      <div class="kpi"><span class="label">Pagamento pronto</span><strong>${count(readiness.paymentReadyMerchantCount)}</strong></div>
+      <div class="kpi"><span class="label">Ofertável agora</span><strong>${count(readiness.offerReadyMerchantCount)}</strong><small>${readiness.availableNow===true?'há oferta real possível':readiness.availableNow===false?'nenhuma oferta real possível':'disponibilidade não verificada'}</small></div>
+      <div class="kpi"><span class="label">Portais</span><strong>${readiness.portalsFresh===true?'OK':readiness.portalsFresh===false?'ATENÇÃO':'NÃO VERIFICADO'}</strong><small>${esc(verifiedAt)}</small></div>
     </div>
     <div class="card flat form-stack" style="margin-top:12px">
       ${securityHtml}
-      ${warningDetails.length?`<div><strong>Alertas operacionais</strong><div class="tiny muted" style="margin-top:4px">Resolva a condição ou registre conscientemente a decisão administrativa antes de ativar novos pedidos.</div></div>${warnings}`:'<div class="notice success"><strong>Checklist operacional recomendado concluído.</strong></div>'}
+      ${warningDetails.length?`<div><strong>Alertas operacionais</strong><div class="tiny muted" style="margin-top:4px">Resolva a condição ou registre conscientemente a decisão administrativa antes de ativar novos pedidos.</div></div>${warnings}`:warningsKnown?'<div class="notice success"><strong>Checklist operacional sem alertas nesta consulta.</strong></div>':'<div class="notice" role="status"><strong>Checklist operacional ainda não verificado.</strong></div>'}
       ${sourceSha?`<small class="field-help">Bundle live atestado: <code>${esc(sourceSha.slice(0,12))}…</code></small>`:''}
       ${adminOperationModePicker(mode)}
       <div class="order-actions">
@@ -12397,16 +12401,16 @@ function adminLaunchControl(readiness={}){
           :['PILOT','LIVE'].includes(mode)
             ?'<button class="danger-btn" onclick="adminSetOperationMode(\'PAUSED\')">Pausar a plataforma</button>'
             :''}
-        ${mode==='LIVE'&&!readiness.commerceEnabled
+        ${mode==='LIVE'&&readiness.commerceEnabled===false
           ?`<span class="status-pill risk">Pedidos físicos aguardam ofertas reais</span>`:''
         }
-        ${mode==='LIVE'&&!readiness.commerceEnabled&&canActivate
+        ${mode==='LIVE'&&readiness.commerceEnabled===false&&canActivate
           ?`<button class="secondary" onclick="adminSetOperationMode('LIVE')">Autorizar pedidos físicos</button>`:''
         }
         ${mode==='PILOT'?`<button class="secondary" ${canActivate?'':'disabled'} onclick="adminSetOperationMode('LIVE')">Confirmar operação normal</button>`:''}
         ${mode==='PAUSED'?'<button class="ghost" onclick="adminSetOperationMode(\'PRELAUNCH\')">Voltar para configuração</button>':''}
       </div>
-      <small class="field-help">${security.length?'A ativação está bloqueada por segurança.':canActivate?'Abertura de pedidos físicos depende de oferta comprovada.':'Há alertas ainda não confirmados.'} O controle de novos pedidos preserva pedidos existentes e bloqueia apenas novas compras.</small>
+      <small class="field-help">${security.length?'A ativação está bloqueada por segurança.':!securityKnown||!warningsKnown?'A prontidão ainda não foi verificada.':canActivate?'Abertura de pedidos físicos depende de oferta comprovada.':'Há alertas ainda não confirmados.'} O controle de novos pedidos preserva pedidos existentes e bloqueia apenas novas compras.</small>
     </div>
   </section>`;
 }
