@@ -81,6 +81,24 @@ for(const readiness of [null,{}, {commerceEnabled:false}, {commerceEnabled:false
  assert.equal(choose({launchReadiness:readiness,...financial},'finance').section,'finance');
  assert.equal(choose({launchReadiness:readiness},'support').section,'alerts');
 }
+// Known actionable priorities must survive partial evidence; inaccessible queues
+// must not disclose their contents or block a role's ordinary navigation.
+for(const missing of [undefined,null,{},[null],[{}],[{status:''}]]){
+ for(const key of ['incidents','controlOrders','supportCases','applications']){
+  const patch={[key]:missing};
+  assert.equal(choose(patch).kind,'refresh');
+  assert.match(ctx.view({...data,...patch},'superadmin',date,fresh),/Confirme as filas operacionais/);
+  assert.equal(choose({...launch,...patch},'operations').kind,'refresh');
+ }
+ assert.equal(choose({applications:missing},'support').tone,'calm');
+ assert.equal(choose({controlOrders:missing},'readonly').tone,'calm');
+}
+assert.equal(choose({incidents:[null,{status:'open'}],controlOrders:null}).section,'incidents');
+assert.equal(choose({incidents:null,controlOrders:[null,{status:'AT_RISK'}]}).section,'orders');
+assert.equal(choose({incidents:null,...financial},'finance').section,'finance');
+assert.equal(choose({applications:null,supportCases:[{status:'open'}]},'support').section,'orders');
+assert.equal(choose({incidents:[{status:'resolved'}],controlOrders:[],supportCases:[],applications:[]}).tone,'calm');
+assert.doesNotMatch(ctx.view({...data,incidents:null},'readonly',date,fresh),/adminSetOperationMode|adminOpenTask/);
 const finalLaunch={launchReadiness:{...launch.launchReadiness,testFinal:true}};
 for(const role of ['superadmin','operations','readonly']){
  assert.equal(choose(finalLaunch,role).section,'system');

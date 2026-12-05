@@ -13252,14 +13252,16 @@ function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
   if(security&&can('system'))return choice('critical','Revise os bloqueios de segurança',
     security+' '+(security===1?'bloqueio informado pelo servidor':'bloqueios informados pelo servidor')+'. Verifique os detalhes antes de qualquer liberação.',
     'system','Ver segurança');
-  const incidents=(Array.isArray(d?.incidents)?d.incidents:[]).filter(x=>x?.status!=='resolved').length;
+  const validStatus=x=>x&&typeof x.status==='string'&&x.status.trim().length>0;
+  const statusRows=rows=>Array.isArray(rows)?rows.filter(validStatus):[];
+  const incidents=statusRows(d?.incidents).filter(x=>x.status!=='resolved').length;
   if(incidents&&can('incidents'))return choice('critical','Há incidentes para acompanhar',
     incidents+' '+(incidents===1?'incidente permanece aberto':'incidentes permanecem abertos')+'. Acesse a central de tratamento.',
     'incidents','Acompanhar incidentes');
   const support=(Array.isArray(d?.supportCases)?d.supportCases:[])
     .filter(x=>['open','in_review'].includes(x?.status)).length;
-  const orderRisk=(Array.isArray(d?.controlOrders)?d.controlOrders:[])
-    .filter(x=>['AT_RISK','REASSIGNING','REQUOTE_REQUIRED'].includes(x?.status)
+  const orderRisk=statusRows(d?.controlOrders)
+    .filter(x=>['AT_RISK','REASSIGNING','REQUOTE_REQUIRED'].includes(x.status)
       ||adminOrderIsLate(x)).length;
   if(orderRisk&&can('orders'))return choice('high','Pedidos exigem atenção',
     orderRisk+' '+(orderRisk===1?'pedido apresenta risco ou atraso':'pedidos apresentam risco ou atraso')+'. Confira a fila oficial antes de intervir.',
@@ -13291,6 +13293,15 @@ function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
   if(can('system')&&(!Array.isArray(readiness?.securityBlockers)||typeof readiness?.commerceEnabled!=='boolean'||!['PRELAUNCH','PILOT','LIVE','PAUSED'].includes(readiness?.operationMode))){
     return choice('stale','Confirme a prontidão operacional',
       'A última consulta não confirmou a segurança ou a chave comercial. Atualize as informações antes de avaliar a abertura.',
+      '', 'Atualizar informações','refresh');
+  }
+  // Known actionable priorities above take precedence. Otherwise a missing
+  // role-visible queue must not be represented as a verified calm state.
+  const queues=[['incidents',d?.incidents],['orders',d?.controlOrders],
+    ['orders',d?.supportCases],['partners',d?.applications]];
+  if(queues.some(([section,rows])=>can(section)&&(!Array.isArray(rows)||!rows.every(validStatus)))){
+    return choice('stale','Confirme as filas operacionais',
+      'A última consulta não confirmou todas as filas operacionais do seu perfil. Atualize antes de concluir que não há prioridades.',
       '', 'Atualizar informações','refresh');
   }
   if(readiness?.commerceEnabled===false
