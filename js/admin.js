@@ -1104,7 +1104,7 @@ function adminAttentionItems(d){
   for(const x of d.supportCases||[]){
     if(['open','in_review'].includes(x.status)){
       const age=now-Date.parse(x.created_at||x.updated_at||new Date().toISOString());
-      push(age>60*60*1000?'high':'medium','Atendimento '+(age>60*60*1000?'acima de 1h':'aberto'),String(x.category||'Suporte')+' • pedido '+String(x.order_id||'—'),x.order_id?{type:'order',id:x.order_id}:{section:'orders'});
+      push(age>60*60*1000?'high':'medium','Atendimento '+(age>60*60*1000?'acima de 1h':'aberto'),String(x.category||'Suporte')+' • pedido '+String(x.order_id||'—'),x.order_id?{type:'order',id:x.order_id}:{section:'orders',task:'support'});
     }
   }
   for(const m of d.merchants||[]){
@@ -1120,7 +1120,7 @@ function adminAttentionItems(d){
   }
   for(const a of d.applications||[]){
     if(a.status==='pending'&&now-Date.parse(a.created_at||'')>24*60*60*1000){
-      push('medium','Cadastro aguardando análise',a.company_name+' • há mais de 24h',{section:'partners'});
+      push('medium','Cadastro aguardando análise',a.company_name+' • há mais de 24h',{section:'partners',task:'partners-applications'});
     }
   }
   for(const warning of readiness.warningDetails||[]){
@@ -1140,6 +1140,11 @@ function adminAttentionCenter(d){
   const medium=items.filter(x=>x.severity==='medium').length;
   const action=(x)=>{
     if(x.type&&x.id)return "adminOpenEntity('"+String(x.type).replace(/'/g,'')+"','"+String(x.id).replace(/'/g,'')+"')";
+    // Keep priority cards aligned with the role-scoped task navigator.
+    const task=x.section==='finance'?'finance-summary':
+      x.section==='orders'&&x.task==='support'?'support':
+      x.section==='partners'&&x.task==='partners-applications'?'partners-applications':null;
+    if(task)return "adminOpenTask('"+task+"')";
     return "adminSetSection('"+String(x.section||'overview').replace(/'/g,'')+"')";
   };
   return `<section class="section admin-attention">
