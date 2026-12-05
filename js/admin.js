@@ -13040,6 +13040,10 @@ function adminLaunchWorklistModel(readiness,merchants=null){
   const r=readiness&&typeof readiness==='object'?readiness:{};
   const count=(key)=>Number.isSafeInteger(r[key])&&r[key]>=0?r[key]:null;
   const supply=r.supply&&typeof r.supply==='object'?r.supply:null;
+  const positiveCount=key=>count(key)===null?null:count(key)>0;
+  const flag=value=>typeof value==='boolean'?value:null;
+  const all=(...values)=>values.includes(false)?false:values.every(v=>v===true)?true:null;
+  const mode=['PRELAUNCH','PILOT','LIVE','PAUSED'].includes(r.operationMode)?r.operationMode:'UNKNOWN';
   // A pending merchant is NOT an approved offer. It is, however, evidence
   // that asking the owner to register ANOTHER merchant may duplicate work.
   const pendingMerchantExists=Array.isArray(merchants)&&
@@ -13069,35 +13073,36 @@ function adminLaunchWorklistModel(readiness,merchants=null){
       detail:pendingMerchantExists
         ?'Já existe revenda cadastrada em análise. Revise elegibilidade, documentação e catálogo antes de cadastrar outra.'
         :existingMerchant?'Já existe cadastro de revenda. Revise a situação, a elegibilidade e a oferta existente antes de cadastrar outra.':confirmedEmpty?'Cadastre uma revenda, valide seus produtos e confirme um catálogo vendável.':'Confira os cadastros disponíveis antes de iniciar uma nova revenda.',
-      section:'partners',task:existingMerchant?'partners-verification':null,ready:supply?.realSupplyConfigured===true&&count('configuredMerchantCount')>0},
+      section:'partners',task:existingMerchant?'partners-verification':null,ready:all(flag(supply?.realSupplyConfigured),positiveCount('configuredMerchantCount'))},
     {key:'merchant_owner_required',title:'Responsável operacional',
       detail:pendingMerchantExists
         ?'Este indicador só conta revendas elegíveis. Confira o vínculo existente e a representação antes de adicionar outro responsável.'
         :existingMerchant?'Confira o vínculo e a representação existentes antes de adicionar outro responsável.':'Vincule um responsável ativo e verifique a representação da empresa.',
-      section:'partners',task:existingMerchant?'partners-verification':null,ready:count('ownerReadyMerchantCount')>0},
+      section:'partners',task:existingMerchant?'partners-verification':null,ready:positiveCount('ownerReadyMerchantCount')},
     {key:'merchant_payment_required',title:'Recebimento da revenda',
       detail:existingMerchant
         ?'Este indicador só conta revendas elegíveis. Confira os meios já cadastrados e sua habilitação antes de duplicá-los.'
         :'Defina uma forma de recebimento compatível com a habilitação da empresa.',
-      section:'enablement',ready:count('paymentReadyMerchantCount')>0},
+      section:'enablement',ready:positiveCount('paymentReadyMerchantCount')},
     {key:'offerable_supply_required',title:'Preço, estoque e entrega confirmados',
       detail:'A revenda precisa estar apta a atender agora, com disponibilidade atualizada.',
-      section:'enablement',ready:count('offerReadyMerchantCount')>0&&supply?.availableNow===true}
+      section:'enablement',ready:all(positiveCount('offerReadyMerchantCount'),flag(supply?.availableNow))}
   ];
   const completed=checks.filter(c=>c.ready===true).length;
+  const unknown=checks.filter(c=>c.ready===null).length;
   const next=checks.find(c=>c.ready!==true)||null;
   const blockers=Array.isArray(r.securityBlockers)?r.securityBlockers:[];
   const portalsVerified=r.portalsFresh===true&&r.adminPortalOk===true&&
     r.customerPortalOk===true&&r.merchantPortalOk===true&&
-    typeof r.portalsSourceSha==='string'&&r.portalsSourceSha.length>=7;
+    typeof r.portalsSourceSha==='string'&&/^[a-f0-9]{40}$/i.test(r.portalsSourceSha);
   const authorized=r.canActivateOperation===true&&r.readyToEnable===true;
   const canConsiderActivation=completed===checks.length&&portalsVerified&&
-    Array.isArray(r.securityBlockers)&&blockers.length===0&&authorized&&typeof r.commerceEnabled==='boolean'&&typeof r.operationMode==='string';
-  return {checks,completed,next,portalsVerified,pendingEvidence,blockerCount:Array.isArray(r.securityBlockers)?blockers.length:'não informado',securityBlockers:blockers,
+    Array.isArray(r.securityBlockers)&&blockers.length===0&&authorized&&typeof r.commerceEnabled==='boolean'&&mode!=='UNKNOWN';
+  return {checks,completed,unknown,next,portalsVerified,pendingEvidence,blockerCount:Array.isArray(r.securityBlockers)?blockers.length:'não informado',securityBlockers:blockers,
     readyForAdminReview:canConsiderActivation,
-    mode:String(r.operationMode||'UNKNOWN').toUpperCase(),
+    mode,
     serverVerified:readiness!=null&&typeof readiness==='object'&&
-      typeof r.operationMode==='string'&&typeof r.commerceEnabled==='boolean',
+      mode!=='UNKNOWN'&&typeof r.commerceEnabled==='boolean',
     refreshedAt:r.portalsVerifiedAt||null};
 }
 function adminLaunchWorklist(d){
@@ -13109,12 +13114,14 @@ function adminLaunchWorklist(d){
   const navigate=step=>step.task?"adminOpenTask('"+step.task+"')":"adminSetSection('"+step.section+"')";
   const steps=model.checks.map((step,i)=>{
     const done=step.ready===true;
+    const unknown=step.ready===null;
+    const verb=done?'Revisar':unknown?'Conferir':'Resolver';
     const action=canAccess(step.section)?
-      '<button type="button" class="secondary small" aria-label="'+esc((done?'Revisar':'Resolver')+': '+step.title)+'" onclick="'+navigate(step)+'">'+
-      (done?'Revisar':'Resolver')+' →</button>':'';
-    return '<li class="'+(done?'is-ready':'is-blocked')+'">'+
-      '<span class="admin-launch-step-mark" aria-hidden="true">'+(done?'✓':String(i+1))+'</span>'+
-      '<div><strong>'+esc(step.title)+'</strong><small>'+esc(step.detail)+'</small></div>'+action+'</li>';
+      '<button type="button" class="secondary small" aria-label="'+esc(verb+': '+step.title)+'" onclick="'+navigate(step)+'">'+
+      verb+' →</button>':'';
+    return '<li class="'+(done?'is-ready':unknown?'is-unknown':'is-blocked')+'">'+
+      '<span class="admin-launch-step-mark" aria-hidden="true">'+(done?'✓':unknown?'?':String(i+1))+'</span>'+
+      '<div><strong>'+esc(step.title)+'</strong><small>'+esc(step.detail)+(unknown?' • Sem confirmação nesta consulta.':'')+'</small></div>'+action+'</li>';
   }).join('');
   const mode=model.mode==='UNKNOWN'?'não confirmado':adminOperationModeLabel(model.mode);
   const title=!model.serverVerified?'Aguardando diagnóstico do servidor':
@@ -13145,7 +13152,7 @@ function adminLaunchWorklist(d){
       '</ul>'+(model.blockerCount>10?'<p>Há outros bloqueios nesta consulta. Confira a central de produção.</p>':'')+'</div>':'';
   const securityAction=canAccess('system')?
     '<button type="button" class="secondary" onclick="adminSetSection(\'system\')">Conferir segurança e sistema →</button>':'';
-  const nextAction=securityPriority?securityAction:next&&canAccess(next.section)?
+  const nextAction=securityPriority?securityAction:(!model.serverVerified||next?.ready===null)?'<button type="button" class="secondary" onclick="adminRefresh()">Atualizar informações →</button>':next&&canAccess(next.section)?
     '<button type="button" class="primary" aria-label="'+esc('Resolver próxima etapa: '+next.title)+'" onclick="'+navigate(next)+'">Resolver próxima etapa →</button>':
     canAccess('system')?'<button type="button" class="secondary" onclick="adminSetSection(\'system\')">Verificar sistema →</button>':'';
   return '<section class="section admin-launch-worklist" aria-label="Roteiro da primeira operação real">'+
@@ -13155,11 +13162,11 @@ function adminLaunchWorklist(d){
     esc(mode)+'</span></div>'+
     '<div class="admin-launch-meter" role="meter" aria-label="Requisitos técnicos comprovados" aria-valuemin="0" aria-valuemax="4" aria-valuenow="'+model.completed+'">'+
     '<div style="width:'+(model.completed*25)+'%"></div></div>'+
-    securitySummary+evidence+'<ol class="admin-launch-worklist-steps">'+steps+'</ol>'+
+    (model.unknown?'<p class="tiny muted" role="status">'+model.unknown+' requisito(s) sem confirmação nesta consulta. Atualize os dados antes de decidir.</p>':'')+securitySummary+evidence+'<ol class="admin-launch-worklist-steps">'+steps+'</ol>'+
     '<div class="admin-launch-worklist-footer">'+
     (model.readyForAdminReview?
       '<p class="tiny">Conferência concluída. A autorização de operação continua exclusiva do fluxo administrativo protegido.</p>':
-      '<p class="tiny">Próximo passo: '+esc(securityPriority?'conferir os bloqueios de segurança':next?.title||'revisar as condições de liberação')+'.</p>')+
+      '<p class="tiny">Próximo passo: '+esc(securityPriority?'conferir os bloqueios de segurança':(!model.serverVerified||next?.ready===null)?'atualizar as informações':next?.title||'revisar as condições de liberação')+'.</p>')+
     nextAction+'</div>'+
     '<details class="admin-launch-evidence"><summary>O que falta para liberar com segurança?</summary>'+
     '<p>Este quadro mostra apenas quatro requisitos para considerar a abertura. Não homologa Pix, cobranças, cupons, cashback, comissões, repasses ou estornos. Essas operações exigem provas independentes e autorização por módulo.</p>'+
@@ -13275,6 +13282,11 @@ function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
   if(readiness?.commerceEnabled===false
     &&['superadmin','operations','readonly'].includes(role)){
     const launch=adminLaunchWorklistModel(readiness,d?.merchants);
+    if(launch.next?.ready===null){
+      return choice('stale','Confirme os requisitos comerciais',
+        'O servidor não confirmou a próxima etapa. Atualize os dados antes de orientar a abertura.',
+        '', 'Atualizar informações','refresh');
+    }
     if(launch.serverVerified&&launch.next&&can(launch.next.section)){
       return choice('setup','Prepare a próxima etapa comercial',launch.next.title+
         '. Nenhuma cidade é aberta automaticamente.',launch.next.section,'Ver próxima etapa',
