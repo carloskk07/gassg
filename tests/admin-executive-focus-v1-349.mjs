@@ -23,7 +23,7 @@ const can=(section,role)=>grants[role]?.includes(section)===true;
 const ctx=vm.createContext({
  adminRoleCanSection:can,
  adminOrderIsLate:()=>false,
- adminLaunchWorklistModel:()=>({serverVerified:true,next:{title:'Confirmar recebimento',section:'enablement'}}),
+ adminLaunchWorklistModel:(_readiness,merchants)=>({serverVerified:true,next:merchants?.some(m=>m.status==='pending')?{title:'Verificar primeira revenda',section:'partners',task:'partners-verification'}:{title:'Confirmar recebimento',section:'enablement'}}),
  adminRelativeTime:()=> 'há 2 min',
  esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
  Date,Number,Array,String
@@ -59,6 +59,13 @@ assert.equal(choose({applications:[{status:'pending'}]},'compliance').section,'p
 const launch={launchReadiness:{commerceEnabled:false,securityBlockers:[],operationMode:'PRELAUNCH'}};
 assert.equal(choose(launch,'operations').section,'enablement');
 assert.equal(choose(launch,'support').section,'alerts');
+const firstMerchant={...launch,merchants:[{status:'pending'}]};
+assert.equal(choose(firstMerchant,'superadmin').task,'partners-verification');
+assert.equal(choose(firstMerchant,'operations').task,'partners-verification');
+assert.equal(choose(firstMerchant,'readonly').section,'alerts');
+assert.match(ctx.view({...data,...firstMerchant},'superadmin',date,fresh),/adminOpenTask\('partners-verification'\)/);
+assert.doesNotMatch(ctx.view({...data,...firstMerchant},'readonly',date,fresh),/adminOpenTask\('partners-verification'\)/);
+assert.match(ctx.view({...data,...launch},'operations',date,fresh),/adminSetSection\('enablement'\)/);
 const mixed={...financial,incidents:[{status:'open'}],controlOrders:[{status:'AT_RISK'}]};
 assert.equal(choose(mixed,'superadmin').section,'incidents');
 assert.equal(choose({...financial,controlOrders:[{status:'AT_RISK'}]},'finance').section,'orders');
