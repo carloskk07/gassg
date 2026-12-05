@@ -250,3 +250,44 @@ assert.match(limited,/Exibindo 20 de 25 sinais/);
 assert.match(limited,/<b>25<\/b> médio/);
 assert.doesNotMatch(limited,/hidden-order|Exibindo 20 de 50/);
 console.log('Admin Business: priority scope before display limit and transparent counts passed.');
+
+
+// Real priority producer: malformed collections must not crash the overview.
+const robustCtx=vm.createContext({
+ adminRoleCanSection:section=>can(section,'superadmin'),
+ adminOrderIsLate:()=>false,
+ adminOrderStatusLabel:x=>x,
+ adminSecurityBlockerLabel:x=>x,
+ adminInterruptedSalePaymentRows:()=>[],
+ adminSeverityLabel:x=>x,
+ esc:x=>String(x)
+});
+vm.runInContext(cut('adminAttentionItems')+'\n'+center+'\nthis.items=adminAttentionItems;this.center=adminAttentionCenter;',robustCtx);
+const verifiedQueues={controlOrders:[],supportCases:[],merchants:[],applications:[],
+ launchReadiness:{securityBlockers:[],warningDetails:[]}};
+assert.match(robustCtx.center(verifiedQueues),/Nenhuma prioridade identificada/);
+for(const malformed of [null,undefined,{},'bad',[null],[{}]]){
+ for(const key of ['controlOrders','supportCases','merchants','applications']){
+  const payload={...verifiedQueues,[key]:malformed};
+  assert.match(robustCtx.center(payload),/Cobertura parcial/);
+  assert.match(robustCtx.center(payload),/Não é possível confirmar a ausência de prioridades/);
+  assert.doesNotMatch(robustCtx.center(payload),/Nenhuma prioridade identificada/);
+ }
+}
+const partialKnown={...verifiedQueues,merchants:null,controlOrders:[null,{id:'known-risk',status:'AT_RISK'}],
+ merchantBilling:{refunds:{},paymentRequests:[null],paymentEvents:42},finance:{receivables:42},
+ rewardFailures:[null],accountingFailures:{},merchantPayments:{attempts:42}};
+assert.match(robustCtx.center(partialKnown),/Cobertura parcial/);
+assert.match(robustCtx.center(partialKnown),/known-risk/);
+assert.equal(robustCtx.items(partialKnown).length,1);
+robustCtx.adminRoleCanSection=section=>can(section,'readonly');
+assert.doesNotMatch(robustCtx.center({...verifiedQueues,controlOrders:null,merchants:null}),/Cobertura parcial/);
+assert.doesNotMatch(robustCtx.center(partialKnown),/known-risk/);
+assert.match(robustCtx.center({...verifiedQueues,launchReadiness:{}}),/Cobertura parcial/);
+const saleCtx=vm.createContext({adminRuntime:{salePaymentHistory:{attempts:42,interruptedOrders:{}}},
+ adminSalePaymentHistoryIsFresh:()=>true,adminInterruptedSalePaymentUrgency:()=>({rank:1,anchor:1})});
+vm.runInContext(cut('adminInterruptedSalePaymentRows')+'\nthis.rows=adminInterruptedSalePaymentRows;',saleCtx);
+assert.equal(saleCtx.rows({controlOrders:42,merchantPayments:{attempts:{},interruptedOrders:null}}).length,0);
+assert.equal(saleCtx.rows({controlOrders:[null,{id:'order',status:'CANCELLED'}],
+ merchantPayments:{attempts:[null,{id:'attempt',order_id:'order',status:'approved'}]}}).length,1);
+console.log('Priority center: malformed queues, partial evidence, role scope and interrupted payments passed.');
