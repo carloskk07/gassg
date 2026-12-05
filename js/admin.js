@@ -1127,17 +1127,19 @@ function adminAttentionItems(d){
     if(!warning.confirmed)push('medium','Pendência de produção',adminProductionRequirementLabel(warning.key),{section:'overview'});
   }
   const rank={critical:0,high:1,medium:2,low:3};
-  return items.sort((a,b)=>(rank[a.severity]??9)-(rank[b.severity]??9)).slice(0,20);
+  return items.sort((a,b)=>(rank[a.severity]??9)-(rank[b.severity]??9));
 }
 function adminAttentionCenter(d){
-  const items=adminAttentionItems(d).filter(item=>{
+  // Apply the display limit only after enforcing the current role's scope.
+  const permitted=adminAttentionItems(d).filter(item=>{
     const target=item.type==='order'?'orders':item.type==='merchant'?'partners':
       String(item.section||'overview');
     return adminRoleCanSection(target);
   });
-  const critical=items.filter(x=>x.severity==='critical').length;
-  const high=items.filter(x=>x.severity==='high').length;
-  const medium=items.filter(x=>x.severity==='medium').length;
+  const items=permitted.slice(0,20);
+  const critical=permitted.filter(x=>x.severity==='critical').length;
+  const high=permitted.filter(x=>x.severity==='high').length;
+  const medium=permitted.filter(x=>x.severity==='medium').length;
   const action=(x)=>{
     if(x.type&&x.id)return "adminOpenEntity('"+String(x.type).replace(/'/g,'')+"','"+String(x.id).replace(/'/g,'')+"')";
     // Keep priority cards aligned with the role-scoped task navigator.
@@ -1157,6 +1159,7 @@ function adminAttentionCenter(d){
           <span class="admin-severity-chip medium"><b>${medium}</b> médio</span>
         </div>
       </div>
+      ${permitted.length>items.length?`<p class="tiny muted">Exibindo ${items.length} de ${permitted.length} sinais identificados nos dados desta consulta. Confira as filas especializadas para ver os demais.</p>`:'' }
       ${items.length?`<div class="admin-attention-list">${items.map((x,index)=>`<button type="button" class="admin-attention-item ${esc(x.severity)}" onclick="${action(x)}"><span class="admin-attention-rank">${String(index+1).padStart(2,'0')}</span><span class="admin-attention-severity">${esc(adminSeverityLabel(x.severity))}</span><span class="admin-attention-copy"><strong>${esc(x.title)}</strong><small>${esc(x.detail)}</small></span><span class="admin-attention-arrow" aria-hidden="true">→</span></button>`).join('')}</div>`:'<div class="admin-all-clear"><span aria-hidden="true">✓</span><div><strong>Nenhuma prioridade identificada nas áreas deste perfil.</strong><small>Este resumo é limitado aos dados e às permissões da sessão. Confira as filas especializadas quando necessário.</small></div></div>'}
     </div>
   </section>`;
