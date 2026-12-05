@@ -59,6 +59,20 @@ assert.equal(choose({applications:[{status:'pending'}]},'compliance').section,'p
 const launch={launchReadiness:{commerceEnabled:false,securityBlockers:[],operationMode:'PRELAUNCH'}};
 assert.equal(choose(launch,'operations').section,'enablement');
 assert.equal(choose(launch,'support').section,'alerts');
+for(const readiness of [null,{}, {commerceEnabled:false}, {commerceEnabled:false,securityBlockers:null}, {securityBlockers:[]}, {commerceEnabled:'false',securityBlockers:[]}]){
+ for(const role of ['superadmin','operations','readonly']){
+  const patch={launchReadiness:readiness,merchants:[{status:'pending'}]};
+  assert.equal(choose(patch,role).kind,'refresh');
+  const incomplete=ctx.view({...data,...patch},role,date,fresh);
+  assert.match(incomplete,/Confirme a prontidão operacional/);
+  assert.match(incomplete,/adminRefresh\(\)/);
+  assert.doesNotMatch(incomplete,/adminOpenTask\('partners-verification'\)|Acompanhe a operação/);
+ }
+ assert.equal(choose({launchReadiness:readiness,...incident},'operations').section,'incidents');
+ assert.equal(choose({launchReadiness:readiness,...risky},'operations').section,'orders');
+ assert.equal(choose({launchReadiness:readiness,...financial},'finance').section,'finance');
+ assert.equal(choose({launchReadiness:readiness},'support').section,'alerts');
+}
 const firstMerchant={...launch,merchants:[{status:'pending'}]};
 assert.equal(choose(firstMerchant,'superadmin').task,'partners-verification');
 assert.equal(choose(firstMerchant,'operations').task,'partners-verification');
