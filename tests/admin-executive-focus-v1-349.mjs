@@ -23,7 +23,7 @@ const can=(section,role)=>grants[role]?.includes(section)===true;
 const ctx=vm.createContext({
  adminRoleCanSection:can,
  adminOrderIsLate:()=>false,
- adminLaunchWorklistModel:(_readiness,merchants)=>({serverVerified:true,next:merchants?.some(m=>m.status==='pending')?{title:'Verificar primeira revenda',section:'partners',task:'partners-verification'}:{title:'Confirmar recebimento',section:'enablement'}}),
+ adminLaunchWorklistModel:(_readiness,merchants)=>({serverVerified:true,next:_readiness.testUnknown===true?{title:'Conferir evidência',section:'partners',ready:null}:merchants?.some(m=>m.status==='pending')?{title:'Verificar primeira revenda',section:'partners',task:'partners-verification'}:{title:'Confirmar recebimento',section:'enablement'}}),
  adminRelativeTime:()=> 'há 2 min',
  esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
  Date,Number,Array,String
@@ -59,6 +59,14 @@ assert.equal(choose({applications:[{status:'pending'}]},'compliance').section,'p
 const launch={launchReadiness:{commerceEnabled:false,securityBlockers:[],operationMode:'PRELAUNCH'}};
 assert.equal(choose(launch,'operations').section,'enablement');
 assert.equal(choose(launch,'support').section,'alerts');
+const unknownLaunch={launchReadiness:{...launch.launchReadiness,testUnknown:true}};
+for(const role of ['superadmin','operations','readonly']){
+ assert.equal(choose(unknownLaunch,role).kind,'refresh');
+ assert.match(ctx.view({...data,...unknownLaunch},role,date,fresh),/Confirme os requisitos comerciais/);
+}
+assert.equal(choose({...unknownLaunch,...incident},'operations').section,'incidents');
+assert.equal(choose(unknownLaunch,'support').section,'alerts');
+
 for(const readiness of [null,{}, {commerceEnabled:false}, {commerceEnabled:false,securityBlockers:null}, {securityBlockers:[]}, {commerceEnabled:'false',securityBlockers:[]}]){
  for(const role of ['superadmin','operations','readonly']){
   const patch={launchReadiness:readiness,merchants:[{status:'pending'}]};
