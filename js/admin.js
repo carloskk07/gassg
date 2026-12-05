@@ -1010,26 +1010,29 @@ function adminSeverityLabel(level){
 function adminAttentionItems(d){
   const items=[];
   const push=(severity,title,detail,target={})=>items.push({severity,title,detail,...target});
+  d=d&&typeof d==='object'?d:{};
+  const rows=value=>Array.isArray(value)?value.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)):[];
+  const statuses=value=>rows(value).filter(x=>typeof x.status==='string'&&x.status.trim().length>0);
   const readiness=d.launchReadiness||{};
-  for(const code of readiness.securityBlockers||[]){
-    push('critical','Bloqueio de segurança',adminSecurityBlockerLabel(code),{section:'overview'});
+  for(const code of (Array.isArray(readiness.securityBlockers)?readiness.securityBlockers:[])){
+    push('critical','Bloqueio de segurança',typeof code==='string'&&code.trim()?adminSecurityBlockerLabel(code):'Bloqueio sem motivo detalhado',{section:'overview'});
   }
-  for(const o of d.controlOrders||[]){
+  for(const o of statuses(d.controlOrders)){
     if(['AT_RISK','REASSIGNING','REQUOTE_REQUIRED'].includes(o.status)||adminOrderIsLate(o)){
       push('critical','Pedido exige intervenção',(o.public_code||o.id)+' • '+adminOrderStatusLabel(o.status),{type:'order',id:o.id});
     }
   }
-  for(const x of d.rewardFailures||[]){
+  for(const x of rows(d.rewardFailures)){
     if(x.dead_lettered_at)push('critical','Benefício em dead-letter','Pedido '+x.order_id,{section:'finance'});
   }
-  for(const x of d.accountingFailures||[]){
+  for(const x of rows(d.accountingFailures)){
     if(x.dead_lettered_at)push('critical','Settlement em dead-letter','Pedido '+x.order_id,{section:'finance'});
   }
   const now=Date.now();
-  for(const x of d.finance?.receivables||[]){
+  for(const x of rows(d.finance?.receivables)){
     if(x.due_at&&Date.parse(x.due_at)<now)push('high','Taxa vencida',adminMerchantName(x.merchant_id)+' • '+adminMoney(x.platform_fee_cents),{section:'finance'});
   }
-  for(const x of d.finance?.cashbackReimbursements||[]){
+  for(const x of rows(d.finance?.cashbackReimbursements)){
     if(x.due_at&&Date.parse(x.due_at)<now)push('high','Cashback vencido',adminMerchantName(x.merchant_id)+' • '+adminMoney(x.cashback_cents),{section:'finance'});
   }
   const billing=d.merchantBilling||{};
@@ -1043,7 +1046,7 @@ function adminAttentionItems(d){
         ' • '+urgency.label,
       {section:'finance'});
   }
-  for(const refund of billing.refunds||[]){
+  for(const refund of statuses(billing.refunds)){
     if(refund.status==='review_required'){
       const linked=Boolean(refund.merchant_id&&refund.payment_request_id);
       push(linked?'critical':'high',
@@ -1052,14 +1055,14 @@ function adminAttentionItems(d){
         {section:'finance'});
     }
   }
-  for(const statement of billing.statements||[]){
+  for(const statement of statuses(billing.statements)){
     if(statement.status==='overdue'){
       push('critical','Fechamento diário vencido',
         adminMerchantName(statement.merchant_id)+' • '+adminMoney(statement.amount_due_cents),
         {section:'finance'});
     }
   }
-  for(const request of billing.paymentRequests||[]){
+  for(const request of statuses(billing.paymentRequests)){
     if(request.status==='pending'){
       const age=now-Date.parse(request.requested_at||request.updated_at||new Date().toISOString());
       if(age>24*60*60*1000){
@@ -1069,21 +1072,21 @@ function adminAttentionItems(d){
       }
     }
   }
-  for(const event of billing.paymentEvents||[]){
+  for(const event of statuses(billing.paymentEvents)){
     if(event.status==='review_required'){
       push('high','Evento financeiro exige revisão',
         String(event.provider||'PSP')+' • '+adminMoney(event.amount_cents)+' • '+adminBillingPaymentMatchReasonLabel(event.match_reason),
         {section:'finance'});
     }
   }
-  for(const account of billing.accounts||[]){
+  for(const account of rows(billing.accounts)){
     if(account.sales_hold){
       push('critical','Revenda em hold financeiro',
         adminMerchantName(account.merchant_id)+' • '+String(account.sales_hold_reason||'débito financeiro'),
         {section:'finance'});
     }
   }
-  for(const attempt of d.merchantPayments?.attempts||[]){
+  for(const attempt of rows(d.merchantPayments?.attempts)){
     if(attempt.pilot_guard!==true)continue;
     const status=String(attempt.status||'');
     if(status==='review_required'){
@@ -1101,13 +1104,13 @@ function adminAttentionItems(d){
       }
     }
   }
-  for(const x of d.supportCases||[]){
+  for(const x of statuses(d.supportCases)){
     if(['open','in_review'].includes(x.status)){
       const age=now-Date.parse(x.created_at||x.updated_at||new Date().toISOString());
       push(age>60*60*1000?'high':'medium','Atendimento '+(age>60*60*1000?'acima de 1h':'aberto'),String(x.category||'Suporte')+' • pedido '+String(x.order_id||'—'),x.order_id?{type:'order',id:x.order_id}:{section:'orders',task:'support'});
     }
   }
-  for(const m of d.merchants||[]){
+  for(const m of statuses(d.merchants)){
     if(m.status!=='active')continue;
     const heartbeat=Date.parse(m.last_seen_at||'');
     if(!Number.isFinite(heartbeat)||now-heartbeat>15*60*1000){
@@ -1118,12 +1121,12 @@ function adminAttentionItems(d){
       push('medium','Preço precisa reconfirmação',m.name+' • preço '+(m.price_confirmed_at?formatDateTime(m.price_confirmed_at):'nunca confirmado'),{type:'merchant',id:m.id});
     }
   }
-  for(const a of d.applications||[]){
+  for(const a of statuses(d.applications)){
     if(a.status==='pending'&&now-Date.parse(a.created_at||'')>24*60*60*1000){
       push('medium','Cadastro aguardando análise',a.company_name+' • há mais de 24h',{section:'partners',task:'partners-applications'});
     }
   }
-  for(const warning of readiness.warningDetails||[]){
+  for(const warning of rows(readiness.warningDetails)){
     if(!warning.confirmed)push('medium','Pendência de produção',adminProductionRequirementLabel(warning.key),{section:'overview'});
   }
   const rank={critical:0,high:1,medium:2,low:3};
@@ -1137,6 +1140,11 @@ function adminAttentionCenter(d){
     return adminRoleCanSection(target);
   });
   const items=permitted.slice(0,20);
+  const validStatus=x=>x&&typeof x.status==='string'&&x.status.trim().length>0;
+  const incomplete=[['orders',d?.controlOrders],['orders',d?.supportCases],
+    ['partners',d?.merchants],['partners',d?.applications]].some(([section,value])=>
+      adminRoleCanSection(section)&&(!Array.isArray(value)||!value.every(validStatus)));
+  const partial=incomplete||(adminRoleCanSection('system')&&!Array.isArray(d?.launchReadiness?.securityBlockers));
   const critical=permitted.filter(x=>x.severity==='critical').length;
   const high=permitted.filter(x=>x.severity==='high').length;
   const medium=permitted.filter(x=>x.severity==='medium').length;
@@ -1159,8 +1167,9 @@ function adminAttentionCenter(d){
           <span class="admin-severity-chip medium"><b>${medium}</b> médio</span>
         </div>
       </div>
+      ${partial?`<p class="tiny muted" role="status">Cobertura parcial: algumas filas não foram confirmadas nesta consulta. Os sinais disponíveis continuam visíveis. <button type="button" class="secondary small" onclick="adminRefresh()">Atualizar informações</button></p>`:'' }
       ${permitted.length>items.length?`<p class="tiny muted">Exibindo ${items.length} de ${permitted.length} sinais identificados nos dados desta consulta. Confira as filas especializadas para ver os demais.</p>`:'' }
-      ${items.length?`<div class="admin-attention-list">${items.map((x,index)=>`<button type="button" class="admin-attention-item ${esc(x.severity)}" onclick="${action(x)}"><span class="admin-attention-rank">${String(index+1).padStart(2,'0')}</span><span class="admin-attention-severity">${esc(adminSeverityLabel(x.severity))}</span><span class="admin-attention-copy"><strong>${esc(x.title)}</strong><small>${esc(x.detail)}</small></span><span class="admin-attention-arrow" aria-hidden="true">→</span></button>`).join('')}</div>`:'<div class="admin-all-clear"><span aria-hidden="true">✓</span><div><strong>Nenhuma prioridade identificada nas áreas deste perfil.</strong><small>Este resumo é limitado aos dados e às permissões da sessão. Confira as filas especializadas quando necessário.</small></div></div>'}
+      ${items.length?`<div class="admin-attention-list">${items.map((x,index)=>`<button type="button" class="admin-attention-item ${esc(x.severity)}" onclick="${action(x)}"><span class="admin-attention-rank">${String(index+1).padStart(2,'0')}</span><span class="admin-attention-severity">${esc(adminSeverityLabel(x.severity))}</span><span class="admin-attention-copy"><strong>${esc(x.title)}</strong><small>${esc(x.detail)}</small></span><span class="admin-attention-arrow" aria-hidden="true">→</span></button>`).join('')}</div>`:partial?'<div class="notice" role="status"><strong>Não é possível confirmar a ausência de prioridades.</strong><p>Atualize as informações antes de tomar decisões.</p></div>':'<div class="admin-all-clear"><span aria-hidden="true">✓</span><div><strong>Nenhuma prioridade identificada nas áreas deste perfil.</strong><small>Este resumo é limitado aos dados e às permissões da sessão. Confira as filas especializadas quando necessário.</small></div></div>'}
     </div>
   </section>`;
 }
@@ -11606,13 +11615,14 @@ function adminSalePaymentHistoryIsFresh(history,now=Date.now()){
 
 function adminInterruptedSalePaymentRows(d){
   const payments=d?.merchantPayments||{};
+  const rowsOf=value=>Array.isArray(value)?value:[];
   const history=adminRuntime.salePaymentHistory||{};
   const fresh=adminSalePaymentHistoryIsFresh(history);
   const archived=fresh?history:{attempts:[],interruptedOrders:[]};
   // Freshly polled records are authoritative over the older on-demand snapshot.
-  const orders=new Map([...archived.interruptedOrders||[],...payments.interruptedOrders||[],...(d?.controlOrders||[])]
+  const orders=new Map([...rowsOf(archived.interruptedOrders),...rowsOf(payments.interruptedOrders),...rowsOf(d?.controlOrders)]
     .filter(row=>row&&typeof row.id==='string').map(row=>[String(row.id),row]));
-  const attempts=[...new Map([...archived.attempts||[],...payments.attempts||[]]
+  const attempts=[...new Map([...rowsOf(archived.attempts),...rowsOf(payments.attempts)]
     .filter(row=>row&&typeof row.id==='string').map(row=>[String(row.id),row])).values()];
   const rows=[];
   for(const attempt of attempts){
