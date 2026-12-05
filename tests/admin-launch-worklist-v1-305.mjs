@@ -37,6 +37,8 @@ assert.equal(empty.completed,0);
 assert.equal(empty.next.key,'real_supply_required');
 assert.equal(empty.readyForAdminReview,false);
 assert.equal(empty.serverVerified,false);
+assert.equal(empty.unknown,4);
+assert.ok(empty.checks.every(step=>step.ready===null));
 assert.equal(ctx.view({}).includes('Sem dados completos de prontidão'),true);
 
 const waiting={
@@ -46,7 +48,7 @@ const waiting={
  paymentReadyMerchantCount:0,offerReadyMerchantCount:0,
  canActivateOperation:false,readyToEnable:false,
  portalsFresh:true,adminPortalOk:true,customerPortalOk:true,merchantPortalOk:true,
- portalsSourceSha:'abc123def456',securityBlockers:[],portalsVerifiedAt:'2026-10-15T20:03:07Z'
+ portalsSourceSha:'0123456789abcdef0123456789abcdef01234567',securityBlockers:[],portalsVerifiedAt:'2026-10-15T20:03:07Z'
 };
 const result=ctx.model(waiting);
 assert.equal(result.completed,0);
@@ -151,6 +153,36 @@ assert.equal(ctx.model({...allSignals,securityBlockers:['unknown'],readyToEnable
   'security blockers fail closed');
 const eligible={...allSignals,readyToEnable:true,canActivateOperation:true};
 assert.equal(ctx.model(eligible).readyForAdminReview,true);
+for(const sha of [undefined,null,'abc1234','z'.repeat(40),'0'.repeat(39),'0'.repeat(41)]){
+ const bad={...eligible,portalsSourceSha:sha};
+ assert.equal(ctx.model(bad).portalsVerified,false);
+ assert.equal(ctx.model(bad).readyForAdminReview,false);
+}
+for(const mode of ['live','UNKNOWN','unexpected','',null]){
+ const bad={...eligible,operationMode:mode};
+ assert.equal(ctx.model(bad).serverVerified,false);
+ assert.equal(ctx.model(bad).readyForAdminReview,false);
+ assert.match(ctx.view({launchReadiness:bad}),/Aguardando diagnóstico do servidor/);
+}
+for(const invalid of [undefined,null,'0',-1,1.5,NaN,Infinity]){
+ const partial={...eligible,configuredMerchantCount:invalid,ownerReadyMerchantCount:invalid,paymentReadyMerchantCount:invalid,offerReadyMerchantCount:invalid};
+ const result=ctx.model(partial);
+ assert.equal(result.unknown,4);
+ assert.equal(result.completed,0);
+ assert.equal(result.readyForAdminReview,false);
+ assert.ok(result.checks.every(step=>step.ready===null));
+ const html=ctx.view({launchReadiness:partial});
+ assert.match(html,/4 requisito\(s\) sem confirmação/);
+ assert.match(html,/class="is-unknown"/);
+ assert.match(html,/aria-label="Conferir: Primeira revenda com oferta real"/);
+ assert.match(html,/onclick="adminRefresh\(\)">Atualizar informações/);
+ assert.doesNotMatch(html,/Resolver próxima etapa|Requisitos comerciais comprovados/);
+}
+const knownFalse={...waiting,configuredMerchantCount:undefined,offerReadyMerchantCount:undefined};
+assert.equal(ctx.model(knownFalse).unknown,0,'known false supply flags remain pending despite missing counts');
+assert.equal(ctx.model({...eligible,supply:{availableNow:'true',realSupplyConfigured:true}}).checks[3].ready,null);
+assert.equal(ctx.model(waiting).unknown,0);
+
 for(const incomplete of [{...eligible,securityBlockers:undefined},{...eligible,securityBlockers:null},{...eligible,commerceEnabled:undefined},{...eligible,operationMode:undefined}]){
  assert.equal(ctx.model(incomplete).readyForAdminReview,false,'incomplete readiness must fail closed');
 }
