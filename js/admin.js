@@ -13205,8 +13205,8 @@ function adminReleaseHub(d){
 // V1.349 — bounded read-only executive guidance. Never infers a server permission.
 function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
   const can=section=>adminRoleCanSection(section,role);
-  const choice=(tone,title,detail,section,label,kind='section')=>({
-    tone,title,detail,section,label,kind
+  const choice=(tone,title,detail,section,label,kind='section',task=null)=>({
+    tone,title,detail,section,label,kind,task
   });
   const refreshed=Date.parse(String(syncedAt||''));
   if(!Number.isFinite(refreshed)||refreshed>now+60000||now-refreshed>15*60*1000){
@@ -13230,7 +13230,7 @@ function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
       ||adminOrderIsLate(x)).length;
   if(orderRisk&&can('orders'))return choice('high','Pedidos exigem atenção',
     orderRisk+' '+(orderRisk===1?'pedido apresenta risco ou atraso':'pedidos apresentam risco ou atraso')+'. Confira a fila oficial antes de intervir.',
-    'orders','Abrir pedidos');
+    'orders','Abrir pedidos','task','orders');
   const finance=d?.merchantBilling||{};
   const financialCount=
     (Array.isArray(d?.rewardFailures)?d.rewardFailures:[]).filter(x=>x?.dead_lettered_at).length+
@@ -13242,15 +13242,15 @@ function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
     (Array.isArray(finance.accounts)?finance.accounts:[]).filter(x=>x?.sales_hold===true).length;
   if(financialCount&&can('finance'))return choice('high','Revise as pendências financeiras',
     financialCount+' sinal(is) de conferência na controladoria. Nenhum pagamento ou estorno é executado por este atalho.',
-    'finance','Abrir financeiro');
+    'finance','Abrir financeiro','task','finance-summary');
   if(support&&can('orders'))return choice('attention','Atendimentos aguardam acompanhamento',
     support+' '+(support===1?'caso está aberto ou em revisão':'casos estão abertos ou em revisão')+'.',
-    'orders','Ver atendimentos');
+    'orders','Ver atendimentos','task','support');
   const partners=(Array.isArray(d?.applications)?d.applications:[])
     .filter(x=>x?.status==='pending').length;
   if(partners&&can('partners'))return choice('attention','Há cadastros para avaliar',
     partners+' '+(partners===1?'revenda aguarda análise':'revendas aguardam análise')+'. Cada aprovação permanece sujeita às verificações e autorizações do servidor.',
-    'partners','Revisar cadastros');
+    'partners','Revisar cadastros','task','partners-applications');
   const readiness=d?.launchReadiness;
   if(readiness?.commerceEnabled===false
     &&['superadmin','operations','readonly'].includes(role)){
@@ -13270,7 +13270,9 @@ function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
 function adminExecutiveNextDecisionView(d,role,now=Date.now(),syncedAt=null){
   if(!adminRoleCanSection('overview',role))return '';
   const next=adminExecutiveNextDecision(d,role,now,syncedAt);
-  const action=next.kind==='refresh'?'adminRefresh()':"adminSetSection('"+next.section+"')";
+  // Use the existing role-scoped task navigator for multi-tab destinations.
+  // The section remains useful for the priority model; the task is the exact journey.
+  const action=next.kind==='refresh'?'adminRefresh()':next.kind==='task'&&['orders','support','finance-summary','partners-applications'].includes(next.task)?"adminOpenTask('"+next.task+"')":"adminSetSection('"+next.section+"')";
   return '<section class="admin-executive-focus admin-executive-focus--'+esc(next.tone)+
     '" aria-label="Orientação da próxima decisão">'+
     '<div class="admin-executive-focus-main"><span class="section-kicker">PRÓXIMA DECISÃO</span>'+
