@@ -92,9 +92,24 @@ for(const merchants of [[onePending,{...onePending,id:'second'}],
  assert.doesNotMatch(ctx.view({launchReadiness:waiting,merchants}),/Revenda em análise: o que já está cadastrado/);
 }
 assert.doesNotMatch(ctx.view({launchReadiness:null,merchants:[onePending]}),/Revenda em análise: o que já está cadastrado/);
-const activeButNotEligible=ctx.view({launchReadiness:waiting,merchants:[{status:'active'}]});
-assert.match(activeButNotEligible,/Cadastre uma revenda, valide seus produtos/,
-  'never infer eligibility from a merchant list alone');
+for(const status of ['active','suspended','rejected']){
+ const merchants=[{status}];
+ const existing=ctx.view({launchReadiness:waiting,merchants});
+ assert.match(existing,/Já existe cadastro de revenda/);
+ assert.match(existing,/antes de cadastrar outra/);
+ assert.match(existing,/adminOpenTask\('partners-verification'\)/);
+ assert.doesNotMatch(existing,/Cadastre uma revenda, valide seus produtos/);
+ assert.equal(ctx.model(waiting,merchants).completed,0,'existing merchant is not proof of eligibility');
+ assert.equal(ctx.model(waiting,merchants).readyForAdminReview,false);
+ assert.equal(ctx.model(waiting,merchants).pendingEvidence,null);
+}
+assert.match(ctx.view({launchReadiness:waiting,merchants:[]}),/Cadastre uma revenda, valide seus produtos/);
+for(const merchants of [undefined,null,{},[{status:'unknown'}]]){
+ const unknownList=ctx.view({launchReadiness:waiting,merchants});
+ assert.match(unknownList,/Confira os cadastros disponíveis antes de iniciar uma nova revenda/);
+ assert.doesNotMatch(unknownList,/Cadastre uma revenda, valide seus produtos|Já existe cadastro de revenda/);
+ assert.equal(ctx.model(waiting,merchants).readyForAdminReview,false);
+}
 assert.match(view,/Primeira revenda com oferta real/);
 assert.match(view,/Responsável operacional/);
 assert.match(view,/Recebimento da revenda/);
