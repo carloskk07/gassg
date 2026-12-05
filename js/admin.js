@@ -13264,6 +13264,14 @@ function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
     partners+' '+(partners===1?'revenda aguarda análise':'revendas aguardam análise')+'. Cada aprovação permanece sujeita às verificações e autorizações do servidor.',
     'partners','Revisar cadastros','task','partners-applications');
   const readiness=d?.launchReadiness;
+  // A fresh dashboard does not prove that its readiness payload is complete.
+  // Preserve known urgent queues above, but never recommend commercial setup
+  // or a calm state to system-authorized roles without explicit security evidence.
+  if(can('system')&&(!Array.isArray(readiness?.securityBlockers)||typeof readiness?.commerceEnabled!=='boolean')){
+    return choice('stale','Confirme a prontidão operacional',
+      'A última consulta não confirmou a segurança ou a chave comercial. Atualize as informações antes de avaliar a abertura.',
+      '', 'Atualizar informações','refresh');
+  }
   if(readiness?.commerceEnabled===false
     &&['superadmin','operations','readonly'].includes(role)){
     const launch=adminLaunchWorklistModel(readiness,d?.merchants);
