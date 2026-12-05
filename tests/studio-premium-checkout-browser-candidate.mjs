@@ -208,4 +208,23 @@ try{
  await ev('adminDispose()');assert.equal(await ev('document.querySelector("#app").children.length'),0);
  console.log('STUDIO_PREMIUM_ADMIN_CHROME_OK: real local browser, three viewports, period selection, invalid totals, role and identity fencing, disabled mount, teardown');
  console.log('STUDIO_PREMIUM_CHECKOUT_CHROME_OK: real local QR, explicit consent, copy, 320/390/1280, expiry, no inferred delivery, stale session and teardown');
-}finally{ws?.close();child.kill('SIGTERM');await Promise.race([new Promise(ok=>child.once('exit',ok)),sleep(2000)]);if(child.exitCode===null)child.kill('SIGKILL');await new Promise(ok=>server.close(ok));fs.rmSync(root,{recursive:true,force:true});}
+}finally{
+ // Chrome can retain profile writers briefly after the parent exits.
+ // Wait for termination, then retry only transient filesystem cleanup errors.
+ ws?.close();
+ const stopped=()=>child.exitCode!==null||child.signalCode!==null;
+ if(!stopped()){
+  const closed=new Promise(ok=>child.once('exit',ok));
+  child.kill('SIGTERM');
+  await Promise.race([closed,sleep(2000)]);
+  if(!stopped()){
+   child.kill('SIGKILL');
+   await Promise.race([closed,sleep(2000)]);
+  }
+ }
+ try{
+  await new Promise(ok=>server.close(ok));
+ }finally{
+  await fs.promises.rm(root,{recursive:true,force:true,maxRetries:8,retryDelay:200});
+ }
+}
