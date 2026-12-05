@@ -138,7 +138,13 @@ await ctx.recheck();
 assert.equal(refreshes,3,'Loading lock prevents competing refreshes');
 
 assert.ok(source.includes('checkedAt:existing.checkedAt||new Date().toISOString()'));
-assert.ok(source.includes('const orders=new Map([...archived.interruptedOrders||[],...payments.interruptedOrders||[],...(d?.controlOrders||[])]'));
+// Retain exact precedence contract while handling malformed collection shapes.
+assert.ok(source.includes('const orders=new Map([...rowsOf(archived.interruptedOrders),...rowsOf(payments.interruptedOrders),...rowsOf(d?.controlOrders)]'));
+assert.ok(source.includes('[...rowsOf(archived.attempts),...rowsOf(payments.attempts)]'));
+rt.salePaymentHistory={attempts:[approved],interruptedOrders:[order],checkedAt:minutes(4)};
+assert.equal(ctx.rows({merchantPayments:{attempts:{},interruptedOrders:42},controlOrders:null}).length,1);
+assert.equal(ctx.rows({merchantPayments:{attempts:[null,{...approved,status:'refunded'}]},controlOrders:{}})[0].kind,'refunded');
+assert.equal(ctx.rows({merchantPayments:{attempts:42},controlOrders:[null,{...order,status:'OUT_FOR_DELIVERY'}]}).length,0);
 assert.ok(css.includes('.admin-sale-history-freshness'));
 assert.ok(read('.github/workflows/audit.yml').includes('node tests/admin-finance-evidence-freshness-v1-185.mjs'));
 console.log('V1.185: no stale alerts, newer PSP/order authority, timestamp validation, guarded refresh and finance-only recheck passed.');
