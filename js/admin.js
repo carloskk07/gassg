@@ -12372,14 +12372,26 @@ function adminLaunchControl(readiness={}){
   const sourceSha=String(readiness.portalsSourceSha||'');
   const stateClass=readinessState==='READY'?'online':readinessState==='BLOCKED_SECURITY'?'offline':'risk';
   const modeClass=['PILOT','LIVE'].includes(mode)?'online':mode==='PAUSED'?'offline':'risk';
+  // Keep the server's risk and decision authority, but route unresolved commercial
+  // requirements to their existing canonical operational journeys.
+  const commercialRoutes={
+    real_supply_required:{section:'partners',task:'partners-verification',label:'Conferir cadastro e oferta',guidance:'Confira a revenda já cadastrada, se houver, e valide sua elegibilidade e oferta antes de iniciar outro cadastro.'},
+    merchant_owner_required:{section:'partners',task:'partners-verification',label:'Conferir responsável',guidance:'Confira o responsável já vinculado e a elegibilidade da revenda antes de adicionar outro vínculo.'},
+    merchant_payment_required:{section:'enablement',label:'Conferir recebimento',guidance:'Confira os meios de recebimento existentes e sua habilitação operacional antes de cadastrar outro.'},
+    offerable_supply_required:{section:'enablement',label:'Conferir disponibilidade',guidance:'Confirme preço, estoque, entrega e disponibilidade reais com a revenda. Cadastro ou preço histórico não comprovam oferta atual.'}
+  };
   const warnings=warningDetails.map(item=>{
     const confirmed=item.confirmed===true;
     const expiry=item.expiresAt?new Date(item.expiresAt).toLocaleString('pt-BR'):null;
+    const route=!confirmed&&Object.prototype.hasOwnProperty.call(commercialRoutes,item.key)?commercialRoutes[item.key]:null;
+    const routeAction=route&&adminRoleCanSection(route.section)?
+      '<button type="button" class="secondary small" onclick="'+(route.task?"adminOpenTask('"+route.task+"')":"adminSetSection('"+route.section+"')")+'">'+esc(route.label)+' →</button>':'';
     return `<article class="order-card">
       <div class="order-head"><div><div class="order-id">${esc(adminProductionRequirementLabel(item.key))}</div><div class="tiny muted">${esc(item.condition||'Pendência operacional')}</div></div><span class="status-pill ${confirmed?'online':'risk'}">${confirmed?'CONFIRMADO PELO ADMIN':esc(item.status||'PENDENTE')}</span></div>
       <div class="order-line"><strong>Risco:</strong> ${esc(item.risk||'Pendência operacional.')}</div>
-      <div class="order-line"><strong>Recomendação:</strong> ${esc(item.recommendation||'Revisar antes de operar.')}</div>
+      <div class="order-line"><strong>Recomendação:</strong> ${esc(route?.guidance||item.recommendation||'Revisar antes de operar.')}</div>
       ${item.reason?`<div class="notice success" style="margin-top:10px"><strong>Decisão registrada:</strong> ${esc(item.reason)}${expiry?' • válida até '+esc(expiry):''}</div>`:''}
+      ${routeAction?`<div class="order-actions">${routeAction}</div>`:''}
       ${!confirmed?adminLaunchRequirementDecisionUI(item.key):''}
     </article>`;
   }).join('');

@@ -295,3 +295,27 @@ role='support';
 assert.equal(ctx.hub({}),'');
 role='superadmin';
 console.log('Release hub: missing and malformed evidence, confirmed zero, actual counts and role gates verified.');
+
+
+// Production warnings use the same operational destinations as the launch worklist.
+ctx.adminProductionRequirementLabel=key=>key;
+const commercialWarnings=['real_supply_required','merchant_owner_required','merchant_payment_required','offerable_supply_required'].map(key=>({
+ key,confirmed:false,condition:'Condição real',risk:'Risco real',recommendation:'Orientação genérica do servidor'
+}));
+const commercialControl=ctx.production({...waiting,warningDetails:commercialWarnings});
+assert.match(commercialControl,/Confira a revenda já cadastrada, se houver/);
+assert.match(commercialControl,/Confira o responsável já vinculado/);
+assert.match(commercialControl,/Confira os meios de recebimento existentes/);
+assert.match(commercialControl,/Confirme preço, estoque, entrega e disponibilidade reais/);
+assert.equal((commercialControl.match(/adminOpenTask\('partners-verification'\)/g)||[]).length,2);
+assert.equal((commercialControl.match(/adminSetSection\('enablement'\)/g)||[]).length,2);
+assert.match(commercialControl,/Risco real/);
+assert.doesNotMatch(commercialControl,/Autorizar pedidos físicos/);
+const confirmedControl=ctx.production({...waiting,warningDetails:[{...commercialWarnings[1],confirmed:true}]});
+assert.doesNotMatch(confirmedControl,/Conferir responsável|adminOpenTask\('partners-verification'\)/);
+const otherControl=ctx.production({...waiting,warningDetails:[{key:'admin_required',recommendation:'Orientação específica do servidor'}]});
+assert.match(otherControl,/Orientação específica do servidor/);
+role='support';
+assert.doesNotMatch(ctx.production({...waiting,warningDetails:commercialWarnings}),/adminOpenTask\('partners-verification'\)/);
+role='superadmin';
+console.log('Production control: canonical resolution paths, existing records, confirmed decisions and permission boundaries passed.');
