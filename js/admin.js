@@ -13143,7 +13143,7 @@ function adminLaunchWorklist(d){
     '<button type="button" class="secondary" onclick="adminSetSection(\'system\')">Conferir segurança e sistema →</button>':'';
   const nextAction=securityPriority?securityAction:next&&canAccess(next.section)?
     '<button type="button" class="primary" aria-label="'+esc('Resolver próxima etapa: '+next.title)+'" onclick="'+navigate(next)+'">Resolver próxima etapa →</button>':
-    '<button type="button" class="secondary" onclick="adminSetSection(\'system\')">Verificar sistema →</button>';
+    canAccess('system')?'<button type="button" class="secondary" onclick="adminSetSection(\'system\')">Verificar sistema →</button>':'';
   return '<section class="section admin-launch-worklist" aria-label="Roteiro da primeira operação real">'+
     '<div class="admin-launch-worklist-head"><div><span class="section-kicker">PRIMEIRA OPERAÇÃO COMERCIAL</span>'+
     '<h2>'+esc(title)+'</h2><p>'+esc(summary)+'</p></div>'+
@@ -13265,7 +13265,9 @@ function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
     const launch=adminLaunchWorklistModel(readiness,d?.merchants);
     if(launch.serverVerified&&launch.next&&can(launch.next.section)){
       return choice('setup','Prepare a próxima etapa comercial',launch.next.title+
-        '. Nenhuma cidade é aberta automaticamente.',launch.next.section,'Ver próxima etapa');
+        '. Nenhuma cidade é aberta automaticamente.',launch.next.section,'Ver próxima etapa',
+        launch.next.task==='partners-verification'&&launch.next.section==='partners'?'task':'section',
+        launch.next.task==='partners-verification'&&launch.next.section==='partners'?'partners-verification':null);
     }
   }
   const targets=[['alerts','Conferir alertas'],['overview','Voltar à visão geral'],
@@ -13280,7 +13282,7 @@ function adminExecutiveNextDecisionView(d,role,now=Date.now(),syncedAt=null){
   const next=adminExecutiveNextDecision(d,role,now,syncedAt);
   // Use the existing role-scoped task navigator for multi-tab destinations.
   // The section remains useful for the priority model; the task is the exact journey.
-  const action=next.kind==='refresh'?'adminRefresh()':next.kind==='task'&&['orders','support','finance-summary','partners-applications'].includes(next.task)?"adminOpenTask('"+next.task+"')":"adminSetSection('"+next.section+"')";
+  const action=next.kind==='refresh'?'adminRefresh()':next.kind==='task'&&['orders','support','finance-summary','partners-applications','partners-verification'].includes(next.task)?"adminOpenTask('"+next.task+"')":"adminSetSection('"+next.section+"')";
   return '<section class="admin-executive-focus admin-executive-focus--'+esc(next.tone)+
     '" aria-label="Orientação da próxima decisão">'+
     '<div class="admin-executive-focus-main"><span class="section-kicker">PRÓXIMA DECISÃO</span>'+
