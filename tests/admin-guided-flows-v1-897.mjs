@@ -48,6 +48,26 @@ assert.match(ctx.view({}),/Consulta de revendas indisponível/);
 assert.doesNotMatch(ctx.view({}),/Nenhuma revenda criada/);
 assert.match(ctx.view({merchants:null}),/Consulta de revendas indisponível/);
 
+const beforeAmbiguous=calls.length;
+for(const entries of [[null],[{}],[{id:'invalid'}],[merchants[0],null],
+ [merchants[0],{...merchants[0],name:'Duplicate'}],
+ [merchants[0],{...merchants[0],id:merchants[0].id.toUpperCase()}]]){
+ for(const selected of ['',merchants[0].id]){
+  ctx.adminVerificationMerchantId=selected;
+  const invalid=ctx.view({merchants:entries});
+  assert.match(invalid,/sem identificação confiável ou duplicada/);
+  assert.match(invalid,/adminRefresh\(\)/);
+  assert.doesNotMatch(invalid,/merchant-view|Nenhuma revenda criada/);
+ }
+}
+assert.equal(calls.length,beforeAmbiguous,'Ambiguous summaries must not mount an editable merchant form');
+ctx.adminVerificationMerchantId=uid(999);
+const staleMerchant=ctx.view({merchants:[merchants[0]]});
+assert.match(staleMerchant,/revenda anteriormente selecionada não está nesta consulta/);
+assert.match(staleMerchant,/Selecione uma revenda para abrir suas verificações/);
+assert.equal(calls.length,beforeAmbiguous,'Stale identity cannot silently select a different merchant');
+
+
 const merchantSelect=take('function adminVerificationSelectMerchant(value){',
  'function adminVerificationMerchantView(d){');
 const ui={ready:true,role:true,merchants:[...merchants],tab:'verification',section:'partners',

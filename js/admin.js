@@ -4529,8 +4529,13 @@ function adminVerificationSelectMerchant(value){
 function adminVerificationMerchantView(d){
  if(!Array.isArray(d?.merchants))return '<section class="section"><h2>Documentos e ativação</h2><div class="notice" role="status">Consulta de revendas indisponível. Atualize o painel antes de conferir documentos.</div><button type="button" class="secondary small" onclick="adminRefresh()">Atualizar consulta</button></section>';
  const merchants=d.merchants;
- const selected=merchants.find(m=>m?.id===adminVerificationMerchantId)||
+ // Refuse ambiguous or invalid identities before mounting any editable form.
+ const ids=new Set();
+ if(!merchants.every(m=>m&&typeof m.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(m.id)&&!ids.has(m.id.toLowerCase())&&ids.add(m.id.toLowerCase())))
+   return '<section class="section"><h2>Documentos e ativação</h2><div class="notice" role="status">A consulta contém cadastros sem identificação confiável ou duplicada. Nenhum formulário foi aberto. Atualize antes de conferir documentos.</div><button type="button" class="secondary small" onclick="adminRefresh()">Atualizar consulta</button></section>';
+ const selected=merchants.find(m=>m.id===adminVerificationMerchantId)||
    (!adminVerificationMerchantId&&merchants.length===1?merchants[0]:null);
+ const selectionLost=Boolean(adminVerificationMerchantId&&!selected);
  const options=merchants.map(m=>'<option value="'+esc(m.id)+'"'+
    (selected?.id===m.id?' selected':'')+'>'+
    esc(String(m.name||'Revenda sem nome'))+' — '+esc(String(m.status||'pendente'))+
@@ -4538,6 +4543,7 @@ function adminVerificationMerchantView(d){
  return '<section class="section"><div class="section-head"><div><h2>Documentos e ativação</h2>'+
   '<p>CNPJ é obrigatório para toda revenda ativa. Qualquer produto GLP ativo exige também validação ANP. As decisões continuam protegidas.</p>'+
   '</div></div>'+
+  (selectionLost?'<div class="notice" role="status">A revenda anteriormente selecionada não está nesta consulta. Confira a lista e selecione conscientemente o cadastro correto; nenhum outro formulário foi aberto automaticamente.</div>':'')+
   (merchants.length?
     '<div class="card flat"><label for="admin-verification-merchant">Escolha a revenda para conferir</label>'+
     '<select id="admin-verification-merchant" class="input" onchange="adminVerificationSelectMerchant(this.value)">'+
