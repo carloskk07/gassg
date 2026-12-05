@@ -21,10 +21,10 @@ const inputs=new Map(),writes=[],messages=[];
 const document={getElementById:id=>inputs.get(id)||null};
 const set=(id,value,extra={})=>inputs.set(id,{value,...extra});
 const ctx=vm.createContext({document,esc,Date,Number,String,Object,Array,Math,Intl,Set,
- adminRuntime:{status:'ready',data:{pilotPartners:[]},session:{user:{id:'admin-1'}},
+ adminRuntime:{status:'ready',section:'partners',lastSyncAt:new Date().toISOString(),data:{pilotPartners:[],applications:[]},session:{user:{id:'admin-1'}},
  governance:{data:{controls:{cityPause:true},cities:[]}},cityNotifications:[],
  prospectCity:'São Gabriel',prospectState:'RS'},adminReady:()=>true,
- adminCurrentRole:()=> 'superadmin',adminRoleCanSection:()=>true,
+ adminCurrentRole:()=> 'superadmin',adminRoleCanSection:()=>true,adminPartnersWorkspaceTab:'applications',
  adminPerform:async(action,payload)=>{writes.push({action,payload});return {ok:true}},
  adminLoadGovernanceGates:async()=>{},adminLoadCityNotifications:async()=>{},adminLoadProspects:async()=>{},
  adminActivationDesk:{loading:false,actor:'admin-1',role:'superadmin',checkedAt:new Date().toISOString(),
@@ -36,6 +36,7 @@ const ctx=vm.createContext({document,esc,Date,Number,String,Object,Array,Math,In
 vm.runInContext([
  span(admin,'const ADMIN_CITY_REASON_CHOICES=','async function adminGovernanceChangeCityPause(index){'),
  fn(admin,'adminGovernanceChangeCityPause'),
+ fn(admin,'adminApplicationDecisionTarget'),
  span(admin,'const ADMIN_APPLICATION_REJECTION_REASONS=','async function adminReviewMerchantRepresentation('),
  span(admin,'const ADMIN_SUPPORT_RESOLUTION_REASONS=','function adminGeneratePilotInviteToken(){'),
  fn(acq,'adminMarkCityNotification'),
@@ -57,6 +58,7 @@ assert.equal(t.city(0),null);
 set('governance-reason-0','__proto__');assert.equal(t.city(0),null);
 set('governance-reason-0','availability');assert.match(t.city(0),/disponibilidade/);
 const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ctx.adminRuntime.data.applications=[{id,status:'pending'}];
 await t.reject(id);assert.equal(writes.length,0,'reject requires selection');
 set('application-reject-'+id,'duplicate');
 await t.reject(id);assert.equal(writes.pop().payload.applicationId,id);

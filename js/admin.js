@@ -4974,7 +4974,7 @@ function adminPilotApplicationReview(a,pilots=adminRuntime.data?.pilotPartners||
   return {linked:true,ready,pilot,notice};
 }
 function adminApplicationCard(a){
-  const pending=a.status==='pending';
+  const pending=a.status==='pending'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(String(a.id||''));
   const pilotReview=adminPilotApplicationReview(a);
   const pilotDetail=pilotReview.linked
     ?'<div class="notice '+(pilotReview.ready?'success':'')+'"><strong>Vínculo com parceiro piloto</strong><p>'+
@@ -4991,7 +4991,7 @@ function adminApplicationCard(a){
     <div class="order-line"><strong>Endereço:</strong> ${esc(a.address_text)}</div>
     <div class="tiny muted">Recebido em ${new Date(a.created_at).toLocaleString('pt-BR')}</div>
     ${pilotDetail}
-    ${pending?`<div class="order-actions"><button class="primary small" onclick="adminApproveApplication('${a.id}')">Aprovar cadastro</button></div>
+    ${pending?`<div class="order-actions"><button class="primary small" onclick="adminApproveApplication('${esc(a.id)}')" ${pilotReview.linked&&!pilotReview.ready?'disabled':''}>Aprovar cadastro</button></div>
       <details><summary>Rejeitar cadastro (selecionar motivo)</summary>
         <label for="application-reject-${esc(a.id)}">Motivo conferido</label>
         <select id="application-reject-${esc(a.id)}" class="input">
@@ -5001,7 +5001,7 @@ function adminApplicationCard(a){
           <option value="ineligible">Requisitos de cadastro não atendidos</option>
           <option value="duplicate">Cadastro duplicado identificado</option>
           <option value="requested">Cancelamento solicitado pelo interessado</option>
-        </select><button class="danger-btn small" onclick="adminRejectApplication('${a.id}')">Confirmar rejeição</button>
+        </select><button class="danger-btn small" onclick="adminRejectApplication('${esc(a.id)}')">Confirmar rejeição</button>
       </details>`:''}
   </article>`;
 }
@@ -14188,16 +14188,21 @@ function adminFocusPilotFromApplication(id){
   card.focus({preventScroll:true});
   card.scrollIntoView({block:'center',behavior:'instant'});
 }
+function adminApplicationDecisionTarget(id){
+  if(!adminReady()||adminRuntime.section!=='partners'||adminPartnersWorkspaceTab!=='applications'||
+     !['superadmin','operations','compliance'].includes(adminCurrentRole())||adminRuntime.actionPending||adminRuntime.refreshPending||
+     !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(String(id||''))||!Array.isArray(adminRuntime.data?.applications))return null;
+  const loaded=Date.parse(String(adminRuntime.lastSyncAt||'')),now=Date.now();
+  if(!Number.isFinite(loaded)||loaded>now+60000||now-loaded>5*60000)return null;
+  return adminRuntime.data.applications.find(a=>a?.id===id&&a.status==='pending')||null;
+}
 async function adminApproveApplication(id){
-  const application=(adminRuntime.data?.applications||[]).find(a=>a.id===id);
-  if(!application||application.status!=='pending')
-    return toast('Esta solicitação já mudou ou não está carregada. Atualize o painel.');
+  const application=adminApplicationDecisionTarget(id);
+  if(!application)return toast('Atualize o painel e abra Cadastros para confirmar a solicitação pendente.');
   const review=adminPilotApplicationReview(application);
   if(review.linked){
     if(!review.ready)return toast(review.notice);
-    const loaded=Date.parse(String(adminRuntime.lastSyncAt||''));
-    if(!Number.isFinite(loaded)||loaded>Date.now()+60000||Date.now()-loaded>5*60000)
-      return toast('Atualize o painel para confirmar o vínculo piloto antes de aprovar.');
+
   }
   const message='Aprovar o cadastro de '+String(application.company_name||'esta revenda')+
     ' ('+String(application.cnpj||'sem CNPJ')+')?\n'+
@@ -14205,9 +14210,12 @@ async function adminApproveApplication(id){
       ?'Convite piloto associado à mesma conta do cadastro. A revenda permanece pendente e offline; estoque e preços ativos são protegidos pelo banco.'
       :'Aprovação não libera vendas, cidade ou compliance automaticamente.');
   if(!confirm(message))return;
-  try{await adminPerform('approve-application',{applicationId:id});
+  const actor=String(adminRuntime.session?.user?.id||'');
+  try{const result=await adminPerform('approve-application',{applicationId:id});
+    if(actor!==String(adminRuntime.session?.user?.id||'')||!adminReady())return;
+    if(result==null||result.ok===false)return toast('Aprovação não confirmada. Atualize o cadastro antes de repetir.');
     toast('Cadastro aprovado para validação')}
-  catch(e){toast(String(e?.message||e))}
+  catch(e){if(actor===String(adminRuntime.session?.user?.id||''))toast(String(e?.message||e))}
 }
 const ADMIN_APPLICATION_REJECTION_REASONS=Object.freeze({
   incomplete:'Rejeição após análise: dados ou documentos obrigatórios incompletos.',
@@ -14217,12 +14225,18 @@ const ADMIN_APPLICATION_REJECTION_REASONS=Object.freeze({
   requested:'Rejeição após análise: cancelamento solicitado pelo interessado.'
 });
 async function adminRejectApplication(id){
+  if(!adminApplicationDecisionTarget(id))return toast('Atualize o painel e abra Cadastros para confirmar a solicitação pendente.');
   const choice=String(document.getElementById('application-reject-'+id)?.value||'');
   if(!Object.prototype.hasOwnProperty.call(ADMIN_APPLICATION_REJECTION_REASONS,choice))
     return toast('Marque o motivo verdadeiro da rejeição.');
   const reason=ADMIN_APPLICATION_REJECTION_REASONS[choice];
   if(!confirm('Rejeitar o cadastro? '+reason))return;
-  try{await adminPerform('reject-application',{applicationId:id,reason});toast('Cadastro rejeitado')}catch(e){toast(String(e?.message||e))}
+  const actor=String(adminRuntime.session?.user?.id||'');
+  try{const result=await adminPerform('reject-application',{applicationId:id,reason});
+    if(actor!==String(adminRuntime.session?.user?.id||'')||!adminReady())return;
+    if(result==null||result.ok===false)return toast('Rejeição não confirmada. Atualize o cadastro antes de repetir.');
+    toast('Cadastro rejeitado')}
+  catch(e){if(actor===String(adminRuntime.session?.user?.id||''))toast(String(e?.message||e))}
 }
 async function adminReviewMerchantRepresentation(id,decision,ownerUserId){
   const target=adminPartnerVerificationMutationTarget(id);
