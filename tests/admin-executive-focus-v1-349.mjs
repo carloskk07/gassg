@@ -103,6 +103,36 @@ const filtered=itemsCtx.center({});
 assert.match(filtered,/Partners/);
 assert.doesNotMatch(filtered,/Finance|Order|Private/);
 assert.match(filtered,/Nenhuma prioridade identificada|admin-attention-item/);
+const priorityCtx=vm.createContext({
+ adminAttentionItems:()=>[
+  {section:'finance',severity:'high',title:'Billing',detail:'Review'},
+  {section:'orders',task:'support',severity:'medium',title:'Support',detail:'Review'},
+  {section:'partners',task:'partners-applications',severity:'medium',title:'Applications',detail:'Review'},
+  {type:'order',id:'order-id',severity:'critical',title:'Order',detail:'Review'},
+  {type:'merchant',id:'merchant-id',severity:'high',title:'Merchant',detail:'Review'},
+  {section:'overview',severity:'medium',title:'Readiness',detail:'Review'}
+ ],
+ adminRoleCanSection:section=>can(section,'superadmin'),
+ esc:x=>String(x),
+ adminSeverityLabel:x=>x
+});
+vm.runInContext(center+'\nthis.center=adminAttentionCenter;',priorityCtx);
+const priority=priorityCtx.center({});
+for(const task of ['finance-summary','support','partners-applications'])
+ assert.ok(priority.includes("adminOpenTask('"+task+"')"),'exact priority route: '+task);
+assert.ok(priority.includes("adminOpenEntity('order','order-id')"));
+assert.ok(priority.includes("adminOpenEntity('merchant','merchant-id')"));
+assert.ok(priority.includes("adminSetSection('overview')"));
+priorityCtx.adminRoleCanSection=section=>can(section,'support');
+const supportPriority=priorityCtx.center({});
+assert.ok(supportPriority.includes("adminOpenTask('support')"));
+assert.ok(!supportPriority.includes("adminOpenTask('finance-summary')"));
+assert.ok(!supportPriority.includes("adminOpenTask('partners-applications')"));
+assert.ok(!supportPriority.includes("adminOpenEntity('merchant'"));
+const priorityItems=cut('adminAttentionItems');
+assert.ok(priorityItems.includes("{section:'orders',task:'support'}"));
+assert.ok(priorityItems.includes("{section:'partners',task:'partners-applications'}"));
+
 const adminNav=cut('adminSetSection');
 assert.match(adminNav,/getElementById\('admin-current-section-title'\)\?\.focus/);
 for(const token of ['.admin-executive-focus','.admin-executive-focus--stale',
