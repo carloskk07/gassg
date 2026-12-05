@@ -12356,7 +12356,7 @@ function adminLaunchControl(readiness={}){
   const count=value=>Number.isSafeInteger(value)&&value>=0?String(value):'—';
   const mode=['PRELAUNCH','PILOT','LIVE','PAUSED'].includes(readiness.operationMode)?readiness.operationMode:'NÃO VERIFICADO';
   const readinessState=security.length?'BLOCKED_SECURITY':!securityKnown||!warningsKnown?'NÃO VERIFICADO':String(readiness.readinessState|| (warningDetails.length?'READY_WITH_WARNINGS':'NÃO VERIFICADO'));
-  const canActivate=securityKnown&&warningsKnown&&security.length===0&&readiness.canActivateOperation===true&&readiness.readyToEnable===true;
+  const canActivate=securityKnown&&warningsKnown&&security.length===0&&readiness.canActivateOperation===true;
   const canOpenPlatform=security.length===0&&readiness.portalsFresh===true&&Number(readiness.activeAdminCount)>0&&securityKnown&&Number.isSafeInteger(readiness.activeAdminCount);
   const verifiedAt=readiness.portalsVerifiedAt
     ? new Date(readiness.portalsVerifiedAt).toLocaleString('pt-BR')
