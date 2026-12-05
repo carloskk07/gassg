@@ -153,6 +153,18 @@ assert.equal(ctx.model({...allSignals,securityBlockers:['unknown'],readyToEnable
   'security blockers fail closed');
 const eligible={...allSignals,readyToEnable:true,canActivateOperation:true};
 assert.equal(ctx.model(eligible).readyForAdminReview,true);
+assert.equal(ctx.model(eligible).finalReview.title,'Revisar decisão administrativa');
+assert.match(ctx.view({launchReadiness:eligible}),/Revisar decisão administrativa/);
+assert.equal(ctx.model(waiting).finalReview,null);
+const finalNoPortal={...eligible,portalsFresh:false};
+assert.equal(ctx.model(finalNoPortal).finalReview.title,'Verificar os três portais oficiais');
+assert.match(ctx.view({launchReadiness:finalNoPortal}),/Os quatro requisitos comerciais estão comprovados, mas a publicação ainda exige confirmação técnica/);
+assert.match(ctx.view({launchReadiness:finalNoPortal}),/Verificar os três portais oficiais →/);
+const finalNoPermission={...eligible,canActivateOperation:false};
+assert.equal(ctx.model(finalNoPermission).finalReview.title,'Revisar autorização operacional');
+assert.match(ctx.view({launchReadiness:finalNoPermission}),/servidor ainda não confirmou a autorização de operação/);
+assert.doesNotMatch(ctx.view({launchReadiness:finalNoPermission}),/onclick="adminSetOperationMode/);
+
 for(const sha of [undefined,null,'abc1234','z'.repeat(40),'0'.repeat(39),'0'.repeat(41)]){
  const bad={...eligible,portalsSourceSha:sha};
  assert.equal(ctx.model(bad).portalsVerified,false);

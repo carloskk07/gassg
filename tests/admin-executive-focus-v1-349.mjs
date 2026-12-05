@@ -23,7 +23,7 @@ const can=(section,role)=>grants[role]?.includes(section)===true;
 const ctx=vm.createContext({
  adminRoleCanSection:can,
  adminOrderIsLate:()=>false,
- adminLaunchWorklistModel:(_readiness,merchants)=>({serverVerified:true,next:_readiness.testUnknown===true?{title:'Conferir evidência',section:'partners',ready:null}:merchants?.some(m=>m.status==='pending')?{title:'Verificar primeira revenda',section:'partners',task:'partners-verification'}:{title:'Confirmar recebimento',section:'enablement'}}),
+ adminLaunchWorklistModel:(_readiness,merchants)=>_readiness.testFinal?{serverVerified:true,next:null,finalReview:{title:'Revisar decisão administrativa',detail:'Conferir autorização protegida'}}:({serverVerified:true,next:_readiness.testUnknown===true?{title:'Conferir evidência',section:'partners',ready:null}:merchants?.some(m=>m.status==='pending')?{title:'Verificar primeira revenda',section:'partners',task:'partners-verification'}:{title:'Confirmar recebimento',section:'enablement'}}),
  adminRelativeTime:()=> 'há 2 min',
  esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
  Date,Number,Array,String
@@ -33,7 +33,7 @@ vm.runInContext(cut('adminExecutiveNextDecision')+'\n'+cut('adminExecutiveNextDe
 const date=Date.UTC(2026,9,16,12,0,0);
 const fresh=new Date(date-2*60*1000).toISOString();
 const data={
- launchReadiness:{commerceEnabled:true,securityBlockers:[]},
+ launchReadiness:{commerceEnabled:true,securityBlockers:[],operationMode:'LIVE'},
  incidents:[],controlOrders:[],supportCases:[],applications:[],
  merchantBilling:{},rewardFailures:[],accountingFailures:[]
 };
@@ -81,6 +81,15 @@ for(const readiness of [null,{}, {commerceEnabled:false}, {commerceEnabled:false
  assert.equal(choose({launchReadiness:readiness,...financial},'finance').section,'finance');
  assert.equal(choose({launchReadiness:readiness},'support').section,'alerts');
 }
+const finalLaunch={launchReadiness:{...launch.launchReadiness,testFinal:true}};
+for(const role of ['superadmin','operations','readonly']){
+ assert.equal(choose(finalLaunch,role).section,'system');
+ assert.match(ctx.view({...data,...finalLaunch},role,date,fresh),/Revisar decisão administrativa/);
+ assert.match(ctx.view({...data,...finalLaunch},role,date,fresh),/adminSetSection\('system'\)/);
+ assert.equal(choose({launchReadiness:{...launch.launchReadiness,operationMode:'INVALID'}},role).kind,'refresh');
+}
+assert.equal(choose(finalLaunch,'support').section,'alerts');
+assert.equal(choose({...finalLaunch,...incident},'operations').section,'incidents');
 const firstMerchant={...launch,merchants:[{status:'pending'}]};
 assert.equal(choose(firstMerchant,'superadmin').task,'partners-verification');
 assert.equal(choose(firstMerchant,'operations').task,'partners-verification');

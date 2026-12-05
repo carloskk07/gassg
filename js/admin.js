@@ -13098,7 +13098,14 @@ function adminLaunchWorklistModel(readiness,merchants=null){
   const authorized=r.canActivateOperation===true&&r.readyToEnable===true;
   const canConsiderActivation=completed===checks.length&&portalsVerified&&
     Array.isArray(r.securityBlockers)&&blockers.length===0&&authorized&&typeof r.commerceEnabled==='boolean'&&mode!=='UNKNOWN';
-  return {checks,completed,unknown,next,portalsVerified,pendingEvidence,blockerCount:Array.isArray(r.securityBlockers)?blockers.length:'não informado',securityBlockers:blockers,
+  // After supply is complete, the remaining decision is separate from the
+  // four commercial checks. This is navigation, never activation authority.
+  const finalReview=next?null:!portalsVerified?
+    {title:'Verificar os três portais oficiais',detail:'Os quatro requisitos comerciais estão comprovados, mas a publicação ainda exige confirmação técnica.'}:
+    canConsiderActivation?
+    {title:'Revisar decisão administrativa',detail:'Os requisitos desta consulta permitem solicitar a decisão protegida; nenhum pedido é liberado automaticamente.'}:
+    {title:'Revisar autorização operacional',detail:'Os quatro requisitos comerciais estão comprovados, mas o servidor ainda não confirmou a autorização de operação.'};
+  return {checks,completed,unknown,next,finalReview,portalsVerified,pendingEvidence,blockerCount:Array.isArray(r.securityBlockers)?blockers.length:'não informado',securityBlockers:blockers,
     readyForAdminReview:canConsiderActivation,
     mode,
     serverVerified:readiness!=null&&typeof readiness==='object'&&
@@ -13132,6 +13139,8 @@ function adminLaunchWorklist(d){
     summary='Sem dados completos de prontidão. Nenhuma liberação pode ser inferida.';
   }else if(model.readyForAdminReview){
     summary='As verificações desta consulta permitem solicitar a decisão administrativa. Isso ainda não ativa vendas.';
+  }else if(model.finalReview){
+    summary=model.finalReview.detail;
   }else{
     summary='Resolva os itens pendentes antes de considerar a abertura comercial. Revenda cadastrada não é revenda habilitada; publicação não libera pedidos.';
   }
@@ -13154,7 +13163,7 @@ function adminLaunchWorklist(d){
     '<button type="button" class="secondary" onclick="adminSetSection(\'system\')">Conferir segurança e sistema →</button>':'';
   const nextAction=securityPriority?securityAction:(!model.serverVerified||next?.ready===null)?'<button type="button" class="secondary" onclick="adminRefresh()">Atualizar informações →</button>':next&&canAccess(next.section)?
     '<button type="button" class="primary" aria-label="'+esc('Resolver próxima etapa: '+next.title)+'" onclick="'+navigate(next)+'">Resolver próxima etapa →</button>':
-    canAccess('system')?'<button type="button" class="secondary" onclick="adminSetSection(\'system\')">Verificar sistema →</button>':'';
+    canAccess('system')?'<button type="button" class="secondary" onclick="adminSetSection(\'system\')">'+esc(model.finalReview?.title||'Verificar sistema')+' →</button>':'';
   return '<section class="section admin-launch-worklist" aria-label="Roteiro da primeira operação real">'+
     '<div class="admin-launch-worklist-head"><div><span class="section-kicker">PRIMEIRA OPERAÇÃO COMERCIAL</span>'+
     '<h2>'+esc(title)+'</h2><p>'+esc(summary)+'</p></div>'+
@@ -13166,7 +13175,7 @@ function adminLaunchWorklist(d){
     '<div class="admin-launch-worklist-footer">'+
     (model.readyForAdminReview?
       '<p class="tiny">Conferência concluída. A autorização de operação continua exclusiva do fluxo administrativo protegido.</p>':
-      '<p class="tiny">Próximo passo: '+esc(securityPriority?'conferir os bloqueios de segurança':(!model.serverVerified||next?.ready===null)?'atualizar as informações':next?.title||'revisar as condições de liberação')+'.</p>')+
+      '<p class="tiny">Próximo passo: '+esc(securityPriority?'conferir os bloqueios de segurança':(!model.serverVerified||next?.ready===null)?'atualizar as informações':next?.title||model.finalReview?.title||'revisar as condições de liberação')+'.</p>')+
     nextAction+'</div>'+
     '<details class="admin-launch-evidence"><summary>O que falta para liberar com segurança?</summary>'+
     '<p>Este quadro mostra apenas quatro requisitos para considerar a abertura. Não homologa Pix, cobranças, cupons, cashback, comissões, repasses ou estornos. Essas operações exigem provas independentes e autorização por módulo.</p>'+
@@ -13274,7 +13283,7 @@ function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
   // A fresh dashboard does not prove that its readiness payload is complete.
   // Preserve known urgent queues above, but never recommend commercial setup
   // or a calm state to system-authorized roles without explicit security evidence.
-  if(can('system')&&(!Array.isArray(readiness?.securityBlockers)||typeof readiness?.commerceEnabled!=='boolean')){
+  if(can('system')&&(!Array.isArray(readiness?.securityBlockers)||typeof readiness?.commerceEnabled!=='boolean'||!['PRELAUNCH','PILOT','LIVE','PAUSED'].includes(readiness?.operationMode))){
     return choice('stale','Confirme a prontidão operacional',
       'A última consulta não confirmou a segurança ou a chave comercial. Atualize as informações antes de avaliar a abertura.',
       '', 'Atualizar informações','refresh');
@@ -13286,6 +13295,9 @@ function adminExecutiveNextDecision(d,role,now=Date.now(),syncedAt=null){
       return choice('stale','Confirme os requisitos comerciais',
         'O servidor não confirmou a próxima etapa. Atualize os dados antes de orientar a abertura.',
         '', 'Atualizar informações','refresh');
+    }
+    if(launch.serverVerified&&!launch.next&&launch.finalReview&&can('system')){
+      return choice('setup',launch.finalReview.title,launch.finalReview.detail,'system','Abrir central de produção');
     }
     if(launch.serverVerified&&launch.next&&can(launch.next.section)){
       return choice('setup','Prepare a próxima etapa comercial',launch.next.title+
