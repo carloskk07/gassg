@@ -5503,7 +5503,6 @@ async function adminConsultMerchantAnp(id){
 }
 function adminMerchantCard(m){
   const c=m.compliance||{};
-  const readiness=m.readiness||null;
   const active=m.status==='active';
   const representation=m.representationReview||null;
   const activationGate=adminMerchantActivationGate(m);
@@ -5532,7 +5531,6 @@ function adminMerchantCard(m){
     <div class="order-line">Online: <strong>${m.online?'sim':'não'}</strong> • Trust: ${Number(m.trust_score||0)}/100</div>
     ${adminMerchantProgressView(m)}
     ${adminMerchantMissingProfileNotice(m)}
-    ${readiness?`<div class="notice ${readiness.offerReady?'success':''}" style="margin-top:10px"><strong>${readiness.offerReady?'Revenda ofertável':'Próximo passo operacional'}</strong><br>${esc(adminPilotNextActionCopy({onboarding:{nextAction:readiness.nextAction}}))}</div>`:''}
     ${m.businessDetails?`<div class="order-line"><strong>Responsável:</strong> ${esc(m.businessDetails.responsible_name)} • ${esc(m.businessDetails.city)}/${esc(m.businessDetails.state)} • WhatsApp ${esc(m.businessDetails.whatsapp)}</div>`:''}
     <section class="section" aria-label="Documentação empresarial">
     <h4>1. Documentação empresarial</h4>

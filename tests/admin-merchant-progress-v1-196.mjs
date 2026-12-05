@@ -164,6 +164,13 @@ assert.ok(detailSource.indexOf('adminMerchantProgressView(')<detailSource.indexO
  'Surface readiness before the merchant detail sections');
 const card=fn('adminMerchantCard');
 assert.ok(card.includes('adminMerchantProgressView(m)'));
+assert.equal(card.split('adminMerchantProgressView(m)').length,2,'single readiness widget');
+assert.doesNotMatch(card,/readiness\.offerReady|Revenda ofertável|Próximo passo operacional/,
+ 'the merchant card must not contradict the evidence widget with a second raw readiness badge');
+assert.doesNotMatch(ctx.view(expired),/<span class='status-pill online'>Ofertável segundo o servidor/);
+assert.doesNotMatch(ctx.view(offline),/<span class='status-pill online'>Ofertável segundo o servidor/);
+assert.match(ctx.view(serverFalse),/Confirmar preço e estoque/);
+
 assert.ok(card.includes('admin-partner-work-merchant-'));
 const css=read('css/components.css');
 assert.ok(css.includes('.admin-merchant-progress-steps'));
