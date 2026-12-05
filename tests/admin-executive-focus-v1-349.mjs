@@ -167,3 +167,30 @@ assert.ok(overview.includes("Array.isArray(d.merchants)&&adminRoleCanSection('pa
 assert.ok(overview.includes("Array.isArray(d.incidents)&&adminRoleCanSection('incidents')"));
 assert.ok(overview.includes('adminLaunchWorklist(d)')&&overview.includes('adminGovernanceView()'));
 console.log('Admin Business: executive evidence, missing values, true zero, role context and priority ordering passed.');
+
+
+ // Limit the rendered list only after role filtering; exercise the real producer.
+const scopedCtx=vm.createContext({
+ adminRoleCanSection:section=>can(section,'compliance'),
+ adminOrderIsLate:()=>false,
+ adminOrderStatusLabel:x=>x,
+ adminInterruptedSalePaymentRows:()=>[],
+ adminSeverityLabel:x=>x,
+ esc:x=>String(x)
+});
+vm.runInContext(cut('adminAttentionItems')+'\n'+center+'\nthis.items=adminAttentionItems;this.center=adminAttentionCenter;',scopedCtx);
+const oldApplication={status:'pending',created_at:'2020-01-01T00:00:00Z',company_name:'Authorized partner'};
+const crowded={controlOrders:Array.from({length:25},(_,i)=>({status:'AT_RISK',id:'hidden-order-'+i})),applications:[oldApplication]};
+assert.equal(scopedCtx.items(crowded).length,26);
+const scoped=scopedCtx.center(crowded);
+assert.match(scoped,/Authorized partner/);
+assert.doesNotMatch(scoped,/hidden-order|Nenhuma prioridade identificada/);
+assert.equal((scoped.match(/class="admin-attention-item /g)||[]).length,1);
+assert.doesNotMatch(scoped,/Exibindo 1 de 26/);
+const manyPartners={...crowded,applications:Array.from({length:25},(_,i)=>({...oldApplication,company_name:'Partner '+i}))};
+const limited=scopedCtx.center(manyPartners);
+assert.equal((limited.match(/class="admin-attention-item /g)||[]).length,20);
+assert.match(limited,/Exibindo 20 de 25 sinais/);
+assert.match(limited,/<b>25<\/b> médio/);
+assert.doesNotMatch(limited,/hidden-order|Exibindo 20 de 50/);
+console.log('Admin Business: priority scope before display limit and transparent counts passed.');
