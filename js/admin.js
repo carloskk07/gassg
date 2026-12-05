@@ -13036,7 +13036,7 @@ function adminGovernanceView(){
 }
 // V1.305 — real business readiness, distinct from portal publication.
 // No local checkboxes, optimism, or alternative activation path.
-function adminLaunchWorklistModel(readiness,merchants=[]){
+function adminLaunchWorklistModel(readiness,merchants=null){
   const r=readiness&&typeof readiness==='object'?readiness:{};
   const count=(key)=>Number.isSafeInteger(r[key])&&r[key]>=0?r[key]:null;
   const supply=r.supply&&typeof r.supply==='object'?r.supply:null;
@@ -13044,6 +13044,8 @@ function adminLaunchWorklistModel(readiness,merchants=[]){
   // that asking the owner to register ANOTHER merchant may duplicate work.
   const pendingMerchantExists=Array.isArray(merchants)&&
     merchants.some(m=>m?.status==='pending');
+  const existingMerchant=Array.isArray(merchants)&&merchants.some(m=>['pending','active','suspended','rejected'].includes(m?.status));
+  const confirmedEmpty=Array.isArray(merchants)&&merchants.length===0;
   // Show the existing single pending merchant's evidence separately from
   // the global launch gate. No inference across multiple merchants, stale
   // IDs or missing/malformed boolean evidence. This is informational only.
@@ -13066,15 +13068,15 @@ function adminLaunchWorklistModel(readiness,merchants=[]){
     {key:'real_supply_required',title:'Primeira revenda com oferta real',
       detail:pendingMerchantExists
         ?'Já existe revenda cadastrada em análise. Revise elegibilidade, documentação e catálogo antes de cadastrar outra.'
-        :'Cadastre uma revenda, valide seus produtos e confirme um catálogo vendável.',
-      section:'partners',task:pendingMerchantExists?'partners-verification':null,ready:supply?.realSupplyConfigured===true&&count('configuredMerchantCount')>0},
+        :existingMerchant?'Já existe cadastro de revenda. Revise a situação, a elegibilidade e a oferta existente antes de cadastrar outra.':confirmedEmpty?'Cadastre uma revenda, valide seus produtos e confirme um catálogo vendável.':'Confira os cadastros disponíveis antes de iniciar uma nova revenda.',
+      section:'partners',task:existingMerchant?'partners-verification':null,ready:supply?.realSupplyConfigured===true&&count('configuredMerchantCount')>0},
     {key:'merchant_owner_required',title:'Responsável operacional',
       detail:pendingMerchantExists
         ?'Este indicador só conta revendas elegíveis. Confira o vínculo existente e a representação antes de adicionar outro responsável.'
-        :'Vincule um responsável ativo e verifique a representação da empresa.',
-      section:'partners',task:pendingMerchantExists?'partners-verification':null,ready:count('ownerReadyMerchantCount')>0},
+        :existingMerchant?'Confira o vínculo e a representação existentes antes de adicionar outro responsável.':'Vincule um responsável ativo e verifique a representação da empresa.',
+      section:'partners',task:existingMerchant?'partners-verification':null,ready:count('ownerReadyMerchantCount')>0},
     {key:'merchant_payment_required',title:'Recebimento da revenda',
-      detail:pendingMerchantExists
+      detail:existingMerchant
         ?'Este indicador só conta revendas elegíveis. Confira os meios já cadastrados e sua habilitação antes de duplicá-los.'
         :'Defina uma forma de recebimento compatível com a habilitação da empresa.',
       section:'enablement',ready:count('paymentReadyMerchantCount')>0},
