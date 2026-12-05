@@ -264,3 +264,34 @@ for(const incomplete of [{...complete,securityBlockers:undefined},{...complete,w
 assert.match(ctx.production({...complete,operationMode:'PRELAUNCH',securityBlockers:undefined}),/class="primary" disabled onclick="adminSetOperationMode/);
 assert.match(ctx.production({...complete,operationMode:'PRELAUNCH'}),/class="primary"  onclick="adminSetOperationMode/);
 console.log('Production control: unknown evidence, confirmed zero, server authority and pause path verified.');
+
+
+// The release hub must distinguish unavailable evidence from a confirmed zero.
+const hubStart=js.indexOf('function adminReleaseHub(');
+const hubEnd=js.indexOf('// V1.349',hubStart);
+assert.ok(hubStart>=0&&hubEnd>hubStart);
+role='superadmin';
+vm.runInContext(js.slice(hubStart,hubEnd)+'\nthis.hub=adminReleaseHub;',ctx);
+for(const data of [undefined,null,{}, {applications:{},merchants:[null],incidents:[{}]},
+ {applications:[{status:''}],merchants:[{status:1}],incidents:'unavailable'}]){
+ const html=ctx.hub(data);
+ assert.match(html,/Cadastros sem confirmação nesta consulta/);
+ assert.match(html,/situação das revendas sem confirmação/);
+ assert.match(html,/Incidentes sem confirmação nesta consulta/);
+ assert.doesNotMatch(html,/0 cadastro\(s\)|0 revenda\(s\)|0 incidente\(s\)/);
+}
+const emptyHub=ctx.hub({applications:[],merchants:[],incidents:[]});
+assert.match(emptyHub,/0 cadastro\(s\).*0 revenda\(s\)/);
+assert.match(emptyHub,/0 incidente\(s\) não resolvido/);
+const realHub=ctx.hub({applications:[{status:'pending'},{status:'approved'}],
+ merchants:[{status:'active'},{status:'pending'},{status:'suspended'}],
+ incidents:[{status:'open'},{status:'resolved'}]});
+assert.match(realHub,/1 cadastro\(s\).*2 revenda\(s\)/);
+assert.match(realHub,/1 incidente\(s\) não resolvido/);
+assert.match(ctx.hub({applications:[],incidents:[]}),/0 cadastro\(s\).*situação das revendas sem confirmação/);
+role='operations';
+assert.doesNotMatch(ctx.hub({}),/Abrir financeiro/);
+role='support';
+assert.equal(ctx.hub({}),'');
+role='superadmin';
+console.log('Release hub: missing and malformed evidence, confirmed zero, actual counts and role gates verified.');

@@ -13188,9 +13188,12 @@ function adminLaunchWorklist(d){
 function adminReleaseHub(d){
   const role=adminCurrentRole();
   if(!['superadmin','operations','readonly'].includes(role))return '';
-  const pending=(d.applications||[]).filter(x=>x.status==='pending').length;
-  const inactive=(d.merchants||[]).filter(x=>x.status!=='active').length;
-  const incidents=(d.incidents||[]).filter(x=>x.status!=='resolved').length;
+  // An unavailable or malformed queue is not a confirmed empty queue.
+  const count=(rows,predicate)=>Array.isArray(rows)&&rows.every(x=>x&&typeof x.status==='string'&&x.status.trim().length>0)
+    ?rows.filter(predicate).length:null;
+  const pending=count(d?.applications,x=>x.status==='pending');
+  const inactive=count(d?.merchants,x=>x.status!=='active');
+  const incidents=count(d?.incidents,x=>x.status!=='resolved');
   const canFinance=adminRoleCanSection('finance');
   const entry=(title,info,section,label,tone='')=>{
     if(!adminRoleCanSection(section))return '';
@@ -13200,7 +13203,8 @@ function adminReleaseHub(d){
   };
   const cards=[
     entry('Revendas e autorizações',
-      pending+' cadastro(s) aguardando avaliação; '+inactive+' revenda(s) ainda sem situação ativa.',
+      (pending===null?'Cadastros sem confirmação nesta consulta':pending+' cadastro(s) aguardando avaliação')+'; '+
+      (inactive===null?'situação das revendas sem confirmação.':inactive+' revenda(s) ainda sem situação ativa.'),
       'partners','Revisar cadastros'),
     entry('Cidades e cobertura',
       'Confira demanda, parceiros e disponibilidade antes de ampliar a operação.',
@@ -13218,7 +13222,8 @@ function adminReleaseHub(d){
       'Cheque portais, integrações e evidências reais antes de qualquer ativação automática.',
       'system','Verificar serviços'),
     entry('Alertas e incidentes',
-      incidents+' incidente(s) não resolvido(s). Falhas exigem acompanhamento.',
+      incidents===null?'Incidentes sem confirmação nesta consulta. Confira a central antes de concluir que não há falhas.':
+        incidents+' incidente(s) não resolvido(s). Falhas exigem acompanhamento.',
       'incidents','Acompanhar incidentes')
   ].filter(Boolean).join('');
   return '<section class="section admin-release-hub" aria-label="Central de decisões e liberações">'+
