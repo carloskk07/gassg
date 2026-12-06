@@ -14428,7 +14428,8 @@ async function adminSaveCompliance(id){
   try{
     const result=await adminPerform('verify-merchant',{merchantId:id,cnpjStatus,anpStatus,anpReference,notes});
     if(actor!==String(adminRuntime.session?.user?.id||''))return;
-    if(!result||result.ok===false)return toast('Validação não confirmada. Consulte o cadastro antes de repetir.');
+    if(result?.ok!==true||result.merchantId!==id||result.cnpjStatus!==cnpjStatus||result.anpStatus!==anpStatus)
+      return toast('Validação não confirmada para esta revenda. Consulte o cadastro antes de repetir.');
     toast('Validação salva');
   }catch(e){if(actor===String(adminRuntime.session?.user?.id||''))toast(String(e?.message||e))}
 }
@@ -14446,7 +14447,8 @@ async function adminSaveDeliveryCapability(id){
   try{
     const result=await adminPerform('set-delivery-capability',{merchantId:id,active,notes});
     if(actor!==String(adminRuntime.session?.user?.id||''))return;
-    if(!result||result.ok===false)return toast('Capacidade não confirmada. Consulte a revenda antes de repetir.');
+    if(result?.ok!==true||result.merchantId!==id||result.capabilityCode!=='regulated_glp_mixed_load_verified'||result.active!==active)
+      return toast('Capacidade não confirmada para esta revenda. Consulte o cadastro antes de repetir.');
     toast(active?'Capacidade logística verificada':'Capacidade logística revogada');
   }catch(e){if(actor===String(adminRuntime.session?.user?.id||''))toast(String(e?.message||e))}
 }
