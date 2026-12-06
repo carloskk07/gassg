@@ -121,7 +121,9 @@ for(const [list,selection] of [
 }
 runtime.data.merchants=[originalMerchant,otherMerchant];
 ctx.adminVerificationMerchantId=merchantId;
-response={ok:true};
+const complianceResult={ok:true,merchantId,cnpjStatus:'verified',anpStatus:'verified'};
+const capabilityResult={ok:true,merchantId,capabilityCode:'regulated_glp_mixed_load_verified',active:true};
+response=complianceResult;
 await ctx.saveCompliance(merchantId);
 assert.equal(requests.length,1,'explicit selection allows the correct merchant only');
 requests=[];
@@ -139,8 +141,28 @@ await ctx.saveCapability(merchantId);
 assert(!messages.includes('Capacidade logística verificada'),
  'backend denial must never claim logistics activated');
 
-response={ok:true};requests=[];
+// Exact RPC result contract: a generic 200/ok response is not evidence.
+messages=[];
+for(const invalid of [{},{ok:true},{...complianceResult,ok:'true'},
+ {...complianceResult,merchantId:otherMerchant.id},
+ {...complianceResult,cnpjStatus:'pending'},{...complianceResult,anpStatus:'rejected'}]){
+ response=invalid;
+ await ctx.saveCompliance(merchantId);
+ assert(!messages.includes('Validação salva'));
+ assert.match(messages.at(-1),/Validação não confirmada para esta revenda/);
+}
+for(const invalid of [{},{ok:true},{...capabilityResult,ok:'true'},
+ {...capabilityResult,merchantId:otherMerchant.id},
+ {...capabilityResult,capabilityCode:'other'},{...capabilityResult,active:false},
+ {...capabilityResult,active:'true'}]){
+ response=invalid;
+ await ctx.saveCapability(merchantId);
+ assert(!messages.includes('Capacidade logística verificada'));
+ assert.match(messages.at(-1),/Capacidade não confirmada para esta revenda/);
+}
+response=complianceResult;requests=[];
 await ctx.saveCompliance(merchantId);
+response=capabilityResult;
 await ctx.saveCapability(merchantId);
 assert.deepEqual(requests.map(x=>x.action),['verify-merchant','set-delivery-capability']);
 assert.equal(requests[0].payload.cnpjStatus,'verified');
@@ -149,6 +171,14 @@ assert.equal(requests[0].payload.anpReference,'ANP-REFERENCIA-REAL-DO-TESTE');
 assert.equal(requests[1].payload.active,true);
 assert(messages.includes('Validação salva'));
 assert(messages.includes('Capacidade logística verificada'));
+fields['mixed-'+merchantId].checked=false;
+response=capabilityResult;
+await ctx.saveCapability(merchantId);
+assert(!messages.includes('Capacidade logística revogada'));
+response={...capabilityResult,active:false};
+await ctx.saveCapability(merchantId);
+assert(messages.includes('Capacidade logística revogada'));
+fields=full();
 requests=[];
 const merchant=runtime.data.merchants[0];
 assert.equal(ctx.activationGate(merchant).allowed,true);
@@ -195,7 +225,7 @@ messages=[];requests=[];
 ctx.adminPerform=async(action,payload)=>{
  requests.push({action,payload});
  runtime.session={user:{id:'44444444-4444-4444-8444-444444444444'}};
- return {ok:true};
+ return complianceResult;
 };
 await ctx.saveCompliance(merchantId);
 assert.equal(requests.length,1);
