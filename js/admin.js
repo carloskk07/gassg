@@ -14398,7 +14398,13 @@ function adminPartnerVerificationMutationTarget(id){
      adminRuntime.actionPending||
      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)||
      !Array.isArray(adminRuntime.data?.merchants))return null;
-  return adminRuntime.data.merchants.find(m=>m?.id===key)||null;
+  const merchants=adminRuntime.data.merchants;
+  const ids=new Set();
+  if(!merchants.every(m=>m&&typeof m.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(m.id)&&!ids.has(m.id.toLowerCase())&&ids.add(m.id.toLowerCase())))return null;
+  const selected=String(adminVerificationMerchantId||'');
+  // Match the form's explicit selection, or its legitimate single-record default.
+  if(selected?selected!==key:merchants.length!==1)return null;
+  return merchants.find(m=>m.id===key)||null;
 }
 async function adminSaveCompliance(id){
   if(!adminPartnerVerificationMutationTarget(id))

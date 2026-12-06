@@ -47,7 +47,7 @@ const full=()=>({
  ['mixednotes-'+merchantId]:el('Capacidade logística documentada')
 });
 const ctx=vm.createContext({
- adminRuntime:runtime,adminPartnersWorkspaceTab:selectedTab,
+ adminRuntime:runtime,adminPartnersWorkspaceTab:selectedTab,adminVerificationMerchantId:'',
  adminReady:()=>runtime.status==='ready',
  adminCurrentRole:()=>role,
  document:{getElementById:id=>fields[id]??null},
@@ -100,6 +100,33 @@ assert.equal(requests.length,0,'another in-flight action cannot be treated as a 
 runtime.actionPending=false;
 await ctx.saveCompliance('33333333-3333-4333-8333-333333333333');
 assert.equal(requests.length,0,'unloaded merchant may not be mutated from this screen');
+
+// All compliance, logistics and status actions share the selected identity gate.
+const originalMerchant=runtime.data.merchants[0];
+const otherMerchant={...originalMerchant,id:'55555555-5555-4555-8555-555555555555'};
+for(const [list,selection] of [
+ [[originalMerchant,otherMerchant],''],
+ [[originalMerchant,otherMerchant],otherMerchant.id],
+ [[originalMerchant],otherMerchant.id],
+ [[originalMerchant,originalMerchant],merchantId],
+ [[originalMerchant,{...originalMerchant,id:merchantId.toUpperCase()}],merchantId],
+ [[originalMerchant,null],merchantId]
+]){
+ runtime.data.merchants=list;
+ ctx.adminVerificationMerchantId=selection;
+ await ctx.saveCompliance(merchantId);
+ await ctx.saveCapability(merchantId);
+ await ctx.setStatus(merchantId,'activate-merchant');
+ assert.equal(requests.length,0,'ambiguous, hidden or stale merchant must never receive a mutation');
+}
+runtime.data.merchants=[originalMerchant,otherMerchant];
+ctx.adminVerificationMerchantId=merchantId;
+response={ok:true};
+await ctx.saveCompliance(merchantId);
+assert.equal(requests.length,1,'explicit selection allows the correct merchant only');
+requests=[];
+runtime.data.merchants=[originalMerchant];
+ctx.adminVerificationMerchantId='';
 
 response=null;
 const successBefore=messages.filter(x=>x==='Validação salva').length;
