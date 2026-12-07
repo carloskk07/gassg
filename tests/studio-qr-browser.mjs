@@ -36,6 +36,17 @@ try{
  await navigate(origin+'/ferramentas/');
  assert.equal(await evaluate("document.querySelector('h1').textContent"),'Crie, resolva e compartilhe.');
  assert.equal(await evaluate("document.querySelector('a[href=\"/ferramentas/gerar-qr-code/\"]').getAttribute('href')"),'/ferramentas/gerar-qr-code/');
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),33);
+ await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),1);
+ await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='';i.dispatchEvent(new Event('input'));})()");
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),33);
+ for(const width of [360,1280]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),true);
+  const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+  fs.writeFileSync(path.join(out,'studio-catalog-brand-'+width+'.png'),Buffer.from(shot.data,'base64'));
+ }
  for(const width of [320,390,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
   await navigate(origin+'/ferramentas/gerar-qr-code/');
@@ -132,6 +143,7 @@ try{
    assert.equal(state.robots,'noindex,nofollow,noarchive,nosnippet',slug);
    assert.equal(state.canonical,'https://tamao.com.br/'+slug+'/',slug);
    assert.equal(state.failure,false,slug);
+   assert.equal(await evaluate("Boolean(document.querySelector('[data-studio-brand] .ts-logo img')?.complete&&document.querySelector('.ts-trust')&&document.querySelector('.ts-footer'))"),true,slug+' brand');
    if(state.example){
     const filled=await evaluate("(()=>{const b=document.getElementById('load-example');if(b.hidden)return true;if(b.disabled)return false;b.click();return !b.disabled})()");
     assert.equal(filled,true,slug+' example unavailable');

@@ -2,6 +2,7 @@
 // Existing QR, card and page creator stay on their official implementation.
 import fs from 'node:fs';
 import path from 'node:path';
+import {STUDIO_HEADER,STUDIO_FOOTER,STUDIO_TRUST,STUDIO_BRAND_CSS} from './studio-brand-system.mjs';
 export const EXPANDED_TOOLS=Object.freeze([
   {
     "slug": "calcular-churrasco",
@@ -128,10 +129,14 @@ export const EXPANDED_SLUGS=Object.freeze(EXPANDED_TOOLS.map(t=>'ferramentas/'+t
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load=slug=>fs.readFileSync(new URL('./studio-expanded-free-pages/'+slug+'.html',import.meta.url),'utf8');
 const title=html=>{const m=html.match(/<title>([^<]+)<\/title>/);if(!m)throw Error('Missing tool title');return m[1].replace(/\s*\|\s*TAMÃO Studio\s*$/,'');};
-export function expandedCatalogHtml(){
+export function expandedCatalogHtml(officialPages=[]){
  const groups=new Map();
- for(const t of EXPANDED_TOOLS){if(!groups.has(t.group))groups.set(t.group,[]);groups.get(t.group).push(t);}
- return '<section aria-labelledby="expanded-tools-title"><h2 id="expanded-tools-title">Mais ferramentas gratuitas</h2><p>Calcule, organize, edite imagens e prepare documentos diretamente no navegador.</p>'+[...groups].map(([group,tools])=>'<section class="panel catalog"><h3>'+esc(group)+'</h3><ul>'+tools.map(t=>'<li><a href="/ferramentas/'+t.slug+'/">'+title(load(t.slug))+'</a></li>').join('')+'</ul></section>').join('')+'</section>';
+ const icons={'Calculadoras':'%','Imagens':'◈','Documentos e PDF':'PDF','Utilidades digitais':'#','Vida pessoal':'✓','Presença digital':'↗'};
+ const groupIds={'Calculadoras':'calculadoras','Imagens':'imagens','Documentos e PDF':'documentos','Utilidades digitais':'utilidades','Vida pessoal':'organizacao','Presença digital':'presenca'};
+ function add(group,tool){if(!groups.has(group))groups.set(group,[]);groups.get(group).push(tool);}
+ for(const t of EXPANDED_TOOLS){const html=load(t.slug),desc=html.match(/<meta name="description" content="([^"]+)">/);if(!desc)throw Error('Missing tool description '+t.slug);add(t.group,{slug:'ferramentas/'+t.slug,title:title(html),description:desc[1]});}
+ for(const p of officialPages){if(p.slug==='ferramentas')continue;add(p.script?'Utilidades digitais':'Presença digital',{slug:p.slug,title:esc(p.title.replace(/ grátis online.*$/,'').replace(/ grátis.*$/,'').replace(/ \\| TAMÃO.*$/,'')),description:esc(p.desc)});}
+ return '<section class="ts-section" aria-labelledby="expanded-tools-title"><h2 id="expanded-tools-title">Encontre sua próxima solução</h2><p>33 ferramentas gratuitas para o seu trabalho, seus projetos e sua rotina.</p><div class="ts-search"><label for="ts-tool-search">O que você precisa fazer hoje?</label><input id="ts-tool-search" type="search" placeholder="Ex.: currículo, desconto, imagem, PDF" autocomplete="off"><small id="ts-search-status" role="status" aria-live="polite">33 ferramentas disponíveis</small></div><nav class="ts-categories" aria-label="Categorias de ferramentas">'+[...groups].map(([group,tools])=>'<a href="#ts-'+groupIds[group]+'">'+esc(group)+' · '+tools.length+'</a>').join('')+'</nav>'+[...groups].map(([group,tools])=>'<section class="ts-group" id="ts-'+groupIds[group]+'"><h3>'+esc(group)+'</h3><div class="ts-grid">'+tools.map(t=>'<a class="ts-card" href="/'+t.slug+'/"><span class="ts-card-top"><span class="ts-art" aria-hidden="true">'+icons[group]+'</span><span class="ts-free">Grátis</span></span><strong>'+t.title+'</strong><p>'+t.description+'</p><span class="ts-action">Abrir ferramenta <span aria-hidden="true">↗</span></span></a>').join('')+'</div></section>').join('')+'</section>';
 }
 export function writeExpandedFreePages(target,{origin,indexing=false}){
  const routes=new Set([...EXPANDED_TOOLS.map(t=>t.slug),'gerar-qr-code','criar-cartao-digital','criar-pagina']);
@@ -148,6 +153,10 @@ export function writeExpandedFreePages(target,{origin,indexing=false}){
    .replace(/<script>([\s\S]*?)<\/script>/g,(_,js)=>{const name='runtime-'+(++i)+'.js';fs.writeFileSync(path.join(dest,name),js,'utf8');return '<script src="/ferramentas/'+t.slug+'/'+name+'"></script>';});
   if(indexing)html=html.replace(/<span class="private">[\s\S]*?<\/span>\s*Revisão privada<\/span>/g,'').replace(/<section class="feature feature-premium" aria-labelledby="premium-title">[\s\S]*?<\/section>/g,'');
   if(indexing&&/Revisão privada|id="premium-title"/.test(html.replace(/<style>[\s\S]*?<\/style>/g,'')))throw Error('Private copy remains '+t.slug);
+  html=html.replace(/<header class="header">[\s\S]*?<\/header>/,STUDIO_HEADER).replace(/<footer class="footer">[\s\S]*?<\/footer>/,STUDIO_FOOTER)
+   .replace('</head>','<style>'+STUDIO_BRAND_CSS+'</style></head>')
+   .replace(/(<div class="studio-hero-copy">[\s\S]*?<p>[\s\S]*?<\/p>)/,'$1'+STUDIO_TRUST);
+  if(!html.includes('data-studio-brand="tamao-studio-brand-v1"')||!html.includes('class="ts-footer"')||!html.includes('class="ts-trust"'))throw Error('Missing shared brand '+t.slug);
   if(i<1||/<script>/i.test(html)||!html.includes('connect-src \'none\''))throw Error('Incomplete Studio page '+t.slug);
   fs.writeFileSync(path.join(dest,'index.html'),html,'utf8');
  }

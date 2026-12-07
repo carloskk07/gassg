@@ -17,6 +17,9 @@ try{
   assert.match(html,/<html lang="pt-BR">/);
   assert.match(html,/<meta name="robots" content="index,follow">/);
   assert.ok(html.includes('<link rel="canonical" href="https://tamao.com.br/'+slug+'/">'));
+  assert.ok(html.includes('data-studio-brand="tamao-studio-brand-v1"'),slug);
+  assert.ok(html.includes('class="ts-trust"'),slug);
+  assert.ok(html.includes('class="ts-footer"'),slug);
   assert.equal((html.match(/<h1(?:\s[^>]*)?>/g)||[]).length,1);
   assert.doesNotMatch(html,/<script[^>]*src="https?:/);
  }
@@ -32,6 +35,9 @@ try{
   assert.match(html,/connect-src 'none'/);
   for(const m of html.matchAll(/<script src="\/([^"]+)"><\/script>/g))new vm.Script(fs.readFileSync(path.join(root,m[1]),'utf8'));
  }
+ assert.equal((hub.match(/class="ts-card"/g)||[]).length,33);
+ assert.ok(hub.includes('id="ts-tool-search"'));
+ new vm.Script(fs.readFileSync(path.join(root,'ferramentas/catalog.js'),'utf8'));
  const card=fs.readFileSync(path.join(root,'ferramentas/criar-cartao-digital/index.html'),'utf8');
  assert.ok(card.includes('id="card-canvas"')&&card.includes('src="/ferramentas/card.js"'));
  const cardRuntime=fs.readFileSync(path.join(root,'ferramentas/card.js'),'utf8');
