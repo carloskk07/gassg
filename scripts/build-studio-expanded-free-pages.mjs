@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {STUDIO_HEADER,STUDIO_FOOTER,STUDIO_TRUST,STUDIO_BRAND_CSS} from './studio-brand-system.mjs';
 import {studioToolIcon} from './studio-tool-icons.mjs';
+import {studioRelatedHtml,studioJourneyHtml} from './studio-tool-journeys.mjs';
 export const EXPANDED_TOOLS=Object.freeze([
   {
     "slug": "calcular-churrasco",
@@ -137,7 +138,7 @@ export function expandedCatalogHtml(officialPages=[]){
  function add(group,tool){if(!groups.has(group))groups.set(group,[]);groups.get(group).push(tool);}
  for(const t of EXPANDED_TOOLS){const html=load(t.slug),desc=html.match(/<meta name="description" content="([^"]+)">/);if(!desc)throw Error('Missing tool description '+t.slug);add(t.group,{slug:'ferramentas/'+t.slug,title:title(html),description:desc[1]});}
  for(const p of officialPages){if(p.slug==='ferramentas')continue;add(p.script?'Utilidades digitais':'Presença digital',{slug:p.slug,title:esc(p.title.split(' | ')[0].replace(/ grátis online.*$/,'').replace(/ grátis.*$/,'')),description:esc(p.desc)});}
- return '<section class="ts-section" aria-labelledby="expanded-tools-title"><h2 id="expanded-tools-title">Encontre sua próxima solução</h2><p>33 ferramentas gratuitas para o seu trabalho, seus projetos e sua rotina.</p><nav class="ts-categories" aria-label="Categorias de ferramentas">'+[...groups].map(([group,tools])=>'<a href="#ts-'+groupIds[group]+'">'+esc(group)+' · '+tools.length+'</a>').join('')+'</nav><div id="ts-catalog-results"><div id="ts-empty-search" class="ts-empty-search" hidden><h3>Nenhuma ferramenta encontrada</h3><p>Tente uma palavra mais simples, como imagem, PDF ou cálculo, ou volte a ver todas as ferramentas.</p><button type="button" id="ts-clear-search">Ver todas as ferramentas</button></div>'+[...groups].map(([group,tools])=>'<section class="ts-group" id="ts-'+groupIds[group]+'"><h3>'+esc(group)+'</h3><div class="ts-grid">'+tools.map(t=>'<a class="ts-card" href="/'+t.slug+'/"><span class="ts-card-top"><span class="ts-art" aria-hidden="true">'+studioToolIcon(t.slug)+'</span><span class="ts-free">Grátis</span></span><strong>'+t.title+'</strong><p>'+t.description+'</p><span class="ts-action">Abrir ferramenta <span aria-hidden="true">↗</span></span></a>').join('')+'</div></section>').join('')+'</div></section>';
+ return '<section class="ts-section" aria-labelledby="expanded-tools-title"><h2 id="expanded-tools-title">Encontre sua próxima solução</h2><p>33 ferramentas gratuitas para o seu trabalho, seus projetos e sua rotina.</p><nav class="ts-categories" aria-label="Categorias de ferramentas">'+[...groups].map(([group,tools])=>'<a href="#ts-'+groupIds[group]+'">'+esc(group)+' · '+tools.length+'</a>').join('')+'</nav><div id="ts-catalog-results"><div id="ts-empty-search" class="ts-empty-search" hidden><h3>Nenhuma ferramenta encontrada</h3><p>Tente uma palavra mais simples, como imagem, PDF ou cálculo, ou volte a ver todas as ferramentas.</p><button type="button" id="ts-clear-search">Ver todas as ferramentas</button></div>'+[...groups].map(([group,tools])=>'<section class="ts-group" id="ts-'+groupIds[group]+'"><h3>'+esc(group)+'</h3><div class="ts-grid">'+tools.map(t=>'<a class="ts-card" href="/'+t.slug+'/"><span class="ts-card-top"><span class="ts-art" aria-hidden="true">'+studioToolIcon(t.slug)+'</span><span class="ts-free">Grátis</span></span><strong>'+t.title+'</strong><p>'+t.description+'</p><span class="ts-action">Abrir ferramenta <span aria-hidden="true">↗</span></span></a>').join('')+'</div></section>').join('')+'</div></section>'+studioJourneyHtml();
 }
 export function writeExpandedFreePages(target,{origin,indexing=false}){
  const routes=new Set([...EXPANDED_TOOLS.map(t=>t.slug),'gerar-qr-code','criar-cartao-digital','criar-pagina']);
@@ -158,6 +159,9 @@ export function writeExpandedFreePages(target,{origin,indexing=false}){
    .replace('</head>','<style>'+STUDIO_BRAND_CSS+'</style></head>')
    .replace(/<div class="studio-mark" aria-hidden="true">[^<]*<\/div>/,'<div class="studio-mark" aria-hidden="true">'+studioToolIcon(t.slug)+'</div>')
    .replace(/(<div class="studio-hero-copy">[\s\S]*?<p>[\s\S]*?<\/p>)/,'$1'+STUDIO_TRUST);
+  const related=/<nav class="related"[^>]*>[\s\S]*?<\/nav>/;
+  if(!related.test(html))throw Error('Missing original tool navigation '+t.slug);
+  html=html.replace(related,studioRelatedHtml(t.slug));
   if(!html.includes('data-tool-icon="'+t.slug+'"'))throw Error('Missing tool icon '+t.slug);
   if(!html.includes('data-studio-brand="tamao-studio-brand-v1"')||!html.includes('class="ts-footer"')||!html.includes('class="ts-trust"'))throw Error('Missing shared brand '+t.slug);
   if(i<1||/<script>/i.test(html)||!html.includes('connect-src \'none\''))throw Error('Incomplete Studio page '+t.slug);

@@ -20,6 +20,13 @@ try{
   assert.ok(html.includes('data-studio-brand="tamao-studio-brand-v1"'),slug);
   assert.ok(html.includes('class="ts-trust"'),slug);
   assert.ok(html.includes('class="ts-footer"'),slug);
+  if(slug!=='ferramentas'){
+   const links=[...html.matchAll(/data-related-tool="([a-z0-9-]+)"/g)].map(m=>m[1]);
+   assert.equal(links.length,3,slug);
+   assert.equal(new Set(links).size,3,slug);
+   assert.ok(links.every(x=>'ferramentas/'+x!==slug&&STUDIO_TOOL_SLUGS.includes('ferramentas/'+x)),slug);
+   assert.ok(html.includes('id="ts-next-title"'),slug);
+  }
   assert.equal((html.match(/<h1(?:\s[^>]*)?>/g)||[]).length,1);
   assert.doesNotMatch(html,/<script[^>]*src="https?:/);
  }
@@ -36,6 +43,8 @@ try{
   for(const m of html.matchAll(/<script src="\/([^"]+)"><\/script>/g))new vm.Script(fs.readFileSync(path.join(root,m[1]),'utf8'));
  }
  assert.equal((hub.match(/class="ts-card"/g)||[]).length,33);
+ assert.equal((hub.match(/class="ts-journey"/g)||[]).length,5);
+ assert.equal((hub.match(/data-journey-step="/g)||[]).length,15);
  assert.ok(hub.includes('id="ts-tool-search"'));
  assert.ok(hub.includes('id="ts-empty-search" class="ts-empty-search" hidden'));
  assert.ok(hub.includes('id="ts-clear-search"'));
