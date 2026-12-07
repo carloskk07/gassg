@@ -56,7 +56,10 @@ try{
  function node(id){if(!nodes.has(id))nodes.set(id,{value:'',dataset:{},events:{},hidden:false,disabled:false,focus(){},addEventListener(k,f){this.events[k]=f;}});return nodes.get(id);}
  const canvas=node('qr-canvas');
  canvas.getContext=()=>({fillStyle:'',fillRect(...a){rects.push([this.fillStyle,...a]);}});
- const sandbox={document:{getElementById:node},TextEncoder};
+ const exports=[],revocations=[],timers=[];let failClick=false,failUrl=false,removed=0;
+ const sandbox={document:{getElementById:node,body:{append(){}},createElement(tag){
+  assert.equal(tag,'a');return {click(){if(failClick)throw Error('click failure');exports.push([this.href,this.download]);},remove(){removed++;}};
+ }},TextEncoder,URL:{createObjectURL(){if(failUrl)throw Error('URL failure');return 'blob:qr-test';},revokeObjectURL(url){revocations.push(url);}},setTimeout(fn){timers.push(fn);}};
  vm.createContext(sandbox);
  vm.runInContext(fs.readFileSync(new URL('../js/qr-generator.js',import.meta.url),'utf8'),sandbox);
  const runtime=fs.readFileSync(path.join(root,'ferramentas/qr.js'),'utf8');
@@ -73,6 +76,31 @@ try{
   assert.equal(color,'#000');assert.ok(x>=w*4&&y>=h*4);
   assert.ok(x+w<=canvas.width-4*w&&y+h<=canvas.height-4*h);
  }
+ // Export must recover without losing the valid preview or letting a stale callback publish.
+ const callbacks=[];canvas.toBlob=(callback,type)=>{assert.equal(type,'image/png');callbacks.push(callback);};
+ download.events.click();download.events.click();
+ assert.equal(callbacks.length,1);assert.equal(download.disabled,true);
+ callbacks.shift()(null);
+ assert.equal(download.disabled,false);assert.equal(status.dataset.error,'true');assert.equal(canvas.hidden,false);
+ canvas.toBlob=()=>{throw Error('encoding failed');};
+ download.events.click();assert.equal(download.disabled,false);assert.equal(status.dataset.error,'true');
+ canvas.toBlob=callback=>callbacks.push(callback);
+ download.events.click();const stale=callbacks.shift();
+ input.value='novo QR';input.events.input();gen.events.click();
+ download.events.click();const fresh=callbacks.shift();
+ stale({});assert.equal(exports.length,0);assert.equal(download.disabled,true);
+ fresh({});assert.deepEqual(exports,[['blob:qr-test','qrcode-tamao.png']]);assert.equal(download.disabled,false);
+ fresh({});assert.equal(exports.length,1);assert.equal(status.dataset.error,'false');
+ failUrl=true;download.events.click();callbacks.shift()({});failUrl=false;
+ assert.equal(status.dataset.error,'true');assert.equal(download.disabled,false);
+ failClick=true;download.events.click();callbacks.shift()({});failClick=false;
+ assert.equal(status.dataset.error,'true');assert.equal(download.disabled,false);assert.equal(removed,2);
+ download.events.click();callbacks.shift()({});
+ assert.equal(exports.length,2);assert.equal(status.dataset.error,'false');assert.equal(removed,3);
+ for(const fn of timers)fn();
+ assert.deepEqual(revocations,['blob:qr-test','blob:qr-test','blob:qr-test']);
+ download.events.click();const cleared=callbacks.shift();node('qr-clear').events.click();cleared({});
+ assert.equal(exports.length,2);assert.equal(download.disabled,true);assert.equal(canvas.hidden,true);
  input.value='á'.repeat(600);input.events.input();assert.equal(download.disabled,true);
  gen.events.click();assert.equal(status.dataset.error,'true');assert.equal(canvas.hidden,true);
  node('qr-clear').events.click();assert.equal(input.value,'');assert.equal(download.disabled,true);
