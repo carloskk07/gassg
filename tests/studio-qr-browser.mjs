@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
+import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
 
 const origin=process.env.TAMAO_VISUAL_BASE||'http://127.0.0.1:4179';
 assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -117,6 +118,27 @@ try{
   fs.writeFileSync(path.join(out,'studio-composer-'+width+'.png'),Buffer.from(shot.data,'base64'));
  }
  console.log('STUDIO_COMPOSER_OK: safe local block editor, real HTML/JSON downloads and reimport at 320/1280');
+
+ // Exercise every newly integrated page in actual Chrome, not just the original tools.
+ for(const width of [360,1280]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
+  for(const slug of EXPANDED_SLUGS){
+   const url=origin+'/'+slug+'/';
+   await navigate(url);
+   await until(()=>evaluate("Boolean(document.querySelector('#tool-workspace input,#tool-workspace textarea,#tool-workspace button,#tool-workspace select'))"),'Tool failed to mount '+slug);
+   const state=await evaluate("(()=>({scroll:document.documentElement.scrollWidth,width:innerWidth,h1:document.querySelectorAll('h1').length,robots:document.querySelector('meta[name=robots]').content,canonical:document.querySelector('link[rel=canonical]').href,example:!!document.getElementById('load-example'),failure:document.body.innerText.includes('Não foi possível abrir a ferramenta')}))()");
+   assert.ok(state.scroll<=state.width+1,slug+' overflow '+JSON.stringify(state));
+   assert.equal(state.h1,1,slug);
+   assert.equal(state.robots,'noindex,nofollow,noarchive,nosnippet',slug);
+   assert.equal(state.canonical,'https://tamao.com.br/'+slug+'/',slug);
+   assert.equal(state.failure,false,slug);
+   if(state.example){
+    const filled=await evaluate("(()=>{const b=document.getElementById('load-example');if(b.hidden)return true;if(b.disabled)return false;b.click();return !b.disabled})()");
+    assert.equal(filled,true,slug+' example unavailable');
+   }
+  }
+ }
+ console.log('STUDIO_EXPANDED_CHROME_MOUNT_OK: 30 tools x 2 widths, local examples and canonical policy');
  assert.ok(requests.every(url=>url.startsWith(origin+'/')||url.startsWith('blob:'+origin+'/')||url.startsWith('data:')),JSON.stringify(requests));
  assert.ok(requests.every(url=>!url.includes(encodeURIComponent(payloads[1]))));
  console.log('STUDIO_REAL_CHROME_QR_PNG_OK: 320/390/1280; actual downloads independently decoded; exact UTF-8; no external requests');

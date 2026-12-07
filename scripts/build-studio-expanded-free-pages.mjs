@@ -146,6 +146,8 @@ export function writeExpandedFreePages(target,{origin,indexing=false}){
    .replace(/href="\.\.\/\.\.\/index\.html"/g,'href="/ferramentas/"')
    .replace(/href="\.\.\/([a-z0-9-]+)\/index\.html"/g,(_,slug)=>{if(!routes.has(slug))throw Error('Unknown related route '+slug);return 'href="/ferramentas/'+slug+'/"';})
    .replace(/<script>([\s\S]*?)<\/script>/g,(_,js)=>{const name='runtime-'+(++i)+'.js';fs.writeFileSync(path.join(dest,name),js,'utf8');return '<script src="/ferramentas/'+t.slug+'/'+name+'"></script>';});
+  if(indexing)html=html.replace(/<span class="private">[\s\S]*?<\/span>\s*Revisão privada<\/span>/g,'').replace(/<section class="feature feature-premium" aria-labelledby="premium-title">[\s\S]*?<\/section>/g,'');
+  if(indexing&&/Revisão privada|id="premium-title"/.test(html.replace(/<style>[\s\S]*?<\/style>/g,'')))throw Error('Private copy remains '+t.slug);
   if(i<1||/<script>/i.test(html)||!html.includes('connect-src \'none\''))throw Error('Incomplete Studio page '+t.slug);
   fs.writeFileSync(path.join(dest,'index.html'),html,'utf8');
  }

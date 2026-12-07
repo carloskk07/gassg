@@ -27,6 +27,7 @@ try{
   assert.ok(hub.includes('href="/'+slug+'/"'));
   const html=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
   assert.doesNotMatch(html,/<script>/i);
+  assert.doesNotMatch(html,/Revisão privada|id="premium-title"/);
   assert.match(html,/script-src 'self'/);
   assert.match(html,/connect-src 'none'/);
   for(const m of html.matchAll(/<script src="\/([^"]+)"><\/script>/g))new vm.Script(fs.readFileSync(path.join(root,m[1]),'utf8'));
