@@ -37,6 +37,8 @@ try{
  }
  assert.equal((hub.match(/class="ts-card"/g)||[]).length,33);
  assert.ok(hub.includes('id="ts-tool-search"'));
+ assert.equal(new Set([...hub.matchAll(/data-tool-icon="([a-z0-9-]+)"/g)].map(m=>m[1])).size,33);
+ assert.ok(hub.indexOf('id="ts-tool-search"')<hub.indexOf('id="expanded-tools-title"'));
  new vm.Script(fs.readFileSync(path.join(root,'ferramentas/catalog.js'),'utf8'));
  const card=fs.readFileSync(path.join(root,'ferramentas/criar-cartao-digital/index.html'),'utf8');
  assert.ok(card.includes('id="card-canvas"')&&card.includes('src="/ferramentas/card.js"'));
