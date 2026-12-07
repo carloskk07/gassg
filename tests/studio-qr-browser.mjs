@@ -37,10 +37,20 @@ try{
  assert.equal(await evaluate("document.querySelector('h1').textContent"),'Crie, resolva e compartilhe.');
  assert.equal(await evaluate("document.querySelector('a[href=\"/ferramentas/gerar-qr-code/\"]').getAttribute('href')"),'/ferramentas/gerar-qr-code/');
  assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),33);
+ assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),33);
+ assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),1);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),33);
+ await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='zzzzsemresultado';i.dispatchEvent(new Event('input'));})()");
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),0);
+ assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),false);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-categories a:not([hidden])').length"),0);
+ await evaluate("document.getElementById('ts-clear-search').click()");
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),33);
+ assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),true);
+ assert.equal(await evaluate("document.activeElement.id"),'ts-tool-search');
  for(const width of [360,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),true);
@@ -140,6 +150,7 @@ try{
    const state=await evaluate("(()=>({scroll:document.documentElement.scrollWidth,width:innerWidth,h1:document.querySelectorAll('h1').length,robots:document.querySelector('meta[name=robots]').content,canonical:document.querySelector('link[rel=canonical]').href,example:!!document.getElementById('load-example'),failure:document.body.innerText.includes('Não foi possível abrir a ferramenta')}))()");
    assert.ok(state.scroll<=state.width+1,slug+' overflow '+JSON.stringify(state));
    assert.equal(state.h1,1,slug);
+   assert.equal(await evaluate("document.querySelector('.studio-mark svg[data-tool-icon]')?.getAttribute('data-tool-icon')"),slug.split('/').pop());
    assert.equal(state.robots,'noindex,nofollow,noarchive,nosnippet',slug);
    assert.equal(state.canonical,'https://tamao.com.br/'+slug+'/',slug);
    assert.equal(state.failure,false,slug);
