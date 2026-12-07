@@ -37,6 +37,8 @@ try{
  }
  assert.equal((hub.match(/class="ts-card"/g)||[]).length,33);
  assert.ok(hub.includes('id="ts-tool-search"'));
+ assert.ok(hub.includes('id="ts-empty-search" class="ts-empty-search" hidden'));
+ assert.ok(hub.includes('id="ts-clear-search"'));
  assert.equal(new Set([...hub.matchAll(/data-tool-icon="([a-z0-9-]+)"/g)].map(m=>m[1])).size,33);
  assert.ok(hub.indexOf('id="ts-tool-search"')<hub.indexOf('id="expanded-tools-title"'));
  new vm.Script(fs.readFileSync(path.join(root,'ferramentas/catalog.js'),'utf8'));
