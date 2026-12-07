@@ -20,7 +20,7 @@ const themes=Object.freeze({
  sand:{bg:'#f4e9d9',fg:'#332a20',muted:'#554334',accent:'#925b39'},
  ocean:{bg:'#143b57',fg:'#ffffff',muted:'#d4eaf3',accent:'#80d6df'}
 });
-let generation=0;
+let generation=0,pendingDownload=null;
 const ctx=canvas.getContext('2d');
 canvas.width=1200;canvas.height=675;
 function message(value,error=false){status.textContent=value;status.dataset.error=String(error);}
@@ -37,7 +37,7 @@ function block(value,{y,size,min,maxLines,weight,color}){
  return false;
 }
 function paint(){
- generation++;message('');download.disabled=true;
+ generation++;if(pendingDownload)clearTimeout(pendingDownload.timer);pendingDownload=null;message('');download.disabled=true;
  if(!ctx){message('Seu navegador não consegue gerar a imagem.',true);return;}
  const t=Object.hasOwn(themes,theme.value)?themes[theme.value]:themes.forest;
  const n=clean(name.value),a=clean(title.value),c=clean(contact.value);
@@ -56,14 +56,28 @@ for(const input of [name,title,contact,theme])input.addEventListener('input',pai
 theme.addEventListener('change',paint);
 clear.addEventListener('click',()=>{name.value='';title.value='';contact.value='';theme.value='forest';paint();name.focus();});
 download.addEventListener('click',()=>{
- if(download.disabled)return;const revision=generation;
- canvas.toBlob(blob=>{
-  if(revision!==generation||download.disabled)return;
-  if(!blob){message('Não foi possível salvar. Tente novamente.',true);return;}
-  const url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download='cartao-tamao.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-  message('Cartão pronto para compartilhar.');
- },'image/png');
+ if(download.disabled||pendingDownload)return;
+ const attempt={generation};pendingDownload=attempt;download.disabled=true;
+ const current=()=>pendingDownload===attempt&&generation===attempt.generation;
+ const finish=(error=false)=>{
+  if(!current())return;
+  clearTimeout(attempt.timer);pendingDownload=null;download.disabled=false;
+  message(error?'Não foi possível salvar. Tente novamente.':'Imagem pronta para salvar.',error);
+ };
+ attempt.timer=setTimeout(()=>finish(true),15000);
+ try{
+  canvas.toBlob(blob=>{
+   if(!current())return;
+   if(!blob){finish(true);return;}
+   let url,a;
+   try{
+    url=URL.createObjectURL(blob);a=document.createElement('a');
+    a.href=url;a.download='cartao-tamao.png';document.body.append(a);a.click();
+    finish();
+   }catch{finish(true);}
+   finally{if(a)a.remove();if(url)setTimeout(()=>URL.revokeObjectURL(url),30000);}
+  },'image/png');
+ }catch{finish(true);}
 });
 paint();
 })();`;
