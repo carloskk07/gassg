@@ -14,8 +14,8 @@ const JS=`(() => {
 'use strict';
 const input=document.getElementById('qr-input'), generate=document.getElementById('qr-generate'),clear=document.getElementById('qr-clear'),download=document.getElementById('qr-download'), canvas=document.getElementById('qr-canvas'), status=document.getElementById('qr-status'), placeholder=document.getElementById('qr-placeholder');
 function message(text,error=false){status.textContent=text;status.dataset.error=String(error);}
-let generation=0;
-function reset(){generation++;canvas.hidden=true;download.disabled=true;placeholder.hidden=false;}
+let generation=0,pendingDownload=null;
+function reset(){generation++;pendingDownload=null;canvas.hidden=true;download.disabled=true;placeholder.hidden=false;}
 function make(){
  reset();
  const value=input.value;
@@ -34,7 +34,29 @@ function make(){
 generate.addEventListener('click',make);
 input.addEventListener('input',()=>{reset();message('');});
 clear.addEventListener('click',()=>{input.value='';reset();message('');input.focus();});
-download.addEventListener('click',()=>{if(download.disabled)return;const current=generation;canvas.toBlob(blob=>{if(current!==generation||download.disabled)return;if(!blob){message('Não foi possível salvar a imagem. Tente novamente.',true);return;}const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='qrcode-tamao.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);},'image/png');});
+download.addEventListener('click',()=>{
+ if(download.disabled||canvas.hidden||pendingDownload)return;
+ const attempt={generation};pendingDownload=attempt;download.disabled=true;
+ const current=()=>pendingDownload===attempt&&generation===attempt.generation;
+ const finish=(error=false)=>{
+  if(!current())return;
+  pendingDownload=null;download.disabled=false;
+  message(error?'Não foi possível salvar a imagem. Tente novamente.':'Imagem pronta para salvar.',error);
+ };
+ try{
+  canvas.toBlob(blob=>{
+   if(!current())return;
+   if(!blob){finish(true);return;}
+   let url,a;
+   try{
+    url=URL.createObjectURL(blob);a=document.createElement('a');
+    a.href=url;a.download='qrcode-tamao.png';document.body.append(a);a.click();
+    finish();
+   }catch{finish(true);}
+   finally{if(a)a.remove();if(url)setTimeout(()=>URL.revokeObjectURL(url),30000);}
+  },'image/png');
+ }catch{finish(true);}
+});
 reset();
 })();`;
 
