@@ -1,0 +1,1230 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+  <meta name="description" content="Calcule consumo em kWh e custo estimado de um aparelho.">
+  <meta name="theme-color" content="#f7f4ee">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Calculadora de energia elétrica | TAMÃO Studio</title>
+  <style>:root{color-scheme:light;--paper:#f7f4ee;--surface:#fffdf8;--ink:#13261f;--muted:#52655b;--deep:#0a3e2d;--green:#0d6b4b;--gold:#f4c868;--border:#e2dfd6;--line:#ebe8df;--radius:22px;font:16px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper)}
+body:has(dialog[open]){overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button,a,input,select,textarea{touch-action:manipulation}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:3px solid #a66a13;outline-offset:4px}
+[hidden]{display:none!important}
+.shell{width:min(1280px,calc(100% - 64px));margin-inline:auto}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.skip{position:absolute;z-index:5;top:8px;left:12px;transform:translateY(-160%);background:white;padding:8px 12px;border-radius:8px}
+.skip:focus{transform:none}
+.header{background:#fffdf8e6;border-bottom:1px solid var(--line)}
+.header-inner{min-height:75px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.brand{display:inline-flex;align-items:center;gap:10px;font-weight:880;font-size:23px;line-height:1;letter-spacing:-.065em}
+.brand img{display:block;flex:none}
+.brand small{display:block;margin-top:5px;font-weight:650;font-size:10px;letter-spacing:.015em;color:var(--muted)}
+.header nav{display:flex;gap:34px;align-items:center;color:var(--muted);font-weight:680;font-size:.9rem}
+.header nav a,.footer a{padding-block:8px}
+.header nav a:hover,.footer a:hover{color:var(--green);text-decoration:underline;text-underline-offset:4px}
+.private{display:inline-flex;align-items:center;gap:7px;background:#f2eee3;border:1px solid #eae3d5;padding:6px 11px;border-radius:100px;color:#625635;font-size:.75rem;font-weight:760;white-space:nowrap}
+.private span,.hero-label span{width:7px;height:7px;border-radius:50%;background:#a67423}
+
+.hero{isolation:isolate;position:relative;overflow:hidden;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(300px,.61fr);gap:clamp(30px,5.8vw,88px);margin-top:26px;min-height:365px;padding:clamp(34px,4vw,59px) clamp(34px,5.2vw,75px);background:radial-gradient(ellipse at 84% 15%,#176c4caa,transparent 58%),linear-gradient(126deg,#092e23,#0a3e2d 58%,#0c4935);color:#fffdf4;border-radius:30px;box-shadow:0 16px 36px #12352619}
+.hero::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(#fff2 1px,transparent 1px),linear-gradient(90deg,#fff2 1px,transparent 1px);background-size:39px 39px;mask-image:linear-gradient(90deg,transparent 44%,#0006);pointer-events:none}
+.hero-label{display:inline-flex;align-items:center;gap:8px;color:#f7ddb1;font-size:.75rem;text-transform:uppercase;letter-spacing:.13em;font-weight:790}
+.hero-label span{background:var(--gold)}
+.hero h1{font-size:clamp(2.85rem,4.35vw,4.15rem);letter-spacing:-.064em;line-height:1.02;margin:15px 0 16px;font-weight:805}
+.hero h1 em{font-style:normal;color:#ffdc8d}
+.hero-main>p{max-width:490px;color:#d9e8de;font-size:clamp(.96rem,1.4vw,1.11rem);margin:0}
+.hero-actions{display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-top:26px}
+.button,.hero-link{display:inline-flex;align-items:center;justify-content:center;min-height:45px;gap:10px;border-radius:10px;font-weight:780;font-size:.88rem}
+.button{border:1px solid transparent;padding:10px 16px}
+.button-gold{color:#263019;background:var(--gold)}
+.button-gold:hover{background:#ffdb8b}
+.hero-link{color:#f5f8eb;padding-inline:2px}
+.hero-link:hover{text-decoration:underline;text-underline-offset:4px}
+.hero :focus-visible{outline-color:#ffdc8d}
+.hero .button-gold:focus-visible{outline-color:white}
+.quick{position:relative;border:1px solid #dffcec32;border-radius:20px;background:#e8fff114;box-shadow:0 16px 26px #081c1422;padding:16px 17px;scroll-margin-top:20px}
+.quick-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 11px}
+.quick-top h2{margin:0;font-size:.91rem;font-weight:730;letter-spacing:-.018em}
+.quick-top>span{background:#d0ecdc;color:#114731;border-radius:99px;font-size:.67rem;font-weight:800;padding:3px 9px}
+.quick-tools{display:grid;gap:7px}
+.quick-tool{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;text-align:left;background:#fffdf8;border:1px solid transparent;border-radius:11px;padding:8px 10px;color:var(--ink);min-height:56px}
+.quick-tool:hover{background:#fff4d9;border-color:#f5cb74}
+.quick-tool strong,.quick-tool small{display:block}
+.quick-tool strong{font-size:.85rem;line-height:1.25;letter-spacing:-.013em}
+.quick-tool small{font-size:.68rem;color:var(--muted);margin-top:3px}
+.quick-tool .art{width:34px;height:34px;border-radius:8px;font-size:1.1rem}
+.quick-tool>span:last-child{font-weight:750;color:#37725d}
+
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0 0;background:var(--surface);border:1px solid var(--border);border-radius:17px}
+.metrics>div{display:flex;align-items:center;justify-content:center;gap:12px;min-height:67px;padding:10px 12px}
+.metrics>div+div{border-left:1px solid var(--line)}
+.metrics dt{color:var(--muted);font-weight:670;font-size:.82rem}
+.metrics dd{order:-1;margin:0;min-width:1.2em;color:var(--green);font-weight:860;font-size:1.48rem;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+
+.catalog{margin-block:44px 64px;scroll-margin-top:16px}
+.section-heading{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:19px}
+.section-heading h2{margin:0;font-size:clamp(1.75rem,3.25vw,2.55rem);line-height:1.06;letter-spacing:-.05em;font-weight:800}
+.section-heading p{color:var(--muted);font-size:.93rem;margin:8px 0 0}
+.search{display:flex;align-items:center;gap:11px;min-width:min(350px,100%);padding:1px 13px;background:var(--surface);border:1px solid #d8dcd2;border-radius:11px;color:#466356}
+.search:focus-within{border-color:var(--green);outline:2px solid #b4d5c3;outline-offset:2px}
+.search input{width:100%;background:transparent;border:0;outline:none;min-height:43px;font-size:.88rem}
+.search-icon{position:relative;width:13px;height:13px;border:1.7px solid currentColor;border-radius:50%;flex:none}
+.search-icon::after{content:"";position:absolute;width:7px;height:1.7px;border-radius:1px;background:currentColor;top:9px;left:9px;transform:rotate(45deg);transform-origin:left}
+.catalog-layout{display:grid;grid-template-columns:225px minmax(0,1fr);gap:19px;align-items:start}
+.families{padding:12px;border-radius:17px;background:var(--surface);border:1px solid var(--border)}
+.families h3{margin:5px 9px 9px;font-size:.81rem;color:var(--muted);font-weight:750}
+.family-buttons{display:grid;gap:3px}
+.family-button{display:flex;align-items:center;gap:8px;width:100%;background:transparent;border:1px solid transparent;border-radius:9px;text-align:left;min-height:39px;padding:7px 8px;font-size:.78rem;font-weight:675}
+.family-button .family-count{margin-left:auto;color:var(--muted);font-size:.69rem;font-variant-numeric:tabular-nums}
+.family-button:hover{background:#f1f3eb}
+.family-button[aria-pressed=true]{background:#e2efe6;border-color:#d5e8db;color:#15543b;font-weight:790}
+.family-button .art{width:22px;height:22px;border-radius:6px;font-size:.83rem}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px}
+.segments{display:flex;gap:3px;padding:3px;background:#edeae1;border:1px solid #e8e3d8;border-radius:10px}
+.segments button{min-height:34px;border:1px solid transparent;border-radius:7px;background:none;color:#506056;padding:4px 12px;font-size:.8rem;font-weight:740;white-space:nowrap}
+.segments button:hover{color:var(--ink)}
+.segments button[aria-pressed=true]{background:#fffdf8;border-color:#e0ded4;color:var(--ink);box-shadow:0 1px 3px #18352b11}
+.sort,.mobile-family{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:.78rem;font-weight:700}
+.sort select,.mobile-family select{max-width:100%;min-height:39px;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:4px 22px 4px 8px;color:var(--ink);font-size:.8rem}
+.mobile-family{display:none}
+.results-count{margin:10px 0 9px;color:var(--muted);font-size:.78rem;font-weight:670}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.product{min-width:0;display:flex;flex-direction:column;align-items:flex-start;min-height:181px;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:15px;box-shadow:0 3px 9px #35392b05}
+.product:hover{border-color:#a9c9b7;box-shadow:0 7px 18px #12352611}
+.product-top{display:flex;justify-content:space-between;align-items:center;gap:7px;width:100%}
+.art{display:inline-grid;width:38px;height:38px;place-items:center;flex:none;border-radius:10px;color:#165439;background:#e0f0e4;font-size:1.32rem;font-weight:710;line-height:1}
+.art[data-tone=clay]{background:#f6e9dd;color:#784632}.art[data-tone=blue]{background:#e4eaf5;color:#39537e}.art[data-tone=gold]{background:#f7eed4;color:#72511b}.art[data-tone=lilac]{background:#ede7f3;color:#604679}.art[data-tone=teal]{background:#e0efee;color:#2e625e}.art[data-tone=rose]{background:#f4e6eb;color:#783d58}
+.status{display:inline-flex;align-items:center;min-height:22px;padding:2px 7px;border-radius:100px;background:#f1eee5;color:#5f5746;font-weight:790;font-size:.66rem;white-space:nowrap}
+.status[data-state=official],.status[data-state=partial]{background:#e2f0e6;color:#155439}
+.status[data-state=local]{background:#e1efee;color:#275a50}
+.product h3{margin:10px 0 3px;font-size:1rem;line-height:1.25;letter-spacing:-.024em;font-weight:810;overflow-wrap:anywhere}
+.product p{margin:0 0 8px;color:var(--muted);font-size:.79rem;line-height:1.43}
+.details{display:flex;align-items:center;gap:7px;background:none;border:0;padding:4px 0 0;min-height:36px;margin-top:auto;color:#12553c;font-size:.76rem;font-weight:810;text-align:left}
+.details:hover{text-decoration:underline;text-underline-offset:3px}
+.button-outline{border-color:#a5c5b3;color:#174c38;background:var(--surface)}
+.button-outline:hover{background:#eaf3ea}
+.more{display:flex;justify-content:center;margin-top:17px}
+.empty{padding:24px;text-align:center;color:var(--muted);border:1px dashed #c6cabc;border-radius:14px;background:var(--surface)}
+.empty h3{color:var(--ink);margin:0}
+
+.footer{border-top:1px solid #e4e0d6;background:var(--surface);padding:20px 0}
+.footer-inner{display:flex;align-items:center;justify-content:space-between;gap:18px;color:var(--muted);font-size:.78rem}
+.footer strong{color:var(--ink);letter-spacing:-.035em;font-size:1rem}
+.footer p{margin:0}
+.footer a{color:var(--green);white-space:nowrap;font-weight:730}
+dialog{width:min(535px,calc(100% - 30px));max-height:calc(100% - 26px);padding:0;border:1px solid #cbd8cd;border-radius:24px;color:var(--ink);background:var(--surface);box-shadow:0 24px 80px #051b1280;overscroll-behavior:contain}
+dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
+.dialog-content{position:relative;padding:clamp(18px,4.5vw,30px)}
+.dialog-close{position:absolute;right:16px;top:14px;width:41px;height:41px;border:1px solid #e1e4d9;border-radius:50%;background:#f6f4eb;color:var(--ink);font-size:1.45rem;line-height:1}
+.dialog-close:hover{background:#e6eee2}
+.dialog-heading{display:flex;align-items:center;gap:9px;padding-right:40px}
+.dialog-family{color:var(--muted);font-weight:690;font-size:.79rem;margin:12px 0 1px}
+.dialog-content h2{font-size:clamp(1.5rem,4vw,2rem);letter-spacing:-.045em;line-height:1.1;margin:0 0 17px}
+.feature{border:1px solid #d7e7d9;border-radius:14px;background:#eef5eb;padding:12px 14px;margin-top:10px}
+.feature h3{margin:0;font-size:.91rem;font-weight:820;letter-spacing:-.015em}
+.feature p{margin:5px 0 0;font-size:.84rem;color:#40594c}
+.feature-premium{background:#faf2df;border-color:#ebdfc3}
+.feature-premium>div{display:flex;justify-content:space-between;gap:7px;align-items:center}
+.feature-premium>div>span{border-radius:20px;background:#f0e1bc;color:#624b1c;font-size:.65rem;font-weight:790;padding:3px 7px;white-space:nowrap}
+.feature-premium p{color:#604f31}
+.tool-entry{margin-top:11px}
+.button-green{background:#146046;color:white}
+.button-green:hover{background:#0b4833}
+.tool-form{display:grid;gap:8px;margin-top:11px}
+.tool-form label{display:grid;gap:4px;font-size:.79rem;font-weight:720}
+.tool-form input,.tool-form textarea{border:1px solid #9bb6a8;border-radius:8px;background:#fffdf8;padding:7px 8px;font-size:.88rem;width:100%;min-height:42px}
+.tool-form textarea{resize:vertical;min-height:70px}
+.tool-form .tool-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tool-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.tool-message{min-height:1.3em;margin:0;font-size:.78rem;color:#2f5847}
+.tool-message[data-error=true]{color:#8e2425}
+.tool-result{padding:8px 9px;border-radius:8px;background:#fffdf8;border:1px solid #d4e4d7;font-weight:800;color:#17503a;overflow-wrap:anywhere}
+.word-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;font-size:.72rem}
+.word-metrics span{display:grid;text-align:center}
+.word-metrics b{font-size:1.16rem;line-height:1.2}
+
+@media(max-width:1050px){.hero{padding:37px;gap:31px}.catalog-layout{grid-template-columns:200px minmax(0,1fr);gap:13px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.shell{width:calc(100% - 32px)}.header-inner{min-height:66px;gap:8px}.header nav{display:none}.hero{grid-template-columns:1fr;gap:22px;padding:27px;margin-top:16px;border-radius:22px}.quick{padding:12px}.hero h1{font-size:clamp(2.55rem,9vw,4.6rem)}.hero-actions{margin-top:18px}.catalog{margin-top:32px}.catalog-layout{grid-template-columns:1fr}.families{display:none}.mobile-family{display:flex;grid-column:1/-1}.mobile-family select{flex:1}.toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.toolbar .segments{justify-self:start}.search{min-width:0}.section-heading{align-items:stretch;flex-direction:column;gap:11px}.footer-inner{flex-wrap:wrap;gap:7px 14px}.footer p{order:3;flex-basis:100%}}
+@media(max-width:460px){.shell{width:calc(100% - 24px)}.hero{padding:21px}.hero h1 br{display:none}.hero h1{line-height:1.02}.hero-main>p{font-size:.9rem}.hero-actions{gap:11px}.metrics{margin-top:10px}.metrics>div{flex-direction:column;gap:2px;min-height:61px;padding:6px;text-align:center}.metrics dt{font-size:.67rem;line-height:1.16}.metrics dd{font-size:1.2rem;line-height:1.15}.toolbar{grid-template-columns:1fr}.toolbar .segments{justify-self:stretch}.segments button{flex:1;min-height:39px;padding-inline:5px}.sort select{flex:1}.grid{gap:7px}.product{padding:9px;min-height:176px}.product h3{font-size:.92rem}.product p{font-size:.73rem}.product-top{gap:3px}.product-top .art{width:30px;height:30px;font-size:1rem}.product-top .status{padding-inline:4px;font-size:.59rem}.details{min-height:44px;line-height:1.15}.hero .button,.tool-actions .button{min-height:44px}}
+@media(max-width:345px){.grid{grid-template-columns:1fr}.product{min-height:146px}.hero .button{padding-inline:10px}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}.product,.quick-tool,.button{transition:background-color .18s,border-color .18s,box-shadow .18s}}
+
+.studio-page{max-width:1120px;padding-bottom:42px}
+.catalog-return{color:var(--green);font-weight:760;font-size:.86rem;padding:9px 0}
+.catalog-return:hover,.related a:hover{text-decoration:underline;text-underline-offset:4px}
+.studio-hero{
+  display:flex;align-items:center;gap:clamp(16px,4vw,32px);position:relative;overflow:hidden;
+  border-radius:26px;margin:26px 0 18px;padding:clamp(28px,5vw,54px);color:var(--surface);
+  background:radial-gradient(ellipse at 86% 8%,#1d7755a3,transparent 57%),linear-gradient(120deg,#0a3025,#104e3a);
+  box-shadow:0 12px 30px #163a2b19;
+}
+.studio-hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#fff2 1px,transparent 1px),linear-gradient(90deg,#fff2 1px,transparent 1px);background-size:39px 39px;mask-image:linear-gradient(90deg,transparent 58%,#0006)}
+.studio-hero-copy{min-width:0}
+.studio-hero h1{font-size:clamp(2rem,5vw,3.7rem);line-height:1.04;letter-spacing:-.063em;margin:8px 0 8px;font-weight:815;overflow-wrap:anywhere}
+.studio-hero p{margin:0;color:#dfebe2;font-size:clamp(.94rem,1.7vw,1.06rem)}
+.studio-mark{
+  display:grid;place-items:center;flex:0 0 clamp(45px,9vw,92px);aspect-ratio:1;
+  border:1px solid #d3f3db40;border-radius:clamp(13px,3vw,23px);background:#e8fff119;color:#f9d481;
+  font-size:clamp(1.3rem,4.3vw,2.65rem);font-weight:800;letter-spacing:-.04em;
+}
+.studio-context{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;color:#e4f0e4;font-size:.72rem;font-weight:760}
+.studio-context span+span{border:1px solid #e6fff454;border-radius:99px;padding:3px 8px;color:#ffe2a3}
+.studio-layout{display:grid;grid-template-columns:minmax(0,1.59fr) minmax(245px,1fr);gap:13px;align-items:start}
+.studio-panel{border:1px solid var(--border);border-radius:19px;background:var(--surface);padding:clamp(15px,3.25vw,26px);box-shadow:0 6px 20px #20362608}
+.studio-editor h2{font-size:clamp(1.32rem,3.4vw,1.78rem);letter-spacing:-.045em;line-height:1.16;margin:0 0 13px}
+.studio-editor .tool-form{gap:12px;margin:0}
+.studio-editor .tool-form label{font-size:.87rem;gap:5px}
+.studio-editor .tool-form input,.studio-editor .tool-form textarea{min-height:47px;border-color:#a2b9ad;font-weight:500;background:#fffefb}
+.studio-editor .tool-form textarea{padding:10px}
+.tool-form [aria-invalid=true]{border-color:#9a2b2f;outline-color:#9a2b2f}
+.tool-actions button:disabled{opacity:.55;cursor:not-allowed}
+.studio-editor .tool-result{padding:12px;border-radius:11px;background:#eaf3eb;font-size:1.15rem}
+.studio-editor .word-metrics{font-size:.77rem}
+.studio-editor .word-metrics b{font-size:1.5rem}
+.studio-aside{display:grid;gap:10px}
+.studio-aside h2{font-size:1rem;line-height:1.22;letter-spacing:-.018em;margin:0}
+.studio-aside p{margin:6px 0 0;font-size:.84rem;color:var(--muted)}
+.studio-aside .feature{margin:0}
+.studio-aside .feature-premium p{color:#604f31}
+.studio-editor .tool-form select{width:100%;min-height:47px;padding:7px 8px;border:1px solid #a2b9ad;border-radius:8px;background:#fffefb}
+.studio-editor .tool-form input[type=checkbox]{width:auto;min-height:0;accent-color:var(--green)}
+.studio-editor input[type=file]::file-selector-button{background:#e5f0e6;border:1px solid #c3d9cc;border-radius:7px;color:#16543d;font:inherit;font-weight:730;margin-inline-end:9px;padding:5px 8px;cursor:pointer}
+.studio-editor .tool-form fieldset{min-width:0;border:1px solid #d8e5da;border-radius:10px;padding:10px;margin:0}
+.studio-editor .tool-form fieldset legend{font-size:.82rem;font-weight:800;padding-inline:5px}
+.studio-editor .tool-form canvas{max-width:100%;height:auto;border-radius:10px}
+.quote-items,.quote-item{display:grid;gap:8px}
+.quote-item>.button{justify-self:start}
+.print-sheet{background:#fff;color:#13261f;padding:clamp(13px,3vw,24px);border:1px solid #c7dccb;border-top:5px solid #116046;border-radius:10px;overflow-wrap:anywhere}
+.print-sheet h2{margin:0 0 5px}.print-sheet h3{margin:11px 0 4px}.print-sheet p{margin:3px 0;white-space:pre-wrap}
+.print-subtitle{font-weight:800;color:#20563f}.print-contact{color:#52695b}.print-total{font-size:1.15rem;font-weight:850;text-align:right}
+.print-sheet table{width:100%;border-collapse:collapse;margin:12px 0;table-layout:fixed;font-size:.86rem}
+.print-sheet th,.print-sheet td{text-align:left;padding:7px 4px;border-bottom:1px solid #dbe4db;vertical-align:top}
+.print-sheet th:first-child{width:42%}.print-sheet th:nth-child(2){width:12%}
+@media print{
+  @page{size:A4;margin:16mm}
+  body,.studio-page,.studio-panel{background:#fff;margin:0;padding:0;width:auto;max-width:none;border:0;box-shadow:none}
+  .header,.skip,.studio-hero,.studio-aside,.related,.footer,.studio-editor>h2,.studio-editor noscript,.tool-form>:not(.print-sheet){display:none!important}
+  .studio-layout,.studio-editor .tool-form{display:block}
+  .print-sheet{padding:14px 0;border-radius:0;border-left:0;border-right:0;border-bottom:0}
+  .print-sheet table{font-size:11pt}.print-sheet tr{break-inside:avoid}.print-sheet h2,.print-sheet h3{break-after:avoid}
+}
+.studio-example .sample{font-weight:740;color:#214e3b;padding:8px 10px;background:#ebf1e9;border-radius:8px;margin:9px 0 11px}
+.studio-example .button{font-size:.78rem}
+.related{display:flex;gap:10px 20px;flex-wrap:wrap;margin-top:20px;color:var(--green);font-weight:760;font-size:.85rem}
+.related a{display:inline-flex;padding:7px 0;gap:6px}
+@media(max-width:760px){.studio-hero{margin-top:15px}.studio-layout{grid-template-columns:1fr}.studio-page{padding-bottom:24px}}
+@media(max-width:460px){.catalog-return{display:none}.studio-hero{padding:22px 17px;gap:12px}.studio-mark{align-self:flex-start}.studio-hero h1{font-size:clamp(1.75rem,8vw,2.2rem)}.studio-editor .tool-form .tool-fields{grid-template-columns:1fr 1fr}.studio-editor .tool-actions .button{padding:8px 11px}}
+
+/* Native checkbox sizing must override generic text-field rules. */
+.studio-editor .tool-form input[type=checkbox]{width:20px;min-width:20px;height:20px;min-height:20px;padding:0;margin:0;accent-color:#146046;flex:none}
+.studio-editor .tool-form fieldset label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px;min-height:44px}
+.organizer-form .organizer-entry{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}
+.organizer-form .organizer-entry>label:first-child{grid-column:1/-1}
+.organizer-form select{width:100%;min-width:0;min-height:47px;background:#fffefb;border:1px solid #a2b9ad;border-radius:8px;padding:8px;color:inherit}
+.organizer-form .organizer-summary{font-weight:760;margin:10px 0 0;font-variant-numeric:tabular-nums}
+.organizer-progress{width:100%;height:10px;accent-color:#146046}
+.organizer-list{display:grid;gap:8px}.organizer-list h3{margin:8px 0 0;color:var(--green);font-size:.9rem}
+.organizer-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;border:1px solid var(--border);border-radius:12px;padding:10px;background:#fffefb}
+.studio-editor .tool-form .organizer-check{display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;flex:1}
+.organizer-item-name{overflow-wrap:anywhere;min-width:0}.organizer-done{text-decoration:line-through;color:var(--muted)}
+.organizer-row-actions{display:flex;gap:6px;flex-wrap:wrap}.organizer-row-actions .button{font-size:.75rem;padding:7px 10px;min-height:44px}
+.organizer-bulk{border:1px solid var(--border);border-radius:12px;padding:12px}.organizer-bulk summary{cursor:pointer;font-weight:740;color:var(--green);min-height:36px}
+.organizer-bulk[open]>label{margin-top:8px}.organizer-bulk .button{margin-top:8px}
+@media(max-width:460px){.organizer-row{align-items:stretch;flex-direction:column}.organizer-row-actions .button{flex:1}.organizer-form .tool-actions{flex-wrap:wrap}}
+
+/* Professional documents: readable preview, clean A4 output, no portal chrome. */
+.print-sheet{font-family:system-ui,sans-serif;line-height:1.55;min-width:0;max-width:100%;color:#172e25}
+.print-sheet:focus{outline:2px solid #146046;outline-offset:3px}
+.print-document-header{display:block;background:transparent;border:0;padding:0 0 12px;margin:0 0 14px;border-bottom:1px solid #c7dccb}
+.print-document-header h2{font-size:clamp(1.4rem,4vw,2rem);line-height:1.18;letter-spacing:-.025em}
+.print-sheet h3{font-size:1rem;line-height:1.3;color:#20563f}
+.print-sheet p,.print-sheet dd{overflow-wrap:anywhere;white-space:pre-wrap}
+.print-letter-recipient,.print-letter-subject{font-weight:650;margin-bottom:12px!important}
+.print-letter-body{margin:0 0 12px!important;line-height:1.65}
+.print-letter-signature{margin-top:24px!important;font-weight:700}
+.print-receipt-statement{line-height:1.6}
+.print-receipt-purpose{font-weight:650;padding:10px 0}
+.print-metadata{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px 12px;margin:16px 0}
+.print-metadata dt{font-weight:700;color:#20563f}.print-metadata dd{margin:0;min-width:0}
+.print-signature{margin:34px auto 0;padding-top:9px;border-top:1px solid #52695b;text-align:center;max-width:85%;break-inside:avoid}
+.print-signature p:last-child{font-size:.84rem;color:#52695b}
+.print-amount{border:1px solid #c7dccb;background:#f3f8f4;border-radius:8px;padding:10px 12px;margin:12px 0;break-inside:avoid}
+.print-amount h3{margin:0 0 4px}.print-amount p{font-size:1.25rem;font-weight:800}
+.print-quote-table td:nth-child(n+2),.print-quote-table th:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums}
+@media screen and (max-width:600px){
+ .print-quote-table,.print-quote-table tbody,.print-quote-table tr{display:block}
+ .print-quote-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .print-quote-table tr{border:1px solid #dbe4db;border-radius:9px;margin:8px 0;padding:8px}
+ .print-quote-table td{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px;text-align:right!important;border:0;padding:4px}
+ .print-quote-table td::before{content:attr(data-label);text-align:left;font-weight:700;color:#20563f}
+}
+@media print{
+ @page{size:A4;margin:16mm}
+ .print-sheet[hidden]{display:none!important}
+ .print-sheet{border:0;border-top:2pt solid #20563f;padding:9pt 0 0;color:#172e25;font-size:11pt;line-height:1.45;outline:none!important;box-shadow:none}
+ .print-sheet h2,.print-document-header h2{font-size:20pt;line-height:1.17;margin:0 0 6pt;letter-spacing:normal}
+ .print-sheet h3{font-size:11pt;margin:10pt 0 3pt;break-after:avoid}
+ .print-sheet p{orphans:3;widows:3}
+ .print-document-header{break-inside:avoid;break-after:avoid;padding-bottom:8pt;margin-bottom:10pt}
+ .print-quote-table{display:table;table-layout:fixed;font-size:10pt}
+ .print-quote-table thead{display:table-header-group}.print-quote-table tbody{display:table-row-group}
+ .print-quote-table tr{display:table-row;break-inside:avoid}.print-quote-table th,.print-quote-table td{display:table-cell;padding:6pt 3pt}
+ .print-quote-table td::before{content:none}
+ .print-quote-table th:first-child{width:40%}.print-quote-table th:nth-child(2){width:14%}
+ .print-total{break-inside:avoid;font-size:13pt}
+ .print-amount{background:transparent;border:1pt solid #c7dccb}
+}
+
+/* Studio: stronger field boundaries on light surfaces; preserve invalid-state emphasis. */
+.search,.sort select,.mobile-family select,
+.studio-editor .tool-form input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.studio-editor .tool-form textarea,.studio-editor .tool-form select,
+.card-field input,.card-field select,#qr-input{border-color:#647f70}
+.studio-editor .tool-form [aria-invalid=true]{border-color:#9a2b2f}
+</style>
+</head>
+<body>
+  <a class="skip" href="#tool-workspace-title">Pular para a ferramenta</a>
+  <header class="header">
+    <div class="shell header-inner">
+      <a class="brand" href="../../index.html" aria-label="TAMÃO Studio, catálogo"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIGRlc2MiPgogIDx0aXRsZSBpZD0idGl0bGUiPlRBTcODTzwvdGl0bGU+CiAgPGRlc2MgaWQ9ImRlc2MiPlPDrW1ib2xvIFRBTcODTzogdW1hIG3Do28gZXN0aWxpemFkYSBjb20gc2luYWwgZGUgY29uZmlybWHDp8Ojby48L2Rlc2M+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iOCIgeTE9IjYiIHgyPSI1NyIgeTI9IjU5IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiMwQTNFMkQiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMEQ2QjRCIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxOCIgZmlsbD0idXJsKCNiZykiLz4KICA8Y2lyY2xlIGN4PSI0OSIgY3k9IjE1IiByPSI3IiBmaWxsPSIjRjRCNjNGIi8+CiAgPHBhdGggZD0iTTIyLjUgMzEuNVYyMmEzLjUgMy41IDAgMCAxIDcgMHY3LjVWMThhMy41IDMuNSAwIDEgMSA3IDB2MTEuNVYyMWEzLjUgMy41IDAgMSAxIDcgMHYxMC41VjI2YTMuNSAzLjUgMCAxIDEgNyAwdjEyLjJDNTAuNSA0Ny41IDQ0IDU0IDM0LjcgNTRoLTIuNGMtNy4zIDAtMTItMy40LTE1LjEtOS4zbC00LjMtOC4yYTMuNCAzLjQgMCAwIDEgNi0zLjJsMy42IDYuMnYtOFoiIGZpbGw9IiNGRkZERjgiLz4KICA8cGF0aCBkPSJtMzEuMiA0Mi4yIDMuNSAzLjUgNy44LTguNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMEQ2QjRCIiBzdHJva2Utd2lkdGg9IjMuMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPgo=" alt="" width="38" height="38"><span>TAMÃO<small>Studio</small></span></a>
+      <a class="catalog-return" href="../../index.html">← Voltar ao catálogo</a>
+      <span class="private"><span aria-hidden="true"></span> Revisão privada</span>
+    </div>
+  </header>
+  <main class="shell studio-page">
+    <section class="studio-hero" aria-labelledby="tool-title">
+      <div class="studio-mark" aria-hidden="true">%</div>
+      <div class="studio-hero-copy">
+        <div class="studio-context"><span>Calculadoras</span><span>Grátis · sem conta</span></div>
+        <h1 id="tool-title">Calculadora de energia elétrica</h1>
+        <p>Calcule consumo em kWh e custo estimado de um aparelho.</p>
+      </div>
+    </section>
+    <div class="studio-layout">
+      <section class="studio-panel studio-editor" aria-labelledby="tool-workspace-title">
+        <h2 id="tool-workspace-title" tabindex="-1">Estime o custo de energia</h2>
+        <noscript><p>Ative o JavaScript para usar esta ferramenta no navegador.</p></noscript>
+        <div id="tool-workspace"></div>
+      </section>
+      <aside class="studio-aside" aria-label="Exemplo e recursos">
+        <section class="studio-panel studio-example" aria-labelledby="example-title">
+          <h2 id="example-title">Experimente um exemplo</h2>
+          <p>Exemplo ilustrativo</p>
+          <p class="sample">1.500 W · 2 h/dia · 30 dias → 90 kWh</p>
+          <button type="button" id="load-example" class="button button-outline">Preencher exemplo</button>
+        </section>
+        <section class="studio-panel studio-privacy" aria-labelledby="privacy-title">
+          <h2 id="privacy-title">Como funciona</h2>
+          <p>Use a tarifa variável da sua conta. Não é uma previsão da fatura completa.</p><p>Sua entrada é processada no aparelho.</p>
+        </section>
+        <section class="feature feature-premium" aria-labelledby="premium-title">
+          <div><h3 id="premium-title">Ampliações premium</h3><span>Em estudo</span></div><p>Compare aparelhos e exporte uma projeção de consumo mensal.</p>
+        </section>
+      </aside>
+    </div>
+    <nav class="related" aria-label="Outras ferramentas gratuitas"><a href="../calcular-consumo-gas/index.html">Calculadora de consumo de gás <span aria-hidden="true">↗</span></a><a href="../converter-unidades/index.html">Conversor de unidades <span aria-hidden="true">↗</span></a></nav>
+  </main>
+  <footer class="footer"><div class="shell footer-inner"><span><strong>TAMÃO</strong> · Studio</span><a href="../../index.html">Todas as ferramentas ↑</a></div></footer>
+  <script>(() => {
+  'use strict';
+
+  function element(tag, css = '', text = '') {
+    const item = document.createElement(tag);
+    if (css) item.className = css;
+    item.textContent = text;
+    return item;
+  }
+
+  function field(title, control) {
+    const label = element('label','',title);
+    label.append(control);
+    return label;
+  }
+
+  function control(tag, id, attributes = {}) {
+    const input = element(tag);
+    input.id = id;
+    for (const [key,value] of Object.entries(attributes)) input.setAttribute(key,String(value));
+    return input;
+  }
+
+  function select(id, choices) {
+    const input = control('select',id);
+    fillOptions(input,choices);
+    return input;
+  }
+
+  function fillOptions(input, choices) {
+    input.replaceChildren(...choices.map(([value,label]) => {
+      const option = element('option','',label);
+      option.value = value;
+      return option;
+    }));
+  }
+
+  function action(css,label,type = 'button') {
+    const button = element('button','button ' + css,label);
+    button.type = type;
+    return button;
+  }
+
+  function guardedCopy({source,connected,scope,control,write,fallback,report,success='Copiado.'}){
+ let pending=false;
+ return async function(){
+  const value=source();
+  if(!value||!connected())return;
+  if(pending){report('A cópia anterior ainda está pendente. Aguarde a resposta do navegador.');return;}
+  pending=true;
+  const owner=scope(),button=control(),events=['input','change','submit','click','focusin'];
+  let stale=false,installed=[];
+  const invalidate=event=>{
+   if(event.type==='click'&&button?.contains(event.target))return;
+   if(event.type==='focusin'&&button?.contains(event.target))return;
+   stale=true;
+  };
+  const current=()=>!stale&&connected()&&source()===value;
+  try{
+   for(const event of events){owner?.addEventListener(event,invalidate,true);installed.push(event);}
+   await write(value);
+   if(current())report(success);
+  }catch{
+   if(current()){
+    try{fallback(value);report('Resultado selecionado. Use a opção copiar do navegador.');}
+    catch{report('Não foi possível copiar automaticamente. Selecione o resultado e copie manualmente.');}
+   }
+  }finally{
+   for(const event of installed)owner?.removeEventListener(event,invalidate,true);
+   pending=false;
+  }
+ };
+}
+  function mount(target, {
+    prefix, focus, controls, actionLabel, outputLabel = 'Resultado', multiline = false,
+    hint = '', compute, onChange = () => {}
+  }) {
+    const form = element('form','tool-form');
+    form.noValidate = true;
+    const result = control(multiline ? 'textarea' : 'input',prefix+'-result',multiline
+      ? {readonly:'',rows:5,'aria-label':outputLabel}
+      : {readonly:'',type:'text',autocomplete:'off','aria-label':outputLabel});
+    result.className = 'tool-result';
+    const resultField = field(outputLabel,result);
+    const status = element('p','tool-message');
+    status.setAttribute('role','status');
+    const submit = action('button-green',actionLabel,'submit');
+    const reset = action('button-outline','Limpar');
+    const copy = action('button-outline','Copiar resultado');
+    const actions = element('div','tool-actions');
+    actions.append(submit,reset,copy);
+
+    function say(text,error = false) {
+      status.textContent = text;
+      status.dataset.error = String(error);
+    }
+
+    function clear() {
+      result.value = '';
+      resultField.hidden = copy.hidden = true;
+      say('');
+    }
+
+    form.addEventListener('input',clear);
+    form.addEventListener('change',event => {
+      if (event.target.tagName !== 'SELECT') return;
+      clear();
+      onChange(event.target);
+    });
+    form.addEventListener('submit',event => {
+      event.preventDefault();
+      clear();
+      const answer = compute();
+      if (answer.error) {
+        say(answer.error,true);
+        answer.focus?.focus();
+        return;
+      }
+      result.value = answer.text;
+      resultField.hidden = copy.hidden = false;
+      say(answer.message || 'Resultado pronto.');
+    });
+    reset.addEventListener('click',() => {
+      form.reset();
+      onChange();
+      clear();
+      focus.focus();
+    });
+    copy.addEventListener('click',guardedCopy({
+      source:()=>result.value,connected:()=>result.isConnected,scope:()=>document,control:()=>copy,
+      write:value=>navigator.clipboard.writeText(value),fallback:()=>{result.focus();result.select();},
+      report:say,success:'Resultado copiado.'
+    }));
+    form.append(...controls);
+    if (hint) form.append(element('p','tool-message',hint));
+    form.append(actions,resultField,status);
+    clear();
+    target.append(form);
+  }
+
+  const fail = (error,focus) => ({error,focus});
+  const succeed = (text,message) => ({text,message});
+  const decimalInput = (id,placeholder) => control('input',id,{type:'text',inputmode:'decimal',maxlength:20,placeholder});
+  const decimalPattern = /^([+-]?)([0-9]{1,10})(?:[,.]([0-9]{1,6}))?$/;
+  const numberFormatter = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:9});
+  const currency = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+  function money(cents) {
+    const value = cents < 0n ? -cents : cents;
+    const fraction = String(value % 100n).padStart(2,'0');
+    const text = currency.formatToParts(value / 100n).map(part => part.type === 'fraction' ? fraction : part.value).join('');
+    return (cents < 0n ? '−' : '') + text;
+  }
+
+  function percent(bps) {
+    const value = bps < 0n ? -bps : bps;
+    const fraction = String(value % 100n).padStart(2,'0').replace(/0+$/,'');
+    return (bps < 0n ? '−' : '') + numberFormatter.format(value / 100n) + (fraction ? ',' + fraction : '') + '%';
+  }
+
+  function readFixed(input) {
+    const match = input.value.trim().match(decimalPattern);
+    if (!match || (match[3]?.length || 0) > 2) return null;
+    const [,sign,whole,frac = ''] = match;
+    const magnitude = BigInt(whole) * 100n + BigInt(frac.padEnd(2,'0'));
+    return sign === '-' ? -magnitude : magnitude;
+  }
+
+  function roundDivision(numerator,denominator) {
+    if (numerator < 0n) return -roundDivision(-numerator,denominator);
+    return (numerator + denominator / 2n) / denominator;
+  }
+
+
+  // Commercial calculations use exact integer cents and explicit rounding.
+  function commercialDiscount(original,bps) {
+    const numerator=original*bps;
+    const saved=roundDivision(numerator,10000n);
+    return {saved,final:original-saved,rounded:numerator%10000n!==0n};
+  }
+  function commercialMargin(difference,sale) {
+    const numerator=difference*10000n;
+    const absolute=numerator<0n?-numerator:numerator;
+    if(absolute!==0n&&absolute<sale) {
+      return {text:difference<0n?'Entre −0,01% e 0%':'Entre 0% e 0,01%',rounded:true,small:true};
+    }
+    return {text:percent(roundDivision(numerator,sale)),rounded:absolute%sale!==0n,small:false};
+  }
+  function commercialPrice(totalCost,bps) {
+    const remaining=10000n-bps,numerator=totalCost*10000n;
+    return {value:(numerator+remaining-1n)/remaining,rounded:numerator%remaining!==0n};
+  }
+
+  const LENGTH = [
+    ['km','Quilômetros (km)','1000'], ['m','Metros (m)','1'],
+    ['cm','Centímetros (cm)','0.01'], ['mm','Milímetros (mm)','0.001'],
+    ['mi','Milhas (mi)','1609.344'], ['ft','Pés (ft)','0.3048'], ['in','Polegadas (in)','0.0254']
+  ];
+  const MASS = [['kg','Quilogramas (kg)','1'], ['g','Gramas (g)','0.001'],
+    ['mg','Miligramas (mg)','0.000001'], ['t','Toneladas (t)','1000'],
+    ['lb','Libras (lb)','0.45359237'], ['oz','Onças (oz)','0.028349523125']];
+  const TEMPERATURE = [['°C','Graus Celsius (°C)'], ['°F','Graus Fahrenheit (°F)'], ['K','Kelvin (K)']];
+  const UNITS = {length:LENGTH,mass:MASS,temperature:TEMPERATURE};
+  // Exact rational operations, rounded only when displaying.
+  function unitFraction(raw) {
+    const m=/^([+-]?)([0-9]+)(?:[,.]([0-9]+))?$/.exec(raw);
+    if(!m)throw Error('INVALID_UNIT_DECIMAL');
+    const frac=m[3]||'';
+    return [(m[1]==='-'?-1n:1n)*BigInt(m[2]+frac),10n**BigInt(frac.length)];
+  }
+  const unitAdd=(a,b)=>[a[0]*b[1]+b[0]*a[1],a[1]*b[1]];
+  const unitMultiply=(a,b)=>[a[0]*b[0],a[1]*b[1]];
+  const unitDivide=(a,b)=>[a[0]*b[1],a[1]*b[0]];
+  const unitNegative=a=>[-a[0],a[1]];
+  const unitCompare=(a,b)=>a[0]*b[1]-b[0]*a[1];
+  function unitFormat([n,d]) {
+    const negative=n<0n,abs=negative?-n:n,scale=1000000000n;
+    const rounded=(abs*scale*2n+d)/(2n*d);
+    if(abs!==0n&&abs*scale<d)return {text:negative?'Entre −0,000000001 e 0':'Menor que 0,000000001',approximate:true,smaller:true};
+    const whole=(rounded/scale).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+    const frac=(rounded%scale).toString().padStart(9,'0').replace(/0+$/,'');
+    return {text:(negative&&rounded!==0n?'−':'')+whole+(frac?','+frac:''),approximate:abs*scale%d!==0n,smaller:false};
+  }
+  function calculateUnit(category,origin,destination,raw) {
+    if(typeof raw!=='string'||!decimalPattern.test(raw))return {error:'Informe um número sem separador de milhar.'};
+    if(!Object.hasOwn(UNITS,category))return {error:'Selecione uma categoria válida.'};
+    const units=UNITS[category],from=units.find(x=>x[0]===origin),to=units.find(x=>x[0]===destination);
+    if(!from||!to)return {error:'Selecione unidades válidas para a categoria.'};
+    const amount=unitFraction(raw);
+    let result;
+    if(category==='temperature'){
+      const zero=unitFraction('273.15'),offset=unitFraction('32');
+      const celsius=origin==='°F'?unitMultiply(unitAdd(amount,unitNegative(offset)),[5n,9n]):origin==='K'?unitAdd(amount,unitNegative(zero)):amount;
+      if(unitCompare(celsius,unitNegative(zero))<0n)return {error:'A temperatura não pode ser inferior ao zero absoluto.'};
+      result=destination==='°F'?unitAdd(unitMultiply(celsius,[9n,5n]),offset):destination==='K'?unitAdd(celsius,zero):celsius;
+    }else{
+      if(amount[0]<0n)return {error:'Use um valor maior ou igual a zero.'};
+      result=unitDivide(unitMultiply(amount,unitFraction(from[2])),unitFraction(to[2]));
+    }
+    const formatted=unitFormat(result);
+    return {text:formatted.text+' '+destination,message:formatted.smaller?'Valor não nulo abaixo da precisão de exibição.':formatted.approximate?'Resultado arredondado a até 9 casas decimais.':'Conversão exata.'};
+  }
+  function unit(target) {
+    const value = decimalInput('unit-value','1,5');
+    const kind = select('unit-kind',[['length','Comprimento'],['mass','Massa'],['temperature','Temperatura']]);
+    const from = select('unit-from',LENGTH);
+    const to = select('unit-to',LENGTH);
+    to.value = 'm';
+    function refresh() {
+      const list = UNITS[kind.value];
+      fillOptions(from,list);
+      fillOptions(to,list);
+      to.value = list[1][0];
+    }
+    mount(target,{
+      prefix:'unit',focus:value,controls:[field('Categoria',kind),field('Valor',value),field('Unidade de origem',from),field('Unidade de destino',to)],
+      actionLabel:'Converter',
+      onChange:input => {if (!input || input === kind) refresh();},
+      compute:() => {
+        const answer=calculateUnit(kind.value,from.value,to.value,value.value.trim());
+        return answer.error?fail(answer.error,value):succeed(answer.text,answer.message);
+      }
+    });
+  }
+
+  function password(target) {
+    const length = control('input','password-length',{type:'number',inputmode:'numeric',min:12,max:64,step:1,value:20});
+    const choices = [
+      ['lower','Letras minúsculas','abcdefghijklmnopqrstuvwxyz'], ['upper','Letras maiúsculas','ABCDEFGHIJKLMNOPQRSTUVWXYZ'],
+      ['digits','Números','0123456789'], ['symbols','Símbolos','!@#$%&*+-=?']
+    ];
+    const groups = element('fieldset');
+    groups.append(element('legend','','Caracteres usados'));
+    const inputs = choices.map(([key,label,alphabet]) => {
+      const checkbox = control('input','password-'+key,{type:'checkbox',checked:''});
+      const wrapper = element('label');
+      wrapper.append(checkbox,document.createTextNode(' '+label));
+      groups.append(wrapper);
+      return {checkbox,alphabet};
+    });
+    mount(target,{
+      prefix:'password',focus:length,controls:[field('Comprimento (12 a 64)',length),groups],actionLabel:'Gerar senha',
+      outputLabel:'Senha gerada',
+      hint:'A senha é gerada no dispositivo. Ela não é salva pelo catálogo.',
+      compute:() => {
+        if (!/^\d+$/.test(length.value) || Number(length.value) < 12 || Number(length.value) > 64)
+          return fail('Escolha um comprimento inteiro de 12 a 64 caracteres.',length);
+        const alphabets = inputs.filter(({checkbox}) => checkbox.checked).map(({alphabet}) => alphabet);
+        if (!alphabets.length) return fail('Selecione pelo menos um grupo de caracteres.',inputs[0].checkbox);
+        if (typeof globalThis.crypto?.getRandomValues !== 'function') return fail('O gerador seguro não está disponível neste navegador.',length);
+        const union = alphabets.join('');
+        const sample = new Uint32Array(1);
+        const limit = Math.floor(4294967296 / union.length) * union.length;
+        let budget = 16384;
+        function draw() {
+          do {
+            if (--budget < 0) throw new Error('RANDOM_BUDGET_EXCEEDED');
+            globalThis.crypto.getRandomValues(sample);
+          } while (sample[0] >= limit);
+          return union[sample[0] % union.length];
+        }
+        try {
+          for (let attempt = 0; attempt < 128; attempt++) {
+            const candidate = Array.from({length:Number(length.value)},draw).join('');
+            if (alphabets.every(alphabet => [...candidate].some(letter => alphabet.includes(letter))))
+              return succeed(candidate,'Senha pronta para copiar.');
+          }
+        } catch {
+          return fail('Não foi possível gerar uma senha com segurança. Tente novamente.',length);
+        }
+        return fail('Não foi possível gerar uma senha com segurança. Tente novamente.',length);
+      }
+    });
+  }
+
+  function text(target) {
+    const value = control('textarea','text-input',{rows:6,maxlength:12000,placeholder:'Cole ou digite o texto'});
+    const mode = select('text-mode',[['clean','Limpar espaços e linhas vazias'],['unique','Remover linhas repetidas'],['sort','Organizar linhas de A a Z']]);
+    mount(target,{
+      prefix:'text',focus:value,controls:[field('Texto',value),field('Como organizar',mode)],actionLabel:'Organizar texto',multiline:true,
+      compute:() => {
+        const lines = cleanLines(value.value);
+        if (!lines.length || value.value.length > 12000) return fail('Informe um texto de até 12.000 caracteres.',value);
+        let ordered = lines;
+        if (mode.value === 'unique') ordered = [...new Set(lines)];
+        if (mode.value === 'sort') ordered = [...lines].sort((a,b) => a.localeCompare(b,'pt-BR',{numeric:true}));
+        return succeed(ordered.join('\n'));
+      }
+    });
+  }
+
+  const cleanLines = value => value.split(/\r\n|\n|\r/).map(line => line.trim().replace(/[ \t]+/g,' ')).filter(Boolean);
+
+  function list(target) {
+    const value = control('textarea','list-input',{rows:6,maxlength:12000,placeholder:'Digite um item por linha'});
+    const mode = select('list-mode',[['bullet','Marcadores'],['number','Lista numerada'],['check','Lista de verificação']]);
+    mount(target,{
+      prefix:'list',focus:value,controls:[field('Itens da lista',value),field('Formato',mode)],actionLabel:'Gerar lista',multiline:true,
+      compute:() => {
+        const items = cleanLines(value.value);
+        if (!items.length || value.value.length > 12000) return fail('Digite um ou mais itens, com até 12.000 caracteres no total.',value);
+        const marker = {bullet:() => '• ',number:index => (index + 1) + '. ',check:() => '☐ '}[mode.value];
+        return succeed(items.map((line,index) => marker(index) + line).join('\n'),items.length + (items.length === 1 ? ' item pronto para copiar.' : ' itens prontos para copiar.'));
+      }
+    });
+  }
+
+  function discount(target) {
+    const price = decimalInput('discount-price','120,00');
+    const rate = decimalInput('discount-rate','15');
+    mount(target,{
+      prefix:'discount',focus:price,controls:[field('Preço original (R$)',price),field('Desconto (%)',rate)],actionLabel:'Calcular desconto',
+      outputLabel:'Preço com desconto',
+      compute:() => {
+        const original = readFixed(price);
+        const bps = readFixed(rate);
+        if (original === null || original < 0n) return fail('Informe um preço com até duas casas decimais.',price);
+        if (bps === null || bps < 0n || bps > 10000n) return fail('Informe um desconto de 0% a 100%, com até duas casas decimais.',rate);
+        const answer = commercialDiscount(original,bps);
+        return succeed(money(answer.final),'Economia: '+money(answer.saved)+'.'+(answer.rounded?' Desconto arredondado ao centavo mais próximo; em meio centavo, para cima.':' Desconto exato em centavos.'));
+      }
+    });
+  }
+
+  function margin(target) {
+    const cost = decimalInput('margin-cost','80,00');
+    const price = decimalInput('margin-price','100,00');
+    mount(target,{
+      prefix:'margin',focus:cost,controls:[field('Custo total da unidade (R$)',cost),field('Preço de venda (R$)',price)],
+      actionLabel:'Calcular margem',outputLabel:'Margem sobre o preço de venda',
+      compute:() => {
+        const totalCost = readFixed(cost);
+        const sale = readFixed(price);
+        if (totalCost === null || totalCost < 0n) return fail('Informe um custo com até duas casas decimais.',cost);
+        if (sale === null || sale <= 0n) return fail('Informe um preço positivo com até duas casas decimais.',price);
+        const difference = sale-totalCost;
+        const answer = commercialMargin(difference,sale);
+        return succeed(answer.text,
+          (difference < 0n ? 'Prejuízo unitário: ' : difference === 0n ? 'Sem lucro nem prejuízo: ' : 'Lucro unitário: ') + money(difference < 0n ? -difference : difference) + '.'+(answer.small?' Margem não nula abaixo da resolução de 0,01 ponto percentual.':answer.rounded?' Margem arredondada a duas casas decimais.':' Margem exata.'));
+      }
+    });
+  }
+
+  function price(target) {
+    const cost = decimalInput('price-cost','80,00');
+    const margin = decimalInput('price-margin','20');
+    mount(target,{
+      prefix:'price',focus:cost,controls:[field('Custo total da unidade (R$)',cost),field('Margem desejada (%)',margin)],
+      actionLabel:'Calcular preço',outputLabel:'Preço mínimo sugerido',
+      hint:'Inclua no custo as despesas por unidade que quiser considerar na simulação.',
+      compute:() => {
+        const totalCost = readFixed(cost);
+        const bps = readFixed(margin);
+        if (totalCost === null || totalCost <= 0n) return fail('Informe um custo positivo com até duas casas decimais.',cost);
+        if (bps === null || bps < 0n || bps >= 10000n) return fail('Use uma margem de 0% a 99,99%.',margin);
+        const answer = commercialPrice(totalCost,bps);
+        return succeed(money(answer.value),answer.rounded?'Preço arredondado para cima em centavos para preservar a margem desejada.':'Preço exato em centavos.');
+      }
+    });
+  }
+
+
+  // Segunda coleção. Estimativas locais com entradas explícitas.
+  function calculatePlanning(kind,raw){
+ const S=1000000n;
+ const read=spec=>{
+  const values={};
+  for(const [key,min,max,places] of spec){
+   const input=raw?.[key],re=places===0?/^\d{1,9}$/:new RegExp('^\\d{1,9}(?:[,.]\\d{1,'+places+'})?$');
+   if(typeof input!=='string'||!re.test(input.trim()))return {error:key};
+   const [whole,fraction='']=input.trim().replace(',','.').split('.');
+   const value=BigInt(whole)*S+BigInt(fraction.padEnd(6,'0'));
+   if(value<BigInt(Math.round(min*1000000))||value>BigInt(Math.round(max*1000000)))return {error:key};
+   values[key]=value;
+  }return values;
+ };
+ const round=(n,d)=>(n+d/2n)/d;
+ const group=n=>new Intl.NumberFormat('pt-BR').format(n);
+ const fixed=(n,scale,places)=>group(n/scale)+(n%scale?','+(n%scale).toString().padStart(places,'0').replace(/0+$/,''):'');
+ const qty=(n,d=1n)=>{const v=round(n*S,d);return n>0n&&v===0n?'menor que 0,000001':fixed(v,S,6)};
+ const money=(n,d=1n)=>{const c=round(n*100n,d);const value='R$\u00a0'+group(c/100n)+','+(c%100n).toString().padStart(2,'0');return {value,small:n>0n&&c===0n}};
+ const cost=(n,d,details)=>{const m=money(n,d);return {text:m.value,message:details+(m.small?' Valor positivo inferior a meio centavo, arredondado para R$ 0,00.':' Valores monetários arredondados ao centavo mais próximo.')}};
+ const result=(text,message)=>({text,message});
+ switch(kind){
+  case 'fuel':{const v=read([['distance',0,1000000,3],['efficiency',0.001,10000,3],['price',0,10000,3]]);if(v.error)return v;return cost(v.distance*v.price,v.efficiency*S,'Consumo estimado: '+qty(v.distance,v.efficiency)+' L. Distância ÷ rendimento × preço por litro. Inclua ida e volta, se necessário.');}
+  case 'energy':{const v=read([['watts',0,100000,3],['hours',0,24,3],['days',1,366,0],['tariff',0,100,6]]);if(v.error)return v;const n=v.watts*v.hours*v.days,d=1000n*S*S*S;return cost(n*v.tariff,d*S,'Consumo estimado: '+qty(n,d)+' kWh. Potência em kW × horas × dias. Não inclui parcelas fixas nem tributos não embutidos na tarifa.');}
+  case 'gas':{const v=read([['stock',0,100000,3],['daily',0.001,100000,3]]);if(v.error)return v;return result(qty(v.stock,v.daily)+' dias','Gás disponível ÷ consumo diário informado. Estimativa de duração, não de vazamentos ou segurança.');}
+  case 'kmcost':{const v=read([['distance',0.001,1000000,3],['fuel',0,10000000,2],['other',0,10000000,2]]);if(v.error)return v;const m=cost(v.fuel+v.other,v.distance,'Custo total: '+money(v.fuel+v.other,S).value+'. Divida as despesas pela distância do mesmo período.');return {...m,text:m.text+' / km'};}
+  case 'materials':{const v=read([['area',0.001,1000000,3],['piece',0.001,10000,3],['extra',0,100,3]]);if(v.error)return v;const n=v.area*(100n*S+v.extra),d=v.piece*100n*S;return result(group((n+d-1n)/d)+' unidades','Área total × (1 + sobra/100) ÷ área útil por peça. Arredondamento para cima. Confirme recortes e embalagens com o fornecedor.');}
+  case 'barbecue':{const v=read([['people',1,10000,0],['grams',0,5000,3]]);if(v.error)return v;return result(qty(v.people*v.grams,1000n*S*S)+' kg','Convidados × porção em gramas ÷ 1.000. Quantidade conforme a porção informada; ajuste ao público e aos acompanhamentos.');}
+  default:return {error:'unknown'};
+ }
+}
+  const planningSpecs = {"fuel":[["distance","Distância total (km)","240"],["efficiency","Rendimento (km/L)","12"],["price","Preço por litro (R$)","6,25"]],"energy":[["watts","Potência (W)","1500"],["hours","Horas por dia","2"],["days","Dias de uso (inteiro)","30"],["tariff","Tarifa variável (R$/kWh)","0,95"]],"gas":[["stock","Gás disponível (kg)","13"],["daily","Consumo médio (kg/dia)","0,5"]],"kmcost":[["distance","Distância percorrida (km)","500"],["fuel","Combustível (R$)","250"],["other","Outros gastos (R$)","150"]],"materials":[["area","Área total (m²)","20"],["piece","Área útil por peça (m²)","0,5"],["extra","Sobra (%)","10"]],"barbecue":[["people","Convidados (inteiro)","12"],["grams","Porção por convidado (g)","350"]]};
+  function planningTool(kind,target) {
+    const controls = planningSpecs[kind].map(([key,label,placeholder]) => ({key,label,input:decimalInput(kind+'-'+key,placeholder)}));
+    mount(target,{
+      prefix:kind,focus:controls[0].input,controls:controls.map(x=>field(x.label,x.input)),
+      actionLabel:'Calcular estimativa',outputLabel:'Resultado estimado',
+      compute:()=>{
+        const answer=calculatePlanning(kind,Object.fromEntries(controls.map(x=>[x.key,x.input.value])));
+        if(answer.error){const item=controls.find(x=>x.key===answer.error);return fail('Confira o valor informado'+(item?': '+item.label+'.':'.'),item?.input);}
+        return answer;
+      }
+    });
+  }
+  const organizerSpecs = {"shopping":{"id":73,"slug":"organizar-lista-de-compras","title":"Organize suas compras","label":"Um item por linha","example":"Arroz — 2 kg\nLeite — 3 caixas\nFrutas","free":"Monte uma lista, marque os itens comprados e copie o resultado.","note":"Lista temporária no aparelho. Copie antes de fechar ou recarregar a página.","hint":"Escreva um item por linha, incluindo quantidades se desejar."},"tasks":{"id":74,"slug":"organizar-tarefas","title":"Organize suas tarefas","label":"Uma tarefa por linha","example":"Alta | Confirmar atendimento\nNormal | Organizar arquivos\nBaixa | Rever ideias","free":"Organize tarefas por prioridade, marque as concluídas e copie sua lista.","note":"As marcações são temporárias. Copie a lista antes de fechar a página.","hint":"Use Alta | tarefa, Normal | tarefa ou Baixa | tarefa. Sem prioridade, a tarefa será normal."},"study":{"id":75,"slug":"planejar-estudos","title":"Monte seu plano de estudos","label":"Dia | minutos | assunto (uma sessão por linha)","example":"Segunda | 45 | Matemática\nQuarta | 30 | Português\nSábado | 60 | Revisão","free":"Monte um plano semanal, some o tempo de estudo e marque as sessões concluídas.","note":"O plano é temporário e não cria alarmes ou eventos. Copie para conservar os dados.","hint":"Use Segunda, Terça, Quarta, Quinta, Sexta, Sábado ou Domingo, seguidos de minutos e assunto."}};
+  function parseOrganizer(kind,raw){
+ const error=message=>({error:message});
+ if(!["shopping","tasks","study"].includes(kind)||typeof raw!=="string"||raw.length>12000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(raw))return error("Confira o texto informado.");
+ const lines=raw.split(/\r\n|\r|\n/).map(x=>x.trim()).filter(Boolean);
+ if(!lines.length||lines.length>100)return error("Informe de 1 a 100 linhas.");
+ const rows=[],days=["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"];
+ const normalize=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ for(const [i,line] of lines.entries()){
+  const invalid=()=>error("Revise a linha "+(i+1)+": "+(kind==="study"?"use dia | minutos | assunto.":kind==="tasks"?"use uma tarefa ou prioridade | tarefa.":"use até 180 caracteres."));
+  if(kind==="shopping"){if(line.length>180)return invalid();rows.push({label:line,group:"Compras",minutes:0,rank:0});continue;}
+  const parts=line.split("|").map(x=>x.trim());
+  if(kind==="tasks"){
+   if(parts.length>2)return invalid();
+   const label=parts.at(-1),priority=parts.length===1?"normal":normalize(parts[0]),rank=["alta","normal","baixa"].indexOf(priority);
+   if(!label||label.length>180||rank<0)return invalid();
+   rows.push({label,group:["Alta","Normal","Baixa"][rank],minutes:0,rank});
+  }else{
+   if(parts.length!==3)return invalid();
+   const [day,time,label]=parts,rank=days.findIndex(x=>normalize(x)===normalize(day));
+   if(rank<0||!/^[1-9]\d{0,2}$/.test(time)||+time>720||!label||label.length>180)return invalid();
+   rows.push({label,group:days[rank],minutes:+time,rank});
+  }
+ }
+ if(kind==="study")for(let rank=0;rank<7;rank++)if(rows.filter(r=>r.rank===rank).reduce((s,r)=>s+r.minutes,0)>1440)return error("O total de "+days[rank]+" excede 24 horas.");
+ rows.sort((a,b)=>a.rank-b.rank);
+ return {rows,totalMinutes:rows.reduce((s,r)=>s+r.minutes,0)};
+}
+  function organizerText(rows,checked){
+ return rows.map((row,i)=>(checked[i]?"[x] ":"[ ] ")+row.group+" — "+row.label+(row.minutes?" ("+row.minutes+" min)":"")).join("\n");
+}
+  function validateOrganizerRow(kind,raw){
+ const groups=kind==="shopping"?["Compras"]:kind==="tasks"?["Alta","Normal","Baixa"]:kind==="study"?["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"]:[];
+ if(!raw||typeof raw.label!=="string"||raw.label.trim().length===0||raw.label.length>180||/[\u0000-\u001f\u007f]/.test(raw.label))return null;
+ const rank=groups.indexOf(raw.group);if(rank<0)return null;
+ const minutes=kind==="study"?raw.minutes:0;
+ if(!Number.isInteger(minutes)||(kind==="study"&&(minutes<1||minutes>720)))return null;
+ return {label:raw.label.trim(),group:groups[rank],rank,minutes,done:raw.done===true};
+}
+  function normalizeOrganizerRows(kind,raw){
+ if(!Array.isArray(raw)||raw.length>100)return null;
+ const rows=raw.map(r=>validateOrganizerRow(kind,r));if(rows.some(r=>r===null))return null;
+ if(kind==="study"&&Array.from({length:7},(_,rank)=>rows.filter(r=>r.rank===rank).reduce((sum,r)=>sum+r.minutes,0)).some(n=>n>1440))return null;
+ return rows;
+}
+  function restoreOrganizer(kind,text){
+ if(typeof text!=="string"||text.length>131072)return null;
+ try{const obj=JSON.parse(text);if(!obj||obj.version!==1||obj.kind!==kind||!Array.isArray(obj.rows)||obj.rows.some(r=>!r||typeof r.done!=="boolean"))return null;return normalizeOrganizerRows(kind,obj.rows)}catch{return null}
+}
+  function readOrganizerBackup(file){
+ return new Promise((resolve,reject)=>{
+  let done=false;
+  const timer=setTimeout(()=>{if(done)return;done=true;reject(new Error('A leitura demorou demais. Tente abrir o arquivo novamente.'));},15000);
+  function finish(callback,value){if(done)return;done=true;clearTimeout(timer);callback(value);}
+  try{Promise.resolve(file.text()).then(value=>finish(resolve,value),error=>finish(reject,error));}
+  catch(error){finish(reject,error);}
+ });
+}
+  function saveOrganizerBackup(target,kind,rows){
+    let url,link;
+    try{
+      const blob=new Blob([JSON.stringify({version:1,kind,rows},null,2)],{type:'application/json'});
+      url=URL.createObjectURL(blob);link=element('a');link.href=url;link.download='tamao-'+kind+'.json';
+      target.append(link);link.click();
+      return true;
+    }catch{return false;}
+    finally{if(link)link.remove();if(url)setTimeout(()=>URL.revokeObjectURL(url),15000);}
+  }
+  function organizer(kind,target){
+    const spec=organizerSpecs[kind],groups=kind==='shopping'?['Compras']:kind==='tasks'?['Alta','Normal','Baixa']:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+    const form=element('form','tool-form organizer-form'),status=element('p','tool-message'),list=element('div','organizer-list'),actions=element('div','tool-actions');
+    status.setAttribute('role','status');
+    const title=control('input',kind+'-label',{maxlength:180,type:'text',placeholder:kind==='shopping'?'Ex.: Arroz — 2 kg':kind==='tasks'?'Ex.: Confirmar atendimento':'Ex.: Matemática'});
+    const group=select(kind+'-group',groups.map(g=>[g,g]));if(kind==='tasks')group.value='Normal';
+    const minutes=control('input',kind+'-minutes',{type:'number',min:1,max:720,step:1,value:30,inputmode:'numeric'});
+    const add=action('button-green','Adicionar','submit'),cancel=action('button-outline','Cancelar edição'),copy=action('button-outline','Copiar lista'),save=action('button-outline','Salvar arquivo'),clear=action('button-outline','Limpar lista');
+    const meter=element('progress','organizer-progress');meter.max=1;meter.value=0;meter.setAttribute('aria-label','Progresso da lista');
+    const summary=element('p','organizer-summary');
+    const input=control('textarea',kind+'-input',{rows:5,maxlength:12000,placeholder:spec.example}),bulk=element('details','organizer-bulk'),bulkButton=action('button-outline','Adicionar itens do texto');
+    bulk.append(element('summary','','Importar vários itens de uma vez'),field(spec.label,input),element('p','tool-message',spec.hint),bulkButton);
+    const file=control('input',kind+'-backup',{type:'file',accept:'.json,application/json'}),output=control('textarea',kind+'-result',{readonly:'',rows:5,'aria-label':'Lista para copiar'});
+    const outputField=field('Lista para copiar',output);let rows=[],editing=-1,revision=0,restoreRequest=0;
+    const say=(s,error=false)=>{status.textContent=s;status.dataset.error=String(error);};
+    function resetEdit(){editing=-1;title.value='';group.value=kind==='tasks'?'Normal':groups[0];minutes.value='30';add.textContent='Adicionar';cancel.hidden=true;}
+    function refresh(focusIndex){
+      revision++;list.replaceChildren();
+      const done=rows.filter(r=>r.done).length,total=rows.length,totalMinutes=rows.reduce((s,r)=>s+r.minutes,0),doneMinutes=rows.filter(r=>r.done).reduce((s,r)=>s+r.minutes,0);
+      meter.max=Math.max(1,total);meter.value=done;summary.textContent=total?done+' de '+total+' concluídos'+(kind==='study'?' · '+doneMinutes+' de '+totalMinutes+' min.':''):'Nenhum item ainda. Adicione o primeiro acima.';
+      const ordered=rows.map((row,i)=>({row,i})).sort((a,b)=>a.row.rank-b.row.rank||a.i-b.i);let last;
+      for(const {row,i} of ordered){
+        if(last!==row.group){last=row.group;list.append(element('h3','',last));}
+        const card=element('div','organizer-row'),check=control('input',kind+'-check-'+i,{type:'checkbox'});check.checked=row.done;
+        const label=element('label','organizer-check'),name=element('span','organizer-item-name',row.label+(row.minutes?' · '+row.minutes+' min':''));label.append(check,name);if(row.done)name.classList.add('organizer-done');
+        check.addEventListener('change',()=>{rows[i].done=check.checked;refresh(i);say('Progresso atualizado.');});
+        const edit=action('button-outline','Editar'),remove=action('button-outline','Excluir');edit.setAttribute('aria-label','Editar '+row.label);remove.setAttribute('aria-label','Excluir '+row.label);
+        edit.addEventListener('click',()=>{restoreRequest++;editing=i;title.value=row.label;group.value=row.group;minutes.value=String(row.minutes||30);add.textContent='Salvar alteração';cancel.hidden=false;title.focus();});
+        remove.addEventListener('click',()=>{rows.splice(i,1);resetEdit();refresh();title.focus();say('Item excluído.');});
+        const buttons=element('div','organizer-row-actions');buttons.append(edit,remove);card.append(label,buttons);list.append(card);
+      }
+      output.value=organizerText(ordered.map(x=>x.row),ordered.map(x=>x.row.done));copy.hidden=save.hidden=clear.hidden=outputField.hidden=!total;
+      if(Number.isInteger(focusIndex))document.getElementById(kind+'-check-'+focusIndex)?.focus();
+    }
+    function replace(next,message){rows=next;resetEdit();refresh();say(message);}
+    form.addEventListener('submit',event=>{event.preventDefault();const next=rows.slice(),row={label:title.value,group:group.value,minutes:kind==='study'&&/^\d+$/.test(minutes.value)?Number(minutes.value):kind==='study'?NaN:0,done:editing<0?false:rows[editing].done};if(editing<0)next.push(row);else next[editing]=row;
+      const valid=normalizeOrganizerRows(kind,next);if(!valid){say('Confira o item, o limite de 100 registros e a duração diária.',true);title.focus();return;}replace(valid,'Item salvo.');title.focus();
+    });
+    cancel.addEventListener('click',()=>{restoreRequest++;resetEdit();title.focus();say('Edição cancelada.');});
+    bulkButton.addEventListener('click',()=>{const parsed=parseOrganizer(kind,input.value);const next=parsed.error?null:normalizeOrganizerRows(kind,[...rows,...parsed.rows]);if(!next){say(parsed.error||'A lista excede o limite de itens ou de minutos.',true);input.focus();return;}rows=next;refresh();say('Itens importados.');input.value='';bulk.open=false;title.focus();});
+    function invalidateRestore(){restoreRequest++;if(status.textContent==='Lendo arquivo salvo…')say('Recuperação cancelada pela edição.');}
+    input.addEventListener('input',()=>{invalidateRestore();if(input.value)bulk.open=true;});
+    for(const editor of [title,group,minutes]){editor.addEventListener('input',invalidateRestore);editor.addEventListener('change',invalidateRestore);}
+    clear.addEventListener('click',()=>{if(rows.length&&window.confirm('Limpar todos os itens desta lista?')){replace([],'Lista limpa.');input.value='';bulk.open=false;title.focus();}});
+    copy.addEventListener('click',guardedCopy({
+      source:()=>output.value,connected:()=>target.isConnected,scope:()=>document,control:()=>copy,
+      write:value=>navigator.clipboard.writeText(value),fallback:()=>{output.focus();output.select();},
+      report:say,success:'Lista copiada.'
+    }));
+    save.addEventListener('click',()=>{if(!rows.length||!target.isConnected)return;const saved=saveOrganizerBackup(target,kind,rows);say(saved?'Arquivo preparado para salvar.':'Não foi possível preparar o arquivo. Sua lista continua disponível; tente novamente.',!saved);});
+    file.addEventListener('change',async()=>{
+      const f=file.files?.[0],at=revision,request=++restoreRequest;file.value='';
+      if(!f)return;
+      if(!f.size||f.size>131072){say(!f.size?'Arquivo vazio.':'Arquivo acima de 128 KiB.',true);return;}
+      const current=()=>at===revision&&request===restoreRequest&&target.isConnected;
+      say('Lendo arquivo salvo…');
+      try{
+        const next=restoreOrganizer(kind,await readOrganizerBackup(f));
+        if(!current())return;
+        if(!next){say('Arquivo inválido ou de outra ferramenta.',true);return;}
+        if((rows.length||title.value.trim()||input.value.trim())&&!window.confirm('Substituir a lista e descartar a edição atual pelo arquivo salvo?')){say('Recuperação cancelada. Sua lista foi preservada.');return;}
+        if(!current())return;
+        replace(next,'Lista recuperada.');input.value='';bulk.open=false;
+      }catch(error){if(current())say(error?.message?.startsWith('A leitura demorou')?error.message:'Não foi possível ler o arquivo. Sua lista foi preservada.',true);}
+    });
+    const entry=element('div','organizer-entry');entry.append(field(kind==='study'?'Assunto':kind==='tasks'?'Tarefa':'Produto e quantidade',title));if(kind!=='shopping')entry.append(field(kind==='tasks'?'Prioridade':'Dia',group));if(kind==='study')entry.append(field('Duração (minutos)',minutes));
+    const entryActions=element('div','tool-actions');entryActions.append(add,cancel);
+    actions.append(copy,save,clear);form.append(entry,entryActions,summary,meter,status,list,actions,bulk,field('Abrir arquivo salvo (.json)',file),outputField,element('p','tool-message','Não salvamos automaticamente seus dados. Use Salvar arquivo para continuar depois.'));resetEdit();refresh();target.append(form);
+  }
+  window.TAMAO_COLLECTION_UTILITIES = Object.freeze({unit,password,text,list,discount,margin,price,
+    shopping:target=>organizer('shopping',target),tasks:target=>organizer('tasks',target),study:target=>organizer('study',target),
+    fuel:target=>planningTool('fuel',target),
+    energy:target=>planningTool('energy',target),
+    gas:target=>planningTool('gas',target),
+    kmcost:target=>planningTool('kmcost',target),
+    materials:target=>planningTool('materials',target),
+    barbecue:target=>planningTool('barbecue',target)
+  });
+})();
+
+(() => {
+  'use strict';
+
+  function node(tag, className = '', content = '') {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    element.textContent = content;
+    return element;
+  }
+
+  function button(className, label, action) {
+    const element = node('button', `button ${className}`, label);
+    element.type = action ? 'button' : 'submit';
+    if (action) element.addEventListener('click',action);
+    return element;
+  }
+
+  function field(label, tag, attributes) {
+    const wrapper = node('label','',label);
+    const input = node(tag);
+    for (const [key,value] of Object.entries(attributes)) input.setAttribute(key,value);
+    wrapper.append(input);
+    return {wrapper,input};
+  }
+
+  function status() {
+    const element = node('p','tool-message');
+    element.setAttribute('role','status');
+    return element;
+  }
+
+  function say(message, text, error = false) {
+    message.textContent = text;
+    message.dataset.error = String(error);
+  }
+
+  function validate(input, valid) {
+    if (valid) input.removeAttribute('aria-invalid');
+    else input.setAttribute('aria-invalid','true');
+  }
+
+  function guardedCopy({source,connected,scope,control,write,fallback,report,success='Copiado.'}){
+ let pending=false;
+ return async function(){
+  const value=source();
+  if(!value||!connected())return;
+  if(pending){report('A cópia anterior ainda está pendente. Aguarde a resposta do navegador.');return;}
+  pending=true;
+  const owner=scope(),button=control(),events=['input','change','submit','click','focusin'];
+  let stale=false,installed=[];
+  const invalidate=event=>{
+   if(event.type==='click'&&button?.contains(event.target))return;
+   if(event.type==='focusin'&&button?.contains(event.target))return;
+   stale=true;
+  };
+  const current=()=>!stale&&connected()&&source()===value;
+  try{
+   for(const event of events){owner?.addEventListener(event,invalidate,true);installed.push(event);}
+   await write(value);
+   if(current())report(success);
+  }catch{
+   if(current()){
+    try{fallback(value);report('Resultado selecionado. Use a opção copiar do navegador.');}
+    catch{report('Não foi possível copiar automaticamente. Selecione o resultado e copie manualmente.');}
+   }
+  }finally{
+   for(const event of installed)owner?.removeEventListener(event,invalidate,true);
+   pending=false;
+  }
+ };
+}
+  function copyAction(label, source, fallback, message) {
+    const copy=button('button-outline',label,guardedCopy({
+      source,connected:()=>message.isConnected,scope:()=>document,control:()=>copy,
+      write:value=>navigator.clipboard.writeText(value),fallback,report:text=>say(message,text)
+    }));
+    return copy;
+  }
+
+  function manualCopy(label) {
+    const result = field(label,'textarea',{readonly:'',rows:2});
+    function clear() {result.input.value = '';result.wrapper.hidden = true;}
+    function select(value) {
+      result.input.value = value;
+      result.wrapper.hidden = false;
+      result.input.focus();
+      result.input.select();
+    }
+    clear();
+    return {element:result.wrapper,clear,select};
+  }
+
+  function whatsAppTool(target) {
+    const form = node('form','tool-form');
+    const phone = field('Telefone com DDD','input',{id:'wa-phone',type:'tel',maxlength:25,placeholder:'(11) 91234-5678',autocomplete:'off'});
+    const body = field('Mensagem opcional','textarea',{id:'wa-message',maxlength:500,rows:3,placeholder:'Escreva a saudação inicial'});
+    const result = field('Link gerado','input',{id:'wa-result',readonly:'',type:'text'});
+    const message = status();
+    const actions = node('div','tool-actions');
+    const copy = copyAction('Copiar link',() => result.input.value,() => {result.input.focus();result.input.select();},message);
+    function reset() {
+      result.input.value = '';
+      result.wrapper.hidden = copy.hidden = true;
+      validate(phone.input,true);
+      say(message,'');
+    }
+    const clear = button('button-outline','Limpar',() => {form.reset();reset();phone.input.focus();});
+    actions.append(button('button-green','Gerar link'),clear,copy);
+    form.append(phone.wrapper,body.wrapper,actions,result.wrapper,message);
+    form.addEventListener('input',reset);
+    form.addEventListener('submit',event => {
+      event.preventDefault();
+      reset();
+      const raw = phone.input.value.trim();
+      let digits = raw.replace(/\D/g,'');
+      if (/^55\d{10,11}$/.test(digits)) digits = digits.slice(2);
+      if (!/^[+0-9\s().-]+$/.test(raw) || !/^[1-9]\d{9,10}$/.test(digits)) {
+        validate(phone.input,false);
+        say(message,'Informe um telefone brasileiro com DDD, com 10 ou 11 dígitos.',true);
+        phone.input.focus();
+        return;
+      }
+      const text = body.input.value.trim();
+      result.input.value = 'https://wa.me/55' + digits + (text ? '?text=' + encodeURIComponent(text) : '');
+      result.wrapper.hidden = copy.hidden = false;
+      say(message,'Link pronto para copiar.');
+    });
+    reset();
+    target.append(form);
+  }
+
+  function wordTool(target) {
+    const box = node('div','tool-form');
+    const text = field('Seu texto','textarea',{id:'count-text',maxlength:12000,placeholder:'Cole ou digite aqui',rows:6});
+    const report = node('div','tool-result word-metrics');
+    report.setAttribute('aria-label','Contagem atual');
+    const labels = ['Palavras','Caracteres','Linhas'];
+    const counters = labels.map((label,index) => {
+      const column = node('span','',label);
+      const value = node('b','', '0');
+      value.id = 'count-' + index;
+      column.prepend(value);
+      report.append(column);
+      return value;
+    });
+    const words = new Intl.Segmenter('pt-BR',{granularity:'word'});
+    const letters = new Intl.Segmenter('pt-BR',{granularity:'grapheme'});
+    const message = status();
+    const readable = node('p','sr-only');
+    readable.setAttribute('aria-live','polite');
+    const manual = manualCopy('Contagem para copiar');
+    const summary = () => text.input.value ? counters.map((span,index) => `${labels[index]}: ${span.textContent}`).join(' · ') : '';
+    const actions = node('div','tool-actions');
+    const copy = copyAction('Copiar contagem',summary,manual.select,message);
+    function update() {
+      const value = text.input.value;
+      const counts = [[...words.segment(value)].filter(part => part.isWordLike).length,
+        [...letters.segment(value)].length,value ? value.split('\n').length : 0];
+      counts.forEach((count,index) => {counters[index].textContent = String(count);});
+      copy.disabled = !value;
+      readable.textContent = summary();
+      say(message,'');
+      manual.clear();
+    }
+    const clear = button('button-outline','Limpar',() => {text.input.value = '';update();text.input.focus();});
+    text.input.addEventListener('input',update);
+    actions.append(copy,clear);
+    box.append(text.wrapper,report,readable,actions,manual.element,message);
+    update();
+    target.append(box);
+  }
+
+  function parseDecimal(input) {
+    const match = input.trim().match(/^([+-]?)(\d{1,7})(?:[.,](\d{1,5}))?$/);
+    if (!match) return null;
+    const [,sign,whole,fraction = ''] = match;
+    return (sign === '-' ? -1n : 1n) * BigInt(whole + fraction.padEnd(5,'0'));
+  }
+
+  function formatPercentOf(rate, amount) {
+    // Inputs have five decimal places each. Dividing by 100 gives twelve.
+    const product = rate * amount;
+    const absolute = product < 0n ? -product : product;
+    const digits = absolute.toString().padStart(13,'0');
+    const whole = digits.slice(0,-12).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+    const fraction = digits.slice(-12).replace(/0+$/,'');
+    return (product < 0n ? '−' : '') + whole + (fraction ? ',' + fraction : '');
+  }
+
+  function percentTool(target) {
+    const form = node('form','tool-form');
+    const percentage = field('Porcentagem (%)','input',{id:'percent-rate',inputmode:'decimal',maxlength:15,placeholder:'15,5'});
+    const base = field('Valor base','input',{id:'percent-base',inputmode:'decimal',maxlength:15,placeholder:'200'});
+    const fields = node('div','tool-fields');
+    fields.append(percentage.wrapper,base.wrapper);
+    const result = node('output','tool-result');
+    result.id = 'percent-result';
+    result.setAttribute('for','percent-rate percent-base');
+    const message = status();
+    const manual = manualCopy('Resultado para copiar');
+    const actions = node('div','tool-actions');
+    const copy = copyAction('Copiar resultado',() => result.hidden ? '' : result.textContent,manual.select,message);
+    function reset() {
+      result.hidden = copy.hidden = true;
+      result.textContent = '';
+      say(message,'');
+      manual.clear();
+      validate(percentage.input,true);
+      validate(base.input,true);
+    }
+    actions.append(button('button-green','Calcular'),button('button-outline','Limpar',() => {form.reset();reset();percentage.input.focus();}),copy);
+    form.append(fields,actions,result,manual.element,message);
+    form.addEventListener('input',reset);
+    form.addEventListener('submit',event => {
+      event.preventDefault();
+      reset();
+      const rate = parseDecimal(percentage.input.value);
+      const amount = parseDecimal(base.input.value);
+      if (rate === null || amount === null) {
+        validate(percentage.input,rate !== null);
+        validate(base.input,amount !== null);
+        say(message,'Use números sem separador de milhar, com vírgula ou ponto para decimais.',true);
+        (rate === null ? percentage : base).input.focus();
+        return;
+      }
+      result.textContent = formatPercentOf(rate,amount);
+      result.hidden = copy.hidden = false;
+    });
+    reset();
+    target.append(form);
+  }
+
+  const tools = new Map([['whatsapp',whatsAppTool],['words',wordTool],['percent',percentTool]]);
+  window.TAMAO_TOOL_WORKSPACE = Object.freeze({
+    mount(kind, target) {
+      const render = tools.get(kind) ?? [window.TAMAO_COLLECTION_UTILITIES,window.TAMAO_COLLECTION_IMAGES,window.TAMAO_COLLECTION_DOCUMENTS]
+        .find(collection => collection && Object.hasOwn(collection,kind))?.[kind];
+      if (!render) throw new Error('Unsupported Studio tool');
+      target.replaceChildren();
+      render(target);
+    }
+  });
+})();
+</script>
+  <script>(() => {
+function mountStudioExample(setup, doc, workspace, EventClass) {
+  const target = doc.getElementById('tool-workspace');
+  const trigger = doc.getElementById('load-example');
+  if (!target) return;
+  const message = doc.createElement('p');
+  message.className = 'tool-message';
+  message.setAttribute('role','status');
+  message.setAttribute('aria-live','polite');
+  if (trigger) trigger.after(message);
+  function report(text) { message.textContent = text; }
+  try {
+    if (!workspace || typeof workspace.mount !== 'function') throw new Error('Workspace unavailable');
+    workspace.mount(setup.tool,target);
+  } catch {
+    target.replaceChildren();
+    if (!trigger) target.append(message);
+    else trigger.disabled = true;
+    report('Não foi possível abrir a ferramenta. Recarregue esta página para tentar novamente.');
+    return;
+  }
+  if (!trigger) return;
+  const internalExample = setup.exampleAction && doc.getElementById(setup.exampleAction);
+  if (setup.exampleAction) {
+    if (!internalExample || typeof internalExample.click !== 'function') {
+      trigger.disabled = true;
+      report('O exemplo não está disponível. Você ainda pode usar a ferramenta manualmente.');
+      return;
+    }
+    if (!internalExample.hidden) trigger.hidden = true;
+  }
+  trigger.addEventListener('click',() => {
+    report('');
+    if (setup.exampleAction) {
+      if (internalExample.disabled || !target.contains(internalExample)) {
+        report('O exemplo não está disponível neste momento. Use os campos da ferramenta.');
+        return;
+      }
+      internalExample.click();
+      return;
+    }
+    const fields = Object.entries(setup.example ?? {}).map(([id,value])=>({field:doc.getElementById(id),value}));
+    if (!fields.length || fields.some(({field,value})=>!field || !target.contains(field) || !['INPUT','SELECT','TEXTAREA'].includes(field.tagName) || field.disabled || field.readOnly || field.type==='file' || (field.tagName==='SELECT' && !Array.from(field.options).some(option=>option.value===value)))) {
+      report('Não foi possível preencher o exemplo. Nenhum campo foi alterado; use a ferramenta manualmente.');
+      return;
+    }
+    for (const {field,value} of fields) {
+      field.value = value;
+      field.dispatchEvent(new EventClass('input',{bubbles:true}));
+    }
+    fields[0].field.focus();
+  });
+}
+  const setup = {"tool":"energy","example":{"energy-watts":"1500","energy-hours":"2","energy-days":"30","energy-tariff":"0,95"}};
+  mountStudioExample(setup,document,window.TAMAO_TOOL_WORKSPACE,Event);
+})();</script>
+</body>
+</html>

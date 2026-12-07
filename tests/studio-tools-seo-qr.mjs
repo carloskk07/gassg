@@ -5,12 +5,13 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {validateDocument,renderDocument,safeLink,MAX_BLOCKS} from '../scripts/studio-document-v1.mjs';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
+import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-'));
 try{
  const urls=writeStudioToolPages(root,{origin:'https://tamao.com.br',indexing:true});
- assert.deepEqual(urls,['https://tamao.com.br/ferramentas/','https://tamao.com.br/ferramentas/gerar-qr-code/','https://tamao.com.br/ferramentas/criar-cartao-digital/','https://tamao.com.br/ferramentas/criar-pagina/']);
- assert.equal(new Set(STUDIO_TOOL_SLUGS).size,4);
+ assert.deepEqual(urls,['https://tamao.com.br/ferramentas/','https://tamao.com.br/ferramentas/gerar-qr-code/','https://tamao.com.br/ferramentas/criar-cartao-digital/','https://tamao.com.br/ferramentas/criar-pagina/',...EXPANDED_SLUGS.map(s=>'https://tamao.com.br/'+s+'/')]);
+ assert.equal(new Set(STUDIO_TOOL_SLUGS).size,34);
  for(const slug of STUDIO_TOOL_SLUGS){
   const html=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
   assert.match(html,/<html lang="pt-BR">/);
@@ -22,6 +23,14 @@ try{
  const hub=fs.readFileSync(path.join(root,'ferramentas/index.html'),'utf8');
  assert.ok(hub.includes('href="/ferramentas/gerar-qr-code/"'));
  assert.ok(hub.includes('href="/ferramentas/criar-cartao-digital/"'));
+ for(const slug of EXPANDED_SLUGS){
+  assert.ok(hub.includes('href="/'+slug+'/""'.slice(0,-1)));
+  const html=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
+  assert.doesNotMatch(html,/<script>/i);
+  assert.match(html,/script-src 'self'/);
+  assert.match(html,/connect-src 'none'/);
+  for(const m of html.matchAll(/<script src="\/([^"]+)"><\/script>/g))new vm.Script(fs.readFileSync(path.join(root,m[1]),'utf8'));
+ }
  const card=fs.readFileSync(path.join(root,'ferramentas/criar-cartao-digital/index.html'),'utf8');
  assert.ok(card.includes('id="card-canvas"')&&card.includes('src="/ferramentas/card.js"'));
  const cardRuntime=fs.readFileSync(path.join(root,'ferramentas/card.js'),'utf8');

@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {EXPANDED_SLUGS,expandedCatalogHtml,writeExpandedFreePages} from './build-studio-expanded-free-pages.mjs';
 import {CARD_SLUG,CARD_PAGE,CARD_CSS,CARD_JS} from './studio-card-tool.mjs';
 import {COMPOSER_SLUG,COMPOSER_PAGE,COMPOSER_CSS,COMPOSER_JS} from './studio-page-composer.mjs';
 
-export const STUDIO_TOOL_SLUGS=Object.freeze(['ferramentas','ferramentas/gerar-qr-code',CARD_SLUG,COMPOSER_SLUG]);
+export const STUDIO_TOOL_SLUGS=Object.freeze(['ferramentas','ferramentas/gerar-qr-code',CARD_SLUG,COMPOSER_SLUG,...EXPANDED_SLUGS]);
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CSS=`
 :root{color-scheme:light;--ink:#102d26;--muted:#526963;--green:#146c51;--border:#dce7e2;--paper:#f6f9f7}
@@ -56,8 +57,9 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  for(const p of pages){
   const dest=path.join(target,p.slug);fs.mkdirSync(dest,{recursive:true});
   const canonical=base+'/'+p.slug+'/';
-  const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#146c51"><title>'+escape(p.title)+'</title><meta name="description" content="'+escape(p.desc)+'"><meta name="robots" content="'+(indexing?'index,follow':'noindex,nofollow,noarchive,nosnippet')+'"><link rel="canonical" href="'+escape(canonical)+'"><meta property="og:type" content="website"><meta property="og:title" content="'+escape(p.title)+'"><meta property="og:description" content="'+escape(p.desc)+'"><meta property="og:url" content="'+escape(canonical)+'"><link rel="stylesheet" href="/ferramentas/studio.css"></head><body><header><nav aria-label="Navegação principal"><a class="brand" href="/">TAMÃO</a><a href="/ferramentas/">Ferramentas gratuitas</a></nav></header><main><p class="crumb"><a href="/">Início</a> / <a href="/ferramentas/">Ferramentas</a>'+(p.script?' / QR Code':p.card?' / Cartão digital':p.composer?' / Criador de página':'')+'</p>'+p.body+'</main><footer><a href="/">Conheça o TAMÃO</a> · <a href="/ferramentas/">Todas as ferramentas</a><p>Crie com liberdade. Compartilhe com confiança.</p></footer>'+(p.script?'<script src="/js/qr-generator.js" defer></script><script src="/ferramentas/qr.js" defer></script>':p.card?'<script src="/ferramentas/card.js" defer></script>':p.composer?'<script type="module" src="/ferramentas/composer.js"></script>':'')+'</body></html>';
+  const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#146c51"><title>'+escape(p.title)+'</title><meta name="description" content="'+escape(p.desc)+'"><meta name="robots" content="'+(indexing?'index,follow':'noindex,nofollow,noarchive,nosnippet')+'"><link rel="canonical" href="'+escape(canonical)+'"><meta property="og:type" content="website"><meta property="og:title" content="'+escape(p.title)+'"><meta property="og:description" content="'+escape(p.desc)+'"><meta property="og:url" content="'+escape(canonical)+'"><link rel="stylesheet" href="/ferramentas/studio.css"></head><body><header><nav aria-label="Navegação principal"><a class="brand" href="/">TAMÃO</a><a href="/ferramentas/">Ferramentas gratuitas</a></nav></header><main><p class="crumb"><a href="/">Início</a> / <a href="/ferramentas/">Ferramentas</a>'+(p.script?' / QR Code':p.card?' / Cartão digital':p.composer?' / Criador de página':'')+'</p>'+p.body+(p.slug==='ferramentas'?expandedCatalogHtml():'')+'</main><footer><a href="/">Conheça o TAMÃO</a> · <a href="/ferramentas/">Todas as ferramentas</a><p>Crie com liberdade. Compartilhe com confiança.</p></footer>'+(p.script?'<script src="/js/qr-generator.js" defer></script><script src="/ferramentas/qr.js" defer></script>':p.card?'<script src="/ferramentas/card.js" defer></script>':p.composer?'<script type="module" src="/ferramentas/composer.js"></script>':'')+'</body></html>';
   fs.writeFileSync(path.join(dest,'index.html'),html,'utf8');
  }
+ writeExpandedFreePages(target,{origin:base,indexing});
  return STUDIO_TOOL_SLUGS.map(slug=>base+'/'+slug+'/');
 }
