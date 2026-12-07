@@ -17,14 +17,14 @@ try{
   assert.match(html,/<html lang="pt-BR">/);
   assert.match(html,/<meta name="robots" content="index,follow">/);
   assert.ok(html.includes('<link rel="canonical" href="https://tamao.com.br/'+slug+'/">'));
-  assert.equal((html.match(/<h1>/g)||[]).length,1);
+  assert.equal((html.match(/<h1(?:\s[^>]*)?>/g)||[]).length,1);
   assert.doesNotMatch(html,/<script[^>]*src="https?:/);
  }
  const hub=fs.readFileSync(path.join(root,'ferramentas/index.html'),'utf8');
  assert.ok(hub.includes('href="/ferramentas/gerar-qr-code/"'));
  assert.ok(hub.includes('href="/ferramentas/criar-cartao-digital/"'));
  for(const slug of EXPANDED_SLUGS){
-  assert.ok(hub.includes('href="/'+slug+'/""'.slice(0,-1)));
+  assert.ok(hub.includes('href="/'+slug+'/"'));
   const html=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
   assert.doesNotMatch(html,/<script>/i);
   assert.match(html,/script-src 'self'/);
