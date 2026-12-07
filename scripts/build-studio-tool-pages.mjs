@@ -15,7 +15,7 @@ const JS=`(() => {
 const input=document.getElementById('qr-input'), generate=document.getElementById('qr-generate'),clear=document.getElementById('qr-clear'),download=document.getElementById('qr-download'), canvas=document.getElementById('qr-canvas'), status=document.getElementById('qr-status'), placeholder=document.getElementById('qr-placeholder');
 function message(text,error=false){status.textContent=text;status.dataset.error=String(error);}
 let generation=0,pendingDownload=null;
-function reset(){generation++;pendingDownload=null;canvas.hidden=true;download.disabled=true;placeholder.hidden=false;}
+function reset(){generation++;if(pendingDownload)clearTimeout(pendingDownload.timer);pendingDownload=null;canvas.hidden=true;download.disabled=true;placeholder.hidden=false;}
 function make(){
  reset();
  const value=input.value;
@@ -40,9 +40,10 @@ download.addEventListener('click',()=>{
  const current=()=>pendingDownload===attempt&&generation===attempt.generation;
  const finish=(error=false)=>{
   if(!current())return;
-  pendingDownload=null;download.disabled=false;
+  clearTimeout(attempt.timer);pendingDownload=null;download.disabled=false;
   message(error?'Não foi possível salvar a imagem. Tente novamente.':'Imagem pronta para salvar.',error);
  };
+ attempt.timer=setTimeout(()=>finish(true),15000);
  try{
   canvas.toBlob(blob=>{
    if(!current())return;
