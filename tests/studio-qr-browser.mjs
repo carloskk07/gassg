@@ -166,6 +166,17 @@ try{
   }
  }
  console.log('STUDIO_EXPANDED_CHROME_MOUNT_OK: 31 tools x 2 widths, local examples and canonical policy');
+ // Exercise valid generation, PNG preview and invalidation in the real browser.
+ await navigate(origin+'/ferramentas/gerar-codigo-de-barras/');
+ await until(()=>evaluate("Boolean(document.getElementById('ean-form'))"),'EAN form unavailable');
+ await evaluate("document.getElementById('load-example').click();document.getElementById('ean-form').requestSubmit()");
+ assert.equal(await evaluate("document.getElementById('ean-status').textContent"),'EAN-13: 4006381333931');
+ assert.equal(await evaluate("!document.getElementById('ean-preview').hidden&&!document.getElementById('ean-download').disabled"),true);
+ assert.equal(await evaluate("document.getElementById('ean-preview').toDataURL('image/png').startsWith('data:image/png;base64,iVBORw0KGgo')"),true);
+ await evaluate("(()=>{const i=document.getElementById('ean-input');i.value='4006381333932';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate("document.getElementById('ean-preview').hidden&&document.getElementById('ean-download').disabled"),true);
+ await evaluate("document.getElementById('ean-form').requestSubmit()");
+ assert.equal(await evaluate("document.getElementById('ean-status').textContent.includes('Dígito verificador inválido')"),true);
  const documents=['criar-curriculo','gerar-orcamento','gerar-recibo','criar-proposta-comercial','criar-carta-apresentacao'];
  let pdfCount=0;
  for(const slug of documents){
