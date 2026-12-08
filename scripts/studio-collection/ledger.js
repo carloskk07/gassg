@@ -25,6 +25,11 @@ const specs={
 };
 const schema=specs[id],slug=document.body.dataset.studioSlug,key='tamao.studio.'+slug+'.v1';
 let rows=[],editing=null,revision=0,saved=false;const nodes={};
+if(id===61){
+  const native=el('p','Para receber reservas de clientes pela sua página profissional, acesse a ');
+  native.append(el('a','Agenda TAMÃO',{href:'/agenda/'}),document.createTextNode('. Os compromissos deste organizador são guardados separadamente.'));
+  controls.append(native);
+}
 const {fields,f,submit}=form(addRow,'Adicionar registro');
 for(const [name,label,type] of schema){
   const numeric=type==='integer'||type==='natural';

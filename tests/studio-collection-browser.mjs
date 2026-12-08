@@ -68,13 +68,14 @@ async function exerciseTool() {
     check(out.querySelector('article')&&out.textContent.includes('Editar'),'registro editável');
     if(id===64)check(out.textContent.includes('50,00'),'quantidade vezes preço');
     if(id===63)check(out.textContent.includes('4 un.'),'saldo do estoque');
+    if(id===61)check(root.querySelector('a[href="/agenda/"]'),'rota oficial de reservas');
     if(id===79||id===50)check(out.querySelectorAll('td b').length===29,'grade mensal');
     if(id===80)check(out.textContent.includes('50%'),'percentual da meta');
   }
   if(id>=81&&id<=90&&![87,89].includes(id)){const v=out.querySelector('textarea')?.value;check(v?.length>=12,'texto editável');if(id===82)check(v.includes('Com certeza'),'correção e explicação');}
   if(id===87)check(out.textContent.includes('Buenos días'),'tradução ES');
   if(id===89)check(out.querySelector('canvas').width===1080,'ilustração gerada');
-  if(id>=99)check(out.querySelector('a').getAttribute('href')==='/#refer','painel oficial da Rede');
+  if(id>=99)check(out.querySelector('a').getAttribute('href')==='/#refer'&&document.querySelector('.ts-trust').innerText.includes('Conta para dados pessoais'),'painel oficial e acesso da Rede');
 }
 export async function testCollection({origin,navigate,evaluate,viewport}){
   for(const width of [360,1280]){
