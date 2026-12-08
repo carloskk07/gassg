@@ -66,6 +66,8 @@ try{
  assert.equal((hub.match(/class="ts-card"/g)||[]).length,100);
  assert.equal((hub.match(/class="ts-journey"/g)||[]).length,12);
  assert.equal((hub.match(/data-journey-step="/g)||[]).length,36);
+ assert.equal((hub.match(/src="\/ferramentas\/journey-progress\.js"/g)||[]).length,1);
+ new vm.Script(fs.readFileSync(path.join(root,'ferramentas/journey-progress.js'),'utf8'));
  assert.equal((hub.match(/href="#ts-journeys-title"/g)||[]).length,1);
  assert.equal((hub.match(/id="ts-journeys-title"/g)||[]).length,1);
  assert.ok(hub.indexOf('href="#ts-journeys-title"')<hub.indexOf('class="ts-card"'));
