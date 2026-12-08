@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
 
 const HUB='ferramentas';
@@ -58,7 +59,16 @@ try{
    }else{
     assert.ok(robots.includes('noindex')&&!robots.includes('index'),route+': preview robots');
    }
-   if(route===HUB)checkCatalog(html,routes);
+   if(route===HUB){
+    checkCatalog(html,routes);
+    assert.equal((html.match(/id="ts-personal"[^>]*\bhidden>/g)||[]).length,1,mode+': voluntary panel');
+    assert.equal((html.match(/src="\/ferramentas\/personal\.js"/g)||[]).length,1,mode+': local personalization script');
+    const runtime=fs.readFileSync(path.join(dest,'ferramentas','personal.js'),'utf8');
+    new vm.Script(runtime);
+    assert.doesNotMatch(runtime,/\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource)\b/,mode+': no network telemetry');
+   }else{
+    assert.doesNotMatch(html,/id="ts-personal"|src="\/ferramentas\/personal\.js"/,route+': personalization confined to catalog');
+   }
   }
   unique(titles,mode+': duplicate titles');
   unique(descriptions,mode+': duplicate descriptions');
