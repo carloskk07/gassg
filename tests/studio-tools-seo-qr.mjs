@@ -69,6 +69,13 @@ try{
  assert.equal((hub.match(/class="ts-card"/g)||[]).length,100);
  assert.equal((hub.match(/class="ts-journey"/g)||[]).length,12);
  assert.equal((hub.match(/data-journey-step="/g)||[]).length,36);
+ assert.equal((hub.match(/data-mission="/g)||[]).length,8);
+ assert.equal((hub.match(/src="\/ferramentas\/mission-search\.js"/g)||[]).length,1);
+ new vm.Script(fs.readFileSync(path.join(root,'ferramentas/mission-search.js'),'utf8'));
+ const missionMarkup=hub.match(/<div class="ts-mission-grid">[\s\S]*?<\/div><\/section>/)[0];
+ const missionLinks=[...missionMarkup.matchAll(/href="\/(ferramentas\/[a-z0-9-]+)\/"/g)];
+ assert.equal(missionLinks.length,31);
+ assert.ok(missionLinks.every(m=>STUDIO_TOOL_SLUGS.includes(m[1])));
  assert.equal((hub.match(/src="\/ferramentas\/journey-progress\.js"/g)||[]).length,1);
  new vm.Script(fs.readFileSync(path.join(root,'ferramentas/journey-progress.js'),'utf8'));
  assert.equal((hub.match(/href="#ts-journeys-title"/g)||[]).length,1);

@@ -624,9 +624,17 @@ const unitContribution=qty?roundMoney(contribution/qty):0;
 const marginPct=gross>0?Math.round((contribution/gross)*1000)/10:0;
 return {gross,chamaFee,productCosts,deliveryCosts,paymentCosts,taxes,knownCosts,contribution,unitContribution,marginPct};
 }
+// Preserve only numeric simulation inputs during a redraw of the current page.
+// Navigating away removes these DOM fields; nothing is stored in the account.
+function readReferralSimulator(){
+const clientsInput=globalThis.document?.querySelector?.('#ref-sim-clients');
+const ticketInput=globalThis.document?.querySelector?.('#ref-sim-ticket');
+const clients=Math.min(500,Math.max(1,Math.trunc(Number(clientsInput?clientsInput.value:10)||1)));
+const ticket=Math.min(100000,Math.max(1,Number(ticketInput?ticketInput.value:120)||1));
+return {clients,ticket};
+}
 function updateReferralSimulator(){
-const clients=Math.min(500,Math.max(1,Math.trunc(Number(document.querySelector('#ref-sim-clients')?.value)||1)));
-const ticket=Math.min(100000,Math.max(1,Number(document.querySelector('#ref-sim-ticket')?.value)||1));
+const {clients,ticket}=readReferralSimulator();
 const total=referralExample(ticket,clients);
 const out=document.querySelector('#ref-sim-total');
 if(out)out.textContent=BRL.format(total);
@@ -722,6 +730,7 @@ if(hasReferral)setTimeout(renderReferralQr,0);
 if(globalThis.liveReady?.())setTimeout(tamaoNetworkVisitFromUi,0);
 
 const referralRateLabel=policyPercent(referralPilotRate());
+const simulation=readReferralSimulator();
 return shell(`<section class="page">
 <button class="back" onclick="go('earn')">← Ganhar ou vender</button>
 <span class="eyebrow">CONVIDE ALGUÉM PARA CONHECER</span>
@@ -745,10 +754,10 @@ ${tamaoNetworkFeePackagePanel()}
 <section class="section"><div class="section-head"><div><span class="section-kicker">FAÇA UMA SIMULAÇÃO</span><h2>Veja como funciona a comissão de ${referralRateLabel}.</h2><p>Simule benefícios por compras válidas, incluindo recompras de um mesmo cliente.</p></div></div>
 <div class="calculator-card">
 <div class="calculator-inputs">
-<div class="input-wrap"><label for="ref-sim-clients">Compras elegíveis dos clientes indicados</label><input id="ref-sim-clients" class="input" type="number" inputmode="numeric" min="1" max="500" value="10" oninput="updateReferralSimulator()" list="rqn"><datalist id="rqn"><option value="5"><option value="10"><option value="50"></datalist></div>
-<div class="input-wrap"><label for="ref-sim-ticket">Valor médio por compra elegível (R$)</label><input id="ref-sim-ticket" class="input" type="number" inputmode="decimal" min="1" step="0.01" value="120" oninput="updateReferralSimulator()"></div>
+<div class="input-wrap"><label for="ref-sim-clients">Compras elegíveis dos clientes indicados</label><input id="ref-sim-clients" class="input" type="number" inputmode="numeric" min="1" max="500" value="${simulation.clients}" oninput="updateReferralSimulator()" list="rqn"><datalist id="rqn"><option value="5"><option value="10"><option value="50"></datalist></div>
+<div class="input-wrap"><label for="ref-sim-ticket">Valor médio por compra elegível (R$)</label><input id="ref-sim-ticket" class="input" type="number" inputmode="decimal" min="1" step="0.01" value="${simulation.ticket}" oninput="updateReferralSimulator()"></div>
 </div>
-<div class="calculator-result"><small>Resultado da simulação</small><strong id="ref-sim-total">${BRL.format(referralExample(120,10))}</strong><span id="ref-sim-detail">10 compras elegíveis × ${BRL.format(120)} × ${referralRateLabel}</span></div>
+<div class="calculator-result"><small>Resultado da simulação</small><strong id="ref-sim-total">${BRL.format(referralExample(simulation.ticket,simulation.clients))}</strong><span id="ref-sim-detail">${simulation.clients} ${simulation.clients===1?'compra elegível':'compras elegíveis'} × ${BRL.format(simulation.ticket)} × ${referralRateLabel}</span></div>
 </div>
 <div class="notice" style="margin-top:12px"><strong>Uma indicação qualificada faz a diferença.</strong><br>A comissão de ${referralRateLabel} pode se repetir a cada compra válida do mesmo cliente indicado, após conclusão e validação. A compra deve ter lastro financeiro elegível; cadastro e compartilhamento isolados não geram comissão.</div>
 </section>
