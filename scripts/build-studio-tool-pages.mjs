@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {studioToolIcon} from './studio-tool-icons.mjs';
+import {studioRelatedHtml,validateStudioJourneys} from './studio-tool-journeys.mjs';
 import {STUDIO_HEADER,STUDIO_FOOTER,STUDIO_TRUST,STUDIO_BRAND_CSS,STUDIO_CATALOG_JS} from './studio-brand-system.mjs';
 import {EXPANDED_SLUGS,expandedCatalogHtml,writeExpandedFreePages,STUDIO_HERO_SEARCH} from './build-studio-expanded-free-pages.mjs';
 import {CARD_SLUG,CARD_PAGE,CARD_CSS,CARD_JS} from './studio-card-tool.mjs';
@@ -49,6 +50,7 @@ const pages=[
 export function writeStudioToolPages(target,{origin='https://tamao.com.br',indexing=false}={}){
  const url=new URL(origin);
  if(url.protocol!=='https:'||url.pathname!=='/'||url.username||url.password||url.search||url.hash)throw Error('Studio: origem HTTPS inválida');
+ validateStudioJourneys(STUDIO_TOOL_SLUGS);
  const base=url.origin;
  const dir=path.join(target,'ferramentas');fs.mkdirSync(dir,{recursive:true});
  fs.writeFileSync(path.join(dir,'studio.css'),CSS+'\n'+CARD_CSS+'\n'+COMPOSER_CSS+'\n'+STUDIO_BRAND_CSS,'utf8');
@@ -61,7 +63,7 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
   const dest=path.join(target,p.slug);fs.mkdirSync(dest,{recursive:true});
   const canonical=base+'/'+p.slug+'/';
   const body=p.body.replace(/^(<p class="kicker">[\s\S]*?<\/p><h1>[\s\S]*?<\/h1><p class="lead">[\s\S]*?<\/p>)/,'<section class="ts-hero">'+(p.slug==='ferramentas'?'':'<span class="ts-primary-icon">'+studioToolIcon(p.slug)+'</span>')+'$1'+STUDIO_TRUST+(p.slug==='ferramentas'?STUDIO_HERO_SEARCH:'')+'</section>');
-  const content=p.slug==='ferramentas'?body.slice(0,body.indexOf('</section>')+10)+expandedCatalogHtml(pages):body;
+  const content=p.slug==='ferramentas'?body.slice(0,body.indexOf('</section>')+10)+expandedCatalogHtml(pages):body+studioRelatedHtml(p.slug);
   const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#146c51"><title>'+escape(p.title)+'</title><meta name="description" content="'+escape(p.desc)+'"><meta name="robots" content="'+(indexing?'index,follow':'noindex,nofollow,noarchive,nosnippet')+'"><link rel="canonical" href="'+escape(canonical)+'"><meta property="og:type" content="website"><meta property="og:title" content="'+escape(p.title)+'"><meta property="og:description" content="'+escape(p.desc)+'"><meta property="og:url" content="'+escape(canonical)+'"><link rel="stylesheet" href="/ferramentas/studio.css"></head><body>'+STUDIO_HEADER+'<main><p class="crumb"><a href="/">Início</a> / <a href="/ferramentas/">Ferramentas</a>'+(p.script?' / QR Code':p.card?' / Cartão digital':p.composer?' / Criador de página':'')+'</p>'+content+'</main>'+STUDIO_FOOTER+(p.slug==='ferramentas'?'<script src="/ferramentas/catalog.js" defer></script>':p.script?'<script src="/js/qr-generator.js" defer></script><script src="/ferramentas/qr.js" defer></script>':p.card?'<script src="/ferramentas/card.js" defer></script>':p.composer?'<script type="module" src="/ferramentas/composer.js"></script>':'')+'</body></html>';
   fs.writeFileSync(path.join(dest,'index.html'),html,'utf8');
  }
