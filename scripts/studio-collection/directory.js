@@ -1,4 +1,4 @@
-import {controls,el,field,form,message,output,resetOutput,button,toolbar,saveText,plainPage,escapeHtml as esc,safeUrl,previewHtml} from './ui.js';
+import {controls,el,field,form,message,resetOutput,plainPage,escapeHtml as esc,safeUrl,previewHtml} from './ui.js';
 const id=Number(document.body.dataset.studioId);
 const link=(label,href)=>el('a',label,{href,class:'sc-link'});
 if(id===96){
@@ -20,7 +20,11 @@ if(id===96){
  ['Entender o fundo','Consulte a explicação do fundo coletivo e a origem dos benefícios na página Ganhe.','Ver como funciona','/#earn'],
  ['Consultar os critérios','Veja os critérios oficiais de elegibilidade e as regras do fundo coletivo.','Ler regulamento','/rede-regulamento-2026-11-22.html']
  ];
- const {fields}=form(({goal})=>{const [name,hint,action,url]=options[Number(goal)];output(el('h3',name),el('p',hint),link(action,url));message('Destino oficial da Rede TAMÃO.');},'Consultar');
- field(fields,'goal','O que deseja consultar?',options.map(([name],i)=>[String(i),name]));
- controls.append(el('p','Os dados individuais são consultados na sua conta do TAMÃO.'));
+ const menu=el('nav',null,{class:'sc-directory-actions','aria-label':'Acessos oficiais da Rede TAMÃO'});
+ for(const [i,[name,hint,action,url]] of options.entries()){
+  const card=el('article',null,{class:'sc-directory-card'});
+  card.append(el('small',i===0?'Área da conta':'Consulta pública'),el('h3',name),el('p',hint),link(action,url));
+  menu.append(card);
+ }
+ controls.append(menu,el('p','Não é necessário entrar na conta para consultar as regras. Seus dados individuais ficam na área Minha Rede. A disponibilidade de benefícios depende dos critérios do programa.'));
 }

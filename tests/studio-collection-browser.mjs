@@ -17,6 +17,17 @@ async function exerciseTool() {
     const list=root.querySelectorAll('article');check(list.length===(id===91?12:3),'quantidade de materiais');
     list[0].querySelector('button').click();await wait(()=>!out.hidden,'detalhes do material');check(/Baixar (HTML|SVG|XLSX)/.test(out.innerText),'download de material');return;
   }
+  if(id===99||id===100){
+    const menu=root.querySelector('nav.sc-directory-actions');
+    check(menu?.getAttribute('aria-label')==='Acessos oficiais da Rede TAMÃO','menu de acesso direto');
+    const cards=[...menu.querySelectorAll('article')],links=[...menu.querySelectorAll('a')];
+    check(cards.length===3&&links.length===3,'três opções diretas');
+    check(links.map(a=>a.getAttribute('href')).join('|')==='/#refer|/#earn|/rede-regulamento-2026-11-22.html','destinos oficiais');
+    check(!root.querySelector('form')&&out.hidden,'sem formulário ou resultado intermediário');
+    check(cards[0].innerText.includes('Área da conta')&&cards.slice(1).every(c=>c.innerText.includes('Consulta pública')),'separação entre conta e informação pública');
+    check(document.querySelector('.ts-trust').innerText.includes('Conta para dados pessoais'),'limite de acesso explícito');
+    return;
+  }
   const f=root.querySelector('form');
   for(const node of f.querySelectorAll('input, textarea, select')){
     if(node.type==='file'||node.type==='color'||node.type==='hidden')continue;
@@ -75,7 +86,6 @@ async function exerciseTool() {
   if(id>=81&&id<=90&&![87,89].includes(id)){const v=out.querySelector('textarea')?.value;check(v?.length>=12,'texto editável');if(id===82)check(v.includes('Com certeza'),'correção e explicação');}
   if(id===87)check(out.textContent.includes('Buenos días'),'tradução ES');
   if(id===89)check(out.querySelector('canvas').width===1080,'ilustração gerada');
-  if(id>=99)check(out.querySelector('a').getAttribute('href')==='/#refer'&&document.querySelector('.ts-trust').innerText.includes('Conta para dados pessoais'),'painel oficial e acesso da Rede');
 }
 export async function testCollection({origin,navigate,evaluate,viewport}){
   for(const width of [360,1280]){
