@@ -205,6 +205,22 @@ try{
  }
  assert.equal(pdfCount,15);
  console.log('STUDIO_DOCUMENT_MODELS_PDF_OK: five tools, three visual models, 15 real Chromium PDFs; content invariant, print isolation, edit invalidation');
+ for(const width of [360,1280]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
+  await navigate(origin+'/ferramentas/calcular-preco-venda/');
+  await evaluate("(()=>{const f=document.querySelector('#ts-advanced-price form');for(const [k,v] of Object.entries({cost:'80',overhead:'10',fixedFee:'2',fee:'5',margin:'20',discount:'10'}))f.elements.namedItem(k).value=v;f.requestSubmit();})()");
+  const state=await evaluate("(()=>{const e=document.querySelector('[data-ap-result]');return {hidden:e.hidden,values:Object.fromEntries([...e.querySelectorAll('[data-ap-value]')].map(x=>[x.dataset.apValue,x.textContent])),width:innerWidth,scroll:document.documentElement.scrollWidth}})()");
+  assert.equal(state.hidden,false);
+  assert.match(state.values.list,/136,32/);
+  assert.match(state.values.sale,/122,68/);
+  assert.match(state.values.variableFee,/6,14/);
+  assert.match(state.values.profit,/24,54/);
+  assert.ok(state.scroll<=state.width+1);
+  await evaluate("(()=>{const f=document.querySelector('#ts-advanced-price form');f.elements.namedItem('margin').value='99';f.elements.namedItem('margin').dispatchEvent(new Event('input',{bubbles:true}));f.requestSubmit();})()");
+  assert.equal(await evaluate("document.querySelector('[data-ap-result]').hidden"),true);
+ }
+ console.log('STUDIO_ADVANCED_PRICE_BROWSER_OK: exact scenario, invalidation, rejection and responsive widths');
+
 
  assert.ok(requests.every(url=>url.startsWith(origin+'/')||url.startsWith('blob:'+origin+'/')||url.startsWith('data:')),JSON.stringify(requests));
  assert.ok(requests.every(url=>!url.includes(encodeURIComponent(payloads[1]))));

@@ -8,6 +8,24 @@ import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from '../scripts/build-studio-to
 import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
 import {isStudioDocument,withStudioDocumentModels} from '../scripts/studio-document-models.mjs';
 
+import {advancedPrice,parseFixed} from '../scripts/studio-advanced-price.mjs';
+assert.equal(parseFixed('80,05'),8005n);
+for(const bad of ['1.000,00','-1','1,234','Infinity',''])assert.equal(parseFixed(bad),null);
+assert.equal(advancedPrice({cost:8000n,overhead:0n,fixedFee:0n,fee:0n,margin:2000n,discount:0n}).list,10000n);
+let priceCases=0;
+for(const cost of [1n,2n,17n,100n,999n])for(const overhead of [0n,7n])for(const fee of [0n,500n,2375n,4999n])for(const margin of [0n,1000n,5000n])for(const discount of [0n,1000n,3333n]){
+ const args={cost,overhead,fixedFee:1n,fee,margin,discount},r=advancedPrice(args);
+ const qualifies=p=>(p-cost-overhead-1n-(p*fee+9999n)/10000n)*10000n>=p*margin;
+ let expected=1n;while(!qualifies(expected))expected++;
+ assert.equal(r.sale,expected);
+ assert.equal(r.list*(10000n-discount)/10000n,r.sale);
+ assert.ok((r.list-1n)*(10000n-discount)/10000n<r.sale);
+ assert.equal(r.sale,r.cost+r.overhead+r.fixedFee+r.variableFee+r.profit);
+ priceCases++;
+}
+assert.equal(priceCases,360);
+assert.equal(advancedPrice({cost:100n,overhead:0n,fixedFee:0n,fee:5000n,margin:5000n,discount:0n}).error,'invalid');
+console.log('STUDIO_ADVANCED_PRICE_EXACT_OK: '+priceCases+' exhaustive oracle cases');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-'));
 try{
  const urls=writeStudioToolPages(root,{origin:'https://tamao.com.br',indexing:true});
@@ -31,6 +49,8 @@ try{
   assert.equal((html.match(/<h1(?:\s[^>]*)?>/g)||[]).length,1);
   assert.doesNotMatch(html,/<script[^>]*src="https?:/);
  }
+ const advanced=fs.readFileSync(path.join(root,'ferramentas/calcular-preco-venda/index.html'),'utf8');
+ assert.ok(advanced.includes('id="ts-advanced-price"')&&advanced.includes('src="/ferramentas/calcular-preco-venda/advanced-price.js"'));
  const hub=fs.readFileSync(path.join(root,'ferramentas/index.html'),'utf8');
  assert.ok(hub.includes('href="/ferramentas/gerar-qr-code/"'));
  assert.ok(hub.includes('href="/ferramentas/criar-cartao-digital/"'));
