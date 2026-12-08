@@ -166,6 +166,46 @@ try{
   }
  }
  console.log('STUDIO_EXPANDED_CHROME_MOUNT_OK: 30 tools x 2 widths, local examples and canonical policy');
+ const documents=['criar-curriculo','gerar-orcamento','gerar-recibo','criar-proposta-comercial','criar-carta-apresentacao'];
+ let pdfCount=0;
+ for(const slug of documents){
+  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:950,deviceScaleFactor:1,mobile:false});
+  await navigate(origin+'/ferramentas/'+slug+'/');
+  await until(()=>evaluate("Boolean(document.getElementById('ts-document-model'))"),'Document model unavailable '+slug);
+  await evaluate("document.getElementById('load-example').click()");
+  await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
+  assert.equal(await evaluate("document.querySelector('.print-sheet').hidden"),false,slug+' document generation');
+  const original=await evaluate("document.querySelector('.print-sheet').textContent");
+  assert.ok(original.length>30,slug+' content');
+  const colors=[];
+  for(const model of ['classic','forest','navy']){
+   await evaluate("(()=>{const s=document.getElementById('ts-document-model');s.value="+JSON.stringify(model)+";s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+   const state=await evaluate("(()=>{const s=document.querySelector('.print-sheet');return {hidden:s.hidden,model:s.dataset.documentModel,text:s.textContent,accent:getComputedStyle(s).borderTopColor}})()");
+   assert.equal(state.hidden,false,slug);
+   assert.equal(state.model,model,slug);
+   assert.equal(state.text,original,slug+' document content must not change');
+   colors.push(state.accent);
+   await send('Emulation.setEmulatedMedia',{media:'print'});
+   assert.equal(await evaluate("getComputedStyle(document.querySelector('.ts-document-style')).display"),'none');
+   assert.equal(await evaluate("getComputedStyle(document.querySelector('.ts-next')).display"),'none');
+   assert.notEqual(await evaluate("getComputedStyle(document.querySelector('.print-sheet')).display"),'none');
+   const result=await send('Page.printToPDF',{preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
+   const pdf=Buffer.from(result.data,'base64');
+   assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+   assert.ok(pdf.length>1000,slug+' empty PDF');
+   fs.writeFileSync(path.join(out,'studio-document-'+slug+'-'+model+'.pdf'),pdf);
+   pdfCount++;
+   await send('Emulation.setEmulatedMedia',{media:'screen'});
+  }
+  assert.equal(new Set(colors).size,3,slug+' model colors');
+  await send('Emulation.setDeviceMetricsOverride',{width:360,height:950,deviceScaleFactor:1,mobile:true});
+  assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),slug+' document overflow');
+  await evaluate("(()=>{const i=document.querySelector('#tool-workspace form input');i.value+=' editado';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
+  assert.equal(await evaluate("document.querySelector('.print-sheet').hidden"),true,slug+' stale preview');
+ }
+ assert.equal(pdfCount,15);
+ console.log('STUDIO_DOCUMENT_MODELS_PDF_OK: five tools, three visual models, 15 real Chromium PDFs; content invariant, print isolation, edit invalidation');
+
  assert.ok(requests.every(url=>url.startsWith(origin+'/')||url.startsWith('blob:'+origin+'/')||url.startsWith('data:')),JSON.stringify(requests));
  assert.ok(requests.every(url=>!url.includes(encodeURIComponent(payloads[1]))));
  console.log('STUDIO_REAL_CHROME_QR_PNG_OK: 320/390/1280; actual downloads independently decoded; exact UTF-8; no external requests');

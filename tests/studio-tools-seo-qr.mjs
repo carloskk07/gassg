@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import {validateDocument,renderDocument,safeLink,MAX_BLOCKS} from '../scripts/studio-document-v1.mjs';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
 import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
+import {isStudioDocument,withStudioDocumentModels} from '../scripts/studio-document-models.mjs';
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-'));
 try{
@@ -40,7 +41,10 @@ try{
   assert.doesNotMatch(html,/Revisão privada|id="premium-title"/);
   assert.match(html,/script-src 'self'/);
   assert.match(html,/connect-src 'none'/);
-  for(const m of html.matchAll(/<script src="\/([^"]+)"><\/script>/g))new vm.Script(fs.readFileSync(path.join(root,m[1]),'utf8'));
+  const scripts=[...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map(m=>fs.readFileSync(path.join(root,m[1]),'utf8'));
+  for(const script of scripts)new vm.Script(script);
+  assert.equal(scripts.filter(s=>s.includes("style.id = 'ts-document-model'")).length,isStudioDocument(slug.split('/').pop())?1:0,slug);
+  assert.equal(html.includes('.ts-document-style{display:grid'),isStudioDocument(slug.split('/').pop()),slug);
  }
  assert.equal((hub.match(/class="ts-card"/g)||[]).length,33);
  assert.equal((hub.match(/class="ts-journey"/g)||[]).length,5);
