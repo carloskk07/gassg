@@ -3,10 +3,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {validateDocument,renderDocument,safeLink,MAX_BLOCKS} from '../scripts/studio-document-v1.mjs';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
 import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
 import {isStudioDocument,withStudioDocumentModels} from '../scripts/studio-document-models.mjs';
+
+// Explicit release inventory; update only when additional tools are accepted.
+const coverage=spawnSync(process.execPath,[fileURLToPath(new URL('./studio-catalog-coverage.mjs',import.meta.url)),'33'],{stdio:'inherit',timeout:120000});
+if(coverage.error)throw coverage.error;
+assert.equal(coverage.status,0,'Independent Studio catalog coverage failed: '+(coverage.signal??coverage.status));
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-'));
 try{
