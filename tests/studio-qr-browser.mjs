@@ -77,6 +77,38 @@ try{
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),100);
  assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),true);
  assert.equal(await evaluate("document.activeElement.id"),'ts-tool-search');
+ // Personalization is voluntary and persists only explicit choices and tool routes.
+ await until(()=>evaluate("!document.getElementById('ts-personal').hidden"),'Personalization unavailable');
+ const personalKey='tamao.studio.catalog.personal.v1';
+ assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(personalKey)+")"),null);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),0);
+ await evaluate("document.getElementById('ts-personal-toggle').click()");
+ assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),100);
+ const favoriteSelector='.ts-card[href="/ferramentas/criar-curriculo/"]';
+ await evaluate("document.querySelector("+JSON.stringify(favoriteSelector)+").parentElement.querySelector('button').click()");
+ assert.equal(await evaluate("document.querySelector('#ts-favorites a').getAttribute('href')"),'/ferramentas/criar-curriculo/');
+ assert.equal(await evaluate("document.querySelectorAll('#ts-suggestions a').length"),3);
+ await evaluate("(()=>{const a=document.querySelector("+JSON.stringify(favoriteSelector)+");a.addEventListener('click',e=>e.preventDefault(),{once:true});a.click();})()");
+ assert.equal(await evaluate("document.querySelector('#ts-recent a').getAttribute('href')"),'/ferramentas/criar-curriculo/');
+ const savedPersonal=await evaluate("JSON.parse(localStorage.getItem("+JSON.stringify(personalKey)+"))");
+ assert.deepEqual(savedPersonal,{enabled:true,favorites:['/ferramentas/criar-curriculo/'],recent:['/ferramentas/criar-curriculo/']});
+ await navigate(origin+'/ferramentas/');
+ await until(()=>evaluate("document.querySelectorAll('.ts-favorite-button').length===100"),'Favorites did not restore');
+ assert.equal(await evaluate("document.querySelector('#ts-favorites a').getAttribute('href')"),'/ferramentas/criar-curriculo/');
+ await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
+ assert.equal(await evaluate("[...document.querySelectorAll('.ts-personal-card')].filter(x=>getComputedStyle(x).display!=='none').length"),1);
+ await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='';i.dispatchEvent(new Event('input'));})()");
+ await send('Emulation.setDeviceMetricsOverride',{width:320,height:950,deviceScaleFactor:1,mobile:true});
+ assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),true);
+ await evaluate("document.getElementById('ts-recent-clear').click()");
+ assert.equal(await evaluate("document.querySelectorAll('#ts-recent a').length"),0);
+ assert.equal(await evaluate("document.querySelectorAll('#ts-favorites a').length"),1);
+ await evaluate("document.getElementById('ts-personal-forget').click()");
+ assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(personalKey)+")"),null);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),0);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),100);
+
+
  for(const width of [360,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),true);
