@@ -52,6 +52,12 @@ export function createStudioPremiumCheckoutHandler({enabled=false,readEnabled=fa
     if(persistedStates.has(status))return stateReply(status);
     if(status!=='awaiting_payment')return stateReply('review');
    }
+   // Only an explicitly enabled request may create the seller anchor.
+   // Recovery remains read-only until the separate reconciliation gate.
+   if(body.action==='request'&&checkoutEnabled===true&&typeof adapters?.prepareAnchor==='function'){
+    const prepared=await adapters.prepareAnchor({orderId:body.orderId,ownerId});
+    if(prepared?.kind!=='ready')return stateReply(['disabled','expired','review'].includes(prepared?.kind)?prepared.kind:'review');
+   }
    const result=body.action==='request'?await requestPremiumPixCandidate(args,deps):await recoverPremiumPixCandidate(args,deps);
    // Re-read persisted status after asynchronous PSP work. A concurrent
    // confirmation, hold or reversal must suppress the previously read QR.
