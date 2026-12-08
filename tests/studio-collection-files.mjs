@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
+import {validateDocument} from '../scripts/studio-document-v1.mjs';
 const require=createRequire(import.meta.url);
 const {PDFDocument}=require('../scripts/studio-collection/vendor/pdf-lib-1.17.1.min.js');
 function entries(bytes){
@@ -39,6 +40,9 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  await submit();await ready();const zip=entries(await getDownload('Baixar imagens em ZIP',n=>n.endsWith('.zip')));assert.deepEqual([...zip.keys()],['01-frente.png','02-verso.png']);for(const png of zip.values()){assert.equal(png.readUInt32BE(16),40);assert.equal(png.readUInt32BE(20),25);}
  await navigate(url('criar-cardapio'));await evaluate("(()=>{const f=document.querySelector('form');for(const [k,v] of Object.entries({title:'Cardápio local',name:'Prato da casa',group:'Almoço',price:'12,50',detail:'Arroz & feijão'}))f.elements[k].value=v;})()");await submit();await ready();
  const html=(await getDownload('Baixar página HTML',n=>n.endsWith('.html'))).toString('utf8');assert.match(html,/Arroz &amp; feijão/);assert.match(html,/12,50/);assert.match(html,/Almoço/);
+ await evaluate("document.querySelector('#sc-output details').open=true");
+ const projectDoc=validateDocument(JSON.parse((await getDownload('Baixar projeto para Minhas criações',n=>n.endsWith('-studio.json'))).toString()));
+ assert.equal(projectDoc.title,'Cardápio local');assert.equal(projectDoc.blocks[0].heading,'Prato da casa');assert.match(projectDoc.blocks[0].body,/Arroz & feijão/);
  for(const slug of ['criar-formulario','criar-pesquisa-satisfacao']){
   await navigate(url(slug));
   await evaluate("(()=>{const f=document.querySelector('form');f.elements.title.value='Consulta de teste';f.elements.questions.value='Questão um?\\nQuestão dois?';})()");await submit();await ready();
