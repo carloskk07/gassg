@@ -109,7 +109,16 @@ try{
  assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(personalKey)+")"),null);
  assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),0);
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),100);
-
+ // Use a second same-origin browsing context to generate genuine storage events.
+ await evaluate("(()=>{const f=document.createElement('iframe');f.id='ts-test-context';f.hidden=true;document.body.append(f);})()");
+ const peer="document.getElementById('ts-test-context').contentWindow.localStorage";
+ await evaluate(peer+".setItem("+JSON.stringify(personalKey)+","+JSON.stringify(JSON.stringify({enabled:true,favorites:['/ferramentas/gerar-qr-code/'],recent:[]}))+")");
+ await until(()=>evaluate("document.querySelector('#ts-favorites a')?.getAttribute('href')==='/ferramentas/gerar-qr-code/'"),'Favorites did not synchronize from second context');
+ await evaluate("(()=>{"+peer+".removeItem("+JSON.stringify(personalKey)+");document.querySelector('.ts-favorite-button')?.click();})()");
+ await until(()=>evaluate("document.querySelectorAll('.ts-favorite-button').length===0"),'Revocation did not synchronize');
+ assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(personalKey)+")"),null,'Stale context resurrected revoked personalization');
+ await evaluate("document.getElementById('ts-test-context').remove()");
+ console.log('STUDIO_PERSONAL_CONTEXT_SYNC_OK: genuine storage event and revocation without resurrection');
 
  for(const width of [360,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
