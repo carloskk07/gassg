@@ -1,7 +1,9 @@
 // Static editorial navigation, adapted from archived map 1b71c40d41a077a598a22be3524f723d08b52d25.
 // No user data, persistence, tracking or automatic cross-tool transfer.
 import {studioToolIcon} from './studio-tool-icons.mjs';
+import { COLLECTION } from './studio-collection/catalog.mjs';
 const labels=Object.freeze({
+  ...Object.fromEntries(COLLECTION.map(t=>[t.slug,t.title])),
   "calcular-churrasco": "Calculadora de churrasco",
   "calcular-combustivel": "Calculadora de combustível",
   "calcular-consumo-energia-eletrica": "Calculadora de energia elétrica",
@@ -37,6 +39,7 @@ const labels=Object.freeze({
   "criar-pagina": "Criador de páginas"
 });
 const descriptions=Object.freeze({
+  ...Object.fromEntries(COLLECTION.map(t=>[t.slug,t.description])),
   "calcular-churrasco": "Estime as quantidades para reunir sua turma.",
   "calcular-combustivel": "Planeje o gasto de combustível de um deslocamento.",
   "calcular-consumo-energia-eletrica": "Estime o consumo elétrico dos aparelhos.",
@@ -72,6 +75,7 @@ const descriptions=Object.freeze({
   "criar-pagina": "Monte uma página e baixe o HTML para uso local."
 });
 const graph=Object.freeze({
+  ...Object.fromEntries(COLLECTION.map(t=>[t.slug,t.related])),
   "calcular-churrasco": [
     "organizar-lista-de-compras",
     "calcular-desconto",

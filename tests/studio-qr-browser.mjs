@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
+import {testCollection} from './studio-collection-browser.mjs';
+import {testCollectionFiles} from './studio-collection-files.mjs';
 
 const origin=process.env.TAMAO_VISUAL_BASE||'http://127.0.0.1:4179';
 assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -36,21 +38,21 @@ try{
  await navigate(origin+'/ferramentas/');
  assert.equal(await evaluate("document.querySelector('h1').textContent"),'Crie, resolva e compartilhe.');
  assert.equal(await evaluate("document.querySelector('a[href=\"/ferramentas/gerar-qr-code/\"]').getAttribute('href')"),'/ferramentas/gerar-qr-code/');
- assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),33);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),100);
  assert.equal(await evaluate("document.querySelectorAll('.ts-journey').length"),5);
  assert.equal(await evaluate("document.querySelectorAll('[data-journey-step]').length"),15);
- assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),33);
+ assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),100);
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),1);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='';i.dispatchEvent(new Event('input'));})()");
- assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),33);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),100);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='zzzzsemresultado';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),0);
  assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),false);
  assert.equal(await evaluate("document.querySelectorAll('.ts-categories a:not([hidden])').length"),0);
  await evaluate("document.getElementById('ts-clear-search').click()");
- assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),33);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),100);
  assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),true);
  assert.equal(await evaluate("document.activeElement.id"),'ts-tool-search');
  for(const width of [360,1280]){
@@ -204,6 +206,8 @@ try{
   assert.equal(await evaluate("document.querySelector('.print-sheet').hidden"),true,slug+' stale preview');
  }
  assert.equal(pdfCount,15);
+ await testCollection({origin,navigate,evaluate,viewport:width=>send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600})});
+ await testCollectionFiles({origin,navigate,evaluate,downloads});
  console.log('STUDIO_DOCUMENT_MODELS_PDF_OK: five tools, three visual models, 15 real Chromium PDFs; content invariant, print isolation, edit invalidation');
 
  assert.ok(requests.every(url=>url.startsWith(origin+'/')||url.startsWith('blob:'+origin+'/')||url.startsWith('data:')),JSON.stringify(requests));

@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {validateDocument} from '../scripts/studio-document-v1.mjs';
+const require=createRequire(import.meta.url);
+const {PDFDocument}=require('../scripts/studio-collection/vendor/pdf-lib-1.17.1.min.js');
+function entries(bytes){
+ const map=new Map();let offset=0;
+ while(bytes.readUInt32LE(offset)===0x04034b50){
+  assert.equal(bytes.readUInt16LE(offset+8),0);
+  const size=bytes.readUInt32LE(offset+18),n=bytes.readUInt16LE(offset+26),extra=bytes.readUInt16LE(offset+28);
+  const name=bytes.subarray(offset+30,offset+30+n).toString('utf8'),start=offset+30+n+extra;
+  map.set(name,bytes.subarray(start,start+size));offset=start+size;
+ }
+ assert.equal(bytes.readUInt32LE(offset),0x02014b50);return map;
+}
+export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
+ const url=slug=>origin+'/ferramentas/'+slug+'/';
+ const poll=async(predicate,label)=>{for(let i=0;i<150;i++){if(await predicate())return;await new Promise(ok=>setTimeout(ok,40));}throw Error(label);};
+ async function getDownload(label,chosen){
+  const previous=new Set(fs.readdirSync(downloads));
+  await evaluate("(()=>{const target=[...document.querySelectorAll('#sc-output button, #sc-controls button')].find(n=>n.textContent==="+JSON.stringify(label)+");if(!target)throw Error('Botão ausente');target.click();})()");
+  let filename;
+  await poll(()=>{filename=fs.readdirSync(downloads).find(n=>!previous.has(n)&&!/\.(?:crdownload|tmp)$/.test(n)&&chosen(n));return !!filename&&fs.statSync(path.join(downloads,filename)).size>0;},'download '+label);
+  return fs.readFileSync(path.join(downloads,filename));
+ }
+ const submit=()=>evaluate("document.querySelector('#sc-controls form').requestSubmit()");
+ const ready=()=>poll(()=>evaluate("!document.querySelector('#sc-output').hidden"),'resultado esperado');
+ for(const [slug,expected] of [['unir-pdfs',[220,230,120,130]],['separar-pdf',[130,120]],['comprimir-pdf',[120,130]]]){
+  await navigate(url(slug));
+  await evaluate("(async()=>{const bag=new DataTransfer();for(const w of "+JSON.stringify(slug==='unir-pdfs'?[120,220]:[120])+"){const d=await PDFLib.PDFDocument.create();d.addPage([w,200]);d.addPage([w+10,200]);bag.items.add(new File([await d.save({useObjectStreams:false})],w+'.pdf',{type:'application/pdf'}));}const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const interval=document.querySelector('[name=interval]');if(interval)interval.value='2,1';const up=document.querySelector('ol li button');if(up)up.click();})()");
+  await submit();await ready();const doc=await PDFDocument.load(await getDownload('Baixar PDF',n=>n.endsWith('.pdf')));assert.deepEqual(doc.getPages().map(p=>p.getWidth()),expected,slug);
+ }
+ await navigate(url('baixar-planilhas'));await evaluate("document.querySelector('#sc-controls article button').click()");
+ const sheet=entries(await getDownload('Baixar XLSX',n=>n.endsWith('.xlsx')));assert.equal(sheet.size,5);
+ const xml=sheet.get('xl/worksheets/sheet1.xml').toString();assert.ok(xml.includes('SUM(C$2:C2)-SUM(D$2:D2)'));assert.ok(xml.includes('r="E101"'));
+ await navigate(url('editar-imagens-em-lote'));
+ await evaluate("(async()=>{const c=document.createElement('canvas');c.width=40;c.height=25;c.getContext('2d').fillRect(0,0,40,25);const png=await new Promise(ok=>c.toBlob(ok));const bag=new DataTransfer();for(const name of ['frente','verso'])bag.items.add(new File([png],name+'.png',{type:'image/png'}));document.querySelector('[type=file]').files=bag.files;document.querySelector('[name=format]').value='image/png';})()");
+ await submit();await ready();const zip=entries(await getDownload('Baixar imagens em ZIP',n=>n.endsWith('.zip')));assert.deepEqual([...zip.keys()],['01-frente.png','02-verso.png']);for(const png of zip.values()){assert.equal(png.readUInt32BE(16),40);assert.equal(png.readUInt32BE(20),25);}
+ await navigate(url('criar-cardapio'));await evaluate("(()=>{const f=document.querySelector('form');for(const [k,v] of Object.entries({title:'Cardápio local',name:'Prato da casa',group:'Almoço',price:'12,50',detail:'Arroz & feijão'}))f.elements[k].value=v;})()");await submit();await ready();
+ const html=(await getDownload('Baixar página HTML',n=>n.endsWith('.html'))).toString('utf8');assert.match(html,/Arroz &amp; feijão/);assert.match(html,/12,50/);assert.match(html,/Almoço/);
+ await evaluate("document.querySelector('#sc-output details').open=true");
+ const projectDoc=validateDocument(JSON.parse((await getDownload('Baixar projeto para Minhas criações',n=>n.endsWith('-studio.json'))).toString()));
+ assert.equal(projectDoc.title,'Cardápio local');assert.equal(projectDoc.blocks[0].heading,'Prato da casa');assert.match(projectDoc.blocks[0].body,/Arroz & feijão/);
+ for(const slug of ['criar-formulario','criar-pesquisa-satisfacao']){
+  await navigate(url(slug));
+  await evaluate("(()=>{const f=document.querySelector('form');f.elements.title.value='Consulta de teste';f.elements.questions.value='Questão um?\\nQuestão dois?';})()");await submit();await ready();
+  const project=JSON.parse((await getDownload('Guardar projeto',n=>n.endsWith('.json'))).toString());
+  const invite=await evaluate("document.querySelector('#sc-output textarea[readonly]').value");await navigate(invite);
+  await poll(()=>evaluate("!!document.querySelector('[name=q0]')"),'destinatário do convite');
+  await evaluate("(()=>{const f=document.querySelector('form'),rating=f.elements.q0.tagName==='SELECT';f.elements.q0.value=rating?'5':'Sim';f.elements.q1.value=rating?'3':'Amanhã';})()");
+  await submit();await ready();const response=JSON.parse((await getDownload('Baixar minha resposta',n=>n.endsWith('.json'))).toString());
+  assert.equal(response.key,project.key);
+  await navigate(url(slug));
+  const attach=(selector,values)=>evaluate("(()=>{const q=document.querySelector("+JSON.stringify(selector)+"),bag=new DataTransfer();for(const [i,v] of "+JSON.stringify(values)+".entries())bag.items.add(new File([JSON.stringify(v)],i+'.json',{type:'application/json'}));q.files=bag.files;q.dispatchEvent(new Event('change'));})()");
+  await attach('[name=project]',[project]);await ready();await attach('[name=answers]',[response,response]);await poll(()=>evaluate("document.querySelector('#sc-output').innerText.includes('1 resposta(s)')"),'importação idempotente');
+  if(slug==='criar-pesquisa-satisfacao')assert.match(await evaluate("document.querySelector('#sc-output').innerText"),/Média: 5 \/ 5/);
+ }
+ for(const slug of ['trabalhos-pontuais','contribuicoes-remuneradas']){
+  await navigate(url(slug));await evaluate("(()=>{const f=document.querySelector('form');for(const [key,v] of Object.entries({title:'Edição de fotos',issuer:'Organização local',description:'Editar vinte fotos',criteria:'Apresentar portfólio',pay:'140,00',closes:'2099-12-31',email:'contato@example.org'}))f.elements[key].value=v;})()");await submit();await ready();
+  const invite=await evaluate("document.querySelector('#sc-output textarea[readonly]').value");await navigate(invite);
+  await poll(()=>evaluate("!!document.querySelector('[name=proposal]')"),'candidatura do destinatário');
+  await evaluate("(()=>{const f=document.querySelector('form');f.elements.name.value='Participante';f.elements.proposal.value='Proposta de teste';f.elements.date.value='2099-12-30';})()");await submit();await ready();
+  const link=await evaluate("document.querySelector('#sc-output a').getAttribute('href')");assert.match(link,/^mailto:contato@example\.org\?/);assert.match(decodeURIComponent(link),/Proposta de teste/);
+ }
+ await navigate(url('controlar-estoque'));await evaluate("(()=>{const f=document.querySelector('form');f.elements.subject.value='Peça';f.elements.category.value='Saída';f.elements.quantity.value=2;})()");await submit();
+ await poll(()=>evaluate("document.querySelector('#sc-status').dataset.error==='true'"),'estoque insuficiente');assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true);
+ console.log('STUDIO_COLLECTION_FILES_OK: PDFs reabertos e ordem conferida; ZIP/PNG e XLSX verificados; HTML, importação de pesquisas e candidaturas por convite verificadas.');
+}

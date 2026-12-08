@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { COLLECTION } from './studio-collection/catalog.mjs';
+import { writeCollection } from './studio-collection/build.mjs';
 import path from 'node:path';
 import {studioToolIcon} from './studio-tool-icons.mjs';
 import {studioRelatedHtml,validateStudioJourneys} from './studio-tool-journeys.mjs';
@@ -7,7 +9,7 @@ import {EXPANDED_SLUGS,expandedCatalogHtml,writeExpandedFreePages,STUDIO_HERO_SE
 import {CARD_SLUG,CARD_PAGE,CARD_CSS,CARD_JS} from './studio-card-tool.mjs';
 import {COMPOSER_SLUG,COMPOSER_PAGE,COMPOSER_CSS,COMPOSER_JS} from './studio-page-composer.mjs';
 
-export const STUDIO_TOOL_SLUGS=Object.freeze(['ferramentas','ferramentas/gerar-qr-code',CARD_SLUG,COMPOSER_SLUG,...EXPANDED_SLUGS]);
+export const STUDIO_TOOL_SLUGS=Object.freeze(['ferramentas','ferramentas/gerar-qr-code',CARD_SLUG,COMPOSER_SLUG,...EXPANDED_SLUGS,...COLLECTION.map(t=>'ferramentas/'+t.slug)]);
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CSS=`
 :root{color-scheme:light;--ink:#102d26;--muted:#526963;--green:#146c51;--border:#dce7e2;--paper:#f6f9f7}
@@ -68,5 +70,6 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
   fs.writeFileSync(path.join(dest,'index.html'),html,'utf8');
  }
  writeExpandedFreePages(target,{origin:base,indexing});
+ writeCollection(target,{origin:base,indexing});
  return STUDIO_TOOL_SLUGS.map(slug=>base+'/'+slug+'/');
 }
