@@ -12,17 +12,29 @@ for(const card of cards){
 }
 const clean=(value,limit)=>Array.isArray(value)?[...new Set(value.filter(x=>typeof x==='string'&&tools.has(x)))].slice(0,limit):[];
 let enabled=false,volatile=false,state={favorites:[],recent:[]};
-try{
- const saved=JSON.parse(localStorage.getItem(KEY)||'null');
- if(saved?.enabled===true){enabled=true;state={favorites:clean(saved.favorites,tools.size),recent:clean(saved.recent,LIMIT)};}
-}catch{volatile=true;}
+function readStored(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(KEY)||'null');
+  enabled=saved?.enabled===true;
+  state=enabled?{favorites:clean(saved.favorites,tools.size),recent:clean(saved.recent,LIMIT)}:{favorites:[],recent:[]};
+  volatile=false;
+  return true;
+ }catch{volatile=true;return false;}
+}
+readStored();
+function refreshBeforeChange(){
+ if(!enabled)return false;
+ if(!volatile)readStored();
+ if(!enabled){render();say('Personalização desativada em outra aba.');return false;}
+ return true;
+}
 function save(){
  try{localStorage.setItem(KEY,JSON.stringify({enabled:true,favorites:state.favorites,recent:state.recent}));volatile=false;}
  catch{volatile=true;}
 }
 function say(text){notice.textContent=text+(volatile?' O armazenamento está indisponível; alterações valem apenas nesta página.':'');}
 function remember(href){
- if(!enabled||!tools.has(href))return;
+ if(!tools.has(href)||!refreshBeforeChange())return;
  state.recent=[href,...state.recent.filter(x=>x!==href)].slice(0,LIMIT);
  save();renderLists();
 }
@@ -51,7 +63,7 @@ function renderLists(){
  }
 }
 function toggleFavorite(href){
- if(!enabled)return;
+ if(!refreshBeforeChange())return;
  const selected=state.favorites.includes(href);
  state.favorites=selected?state.favorites.filter(x=>x!==href):[href,...state.favorites];
  save();renderLists();say(selected?'Ferramenta removida dos favoritos.':'Ferramenta adicionada aos favoritos.');
@@ -79,7 +91,18 @@ forget.addEventListener('click',()=>{
  try{localStorage.removeItem(KEY);volatile=false;}catch{volatile=true;}
  render();say(volatile?'Não foi possível limpar o armazenamento do navegador. Limpe os dados deste site nas configurações do navegador.':'Favoritos e histórico apagados. Personalização desativada.');toggle.focus();
 });
-clearRecent.addEventListener('click',()=>{state.recent=[];save();renderLists();say('Histórico recente limpo.');forget.focus();});
+clearRecent.addEventListener('click',()=>{if(!refreshBeforeChange())return;state.recent=[];save();renderLists();say('Histórico recente limpo.');forget.focus();});
+function synchronize(){
+ if(!readStored())return;
+ render();
+ say(enabled?'Personalização sincronizada neste navegador.':'Personalização desativada neste navegador.');
+}
+window.addEventListener('storage',event=>{
+ if(event.key!==KEY&&event.key!==null)return;
+ if(event.storageArea!==localStorage)return;
+ synchronize();
+});
+window.addEventListener('pageshow',event=>{if(event.persisted&&!volatile)synchronize();});
 render();panel.hidden=false;
 if(enabled&&volatile)say('Personalização temporária.');
 })();
