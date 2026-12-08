@@ -5,6 +5,7 @@ import path from 'node:path';
 import {STUDIO_HEADER,STUDIO_FOOTER,STUDIO_TRUST,STUDIO_BRAND_CSS} from './studio-brand-system.mjs';
 import {studioToolIcon} from './studio-tool-icons.mjs';
 import {studioRelatedHtml,studioJourneyHtml} from './studio-tool-journeys.mjs';
+import {isStudioDocument,withStudioDocumentModels,STUDIO_DOCUMENT_CSS} from './studio-document-models.mjs';
 export const EXPANDED_TOOLS=Object.freeze([
   {
     "slug": "calcular-churrasco",
@@ -143,7 +144,7 @@ export function expandedCatalogHtml(officialPages=[]){
 export function writeExpandedFreePages(target,{origin,indexing=false}){
  const routes=new Set([...EXPANDED_TOOLS.map(t=>t.slug),'gerar-qr-code','criar-cartao-digital','criar-pagina']);
  for(const t of EXPANDED_TOOLS){
-  let html=load(t.slug),i=0;
+  let html=load(t.slug),i=0,modelPatched=false;
   const dest=path.join(target,'ferramentas',t.slug);fs.mkdirSync(dest,{recursive:true});
   const robots='<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">';
   if(!html.includes(robots)||!html.includes("script-src 'unsafe-inline'")||/<script\b(?!>)/i.test(html))throw Error('Invalid Studio source '+t.slug);
@@ -152,11 +153,12 @@ export function writeExpandedFreePages(target,{origin,indexing=false}){
    .replace("script-src 'unsafe-inline'","script-src 'self'")
    .replace(/href="\.\.\/\.\.\/index\.html"/g,'href="/ferramentas/"')
    .replace(/href="\.\.\/([a-z0-9-]+)\/index\.html"/g,(_,slug)=>{if(!routes.has(slug))throw Error('Unknown related route '+slug);return 'href="/ferramentas/'+slug+'/"';})
-   .replace(/<script>([\s\S]*?)<\/script>/g,(_,js)=>{const name='runtime-'+(++i)+'.js';fs.writeFileSync(path.join(dest,name),js,'utf8');return '<script src="/ferramentas/'+t.slug+'/'+name+'"></script>';});
+   .replace(/<script>([\s\S]*?)<\/script>/g,(_,js)=>{const name='runtime-'+(++i)+'.js';const runtime=withStudioDocumentModels(t.slug,js);if(runtime!==js)modelPatched=true;fs.writeFileSync(path.join(dest,name),runtime,'utf8');return '<script src="/ferramentas/'+t.slug+'/'+name+'"></script>';});
+  if(isStudioDocument(t.slug)!==modelPatched)throw Error('Document model coverage '+t.slug);
   if(indexing)html=html.replace(/<span class="private">[\s\S]*?<\/span>\s*Revisão privada<\/span>/g,'').replace(/<section class="feature feature-premium" aria-labelledby="premium-title">[\s\S]*?<\/section>/g,'');
   if(indexing&&/Revisão privada|id="premium-title"/.test(html.replace(/<style>[\s\S]*?<\/style>/g,'')))throw Error('Private copy remains '+t.slug);
   html=html.replace(/<header class="header">[\s\S]*?<\/header>/,STUDIO_HEADER).replace(/<footer class="footer">[\s\S]*?<\/footer>/,STUDIO_FOOTER)
-   .replace('</head>','<style>'+STUDIO_BRAND_CSS+'</style></head>')
+   .replace('</head>','<style>'+STUDIO_BRAND_CSS+(modelPatched?STUDIO_DOCUMENT_CSS:'')+'</style></head>')
    .replace(/<div class="studio-mark" aria-hidden="true">[^<]*<\/div>/,'<div class="studio-mark" aria-hidden="true">'+studioToolIcon(t.slug)+'</div>')
    .replace(/(<div class="studio-hero-copy">[\s\S]*?<p>[\s\S]*?<\/p>)/,'$1'+STUDIO_TRUST);
   const related=/<nav class="related"[^>]*>[\s\S]*?<\/nav>/;
