@@ -38,6 +38,15 @@ try{
  await navigate(origin+'/ferramentas/');
  assert.equal(await evaluate("document.querySelector('h1').textContent"),'Crie, resolva e compartilhe.');
  assert.equal(await evaluate("document.querySelector('.ts-breadcrumb [aria-current=page]').textContent"),'Ferramentas');
+ await until(()=>evaluate("!document.getElementById('ts-share-link').hidden"),'Share unavailable');
+ assert.equal(await evaluate("document.querySelector('#ts-share-link input').value"),'https://tamao.com.br/ferramentas/');
+ await evaluate("(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async v=>{window.__studioCopied=v}}});history.replaceState(null,'','?private=do-not-copy#private');document.querySelector('#ts-share-link button').click()})()");
+ await until(()=>evaluate("window.__studioCopied==='https://tamao.com.br/ferramentas/'"),'Canonical share failed');
+ await evaluate("(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied')}}});document.querySelector('#ts-share-link button').click()})()");
+ await until(()=>evaluate("!document.querySelector('#ts-share-link input').hidden"),'Clipboard fallback missing');
+ assert.equal(await evaluate("document.querySelector('#ts-share-link input').value"),'https://tamao.com.br/ferramentas/');
+ await evaluate("history.replaceState(null,'','/ferramentas/');delete navigator.clipboard");
+
  assert.equal(await evaluate("document.querySelector('.ts-breadcrumb a').getAttribute('href')"),'/');
  assert.equal(await evaluate("document.querySelector('a[href=\"/ferramentas/gerar-qr-code/\"]').getAttribute('href')"),'/ferramentas/gerar-qr-code/');
  assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),100);
