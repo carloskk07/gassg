@@ -1193,6 +1193,8 @@ jobs:
         run: node tests/studio-premium-contract-v1.mjs
       - name: Studio Premium provider evidence candidate (read-only)
         run: node tests/studio-premium-provider-proof-v1.mjs
+      - name: Studio Premium approved offer adapter — closed default and guarded writer
+        run: node tests/studio-premium-approved-offer-candidate-v1.mjs
       - name: Studio Premium checkout client candidate
         run: node tests/studio-premium-checkout-client-candidate.mjs
       - name: Studio Premium candidate provider receipt reconciliation
