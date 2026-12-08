@@ -36,21 +36,21 @@ try{
  await navigate(origin+'/ferramentas/');
  assert.equal(await evaluate("document.querySelector('h1').textContent"),'Crie, resolva e compartilhe.');
  assert.equal(await evaluate("document.querySelector('a[href=\"/ferramentas/gerar-qr-code/\"]').getAttribute('href')"),'/ferramentas/gerar-qr-code/');
- assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),33);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),34);
  assert.equal(await evaluate("document.querySelectorAll('.ts-journey').length"),5);
  assert.equal(await evaluate("document.querySelectorAll('[data-journey-step]').length"),15);
- assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),33);
+ assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),34);
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),1);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='';i.dispatchEvent(new Event('input'));})()");
- assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),33);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),34);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='zzzzsemresultado';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),0);
  assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),false);
  assert.equal(await evaluate("document.querySelectorAll('.ts-categories a:not([hidden])').length"),0);
  await evaluate("document.getElementById('ts-clear-search').click()");
- assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),33);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),34);
  assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),true);
  assert.equal(await evaluate("document.activeElement.id"),'ts-tool-search');
  for(const width of [360,1280]){
@@ -165,7 +165,18 @@ try{
    }
   }
  }
- console.log('STUDIO_EXPANDED_CHROME_MOUNT_OK: 30 tools x 2 widths, local examples and canonical policy');
+ console.log('STUDIO_EXPANDED_CHROME_MOUNT_OK: 31 tools x 2 widths, local examples and canonical policy');
+ // Exercise valid generation, PNG preview and invalidation in the real browser.
+ await navigate(origin+'/ferramentas/gerar-codigo-de-barras/');
+ await until(()=>evaluate("Boolean(document.getElementById('ean-form'))"),'EAN form unavailable');
+ await evaluate("document.getElementById('load-example').click();document.getElementById('ean-form').requestSubmit()");
+ assert.equal(await evaluate("document.getElementById('ean-status').textContent"),'EAN-13: 4006381333931');
+ assert.equal(await evaluate("!document.getElementById('ean-preview').hidden&&!document.getElementById('ean-download').disabled"),true);
+ assert.equal(await evaluate("document.getElementById('ean-preview').toDataURL('image/png').startsWith('data:image/png;base64,iVBORw0KGgo')"),true);
+ await evaluate("(()=>{const i=document.getElementById('ean-input');i.value='4006381333932';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate("document.getElementById('ean-preview').hidden&&document.getElementById('ean-download').disabled"),true);
+ await evaluate("document.getElementById('ean-form').requestSubmit()");
+ assert.equal(await evaluate("document.getElementById('ean-status').textContent.includes('Dígito verificador inválido')"),true);
  const documents=['criar-curriculo','gerar-orcamento','gerar-recibo','criar-proposta-comercial','criar-carta-apresentacao'];
  let pdfCount=0;
  for(const slug of documents){

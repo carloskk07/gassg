@@ -2,6 +2,7 @@
 // No user data, persistence, tracking or automatic cross-tool transfer.
 import {studioToolIcon} from './studio-tool-icons.mjs';
 const labels=Object.freeze({
+  "gerar-codigo-de-barras":"Gerador de código de barras EAN-13",
   "calcular-churrasco": "Calculadora de churrasco",
   "calcular-combustivel": "Calculadora de combustível",
   "calcular-consumo-energia-eletrica": "Calculadora de energia elétrica",
@@ -37,6 +38,7 @@ const labels=Object.freeze({
   "criar-pagina": "Criador de páginas"
 });
 const descriptions=Object.freeze({
+  "gerar-codigo-de-barras":"Gere a imagem de um EAN-13 com dígito verificador.",
   "calcular-churrasco": "Estime as quantidades para reunir sua turma.",
   "calcular-combustivel": "Planeje o gasto de combustível de um deslocamento.",
   "calcular-consumo-energia-eletrica": "Estime o consumo elétrico dos aparelhos.",
@@ -72,6 +74,7 @@ const descriptions=Object.freeze({
   "criar-pagina": "Monte uma página e baixe o HTML para uso local."
 });
 const graph=Object.freeze({
+  "gerar-codigo-de-barras":["gerar-qr-code","gerar-orcamento","calcular-preco-venda"],
   "calcular-churrasco": [
     "organizar-lista-de-compras",
     "calcular-desconto",
