@@ -287,6 +287,69 @@ const journeys=Object.freeze([
       "organizar-lista-de-compras",
       "calcular-desconto"
     ]
+  },
+  {
+    "title": "Organizar documentos em PDF",
+    "desc": "Reúna arquivos, extraia as páginas necessárias e compare o tamanho final.",
+    "steps": [
+      "unir-pdfs",
+      "separar-pdf",
+      "comprimir-pdf"
+    ]
+  },
+  {
+    "title": "Criar uma presença comercial",
+    "desc": "Monte uma vitrine, prepare uma oferta e facilite o contato.",
+    "steps": [
+      "criar-vitrine",
+      "criar-anuncio",
+      "gerar-link-whatsapp"
+    ]
+  },
+  {
+    "title": "Planejar as finanças da família",
+    "desc": "Registre o orçamento, acompanhe contas e organize suas metas.",
+    "steps": [
+      "planejar-orcamento-familiar",
+      "controlar-contas",
+      "controlar-metas"
+    ]
+  },
+  {
+    "title": "Organizar produtos e vendas",
+    "desc": "Prepare etiquetas, registre o estoque e acompanhe as vendas.",
+    "steps": [
+      "criar-etiquetas",
+      "controlar-estoque",
+      "registrar-vendas"
+    ]
+  },
+  {
+    "title": "Preparar uma publicação",
+    "desc": "Planeje o conteúdo, crie uma arte e escreva a legenda.",
+    "steps": [
+      "planejar-conteudo",
+      "criar-post",
+      "criar-legenda"
+    ]
+  },
+  {
+    "title": "Organizar uma viagem",
+    "desc": "Planeje o roteiro, estime combustível e registre os gastos do veículo.",
+    "steps": [
+      "planejar-viagem",
+      "calcular-combustivel",
+      "registrar-despesas-veiculo"
+    ]
+  },
+  {
+    "title": "Preparar um evento",
+    "desc": "Organize as tarefas, crie o convite e reúna informações em uma página.",
+    "steps": [
+      "organizar-evento",
+      "criar-convite",
+      "criar-pagina-evento"
+    ]
   }
 ]);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -309,5 +372,5 @@ export function studioRelatedHtml(source){
  return '<section class="ts-next" aria-labelledby="ts-next-title"><div class="ts-next-head"><div><p class="ts-eyebrow">CONTINUE COM O TAMÃO</p><h2 id="ts-next-title">O próximo passo está na mão.</h2><p>'+esc(notice)+'</p></div><a href="/ferramentas/" class="ts-all">Ver todas as ferramentas ↗</a></div><nav class="ts-next-grid" aria-label="Ferramentas complementares">'+related.map(target=>'<a class="ts-next-card" href="/ferramentas/'+target+'/" data-related-tool="'+target+'"><span class="ts-art" aria-hidden="true">'+studioToolIcon(target)+'</span><span><strong>'+esc(labels[target])+'</strong><small>'+esc(descriptions[target])+'</small></span><span class="ts-next-arrow" aria-hidden="true">↗</span></a>').join('')+'</nav></section>';
 }
 export function studioJourneyHtml(){
- return '<section class="ts-journeys" aria-labelledby="ts-journeys-title"><p class="ts-eyebrow">DO COMEÇO AO FIM</p><h2 id="ts-journeys-title">O que você quer resolver?</h2><p>Escolha um objetivo e siga as ferramentas no seu ritmo. Não é preciso criar conta, e você decide o que inserir em cada etapa.</p><div class="ts-journey-grid">'+journeys.map(j=>'<article class="ts-journey"><h3>'+esc(j.title)+'</h3><p>'+esc(j.desc)+'</p><ol>'+j.steps.map((slug,i)=>'<li><a href="/ferramentas/'+slug+'/" data-journey-step="'+(i+1)+'"><span class="ts-step-num" aria-hidden="true">'+(i+1)+'</span><span>'+esc(labels[slug])+'</span><span aria-hidden="true">↗</span></a></li>').join('')+'</ol></article>').join('')+'</div></section>';
+ return '<section class="ts-journeys" aria-labelledby="ts-journeys-title"><p class="ts-eyebrow">DO COMEÇO AO FIM</p><h2 id="ts-journeys-title">O que você quer resolver?</h2><p>Escolha um objetivo e siga as ferramentas no seu ritmo. Você decide o que inserir em cada etapa. Algumas ações vinculadas à conta exigem identificação.</p><div class="ts-journey-grid">'+journeys.map(j=>'<article class="ts-journey"><h3>'+esc(j.title)+'</h3><p>'+esc(j.desc)+'</p><ol>'+j.steps.map((slug,i)=>'<li><a href="/ferramentas/'+slug+'/" data-journey-step="'+(i+1)+'"><span class="ts-step-num" aria-hidden="true">'+(i+1)+'</span><span>'+esc(labels[slug])+'</span><span aria-hidden="true">↗</span></a></li>').join('')+'</ol></article>').join('')+'</div></section>';
 }

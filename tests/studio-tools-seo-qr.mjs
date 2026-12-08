@@ -53,8 +53,19 @@ try{
   assert.equal(html.includes('.ts-document-style{display:grid'),isStudioDocument(slug.split('/').pop()),slug);
  }
  assert.equal((hub.match(/class="ts-card"/g)||[]).length,100);
- assert.equal((hub.match(/class="ts-journey"/g)||[]).length,5);
- assert.equal((hub.match(/data-journey-step="/g)||[]).length,15);
+ assert.equal((hub.match(/class="ts-journey"/g)||[]).length,12);
+ assert.equal((hub.match(/data-journey-step="/g)||[]).length,36);
+ assert.equal((hub.match(/href="#ts-journeys-title"/g)||[]).length,1);
+ assert.equal((hub.match(/id="ts-journeys-title"/g)||[]).length,1);
+ assert.ok(hub.indexOf('href="#ts-journeys-title"')<hub.indexOf('class="ts-card"'));
+ const journeySteps=[...hub.matchAll(/href="\/(ferramentas\/[a-z0-9-]+)\/" data-journey-step="([123])"/g)];
+ assert.equal(journeySteps.length,36);
+ assert.ok(journeySteps.every(m=>STUDIO_TOOL_SLUGS.includes(m[1])));
+ for(let i=0;i<journeySteps.length;i+=3){
+  const triplet=journeySteps.slice(i,i+3);
+  assert.deepEqual(triplet.map(m=>m[2]),['1','2','3']);
+  assert.equal(new Set(triplet.map(m=>m[1])).size,3);
+ }
  assert.ok(hub.includes('id="ts-tool-search"'));
  assert.ok(hub.includes('id="ts-empty-search" class="ts-empty-search" hidden'));
  assert.ok(hub.includes('id="ts-clear-search"'));
