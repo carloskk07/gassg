@@ -69,6 +69,21 @@ try{
  await evaluate("document.querySelector('.ts-journey-toggle').click()");
  assert.equal(await evaluate("document.querySelectorAll('[data-journey-step][target]').length"),0);
  assert.equal(await evaluate("document.querySelectorAll('.ts-journey-check[hidden]').length"),36);
+ const journeyKeys="Object.keys(sessionStorage).filter(k=>k.startsWith('tamao.studio.journey.session.v1:'))";
+ assert.equal(await evaluate(journeyKeys+".length"),0);
+ await evaluate("document.querySelector('.ts-journey-toggle').click();document.querySelector('.ts-journey-check input').click()");
+ assert.equal(await evaluate(journeyKeys+".length"),0,'No storage before opt-in');
+ await evaluate("document.querySelector('.ts-journey-remember').click()");
+ assert.equal(await evaluate(journeyKeys+".length"),1);
+ await navigate(origin+'/ferramentas/gerar-qr-code/');
+ await navigate(origin+'/ferramentas/');
+ await until(()=>evaluate("document.querySelector('.ts-journey-remember')?.checked===true"),'Journey session not restored');
+ assert.equal(await evaluate("document.querySelector('.ts-journey progress').value"),1);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-journey-active').length"),1);
+ await evaluate("document.querySelector('.ts-journey-remember').click()");
+ assert.equal(await evaluate(journeyKeys+".length"),0);
+ await evaluate("document.querySelector('.ts-journey-toggle').click()");
+ assert.equal(await evaluate("document.querySelector('.ts-journey progress').value"),0);
 
  assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),100);
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
