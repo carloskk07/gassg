@@ -7,7 +7,7 @@ for(const [index,card] of [...document.querySelectorAll('.ts-journey')].entries(
  const controls=document.createElement('div');controls.className='ts-journey-progress';controls.id='ts-journey-progress-'+index;controls.hidden=true;toggle.setAttribute('aria-controls',controls.id);
  const key='tamao.studio.journey.session.v1:'+steps.map(a=>a.getAttribute('href')).join('|');
  const note=document.createElement('p');note.textContent='As ferramentas abrem em outra aba. Por padrão, as marcações não são salvas.';
- const rememberLabel=document.createElement('label');rememberLabel.className='ts-journey-check';
+ const rememberLabel=document.createElement('label');rememberLabel.className='ts-journey-remember-label';
  const remember=document.createElement('input');remember.type='checkbox';remember.className='ts-journey-remember';
  rememberLabel.append(remember,document.createTextNode('Lembrar nesta sessão da aba'));
  const storageNotice=document.createElement('p');storageNotice.setAttribute('role','status');
