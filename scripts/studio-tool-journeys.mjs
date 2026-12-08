@@ -365,11 +365,24 @@ export function validateStudioJourneys(routes){
  for(const j of journeys){if(j.steps.length!==3||new Set(j.steps).size!==3||j.steps.some(x=>!known.has(x)))throw Error('Invalid Studio journey '+j.title);}
  return {tools:known.size,links,journeys:journeys.length};
 }
+// Only services with an existing public route; no automatic upload or account changes.
+const publicationPath=Object.freeze({href:'/#studio',title:'Quer publicar no TAMÃO?',description:'Gere a página, baixe o projeto editável quando disponível e importe em Minhas criações. Entre na sua conta e solicite a publicação. A página pública depende de aprovação. O HTML com fotos continua disponível para download.',action:'Abrir Minhas criações'});
+const bookingPath=Object.freeze({href:'/agenda/',title:'Precisa receber agendamentos?',description:'Conheça a Agenda TAMÃO para atender seus clientes. Os registros desta ferramenta ficam separados; nenhuma informação é enviada automaticamente.',action:'Conhecer a Agenda TAMÃO'});
+const servicePaths=Object.freeze({
+ ...Object.fromEntries(COLLECTION.filter(t=>t.engine==='presence').map(t=>[t.slug,publicationPath])),
+ 'gerenciar-clientes':bookingPath,
+ 'emitir-ordem-servico':bookingPath
+});
+function studioServiceHtml(slug){
+ const service=servicePaths[slug];
+ if(!service)return '';
+ return '<aside class="ts-service-path" aria-label="Serviço complementar TAMÃO"><div><p class="ts-eyebrow">SERVIÇOS TAMÃO</p><h3>'+esc(service.title)+'</h3><p>'+esc(service.description)+'</p></div><a class="ts-all" data-studio-service="'+esc(slug)+'" href="'+esc(service.href)+'">'+esc(service.action)+' ↗</a></aside>';
+}
 export function studioRelatedHtml(source){
  const slug=source.replace(/^ferramentas\//,'');
  const related=graph[slug];if(!related)throw Error('Unknown Studio tool '+slug);
  const notice=slug==='gerar-senha'?'Nunca copie senhas para listas, mensagens, códigos QR ou documentos. As sugestões abaixo servem apenas para organizar outras atividades.':'Cada ferramenta funciona separadamente. Seus dados e arquivos não são enviados automaticamente para a próxima.';
- return '<section class="ts-next" aria-labelledby="ts-next-title"><div class="ts-next-head"><div><p class="ts-eyebrow">CONTINUE COM O TAMÃO</p><h2 id="ts-next-title">O próximo passo está na mão.</h2><p>'+esc(notice)+'</p></div><a href="/ferramentas/" class="ts-all">Ver todas as ferramentas ↗</a></div><nav class="ts-next-grid" aria-label="Ferramentas complementares">'+related.map(target=>'<a class="ts-next-card" href="/ferramentas/'+target+'/" data-related-tool="'+target+'"><span class="ts-art" aria-hidden="true">'+studioToolIcon(target)+'</span><span><strong>'+esc(labels[target])+'</strong><small>'+esc(descriptions[target])+'</small></span><span class="ts-next-arrow" aria-hidden="true">↗</span></a>').join('')+'</nav></section>';
+ return '<section class="ts-next" aria-labelledby="ts-next-title"><div class="ts-next-head"><div><p class="ts-eyebrow">CONTINUE COM O TAMÃO</p><h2 id="ts-next-title">O próximo passo está na mão.</h2><p>'+esc(notice)+'</p></div><a href="/ferramentas/" class="ts-all">Ver todas as ferramentas ↗</a></div><nav class="ts-next-grid" aria-label="Ferramentas complementares">'+related.map(target=>'<a class="ts-next-card" href="/ferramentas/'+target+'/" data-related-tool="'+target+'"><span class="ts-art" aria-hidden="true">'+studioToolIcon(target)+'</span><span><strong>'+esc(labels[target])+'</strong><small>'+esc(descriptions[target])+'</small></span><span class="ts-next-arrow" aria-hidden="true">↗</span></a>').join('')+'</nav>'+studioServiceHtml(slug)+'</section>';
 }
 export function studioJourneyHtml(){
  return '<section class="ts-journeys" aria-labelledby="ts-journeys-title"><p class="ts-eyebrow">DO COMEÇO AO FIM</p><h2 id="ts-journeys-title">O que você quer resolver?</h2><p>Escolha um objetivo e siga as ferramentas no seu ritmo. Você decide o que inserir em cada etapa. Algumas ações vinculadas à conta exigem identificação.</p><div class="ts-journey-grid">'+journeys.map(j=>'<article class="ts-journey"><h3>'+esc(j.title)+'</h3><p>'+esc(j.desc)+'</p><ol>'+j.steps.map((slug,i)=>'<li><a href="/ferramentas/'+slug+'/" data-journey-step="'+(i+1)+'"><span class="ts-step-num" aria-hidden="true">'+(i+1)+'</span><span>'+esc(labels[slug])+'</span><span aria-hidden="true">↗</span></a></li>').join('')+'</ol></article>').join('')+'</div></section>';
