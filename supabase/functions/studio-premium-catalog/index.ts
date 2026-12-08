@@ -1,10 +1,9 @@
 // Official read-only Studio catalog/history adapter. Closed by default.
-// Prepared guarded intent adapter remains explicitly disabled; no PSP transport.
+// No offer approval, intent writer, PSP transport, or financial transition.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
 import {enforceApiQuota} from "../_shared/domain.js";
 import {createStudioPremiumCatalogHandler} from "../_shared/studio-premium-catalog-api-candidate-v1.mjs";
-import {createApprovedStudioOfferAdapter} from "../_shared/studio-premium-approved-offer-candidate-v1.mjs";
 const url=Deno.env.get("SUPABASE_URL")||"";
 const keys=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}");
 const secrets=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}");
@@ -14,25 +13,13 @@ if(!url||!pub||!secret)throw Error("Studio catalog configuration unavailable");
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const auth=createClient(url,pub,options),admin=createClient(url,secret,options);
 const enabled=(key:string)=>Deno.env.get(key)==="true";
-// No offer or intent is authorized by this release. Approval must be
-// explicitly bound in a later reviewed commercial release.
-const commercial=createApprovedStudioOfferAdapter({
- approval:null,intentEnabled:false,
- loadOffer:async(id:string)=>{
-  const {data,error}=await admin.from("studio_premium_offers_candidate_v1")
-   .select("id,product_key,policy_version,terms_version,price_cents,duration_days").eq("id",id).maybeSingle();
-  if(error)throw Error("STUDIO_OFFER_UNAVAILABLE");
-  return data;
- },
- writeIntent:async(args)=>await admin.rpc("studio_premium_guarded_intent_candidate_v1",args)
-});
 Deno.serve(createStudioPremiumCatalogHandler({
  enabled:enabled("STUDIO_PREMIUM_CATALOG_ROUTE_ENABLED"),
  historyEnabled:enabled("STUDIO_PREMIUM_HISTORY_ENABLED"),
  intentEnabled:false,
  authenticate:async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;},
  quota:async(owner:string)=>{await enforceApiQuota(admin,{userId:owner,actionName:"studio-premium-catalog-v1",limit:30,windowSeconds:60});},
- loadApprovedOffer:commercial.loadApprovedOffer,
+ loadApprovedOffer:async()=>null,
  // Private, bounded read of canonical orders. No PSP call or transition.
  loadHistory:async(owner:string,cursor:{createdAt:string;id:string}|null,limit:number)=>{
   let query=admin.from("studio_premium_orders_candidate_v1")
@@ -65,5 +52,5 @@ Deno.serve(createStudioPremiumCatalogHandler({
   }
   return result;
  },
- createIntent:commercial.createIntent
+ createIntent:async()=>{throw Error("STUDIO_INTENT_DISABLED");}
 }));
