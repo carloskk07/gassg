@@ -60,7 +60,14 @@ try{
  assert.ok(hub.includes('id="ts-clear-search"'));
  assert.equal(new Set([...hub.matchAll(/data-tool-icon="([a-z0-9-]+)"/g)].map(m=>m[1])).size,100);
  assert.ok(hub.indexOf('id="ts-tool-search"')<hub.indexOf('id="expanded-tools-title"'));
- new vm.Script(fs.readFileSync(path.join(root,'ferramentas/catalog.js'),'utf8'));
+ const catalogRuntime=fs.readFileSync(path.join(root,'ferramentas/catalog.js'),'utf8');
+ new vm.Script(catalogRuntime);
+ const aliasMatch=catalogRuntime.match(/const aliases=(\{[^\n]+\});/);
+ assert.ok(aliasMatch,'Missing local search vocabulary');
+ const aliases=JSON.parse(aliasMatch[1]);
+ const expectedAliases=STUDIO_TOOL_SLUGS.filter(s=>s!=='ferramentas').map(s=>s.split('/').pop()).sort();
+ assert.deepEqual(Object.keys(aliases).sort(),expectedAliases,'All tools must have search vocabulary');
+ assert.ok(Object.values(aliases).every(v=>typeof v==='string'&&v.trim().length>0),'Empty search vocabulary');
  const card=fs.readFileSync(path.join(root,'ferramentas/criar-cartao-digital/index.html'),'utf8');
  assert.ok(card.includes('id="card-canvas"')&&card.includes('src="/ferramentas/card.js"'));
  const cardRuntime=fs.readFileSync(path.join(root,'ferramentas/card.js'),'utf8');
