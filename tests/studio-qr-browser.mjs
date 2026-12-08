@@ -39,8 +39,8 @@ try{
  assert.equal(await evaluate("document.querySelector('h1').textContent"),'Crie, resolva e compartilhe.');
  assert.equal(await evaluate("document.querySelector('a[href=\"/ferramentas/gerar-qr-code/\"]').getAttribute('href')"),'/ferramentas/gerar-qr-code/');
  assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),100);
- assert.equal(await evaluate("document.querySelectorAll('.ts-journey').length"),5);
- assert.equal(await evaluate("document.querySelectorAll('[data-journey-step]').length"),15);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-journey').length"),12);
+ assert.equal(await evaluate("document.querySelectorAll('[data-journey-step]').length"),36);
  assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),100);
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
