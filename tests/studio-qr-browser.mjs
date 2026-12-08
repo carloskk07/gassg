@@ -45,6 +45,20 @@ try{
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),1);
+ for(const [query,slug] of [
+  ['quero fazer um currículo','criar-curriculo'],
+  ['como juntar arquivos PDF','unir-pdfs'],
+  ['tirar fundo da foto','remover-fundo'],
+  ['link do zap','gerar-link-whatsapp'],
+  ['conta de luz','calcular-consumo-energia-eletrica'],
+  ['transformar foto em PDF','converter-imagens-para-pdf'],
+  ['planilha Excel','baixar-planilhas']
+ ]){
+  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value="+JSON.stringify(query)+";i.dispatchEvent(new Event('input'));})()");
+  const visible=await evaluate("[...document.querySelectorAll('.ts-card:not([hidden])')].map(a=>a.getAttribute('href'))");
+  assert.ok(visible.includes('/ferramentas/'+slug+'/'),query+': '+visible.join(', '));
+  assert.ok(visible.length<100,query+': busca não pode retornar tudo');
+ }
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),100);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='zzzzsemresultado';i.dispatchEvent(new Event('input'));})()");
