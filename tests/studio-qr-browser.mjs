@@ -37,6 +37,8 @@ try{
  await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
  await navigate(origin+'/ferramentas/');
  assert.equal(await evaluate("document.querySelector('h1').textContent"),'Crie, resolva e compartilhe.');
+ assert.equal(await evaluate("document.querySelector('.ts-breadcrumb [aria-current=page]').textContent"),'Ferramentas');
+ assert.equal(await evaluate("document.querySelector('.ts-breadcrumb a').getAttribute('href')"),'/');
  assert.equal(await evaluate("document.querySelector('a[href=\"/ferramentas/gerar-qr-code/\"]').getAttribute('href')"),'/ferramentas/gerar-qr-code/');
  assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),100);
  assert.equal(await evaluate("document.querySelectorAll('.ts-journey').length"),12);
@@ -208,6 +210,9 @@ try{
    const state=await evaluate("(()=>({scroll:document.documentElement.scrollWidth,width:innerWidth,h1:document.querySelectorAll('h1').length,robots:document.querySelector('meta[name=robots]').content,canonical:document.querySelector('link[rel=canonical]').href,example:!!document.getElementById('load-example'),failure:document.body.innerText.includes('Não foi possível abrir a ferramenta')}))()");
    assert.ok(state.scroll<=state.width+1,slug+' overflow '+JSON.stringify(state));
    assert.equal(state.h1,1,slug);
+   assert.equal(await evaluate("document.querySelectorAll('.ts-breadcrumb').length"),1,slug+' breadcrumb uniqueness');
+   assert.equal(await evaluate("document.querySelector('.ts-breadcrumb [aria-current=page]').textContent.trim()===document.querySelector('h1').textContent.trim()"),true,slug+' breadcrumb heading');
+   assert.equal(await evaluate("document.querySelector('.ts-breadcrumb a[href=\\\"/ferramentas/\\\"]').getBoundingClientRect().width>0"),true,slug+' breadcrumb catalog link');
    assert.equal(await evaluate("document.querySelectorAll('[data-related-tool]').length"),3,slug+' related');
    assert.equal(await evaluate("Array.from(document.querySelectorAll('[data-related-tool]')).every(a=>a.href.startsWith(location.origin+'/ferramentas/')&&a.href!==location.href)"),true,slug+' related links');
    assert.equal(await evaluate("document.querySelector('.studio-mark svg[data-tool-icon]')?.getAttribute('data-tool-icon')"),slug.split('/').pop());

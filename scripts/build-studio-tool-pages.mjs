@@ -51,6 +51,19 @@ const pages=[
 
 const PERSONAL_HTML="<section class=\"ts-personal ts-section\" id=\"ts-personal\" aria-labelledby=\"ts-personal-title\" hidden><p class=\"ts-eyebrow\">SEU ESPAÇO</p><h2 id=\"ts-personal-title\">O seu Studio, do seu jeito.</h2><p>Favorite ferramentas e reencontre as que abriu pelo catálogo. Só ativamos essa memória se você quiser; não guardamos pesquisas, documentos nem informações da sua conta.</p><button type=\"button\" id=\"ts-personal-toggle\">Ativar personalização neste navegador</button><div id=\"ts-personal-content\" hidden><div class=\"ts-personal-grid\"><section aria-labelledby=\"ts-favorites-title\"><h3 id=\"ts-favorites-title\">Seus favoritos</h3><div id=\"ts-favorites\" class=\"ts-personal-links\"></div></section><section aria-labelledby=\"ts-recent-title\"><h3 id=\"ts-recent-title\">Abertas recentemente</h3><div id=\"ts-recent\" class=\"ts-personal-links\"></div><button type=\"button\" id=\"ts-recent-clear\">Limpar recentes</button></section><section aria-labelledby=\"ts-suggestions-title\"><h3 id=\"ts-suggestions-title\">Da mesma categoria</h3><div id=\"ts-suggestions\" class=\"ts-personal-links\"></div></section></div></div><button type=\"button\" id=\"ts-personal-forget\" hidden>Apagar tudo e desativar</button><p id=\"ts-personal-status\" role=\"status\" aria-live=\"polite\"></p></section>";
 const PERSONAL_CSS=".ts-personal{padding:clamp(16px,3vw,28px);border:1px solid var(--border);border-radius:20px;background:var(--surface,#fff)}.ts-personal[hidden],.ts-personal [hidden]{display:none!important}.ts-personal h2{margin-top:4px}.ts-personal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:18px 0}.ts-personal-grid section{min-width:0;border:1px solid var(--border);border-radius:13px;padding:12px}.ts-personal-grid h3{margin:0 0 8px;font-size:1rem}.ts-personal-links{display:grid;gap:8px;overflow-wrap:anywhere}.ts-personal-links p{font-size:.86rem;color:var(--muted);margin:0}.ts-personal-links a{font-size:.9rem;font-weight:700}.ts-personal button,.ts-favorite-button{border:1px solid #9bb9aa;border-radius:10px;padding:9px 12px;background:#f5faf6;color:#124d36;font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;max-width:100%;white-space:normal}.ts-personal button:disabled{opacity:.5;cursor:default}.ts-personal button:focus-visible,.ts-favorite-button:focus-visible{outline:3px solid #b78019;outline-offset:3px}.ts-personal-grid button{margin-top:12px}.ts-personal-card{display:flex;flex-direction:column;gap:6px;min-width:0}.ts-personal-card>.ts-card{flex:1}.ts-personal-card:has(>.ts-card[hidden]){display:none!important}.ts-favorite-button[aria-pressed=\"true\"]{background:#e4f0e6;border-color:#579d7a}.ts-personal-status{font-size:.85rem}@media(max-width:750px){.ts-personal-grid{grid-template-columns:1fr}}";
+// A single visible, semantic navigation path across all three page generators.
+function applyStudioBreadcrumb(html,slug){
+ const heading=html.match(/<h1(?:\s[^>]*)?>([^<]+)<\/h1>/);
+ if(!heading)throw Error('Missing plain Studio heading: '+slug);
+ const item=(name,position,href)=>'<span itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">'+(href?'<a itemprop="item" href="'+href+'"><span itemprop="name">'+name+'</span></a>':'<span itemprop="name" aria-current="page">'+name+'</span>')+'<meta itemprop="position" content="'+position+'"></span>';
+ const separator='<span aria-hidden="true"> / </span>';
+ const current=slug==='ferramentas';
+ const trail='<nav class="ts-breadcrumb" aria-label="Caminho da página" itemscope itemtype="https://schema.org/BreadcrumbList">'+item('Início',1,'/')+separator+item('Ferramentas',2,current?null:'/ferramentas/')+(current?'':separator+item(heading[1].trim(),3,null))+'</nav>';
+ const main=/<main(?:\s[^>]*)?>/;
+ if(!main.test(html))throw Error('Missing Studio main: '+slug);
+ if(html.includes('class="ts-breadcrumb"'))throw Error('Duplicate Studio breadcrumb: '+slug);
+ return html.replace(/<p class="crumb">[\s\S]*?<\/p>/,'').replace(main,m=>m+trail).replace('</head>','<style>.ts-breadcrumb{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;max-width:none;margin:0 0 20px;padding:0;font-size:.82rem;line-height:1.5;color:var(--muted,#526963)}.ts-breadcrumb a{color:var(--green,#146c51);text-decoration:underline;text-underline-offset:3px}.ts-breadcrumb [aria-current=page]{font-weight:650}.ts-breadcrumb a:focus-visible{outline:3px solid #b78019;outline-offset:3px}@media print{.ts-breadcrumb{display:none!important}}</style></head>');
+}
 export function writeStudioToolPages(target,{origin='https://tamao.com.br',indexing=false}={}){
  const url=new URL(origin);
  if(url.protocol!=='https:'||url.pathname!=='/'||url.username||url.password||url.search||url.hash)throw Error('Studio: origem HTTPS inválida');
@@ -74,5 +87,9 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  }
  writeExpandedFreePages(target,{origin:base,indexing});
  writeCollection(target,{origin:base,indexing});
+ for(const slug of STUDIO_TOOL_SLUGS){
+  const file=path.join(target,slug,'index.html');
+  fs.writeFileSync(file,applyStudioBreadcrumb(fs.readFileSync(file,'utf8'),slug),'utf8');
+ }
  return STUDIO_TOOL_SLUGS.map(slug=>base+'/'+slug+'/');
 }

@@ -34,6 +34,17 @@ try{
    assert.ok(links.every(x=>'ferramentas/'+x!==slug&&STUDIO_TOOL_SLUGS.includes('ferramentas/'+x)),slug);
    assert.ok(html.includes('id="ts-next-title"'),slug);
   }
+  const breadcrumb=[...html.matchAll(/<nav class="ts-breadcrumb"[^>]*>([\s\S]*?)<\/nav>/g)];
+  assert.equal(breadcrumb.length,1,slug+' breadcrumb');
+  assert.match(breadcrumb[0][0],/itemtype="https:\/\/schema\.org\/BreadcrumbList"/);
+  const trail=breadcrumb[0][1];
+  const positions=[...trail.matchAll(/itemprop="position" content="(\d+)"/g)].map(m=>Number(m[1]));
+  assert.deepEqual(positions,slug==='ferramentas'?[1,2]:[1,2,3],slug);
+  const links=[...trail.matchAll(/<a itemprop="item" href="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(links,slug==='ferramentas'?['/']:['/','/ferramentas/'],slug);
+  const current=[...trail.matchAll(/<span itemprop="name" aria-current="page">([^<]+)<\/span>/g)];
+  assert.equal(current.length,1,slug);
+  assert.equal(current[0][1],slug==='ferramentas'?'Ferramentas':html.match(/<h1(?:\s[^>]*)?>([^<]+)<\/h1>/)[1].trim(),slug);
   assert.equal((html.match(/<h1(?:\s[^>]*)?>/g)||[]).length,1);
   assert.doesNotMatch(html,/<script[^>]*src="https?:/);
  }
@@ -107,6 +118,13 @@ try{
  const preview=path.join(root,'preview');
  writeStudioToolPages(preview,{origin:'https://preview.example.com'});
  assert.match(fs.readFileSync(path.join(preview,'ferramentas/index.html'),'utf8'),/noindex,nofollow/);
+ for(const slug of STUDIO_TOOL_SLUGS){
+  const html=fs.readFileSync(path.join(preview,slug,'index.html'),'utf8');
+  assert.equal((html.match(/class="ts-breadcrumb"/g)||[]).length,1,slug+' preview breadcrumb');
+  assert.match(html,/<meta name="robots" content="noindex,nofollow/);
+  assert.doesNotMatch(html.match(/<nav class="ts-breadcrumb"[\s\S]*?<\/nav>/)[0],/href="https?:/);
+ }
+
  assert.throws(()=>writeStudioToolPages(root,{origin:'http://example.com'}));
  assert.throws(()=>writeStudioToolPages(root,{origin:'https://example.com/path'}));
  const nodes=new Map(),rects=[];
