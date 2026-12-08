@@ -52,6 +52,24 @@ try{
  assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),100);
  assert.equal(await evaluate("document.querySelectorAll('.ts-journey').length"),12);
  assert.equal(await evaluate("document.querySelectorAll('[data-journey-step]').length"),36);
+ await until(()=>evaluate("document.querySelectorAll('.ts-journey-toggle').length===12"),'Journey controls missing');
+ assert.equal(await evaluate("document.querySelectorAll('.ts-journey-check[hidden]').length"),36);
+ await evaluate("document.querySelector('.ts-journey-toggle').click()");
+ assert.equal(await evaluate("document.querySelectorAll('.ts-journey-check:not([hidden])').length"),3);
+ assert.equal(await evaluate("document.querySelectorAll('[data-journey-step][target=_blank][rel=noopener]').length"),3);
+ await evaluate("document.querySelectorAll('.ts-journey-check input')[0].click();document.querySelectorAll('.ts-journey-check input')[1].click()");
+ assert.deepEqual(await evaluate("[...document.querySelectorAll('.ts-journey progress')].map(p=>p.value)"),[2,...Array(11).fill(0)]);
+ await evaluate("document.querySelectorAll('.ts-journey-check input')[2].click()");
+ assert.match(await evaluate("document.querySelector('.ts-journey-progress [role=status]').textContent"),/Roteiro concluído/);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-journey-complete').length"),3);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-journey-finished').length"),1);
+ await evaluate("document.querySelector('.ts-journey-progress button').click()");
+ assert.equal(await evaluate("document.querySelector('.ts-journey progress').value"),0);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-journey-complete,.ts-journey-finished').length"),0);
+ await evaluate("document.querySelector('.ts-journey-toggle').click()");
+ assert.equal(await evaluate("document.querySelectorAll('[data-journey-step][target]').length"),0);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-journey-check[hidden]').length"),36);
+
  assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),100);
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
