@@ -64,6 +64,12 @@ function applyStudioBreadcrumb(html,slug){
  if(html.includes('class="ts-breadcrumb"'))throw Error('Duplicate Studio breadcrumb: '+slug);
  return html.replace(/<p class="crumb">[\s\S]*?<\/p>/,'').replace(main,m=>m+trail).replace('</head>','<style>.ts-breadcrumb{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;max-width:none;margin:0 0 20px;padding:0;font-size:.82rem;line-height:1.5;color:var(--muted,#526963)}.ts-breadcrumb a{color:var(--green,#146c51);text-decoration:underline;text-underline-offset:3px}.ts-breadcrumb [aria-current=page]{font-weight:650}.ts-breadcrumb a:focus-visible{outline:3px solid #b78019;outline-offset:3px}@media print{.ts-breadcrumb{display:none!important}}</style></head>');
 }
+function applyStudioShare(html){
+ const panel='<aside class="ts-share" id="ts-share-link" hidden><div><strong>Compartilhe esta ferramenta</strong><p>Envie apenas o endereço público, sem seus dados ou resultados.</p></div><button type="button">Copiar link</button><input type="text" aria-label="Endereço público para copiar" readonly hidden><p role="status" aria-live="polite"></p></aside>';
+ const css='<style>.ts-share{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:18px;margin:24px 0;border:1px solid var(--border,#dce7e2);border-radius:16px;background:var(--surface,#fff)}.ts-share[hidden],.ts-share [hidden]{display:none!important}.ts-share p{margin:4px 0;font-size:.85rem;color:var(--muted,#526963)}.ts-share button{min-height:44px;border:1px solid #9bb9aa;border-radius:10px;padding:10px 15px;background:#f5faf6;color:#124d36;font:inherit;font-weight:700;cursor:pointer}.ts-share input,.ts-share [role=status]{grid-column:1/-1;min-width:0;width:100%;box-sizing:border-box}.ts-share input{padding:10px;border:1px solid #9bb9aa;border-radius:8px}.ts-share [role=status]:empty{display:none}@media(max-width:600px){.ts-share{grid-template-columns:1fr}}@media print{.ts-share{display:none!important}}</style>';
+ if(!html.includes('</main>')||!html.includes('</head>')||!html.includes('</body>'))throw Error('Invalid Studio share template');
+ return html.replace('</main>',panel+'</main>').replace('</head>',css+'</head>').replace('</body>','<script src="/ferramentas/share-link.js" defer></script></body>');
+}
 export function writeStudioToolPages(target,{origin='https://tamao.com.br',indexing=false}={}){
  const url=new URL(origin);
  if(url.protocol!=='https:'||url.pathname!=='/'||url.username||url.password||url.search||url.hash)throw Error('Studio: origem HTTPS inválida');
@@ -78,6 +84,7 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  fs.copyFileSync(new URL('./studio-journey-progress.js',import.meta.url),path.join(dir,'journey-progress.js'));
  fs.writeFileSync(path.join(dir,'catalog.js'),STUDIO_CATALOG_JS,'utf8');
  fs.copyFileSync(new URL('./studio-personal.js',import.meta.url),path.join(dir,'personal.js'));
+ fs.copyFileSync(new URL('./studio-share-link.js',import.meta.url),path.join(dir,'share-link.js'));
  for(const p of pages){
   const dest=path.join(target,p.slug);fs.mkdirSync(dest,{recursive:true});
   const canonical=base+'/'+p.slug+'/';
@@ -90,7 +97,7 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  writeCollection(target,{origin:base,indexing});
  for(const slug of STUDIO_TOOL_SLUGS){
   const file=path.join(target,slug,'index.html');
-  fs.writeFileSync(file,applyStudioBreadcrumb(fs.readFileSync(file,'utf8'),slug),'utf8');
+  fs.writeFileSync(file,applyStudioShare(applyStudioBreadcrumb(fs.readFileSync(file,'utf8'),slug)),'utf8');
  }
  return STUDIO_TOOL_SLUGS.map(slug=>base+'/'+slug+'/');
 }

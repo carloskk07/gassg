@@ -45,6 +45,9 @@ try{
   const current=[...trail.matchAll(/<span itemprop="name" aria-current="page">([^<]+)<\/span>/g)];
   assert.equal(current.length,1,slug);
   assert.equal(current[0][1],slug==='ferramentas'?'Ferramentas':html.match(/<h1(?:\s[^>]*)?>([^<]+)<\/h1>/)[1].trim(),slug);
+  assert.equal((html.match(/id="ts-share-link" hidden/g)||[]).length,1,slug+' share control');
+  assert.equal((html.match(/src="\/ferramentas\/share-link\.js"/g)||[]).length,1,slug+' share runtime');
+  assert.match(html,/<input type="text" aria-label="Endereço público para copiar" readonly hidden>/);
   assert.equal((html.match(/<h1(?:\s[^>]*)?>/g)||[]).length,1);
   assert.doesNotMatch(html,/<script[^>]*src="https?:/);
  }
