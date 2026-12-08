@@ -52,6 +52,18 @@ try{
  assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),100);
  assert.equal(await evaluate("document.querySelectorAll('.ts-journey').length"),12);
  assert.equal(await evaluate("document.querySelectorAll('[data-journey-step]').length"),36);
+ await until(()=>evaluate("!document.getElementById('ts-mission-search').hidden"),'Mission planner unavailable');
+ assert.equal(await evaluate("document.querySelectorAll('[data-mission]:not([hidden])').length"),8);
+ for(const [query,id] of [['quero divulgar minha loja','primeira-venda'],['preciso de currículo','emprego'],['conta de luz','economia-casa'],['juntar PDF','documentos'],['organizar aniversário','evento']]){
+  await evaluate("(()=>{const i=document.getElementById('ts-mission-query');i.value="+JSON.stringify(query)+";i.dispatchEvent(new Event('input'))})()");
+  assert.ok((await evaluate("[...document.querySelectorAll('[data-mission]:not([hidden])')].map(a=>a.dataset.mission)")).includes(id),query);
+ }
+ await evaluate("(()=>{const i=document.getElementById('ts-mission-query');i.value='zzzzsemresultado';i.dispatchEvent(new Event('input'))})()");
+ assert.equal(await evaluate("document.querySelectorAll('[data-mission]:not([hidden])').length"),0);
+ assert.match(await evaluate("document.getElementById('ts-mission-status').textContent"),/Nenhum plano/);
+ await evaluate("document.getElementById('ts-mission-clear').click()");
+ assert.equal(await evaluate("document.querySelectorAll('[data-mission]:not([hidden])').length"),8);
+
  assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),100);
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
