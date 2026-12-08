@@ -18,12 +18,15 @@ for(const [index,card] of [...document.querySelectorAll('.ts-journey')].entries(
  const refresh=()=>{
   const count=checks.filter(c=>c.checked).length;
   progress.value=count;status.textContent=count===steps.length?'Roteiro concluído: '+count+' de '+steps.length+' etapas marcadas.':count+' de '+steps.length+' etapas marcadas.';
+  steps.forEach((a,i)=>a.closest('li').classList.toggle('ts-journey-complete',checks[i].checked));
+  card.classList.toggle('ts-journey-finished',count===steps.length&&!controls.hidden);
   reset.disabled=count===0;
  };
  for(const box of checks)box.addEventListener('change',refresh);
  reset.addEventListener('click',()=>{for(const box of checks)box.checked=false;refresh();checks[0].focus();});
  toggle.addEventListener('click',()=>{
   const active=controls.hidden;
+  card.classList.toggle('ts-journey-active',active);
   controls.hidden=!active;toggle.setAttribute('aria-expanded',String(active));toggle.textContent=active?'Encerrar acompanhamento':'Acompanhar roteiro';
   labels.forEach(l=>l.hidden=!active);
   steps.forEach(a=>{if(active){a.target='_blank';a.rel='noopener';a.setAttribute('aria-label',a.querySelector('span:nth-child(2)').textContent+' (abre em nova aba)');}else{a.removeAttribute('target');a.removeAttribute('rel');a.removeAttribute('aria-label');}});
