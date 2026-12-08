@@ -93,6 +93,9 @@ export async function testCollection({origin,navigate,evaluate,viewport}){
     for(const tool of COLLECTION){
       const url=origin+'/ferramentas/'+tool.slug+'/';
       await navigate(url);
+      const expectedService=tool.engine==='presence'?'/#studio':['gerenciar-clientes','emitir-ordem-servico'].includes(tool.slug)?'/agenda/':null;
+      const services=await evaluate("Array.from(document.querySelectorAll('[data-studio-service]'),a=>({slug:a.dataset.studioService,href:a.getAttribute('href'),visible:a.getBoundingClientRect().width>0&&a.getBoundingClientRect().height>0}))");
+      assert.deepEqual(services,expectedService?[{slug:tool.slug,href:expectedService,visible:true}]:[],tool.slug+' serviços contextuais '+width);
       await evaluate('('+exerciseTool.toString()+')()');
       assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),tool.slug+' estourou a largura '+width);
     }
