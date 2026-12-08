@@ -52,7 +52,15 @@ try{
   ['link do zap','gerar-link-whatsapp'],
   ['conta de luz','calcular-consumo-energia-eletrica'],
   ['transformar foto em PDF','converter-imagens-para-pdf'],
-  ['planilha Excel','baixar-planilhas']
+  ['planilha Excel','baixar-planilhas'],
+  ['custo km rodado','calcular-custo-por-quilometro'],
+  ['watermark foto','gerar-marca-dagua'],
+  ['cronograma estudo','planejar-estudos'],
+  ['roteiro turístico','planejar-viagem'],
+  ['site negócio','criar-pagina-comercial'],
+  ['arte vetorial svg','baixar-artes-digitais'],
+  ['atividade escolar gabarito','materiais-educativos'],
+  ['fundo coletivo regulamento','prosperidade-coletiva']
  ]){
   await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value="+JSON.stringify(query)+";i.dispatchEvent(new Event('input'));})()");
   const visible=await evaluate("[...document.querySelectorAll('.ts-card:not([hidden])')].map(a=>a.getAttribute('href'))");
