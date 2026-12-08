@@ -32,6 +32,10 @@ function checkCatalog(html,routes){
  unique(targets,'Duplicate category links');
  assert.deepEqual([...targets].sort(),[...sections].sort(),'Category links must resolve to real sections');
 }
+const serviceRoutes=new Map([
+ ...['criar-link-na-bio','criar-vitrine','criar-catalogo','criar-cardapio','criar-portfolio','criar-pagina-evento','criar-pagina-comercial','criar-pagina-recomendacoes'].map(s=>['ferramentas/'+s,'/#studio']),
+ ...['gerenciar-clientes','emitir-ordem-servico'].map(s=>['ferramentas/'+s,'/agenda/'])
+]);
 const routes=STUDIO_TOOL_SLUGS.filter(s=>s!==HUB);
 unique(STUDIO_TOOL_SLUGS,'Duplicate registered routes');
 assert.equal(routes.length,expected,'Unexpected number of registered tools');
@@ -58,6 +62,15 @@ try{
     assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/g,''),/Revisão privada|id="premium-title"/,route+': private content');
    }else{
     assert.ok(robots.includes('noindex')&&!robots.includes('index'),route+': preview robots');
+   }
+   const service=serviceRoutes.get(route);
+   const bridges=[...html.matchAll(/data-studio-service="([^"]+)" href="([^"]+)"/g)];
+   assert.equal(bridges.length,service?1:0,route+': service bridge count');
+   if(service){
+    assert.equal(bridges[0][1],route.replace(/^ferramentas\//,''),route+': matching tool');
+    assert.equal(bridges[0][2],service,route+': existing official route');
+    if(service==='/#studio')assert.match(html,/A página pública depende de aprovação/);
+    else assert.match(html,/nenhuma informação é enviada automaticamente/);
    }
    if(route===HUB){
     checkCatalog(html,routes);
