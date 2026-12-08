@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { COLLECTION } from '../scripts/studio-collection/catalog.mjs';
+
+async function exerciseTool() {
+  const id=Number(document.body.dataset.studioId),root=document.querySelector('#sc-controls'),out=document.querySelector('#sc-output');
+  const get=name=>root.querySelector('[name="'+name+'"]'),status=()=>document.querySelector('#sc-status').textContent;
+  const tick=()=>new Promise(done=>setTimeout(done,20));
+  async function wait(check,why){for(let i=0;i<220;i++){if(check())return;await tick();}throw Error(id+' '+why+' · '+status());}
+  const check=(test,msg)=>{if(!test)throw Error(id+' '+msg+' · '+status());};
+  const set=(node,v)=>{node.value=v;node.dispatchEvent(new Event('input',{bubbles:true}));};
+  function attach(node,files){const bag=new DataTransfer();for(const file of files)bag.items.add(file);node.files=bag.files;node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));}
+  async function imageFile(name){
+    const canvas=document.createElement('canvas');canvas.width=50;canvas.height=30;const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,50,30);ctx.fillStyle='#c80000';ctx.fillRect(12,8,20,12);
+    return new File([await new Promise(ok=>canvas.toBlob(ok))],name,{type:'image/png'});
+  }
+  if([91,92,93,94,95].includes(id)){
+    const list=root.querySelectorAll('article');check(list.length===(id===91?12:3),'quantidade de materiais');
+    list[0].querySelector('button').click();await wait(()=>!out.hidden,'detalhes do material');check(/Baixar (HTML|SVG|XLSX)/.test(out.innerText),'download de material');return;
+  }
+  const f=root.querySelector('form');
+  for(const node of f.querySelectorAll('input, textarea, select')){
+    if(node.type==='file'||node.type==='color'||node.type==='hidden')continue;
+    const name=node.name;
+    if(node.tagName==='SELECT'){if(!node.value)set(node,node.options[1]?.value);continue;}
+    if(node.type==='date')set(node,id===97||id===98?'2099-06-05':'2024-02-29');
+    else if(node.type==='month')set(node,'2024-02');
+    else if(node.type==='time')set(node,name==='end'?'10:30':'09:15');
+    else if(node.type==='url')set(node,'https://example.org/contato');
+    else if(node.type==='email')set(node,'exemplo@example.org');
+    else if(node.type==='number'){if(!node.value)set(node,name==='done'?'2':'4');}
+    else if(['amount','price','pay'].includes(name))set(node,'12,50');
+    else if(name==='notes'&&id===9)set(node,'29 - Encontro');
+    else if(name==='code')set(node,'400638133393');
+    else if(name==='interval')set(node,'2, 1');
+    else if(name==='questions')set(node,'Como foi o serviço?\nO que podemos melhorar?');
+    else if(name==='prompt')set(node,'Praia ao entardecer');
+    else if(name==='title'&&id===46)set(node,'RS');
+    else if(name==='text')set(node,id===87?'Bom dia':id===82?'Concerteza o atendimento foi bom.':id===90?'Hoje revisar proposta\nAté sexta enviar orçamento':'O projeto precisa de revisão. A revisão do projeto foi agendada para sexta. A equipe acompanhará o prazo.');
+    else if(node.required||node.tagName==='TEXTAREA')set(node,'Projeto de São Gabriel');
+  }
+  if(id===79||id===50)set(get('period'),'2024-02');
+  if(id>=14&&id<=20){
+    attach(get('photos'),[await imageFile('foto.png'),...([17,20].includes(id)?[await imageFile('segunda.png')]:[])]);
+    if(id===14)await wait(()=>!root.querySelector('canvas').hidden,'amostra da cor');
+    if(id===15)set(get('brightness'),'50');
+  }
+  if(id>=27&&id<=29){
+    const mk=async(name,w)=>{const doc=await window.PDFLib.PDFDocument.create();doc.addPage([w,200]);doc.addPage([w+10,200]);return new File([await doc.save({useObjectStreams:false})],name,{type:'application/pdf'});};
+    const docs=[await mk('primeiro.pdf',120)];if(id===28)docs.push(await mk('segundo.pdf',230));attach(get('files'),docs);
+    if(id===28)root.querySelector('ol li button').click();
+  }
+  check(f.checkValidity(),'formulário preenchido inválido: '+[...f.elements].filter(n=>n.validity&&!n.validity.valid).map(n=>n.name));
+  f.requestSubmit();await wait(()=>!out.hidden,'resultado não apareceu');
+  if(id===3){check(out.textContent.includes('4006381333931'),'dígito EAN');const c=out.querySelector('canvas'),ctx=c.getContext('2d');check(c.width===476&&ctx.getImageData(3,30,1,1).data[0]===255&&ctx.getImageData(48,30,1,1).data[0]===0,'margem e barras');}
+  if(id===9){check(out.textContent.includes('Encontro')&&out.querySelectorAll('td b').length===29,'fevereiro bissexto');}
+  if(id===14){const ctx=out.querySelector('canvas').getContext('2d');check(ctx.getImageData(1,1,1,1).data[3]===0&&ctx.getImageData(15,12,1,1).data[3]===255,'remoção seletiva');}
+  if(id===15){const pixel=out.querySelector('canvas').getContext('2d').getImageData(15,12,1,1).data;check(pixel[0]>=96&&pixel[0]<=104,'brilho calculado');}
+  if(id===17)check(out.querySelector('canvas').width===876,'largura da colagem');
+  if(id===19)check(out.querySelector('canvas').width===100,'ampliação');
+  if(id===20)check(out.textContent.includes('2 arquivo(s)')&&out.textContent.includes('ZIP'),'exportação em lote');
+  if(id===27)check(out.textContent.includes('Economia:'),'comparação do PDF');
+  if(id===28||id===29)check(out.textContent.includes((id===28?'4':'2')+' página(s)'),'páginas do PDF');
+  if(id===30)check(out.querySelector('article p')&&out.textContent.includes('Baixar documento'),'documento editado');
+  if(id>=41&&id<=49)check(out.querySelector('canvas').width>=200&&out.textContent.includes('Baixar PNG'),'arte pronta');
+  if(id>=52&&id<=60||id===96){const preview=out.querySelector('.sc-page-preview');check(preview?.innerText.includes('Projeto de São Gabriel')&&out.textContent.includes('Baixar página HTML'),'prévia e HTML exportável');}
+  if(id===10||id===70||id===97||id===98)check(out.querySelector('textarea[readonly]').value.includes('#convite='),'convite compartilhável');
+  if(id===50||id>=61&&id<=80&&id!==70){
+    check(out.querySelector('article')&&out.textContent.includes('Editar'),'registro editável');
+    if(id===64)check(out.textContent.includes('50,00'),'quantidade vezes preço');
+    if(id===63)check(out.textContent.includes('4 un.'),'saldo do estoque');
+    if(id===79||id===50)check(out.querySelectorAll('td b').length===29,'grade mensal');
+    if(id===80)check(out.textContent.includes('50%'),'percentual da meta');
+  }
+  if(id>=81&&id<=90&&![87,89].includes(id)){const v=out.querySelector('textarea')?.value;check(v?.length>=12,'texto editável');if(id===82)check(v.includes('Com certeza'),'correção e explicação');}
+  if(id===87)check(out.textContent.includes('Buenos días'),'tradução ES');
+  if(id===89)check(out.querySelector('canvas').width===1080,'ilustração gerada');
+  if(id>=99)check(out.querySelector('a').getAttribute('href')==='/#refer','painel oficial da Rede');
+}
+export async function testCollection({origin,navigate,evaluate,viewport}){
+  for(const width of [360,1280]){
+    await viewport(width);
+    for(const tool of COLLECTION){
+      const url=origin+'/ferramentas/'+tool.slug+'/';
+      await navigate(url);
+      await evaluate('('+exerciseTool.toString()+')()');
+      assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),tool.slug+' estourou a largura '+width);
+    }
+  }
+  console.log('STUDIO_COLLECTION_BROWSER_OK: 67 fluxos gratuitos em 360 e 1280 px');
+}
