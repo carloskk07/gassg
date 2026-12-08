@@ -352,6 +352,103 @@ const journeys=Object.freeze([
     ]
   }
 ]);
+const missions=Object.freeze([
+  [
+    "primeira-venda",
+    "Preparar minha primeira venda",
+    "vender venda começar negócio loja produto preço margem lucro empreendedor",
+    "Preço calculado, vitrine e proposta para apresentar ao cliente.",
+    [
+      "calcular-preco-venda",
+      "criar-vitrine",
+      "criar-proposta-comercial",
+      "gerar-link-whatsapp"
+    ]
+  ],
+  [
+    "novo-cliente",
+    "Atender um novo cliente",
+    "cliente atendimento orçamento serviço profissional autônomo contrato",
+    "Orçamento, ordem de serviço e recibo quando houver pagamento.",
+    [
+      "gerar-orcamento",
+      "emitir-ordem-servico",
+      "gerar-recibo",
+      "gerenciar-clientes"
+    ]
+  ],
+  [
+    "negocio-digital",
+    "Colocar meu negócio na internet",
+    "internet site digital comércio cardápio divulgação presença negócio online",
+    "Página comercial, cartão de contato e QR para divulgação.",
+    [
+      "criar-pagina-comercial",
+      "criar-cartao-digital",
+      "gerar-link-whatsapp",
+      "gerar-qr-code"
+    ]
+  ],
+  [
+    "emprego",
+    "Preparar minha candidatura",
+    "emprego vaga currículo entrevista trabalho carreira candidatura",
+    "Currículo, carta e apresentação revisada.",
+    [
+      "criar-curriculo",
+      "criar-carta-apresentacao",
+      "organizar-texto",
+      "contar-palavras"
+    ]
+  ],
+  [
+    "economia-casa",
+    "Organizar as despesas de casa",
+    "casa família orçamento economia contas luz gás gastos despesas energia",
+    "Orçamento doméstico e estimativas de consumo.",
+    [
+      "planejar-orcamento-familiar",
+      "calcular-consumo-energia-eletrica",
+      "calcular-consumo-gas",
+      "controlar-contas"
+    ]
+  ],
+  [
+    "evento",
+    "Organizar uma festa ou evento",
+    "festa aniversário casamento confraternização convite evento churrasco",
+    "Plano do evento, convite e lista de compras.",
+    [
+      "organizar-evento",
+      "criar-convite",
+      "calcular-churrasco",
+      "organizar-lista-de-compras"
+    ]
+  ],
+  [
+    "conteudo",
+    "Preparar uma campanha digital",
+    "marketing campanha instagram post anúncio conteúdo publicidade redes social",
+    "Planejamento, arte, legenda e anúncio.",
+    [
+      "planejar-conteudo",
+      "criar-post",
+      "criar-legenda",
+      "criar-anuncio"
+    ]
+  ],
+  [
+    "documentos",
+    "Montar um pacote de documentos",
+    "documento documentos pdf arquivo digitalizar fotos juntar comprimir páginas",
+    "Documentos convertidos, reunidos e compactados.",
+    [
+      "converter-imagens-para-pdf",
+      "unir-pdfs",
+      "comprimir-pdf"
+    ]
+  ]
+]);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function validateStudioJourneys(routes){
  const known=new Set(routes.map(s=>s.replace(/^ferramentas\//,'')));
@@ -363,6 +460,7 @@ export function validateStudioJourneys(routes){
   links+=related.length;
  }
  for(const j of journeys){if(j.steps.length!==3||new Set(j.steps).size!==3||j.steps.some(x=>!known.has(x)))throw Error('Invalid Studio journey '+j.title);}
+ for(const [id,title,keywords,outcome,steps] of missions){if(!id||!title||!keywords||!outcome||steps.length<3||steps.length>5||new Set(steps).size!==steps.length||steps.some(x=>!known.has(x)))throw Error('Invalid Studio mission '+id);}
  return {tools:known.size,links,journeys:journeys.length};
 }
 // Only services with an existing public route; no automatic upload or account changes.
@@ -384,6 +482,9 @@ export function studioRelatedHtml(source){
  const notice=slug==='gerar-senha'?'Nunca copie senhas para listas, mensagens, códigos QR ou documentos. As sugestões abaixo servem apenas para organizar outras atividades.':'Cada ferramenta funciona separadamente. Seus dados e arquivos não são enviados automaticamente para a próxima.';
  return '<section class="ts-next" aria-labelledby="ts-next-title"><div class="ts-next-head"><div><p class="ts-eyebrow">CONTINUE COM O TAMÃO</p><h2 id="ts-next-title">O próximo passo está na mão.</h2><p>'+esc(notice)+'</p></div><a href="/ferramentas/" class="ts-all">Ver todas as ferramentas ↗</a></div><nav class="ts-next-grid" aria-label="Ferramentas complementares">'+related.map(target=>'<a class="ts-next-card" href="/ferramentas/'+target+'/" data-related-tool="'+target+'"><span class="ts-art" aria-hidden="true">'+studioToolIcon(target)+'</span><span><strong>'+esc(labels[target])+'</strong><small>'+esc(descriptions[target])+'</small></span><span class="ts-next-arrow" aria-hidden="true">↗</span></a>').join('')+'</nav>'+studioServiceHtml(slug)+'</section>';
 }
+function studioMissionHtml(){
+ return '<section class="ts-mission" aria-labelledby="ts-mission-title"><p class="ts-eyebrow">TAMÃO · PLANO DE AÇÃO</p><h2 id="ts-mission-title">O que você precisa realizar hoje?</h2><p>Encontre um plano com ferramentas reais. Escolha um objetivo ou descreva sua necessidade. As sugestões usam combinações prontas de ferramentas, sem enviar seu texto a um servidor.</p><div id="ts-mission-search" hidden><label for="ts-mission-query">Descreva seu objetivo</label><input id="ts-mission-query" type="search" maxlength="160" placeholder="Ex.: quero divulgar minha loja"><p id="ts-mission-status" role="status"></p><button type="button" id="ts-mission-clear">Mostrar todos os planos</button></div><div class="ts-mission-grid">'+missions.map(([id,title,keywords,outcome,steps])=>'<article class="ts-mission-card" data-mission="'+esc(id)+'" data-keywords="'+esc(keywords)+'"><h3>'+esc(title)+'</h3><p>'+esc(outcome)+'</p><details><summary>Ver plano de '+steps.length+' etapas</summary><ol>'+steps.map(slug=>'<li><a href="/ferramentas/'+slug+'/">'+esc(labels[slug])+'</a></li>').join('')+'</ol></details></article>').join('')+'</div></section>';
+}
 export function studioJourneyHtml(){
- return '<section class="ts-journeys" aria-labelledby="ts-journeys-title"><p class="ts-eyebrow">DO COMEÇO AO FIM</p><h2 id="ts-journeys-title">O que você quer resolver?</h2><p>Escolha um objetivo e siga as ferramentas no seu ritmo. Você decide o que inserir em cada etapa. Algumas ações vinculadas à conta exigem identificação.</p><div class="ts-journey-grid">'+journeys.map(j=>'<article class="ts-journey"><h3>'+esc(j.title)+'</h3><p>'+esc(j.desc)+'</p><ol>'+j.steps.map((slug,i)=>'<li><a href="/ferramentas/'+slug+'/" data-journey-step="'+(i+1)+'"><span class="ts-step-num" aria-hidden="true">'+(i+1)+'</span><span>'+esc(labels[slug])+'</span><span aria-hidden="true">↗</span></a></li>').join('')+'</ol></article>').join('')+'</div></section>';
+ return studioMissionHtml()+'<section class="ts-journeys" aria-labelledby="ts-journeys-title"><p class="ts-eyebrow">DO COMEÇO AO FIM</p><h2 id="ts-journeys-title">O que você quer resolver?</h2><p>Escolha um objetivo e siga as ferramentas no seu ritmo. Você decide o que inserir em cada etapa. Algumas ações vinculadas à conta exigem identificação.</p><div class="ts-journey-grid">'+journeys.map(j=>'<article class="ts-journey"><h3>'+esc(j.title)+'</h3><p>'+esc(j.desc)+'</p><ol>'+j.steps.map((slug,i)=>'<li><a href="/ferramentas/'+slug+'/" data-journey-step="'+(i+1)+'"><span class="ts-step-num" aria-hidden="true">'+(i+1)+'</span><span>'+esc(labels[slug])+'</span><span aria-hidden="true">↗</span></a></li>').join('')+'</ol></article>').join('')+'</div></section>';
 }
