@@ -12,7 +12,7 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-'));
 try{
  const urls=writeStudioToolPages(root,{origin:'https://tamao.com.br',indexing:true});
  assert.deepEqual(urls,['https://tamao.com.br/ferramentas/','https://tamao.com.br/ferramentas/gerar-qr-code/','https://tamao.com.br/ferramentas/criar-cartao-digital/','https://tamao.com.br/ferramentas/criar-pagina/',...EXPANDED_SLUGS.map(s=>'https://tamao.com.br/'+s+'/')]);
- assert.equal(new Set(STUDIO_TOOL_SLUGS).size,34);
+ assert.equal(new Set(STUDIO_TOOL_SLUGS).size,35);
  for(const slug of STUDIO_TOOL_SLUGS){
   const html=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
   assert.match(html,/<html lang="pt-BR">/);
@@ -31,6 +31,21 @@ try{
   assert.equal((html.match(/<h1(?:\s[^>]*)?>/g)||[]).length,1);
   assert.doesNotMatch(html,/<script[^>]*src="https?:/);
  }
+ // Test the actual generated EAN runtime, independently of the visual preview.
+ const eanRuntime=fs.readFileSync(path.join(root,'ferramentas/gerar-codigo-de-barras/runtime-1.js'),'utf8');
+ const encoder=eanRuntime.match(/function encodeEAN13\(value\) \{[\s\S]*?\n\}/)?.[0];
+ assert.ok(encoder,'Missing EAN-13 encoder');
+ const ean=vm.runInNewContext('('+encoder+')');
+ const vector=ean('400638133393');
+ assert.equal(vector.code,'4006381333931');
+ assert.equal(vector.bits,'10100011010100111010111101111010001001011001101010100001010000101000010111010010000101100110101');
+ for(let i=0;i<1000;i++){
+  const input=String(i).padStart(12,'0'),result=ean(input);
+  assert.equal(result.bits.length,95);
+  assert.equal(ean(result.code).bits,result.bits);
+  assert.equal(result.bits.slice(45,50),'01010');
+ }
+ for(const invalid of ['','123','4006381333932','a00638133393','12345678901234'])assert.throws(()=>ean(invalid));
  const hub=fs.readFileSync(path.join(root,'ferramentas/index.html'),'utf8');
  assert.ok(hub.includes('href="/ferramentas/gerar-qr-code/"'));
  assert.ok(hub.includes('href="/ferramentas/criar-cartao-digital/"'));
@@ -46,13 +61,13 @@ try{
   assert.equal(scripts.filter(s=>s.includes("style.id = 'ts-document-model'")).length,isStudioDocument(slug.split('/').pop())?1:0,slug);
   assert.equal(html.includes('.ts-document-style{display:grid'),isStudioDocument(slug.split('/').pop()),slug);
  }
- assert.equal((hub.match(/class="ts-card"/g)||[]).length,33);
+ assert.equal((hub.match(/class="ts-card"/g)||[]).length,34);
  assert.equal((hub.match(/class="ts-journey"/g)||[]).length,5);
  assert.equal((hub.match(/data-journey-step="/g)||[]).length,15);
  assert.ok(hub.includes('id="ts-tool-search"'));
  assert.ok(hub.includes('id="ts-empty-search" class="ts-empty-search" hidden'));
  assert.ok(hub.includes('id="ts-clear-search"'));
- assert.equal(new Set([...hub.matchAll(/data-tool-icon="([a-z0-9-]+)"/g)].map(m=>m[1])).size,33);
+ assert.equal(new Set([...hub.matchAll(/data-tool-icon="([a-z0-9-]+)"/g)].map(m=>m[1])).size,34);
  assert.ok(hub.indexOf('id="ts-tool-search"')<hub.indexOf('id="expanded-tools-title"'));
  new vm.Script(fs.readFileSync(path.join(root,'ferramentas/catalog.js'),'utf8'));
  const card=fs.readFileSync(path.join(root,'ferramentas/criar-cartao-digital/index.html'),'utf8');
