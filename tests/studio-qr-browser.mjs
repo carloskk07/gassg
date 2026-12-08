@@ -45,6 +45,28 @@ try{
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),1);
+ for(const [query,slug] of [
+  ['quero fazer um currículo','criar-curriculo'],
+  ['como juntar arquivos PDF','unir-pdfs'],
+  ['tirar fundo da foto','remover-fundo'],
+  ['link do zap','gerar-link-whatsapp'],
+  ['conta de luz','calcular-consumo-energia-eletrica'],
+  ['transformar foto em PDF','converter-imagens-para-pdf'],
+  ['planilha Excel','baixar-planilhas'],
+  ['custo km rodado','calcular-custo-por-quilometro'],
+  ['watermark foto','gerar-marca-dagua'],
+  ['cronograma estudo','planejar-estudos'],
+  ['roteiro turístico','planejar-viagem'],
+  ['site negócio','criar-pagina-comercial'],
+  ['arte vetorial svg','baixar-artes-digitais'],
+  ['atividade escolar gabarito','materiais-educativos'],
+  ['fundo coletivo regulamento','prosperidade-coletiva']
+ ]){
+  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value="+JSON.stringify(query)+";i.dispatchEvent(new Event('input'));})()");
+  const visible=await evaluate("[...document.querySelectorAll('.ts-card:not([hidden])')].map(a=>a.getAttribute('href'))");
+  assert.ok(visible.includes('/ferramentas/'+slug+'/'),query+': '+visible.join(', '));
+  assert.ok(visible.length<100,query+': busca não pode retornar tudo');
+ }
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),100);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='zzzzsemresultado';i.dispatchEvent(new Event('input'));})()");
@@ -85,6 +107,7 @@ try{
  assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(personalKey)+")"),null);
  assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),0);
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),100);
+
 
  for(const width of [360,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
