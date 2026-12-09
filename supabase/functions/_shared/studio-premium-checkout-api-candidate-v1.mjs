@@ -8,8 +8,8 @@ const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const allowedOrigins=new Set(['https://tamao.com.br','https://www.tamao.com.br']);
 const safeStates=new Set(['disabled','review','recover','expired','not_payable','payment_confirmed','access_active','access_expired','held','reversed']);
 const persistedStates=new Set(['payment_confirmed','access_active','access_expired','held','reversed','review']);
-/** @param {{enabled?:boolean,readEnabled?:boolean,checkoutEnabled?:boolean,reconcileEnabled?:boolean,deliveryEnabled?:boolean,authenticate?:(token:string)=>Promise<any>,quota?:(owner:string)=>Promise<void>,adapters?:Record<string,any>}} options */
-export function createStudioPremiumCheckoutHandler({enabled=false,readEnabled=false,checkoutEnabled=false,reconcileEnabled=false,deliveryEnabled=false,authenticate,quota,adapters}={}){
+/** @param {{enabled?:boolean,readEnabled?:boolean,checkoutEnabled?:boolean,reconcileEnabled?:boolean,deliveryEnabled?:boolean,authenticate?:(token:string)=>Promise<any>,quota?:(owner:string)=>Promise<void>,adapters?:Record<string,any>,createScopedAdapters?:(scope:{orderId:string,ownerId:string})=>Record<string,any>}} options */
+export function createStudioPremiumCheckoutHandler({enabled=false,readEnabled=false,checkoutEnabled=false,reconcileEnabled=false,deliveryEnabled=false,authenticate,quota,adapters:baseAdapters,createScopedAdapters}={}){
  return async req=>{
   const origin=req.headers.get('Origin');
   const allowed=!origin||allowedOrigins.has(origin);
@@ -31,6 +31,9 @@ export function createStudioPremiumCheckoutHandler({enabled=false,readEnabled=fa
    const body=await readJsonBody(req,{maxBytes:2048});
    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==2||!Object.hasOwn(body,'action')||!Object.hasOwn(body,'orderId')||!uuid(body.orderId)||!['request','recover'].includes(body.action))return reply({error:'INVALID_REQUEST'},400);
    const args={orderId:body.orderId,ownerId,readEnabled:true,checkoutEnabled};
+   // Build per-request adapters only after Auth, quota and exact body validation.
+   // Never retain a mutable owner/order binding across concurrent requests.
+   const adapters=typeof createScopedAdapters==='function'?createScopedAdapters(Object.freeze({orderId:body.orderId,ownerId})):baseAdapters;
    const deps={...adapters,loadIdentity:async id=>id===ownerId?{id:ownerId,confirmed:true,anonymous:false,email:user.email}:null};
    const stateReply=state=>reply({source:'studio_premium_checkout_candidate_v1',state});
    const statusArgs={p_order:body.orderId,p_owner:ownerId};
