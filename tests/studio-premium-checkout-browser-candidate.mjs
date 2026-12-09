@@ -77,6 +77,11 @@ try{
  await click('Consultar oferta');await wait('document.querySelector("#app").innerText.includes("Condições indisponíveis")');
  assert.equal(await ev('('+find('Registrar pedido')+').disabled'),true);
  await ev('enableTerms()');await click('Consultar oferta');await wait('document.querySelector("#app").innerText.includes("Condições exclusivamente de teste")');
+ assert.equal(await ev('document.querySelector(".studio-premium-catalog [aria-current=step]").textContent'),'Escolha e condições');
+ assert.ok(await ev('document.querySelector(".studio-premium-catalog").innerText.includes("Valor total da oferta")'));
+ assert.ok(await ev('document.querySelector(".studio-premium-catalog").innerText.includes("Mais espaço para seus projetos")'));
+ for(const width of [320,390,1280]){await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});await wait('innerWidth==='+width);assert.ok(await ev('document.documentElement.scrollWidth<=innerWidth+1'),'catalog overflow '+width);}
+
  assert.equal(await ev('('+find('Registrar pedido')+').disabled'),true);
  await ev('document.querySelector("#app input[type=checkbox]").click()');
  await click('Registrar pedido');await wait('document.querySelector("#app").innerText.includes("Pedido sem confirmação")');
