@@ -121,3 +121,34 @@ assert(worker.indexOf('auth.data!==true')<worker.indexOf("get('inspect')"));
 assert(worker.indexOf("get('inspect')")<worker.indexOf("admin.rpc('platform_payment_reconciliation_claim'"));
 assert.match(worker,/adsCredentials:async\(\)=>\{\s*return await verifyIndependentAdsSeller/);
 console.log('PASS: existing platform account, dedicated account isolation, explicit disables, provider identity failures, signed real webhook and private read-only inspection.');
+
+
+const {platformMercadoPagoReceiverConfig:central,verifyPlatformMercadoPagoReceiver}=await import('../supabase/functions/_shared/mercadopago.js');
+const {inspectAdsReceiverAlignment:alignment}=await import('../supabase/functions/_shared/ads-platform-credentials.mjs');
+const pinned={...platform,STUDIO_PREMIUM_MP_SELLER_ID:'123456789'};
+const canonical={...platform,MERCADOPAGO_PLATFORM_SELLER_ID:'123456789'};
+const strictProvider=async(url,init)=>{
+ assert.equal(url,'https://api.mercadolibre.com/users/me');assert.equal(init.method,'GET');assert.equal(init.redirect,'error');
+ return response({id:123456789,site_id:'MLB',tags:['normal']});
+};
+for(const values of [pinned,canonical,{...pinned,...canonical}]){
+ const c=central(env(values));assert.equal(c.kind,'configured');assert.equal(c.expectedSellerId,'123456789');assert.equal(c.accessToken,TOKEN);
+ assert(!JSON.stringify(c).includes(TOKEN));assert.equal((await verifyPlatformMercadoPagoReceiver(env(values),{fetchImpl:strictProvider})).kind,'verified');
+ assert.deepEqual(await alignment(env(values),{fetchImpl:strictProvider}),{state:'same_receiver',credentialMode:'platform',readOnly:true});
+}
+for(const values of [platform,{...pinned,MERCADOPAGO_PLATFORM_SELLER_ID:'987654321'},{...canonical,STUDIO_PREMIUM_MP_SELLER_ID:'invalid'},{...platform,ADS_MP_SELLER_ID:'123456789'},{...canonical,MERCADOPAGO_ACCESS_TOKEN:''}]){
+ assert.equal(central(env(values)).kind,'review');
+ assert.equal((await alignment(env(values),{fetchImpl:async()=>{throw Error('must not query');}})).state,'platform_unverified');
+}
+const alternate='APP_USR-'+('a'.repeat(32));
+const adsAligned={...canonical,...dedicated,ADS_MP_ACCESS_TOKEN:alternate};
+let identityCalls=0;
+const sameSeller=async(url,init)=>{identityCalls++;assert([TOKEN,alternate].some(t=>init.headers.Authorization==='Bearer '+t));return strictProvider(url,init);};
+assert.deepEqual(await alignment(env(adsAligned),{fetchImpl:sameSeller}),{state:'same_receiver',credentialMode:'dedicated',readOnly:true});assert.equal(identityCalls,2);
+assert.equal((await alignment(env({...adsAligned,ADS_MP_SELLER_ID:'987654321'}),{fetchImpl:strictProvider})).state,'configured_receiver_conflict');
+assert.equal((await alignment(env({...canonical,ADS_MP_ACCESS_TOKEN:alternate}),{fetchImpl:strictProvider})).state,'ads_unverified');
+const mismatch=async(url,init)=>init.headers.Authorization==='Bearer '+alternate?response({id:987654321,site_id:'MLB',tags:[]}):strictProvider(url,init);
+assert.equal((await alignment(env(adsAligned),{fetchImpl:mismatch})).state,'ads_unverified');
+assert.equal((await alignment(env(canonical),{fetchImpl:async()=>response({id:123456789,site_id:'MLB',tags:['test_user']})})).state,'platform_unverified');
+assert(!JSON.stringify(await alignment(env(adsAligned),{fetchImpl:sameSeller})).includes('123456789'));
+console.log('PASS: canonical receiver, safe legacy alias, conflicting pins rejected, Ads alignment read-only, no credentials exposed.');
