@@ -1197,6 +1197,8 @@ jobs:
         run: node tests/studio-premium-approved-offer-candidate-v1.mjs
       - name: Studio Premium seller anchor adapter — ownership and closed issuance
         run: node tests/studio-premium-anchor-adapter-candidate-v1.mjs
+      - name: Studio Premium Pix POST candidate — isolated transport
+        run: node tests/studio-premium-pix-post-candidate-v1.mjs
       - name: Studio Premium checkout client candidate
         run: node tests/studio-premium-checkout-client-candidate.mjs
       - name: Studio Premium candidate provider receipt reconciliation
