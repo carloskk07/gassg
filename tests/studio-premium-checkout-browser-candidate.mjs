@@ -129,11 +129,36 @@ try{
  console.log('STUDIO_PREMIUM_COMMERCIAL_JOURNEY_OK: explicit order to recovery, no issuance, one checkout and revoked session disposal');
  await ev(`(async()=>{
  const {mountStudioCommercialJourney}=await import('/scripts/studio-premium-commercial-journey-v1.mjs');
+ const root=document.querySelector('#app'),id='10000000-0000-4000-8000-000000000001',offerId='10000000-0000-4000-8000-000000000004',orderId='10000000-0000-4000-8000-000000000003',key='10000000-0000-4000-8000-000000000005';
+ const actor={id,verified:true,sessionKey:'issuance-fixture'},offer={id:offerId,productKey:'studio_extra_projects',policyVersion:'fixture-v1',termsVersion:'fixture-terms',grossCents:1990,durationDays:30,currency:'BRL'};
+ let approved=false;globalThis.issuanceCalls=[];globalThis.approveIssuance=()=>approved=true;
+ const view=mountStudioCommercialJourney(root,{enabled:true,issuanceEnabled:true,confirmAction:()=>approved,available:()=>true,currentAccount:()=>actor,requestId:()=>key,resolveTerms:async version=>({version,text:'Condições exclusivamente de teste.'}),liveInvoke:async(name,body,options)=>{
+ if(!options.sessionGuard())throw Error('stale');issuanceCalls.push({name,body});
+ if(name==='studio-premium-catalog')return body.action==='catalog'?{source:'studio_premium_catalog_candidate_v1',offer,intentAvailable:true}:{source:'studio_premium_catalog_candidate_v1',state:'intent_created',orderId};
+ if(name!=='studio-premium-checkout'||body.orderId!==orderId)throw Error('unexpected operation');
+ return {source:'studio_premium_checkout_candidate_v1',state:body.action==='request'?'recover':'payment_confirmed'};
+ }});
+ globalThis.issuanceDispose=()=>view.dispose();
+ })()`);
+ await click('Consultar oferta');await wait('document.querySelector("#app").innerText.includes("Condições exclusivamente de teste")');
+ await ev('document.querySelector("#app input[type=checkbox]").click()');
+ await click('Registrar pedido');await wait('document.querySelector("#app").innerText.includes("Pedido registrado.")');
+ await click('Consultar pagamento');await wait('document.querySelectorAll(".studio-premium-checkout").length===1');
+ assert.equal(await ev('('+find('Gerar Pix')+').hidden'),false);
+ await click('Gerar Pix');await sleep(100);assert.equal(await ev('issuanceCalls.length'),2);
+ await ev('approveIssuance()');await click('Gerar Pix');await wait('issuanceCalls.length===4');
+ assert.deepEqual(await ev('issuanceCalls.slice(2).map(x=>x.body.action)'),['request','recover']);
+ assert.equal(await ev('('+find('Gerar Pix')+').disabled'),true);
+ await ev('issuanceDispose()');assert.equal(await ev('document.querySelector("#app").children.length'),0);
+ console.log('STUDIO_PREMIUM_CUSTOMER_ISSUANCE_OK: explicit candidate opt-in, accepted terms, confirmation, one request and recovery');
+
+ await ev(`(async()=>{
+ const {mountStudioCommercialJourney}=await import('/scripts/studio-premium-commercial-journey-v1.mjs');
  const root=document.querySelector('#app'),id='10000000-0000-4000-8000-000000000001';
  let actor={id,verified:true,sessionKey:'fresh-login'},mode='normal',release;
  const items=Array.from({length:11},(_,i)=>({id:'10000000-0000-4000-8000-'+String(30-i).padStart(12,'0'),createdAt:'2026-01-01T00:00:00.123'+String(999-i).padStart(3,'0')+'Z',productKey:'studio_extra_projects',grossCents:1990,durationDays:30,currency:'BRL',state:i===0?'reversed':'awaiting_payment'}));
  globalThis.historyCalls=[];globalThis.historyItems=items;
- const deps={enabled:true,historyEnabled:true,available:()=>true,currentAccount:()=>actor,liveInvoke:async(name,body,options)=>{
+ const deps={enabled:true,historyEnabled:true,issuanceEnabled:true,confirmAction:()=>true,available:()=>true,currentAccount:()=>actor,liveInvoke:async(name,body,options)=>{
  if(!options.sessionGuard())throw Error('stale');historyCalls.push({name,body});
  if(name==='studio-premium-catalog'&&body.action==='history'){
   if(mode==='fail')throw Error('offline');
