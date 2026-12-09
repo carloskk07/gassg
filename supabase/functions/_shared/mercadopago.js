@@ -194,3 +194,38 @@ export async function verifyMercadoPagoWebhook(req,secret,dataId){
   }
   return matched!==0;
 }
+
+
+/**
+ * Read-only, server-side proof of a previously authorized Brazilian seller.
+ * The expected identity must come from an independent trusted configuration,
+ * never from the returned profile or a customer's request.
+ * No fallback credentials, payment creation, or raw identity disclosure.
+ */
+export async function verifyMercadoPagoBrazilianSeller({expectedSellerId,accessToken,fetchImpl=fetch}={}){
+  const review=()=>Object.freeze({kind:"review"});
+  const sellerId=value=>{
+    if(typeof value==="number"&&!Number.isSafeInteger(value))return null;
+    if(typeof value!=="number"&&typeof value!=="string")return null;
+    const id=String(value);return /^[1-9][0-9]{3,19}$/.test(id)?id:null;
+  };
+  try{
+    if(typeof expectedSellerId!=="string"||sellerId(expectedSellerId)!==expectedSellerId||
+       typeof accessToken!=="string"||!/^APP_USR-\S{20,}$/.test(accessToken)||
+       !mercadoPagoConfigured(accessToken))return review();
+    const response=await fetchImpl("https://api.mercadolibre.com/users/me",{
+      method:"GET",redirect:"error",headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"},
+      signal:AbortSignal.timeout(7000)
+    });
+    if(!response.ok)return review();
+    const raw=await response.text();
+    if(typeof raw!=="string"||raw.length>20000)return review();
+    const identity=JSON.parse(raw);
+    if(sellerId(identity?.id)!==expectedSellerId||identity?.site_id!=="MLB"||
+       !Array.isArray(identity?.tags)||identity.tags.some(tag=>typeof tag!=="string")||
+       identity.tags.includes("test_user"))return review();
+    const account={verifiedPlatform:true,sellerId:expectedSellerId};
+    Object.defineProperty(account,"token",{value:accessToken,enumerable:false,writable:false,configurable:false});
+    return Object.freeze({kind:"verified",account:Object.freeze(account)});
+  }catch{return review();}
+}
