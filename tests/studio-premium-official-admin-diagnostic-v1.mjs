@@ -11,16 +11,18 @@ const context=vm.createContext({adminRuntime:runtime,adminReady:()=>runtime.stat
 vm.runInContext(source.slice(start,end),context);
 const check=()=>vm.runInContext('adminStudioPremiumCheckProvider()',context),view=()=>vm.runInContext('adminStudioPremiumView()',context),state=()=>vm.runInContext('adminStudioPremiumState()',context);
 const waitForCall=async expected=>{for(let i=0;i<100&&calls.length<expected;i++)await new Promise(ok=>setImmediate(ok));assert.equal(calls.length,expected,'transport must start before resolving the fixture');};
-const good={source:'studio_premium_provider_readiness_v1',state:'verified',readOnly:true,moneyMoved:false};
-assert.match(view(),/Verificar conta recebedora/);assert.equal(calls.length,0);
-let p=check();await waitForCall(1);await check();assert.equal(calls.length,1);assert.deepEqual(JSON.parse(calls[0].options.body),{days:1,action:'provider-readiness'});assert.equal(calls[0].options.method,'POST');assert.equal(calls[0].url,'https://fixture.invalid/functions/v1/studio-premium-admin');
-resolve({status:200,ok:true,json:async()=>good});await p;assert.match(view(),/Identidade da conta confirmada/);assert.match(view(),/ainda não homologadas/);
+const good={provider:'mercadopago',ok:true,status:'healthy',credentialValid:true,accountBound:true,apiStatus:200,checkedAt:new Date().toISOString()};
+assert.match(view(),/Verificar integração existente/);assert.equal(calls.length,0);
+let p=check();await waitForCall(1);await check();assert.equal(calls.length,1);assert.deepEqual(JSON.parse(calls[0].options.body),{action:'billing-provider-health'});assert.equal(calls[0].options.method,'POST');assert.equal(calls[0].url,'https://fixture.invalid/functions/v1/admin-ops');
+resolve({status:200,ok:true,json:async()=>good});await p;assert.match(view(),/Integração Mercado Pago da plataforma confirmada/);assert.match(view(),/vínculo do recebedor e a liberação comercial do Studio ainda precisam ser confirmados/);
 state().provider.checkedAt-=301000;assert.match(view(),/Consulta anterior expirada/);
-p=check();await waitForCall(2);runtime.refreshSeq++;runtime.session={...runtime.session};resolve({status:200,ok:true,json:async()=>good});await p;assert.match(view(),/Identidade ainda não consultada/);
-p=check();await waitForCall(3);runtime.session={...runtime.session};resolve({status:200,ok:true,json:async()=>good});await p;assert.match(view(),/Identidade ainda não consultada/);assert.equal(state().providerPending,false);
-mode='immediate';payload={...good,secret:'fixture'};await check();assert.match(view(),/Não foi possível confirmar/);assert.doesNotMatch(view(),/secret|fixture/);
-payload={...good,state:'disabled'};await check();assert.match(view(),/Consulta desativada/);
-payload={...good,state:'review'};await check();assert.match(view(),/Identidade não confirmada/);
+p=check();await waitForCall(2);runtime.refreshSeq++;runtime.session={...runtime.session};resolve({status:200,ok:true,json:async()=>good});await p;assert.match(view(),/Integração ainda não consultada/);
+p=check();await waitForCall(3);runtime.session={...runtime.session};resolve({status:200,ok:true,json:async()=>good});await p;assert.match(view(),/Integração ainda não consultada/);assert.equal(state().providerPending,false);
+mode='immediate';payload={...good,secret:'fixture'};await check();assert.match(view(),/Integração Mercado Pago da plataforma confirmada/);assert.doesNotMatch(view(),/secret|fixture/);assert.deepEqual(Object.keys(state().provider).sort(),['checkedAt','state']);
+payload={...good,provider:'woovi'};await check();assert.match(view(),/provedor ativo não foi identificado como Mercado Pago/);
+for(const invalid of [{accountBound:false},{credentialValid:false},{ok:false},{status:'unavailable'},{apiStatus:401},{accountBound:undefined}]){payload={...good,...invalid};await check();assert.match(view(),/consulta central exige revisão/);assert.doesNotMatch(view(),/plataforma confirmada/);}
+for(const checkedAt of [null,'invalid',new Date(Date.now()-301000).toISOString(),new Date(Date.now()+60000).toISOString()]){payload={...good,checkedAt};await check();assert.match(view(),/Diagnóstico financeiro central indisponível/);}
+code=503;await check();assert.match(view(),/Diagnóstico financeiro central indisponível/);
 code=403;await check();assert.match(view(),/sessão não autorizou/);
 const count=calls.length;runtime.data.currentAdmin.admin_role='support';assert.equal(view(),'');await check();assert.equal(calls.length,count);
 runtime.data.currentAdmin.admin_role='finance';workspace='billing';await check();assert.equal(calls.length,count);
