@@ -1,5 +1,5 @@
 // Candidate composition: a single authenticated catalog -> order -> recovery
-// journey. No official build hook, hosted catalog or payment issuance.
+// journey. No official build hook or hosted catalog. Issuance opt-in is candidate only.
 // The parent must provide a connected authorized surface and approved terms.
 import {mountStudioPremiumCatalog} from './studio-premium-catalog-ui-v1.mjs';
 import {createStudioCheckoutTransport} from './studio-premium-checkout-transport-v1.mjs';
@@ -9,7 +9,7 @@ const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const version=x=>typeof x==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(x);
 const exact=(x,keys)=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const fault=code=>Object.assign(Error(code),{code});
-export function mountStudioCommercialJourney(root,{enabled=false,historyEnabled=false,available,currentAccount,liveInvoke,requestId,resolveTerms,copyText,loadQr}={}){
+export function mountStudioCommercialJourney(root,{enabled=false,historyEnabled=false,issuanceEnabled=false,confirmAction,available,currentAccount,liveInvoke,requestId,resolveTerms,copyText,loadQr}={}){
  const inactive=Object.freeze({mounted:false,refresh(){},hasUnsaved:()=>false,dispose(){}});
  if(enabled!==true||!root?.isConnected||available?.()!==true)return inactive;
  const identity=()=>{const a=currentAccount?.();return a?.verified===true&&uuid(a.id)&&typeof a.sessionKey==='string'&&a.sessionKey.length>0?{id:a.id,verified:true,sessionKey:a.sessionKey}:null;};
@@ -33,7 +33,7 @@ export function mountStudioCommercialJourney(root,{enabled=false,historyEnabled=
   catch(e){if(!guard())throw fault('ACCOUNT_CHANGED');throw e;}
  }
  function dispose(){if(closed)return;closed=true;transport?.dispose();checkout?.dispose();history?.dispose();catalog?.dispose();activeOrder=null;shell.remove();}
- function onOrder(orderId,options){
+ function onOrder(orderId,options,fromCatalog=false){
   const guard=()=>current()&&options?.sessionGuard?.()===true;
   if(!guard()||!uuid(orderId))throw fault('ACCOUNT_CHANGED');
   if(activeOrder===orderId&&checkout){checkout.refresh();return;}
@@ -42,14 +42,17 @@ export function mountStudioCommercialJourney(root,{enabled=false,historyEnabled=
   transport?.dispose();checkout?.dispose();activeOrder=null;transport=null;checkout=null;
   // The history row authorizes selection, not ongoing possession. Once
   // selected, keep the exact order bound to this session even if list refreshes.
-  transport=createStudioCheckoutTransport({enabled:true,issuanceEnabled:false,available:current,currentAccount:account,liveInvoke,orderId});
+  // History is recovery-only, even when the candidate issuance gate is open.
+  // Only a catalog order handoff with an explicit confirmation callback may issue.
+  const mayIssue=fromCatalog===true&&issuanceEnabled===true&&typeof confirmAction==='function';
+  transport=createStudioCheckoutTransport({enabled:true,issuanceEnabled:mayIssue,available:current,currentAccount:account,liveInvoke,orderId});
   try{
-   checkout=mountPremiumCheckout(paymentRoot,{enabled:true,issuanceEnabled:false,currentAccount:transport.currentAccount,invoke:transport.invoke,orderId,copyText,loadQr});
+   checkout=mountPremiumCheckout(paymentRoot,{enabled:true,issuanceEnabled:mayIssue,confirmAction,currentAccount:transport.currentAccount,invoke:transport.invoke,orderId,copyText,loadQr});
    if(!guard())throw fault('ACCOUNT_CHANGED');
    activeOrder=orderId;
   }catch(e){transport.dispose();checkout?.dispose();transport=null;checkout=null;throw e;}
  }
- try{catalog=mountStudioPremiumCatalog(catalogRoot,{enabled:true,currentAccount:account,invoke,requestId,resolveTerms,onOrder});
+ try{catalog=mountStudioPremiumCatalog(catalogRoot,{enabled:true,currentAccount:account,invoke,requestId,resolveTerms,onOrder:(id,options)=>onOrder(id,options,true)});
  if(historyEnabled===true)history=mountStudioPremiumHistory(historyRoot,{enabled:true,currentAccount:account,invoke,onOrder});}
  catch(e){dispose();throw e;}
  return Object.freeze({mounted:true,refresh(){if(!current()){dispose();return;}catalog.refresh();history?.refresh();checkout?.refresh();},hasUnsaved:()=>current()&&catalog.hasUnsaved()===true,dispose});
