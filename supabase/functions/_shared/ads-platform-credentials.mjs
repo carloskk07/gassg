@@ -69,3 +69,20 @@ export async function inspectAdsReceiverAlignment(getEnv,options={}){
   return result(proof.kind==='verified'?'same_receiver':'ads_unverified',mode);
  }catch{return result('unavailable',mode);}
 }
+
+/**
+ * Authorize only new own-revenue issuance. Call after historical lookup and
+ * before claiming the one-time right to POST. Do not use on reconciliation.
+ * Verify the exact token and seller that the caller will use; never swap
+ * credentials underneath a reserved order.
+ */
+export async function assertAdsIssuanceReceiver(getEnv,{token,sellerId},{fetchImpl=fetch}={}){
+ const canonical=await verifyPlatformMercadoPagoReceiver(getEnv,{fetchImpl});
+ if(canonical.kind!=='verified'||canonical.account.sellerId!==sellerId)
+  throw Error('ADS_CANONICAL_RECEIVER_UNVERIFIED');
+ if(token===canonical.account.token)return;
+ const proof=await verifyMercadoPagoBrazilianSeller({
+  expectedSellerId:sellerId,accessToken:token,fetchImpl
+ });
+ if(proof.kind!=='verified')throw Error('ADS_CANONICAL_RECEIVER_UNVERIFIED');
+}
