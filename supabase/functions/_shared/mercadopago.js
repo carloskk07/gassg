@@ -229,3 +229,36 @@ export async function verifyMercadoPagoBrazilianSeller({expectedSellerId,accessT
     return Object.freeze({kind:"verified",account:Object.freeze(account)});
   }catch{return review();}
 }
+
+/**
+ * Canonical receiver configuration for TAMÃO-owned revenue.
+ * The legacy Studio pin is a transitional alias, not a separate receiver.
+ * A new canonical pin is optional while the legacy approved pin exists.
+ * Never resolve ownership from Ads, merchant OAuth, or the provider's response.
+ */
+export function platformMercadoPagoReceiverConfig(getEnv){
+  const review=()=>Object.freeze({kind:"review"});
+  try{
+    const canonical=getEnv("MERCADOPAGO_PLATFORM_SELLER_ID");
+    const legacy=getEnv("STUDIO_PREMIUM_MP_SELLER_ID");
+    const configured=value=>value!==undefined&&value!==null&&value!=="";
+    const valid=value=>typeof value==="string"&&/^[1-9][0-9]{3,19}$/.test(value);
+    if((configured(canonical)&&!valid(canonical))||(configured(legacy)&&!valid(legacy)))return review();
+    if(configured(canonical)&&configured(legacy)&&canonical!==legacy)return review();
+    const expectedSellerId=configured(canonical)?canonical:legacy;
+    const accessToken=getEnv("MERCADOPAGO_ACCESS_TOKEN");
+    if(!valid(expectedSellerId)||typeof accessToken!=="string"||
+       !/^APP_USR-\S{20,}$/.test(accessToken)||!mercadoPagoConfigured(accessToken))return review();
+    const config={kind:"configured",expectedSellerId};
+    Object.defineProperty(config,"accessToken",{value:accessToken,enumerable:false});
+    return Object.freeze(config);
+  }catch{return review();}
+}
+
+export async function verifyPlatformMercadoPagoReceiver(getEnv,options={}){
+  const config=platformMercadoPagoReceiverConfig(getEnv);
+  if(config.kind!=="configured")return Object.freeze({kind:"review"});
+  return await verifyMercadoPagoBrazilianSeller({
+    expectedSellerId:config.expectedSellerId,accessToken:config.accessToken,fetchImpl:options.fetchImpl
+  });
+}
