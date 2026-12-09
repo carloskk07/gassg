@@ -26,3 +26,24 @@ for(const bad of [{id:'987654321',site_id:'MLB',tags:[]},{id:seller,site_id:'MLA
 const failed=createStudioPremiumAdminHandler({...deps,providerDiagnosticEnabled:true,verifyAccount:async()=>{throw Error(token);}});
 assert.equal((await (await failed(request())).json()).state,'review');assert.ok(authz>0);
 console.log('STUDIO_PREMIUM_ADMIN_PROVIDER_READINESS_OK: finance authorization before provider GET, closed gates, no secrets, seller mismatch and legacy summary');
+
+
+const {verifyMercadoPagoBrazilianSeller}=await import('../supabase/functions/_shared/mercadopago.js');
+let sharedCalls=0;
+const valid={id:seller,site_id:'MLB',tags:[]};
+const checkShared=(overrides={},body=valid)=>verifyMercadoPagoBrazilianSeller({
+ expectedSellerId:seller,accessToken:token,
+ fetchImpl:async(url,init)=>{sharedCalls++;assert.equal(url,'https://api.mercadolibre.com/users/me');assert.equal(init.method,'GET');assert.equal(init.redirect,'error');return {ok:true,text:async()=>JSON.stringify(body)};},
+ ...overrides
+});
+for(const overrides of [{expectedSellerId:undefined},{expectedSellerId:'012345678'},{expectedSellerId:123456789},{accessToken:'TEST-fixture-not-a-real-credential'},{accessToken:token+'\u0000'}]){
+ const before=sharedCalls;assert.deepEqual(await checkShared(overrides),{kind:'review'});assert.equal(sharedCalls,before);
+}
+for(const body of [null,[],{...valid,id:'987654321'},{...valid,id:9007199254740992},{...valid,site_id:'MLA'},{...valid,tags:['test_user']},{...valid,tags:[null]},{...valid,tags:null}]){
+ assert.deepEqual(await checkShared({},body),{kind:'review'});
+}
+for(const fetchImpl of [async()=>{throw Error(token);},async()=>({ok:false}),async()=>({ok:true,text:async()=>'{broken'}),async()=>({ok:true,text:async()=>'x'.repeat(20001)})]){
+ assert.deepEqual(await checkShared({fetchImpl}),{kind:'review'});
+}
+const proof=await checkShared();assert.equal(proof.kind,'verified');assert.equal(proof.account.token,token);assert.ok(!JSON.stringify(proof).includes(token));assert.ok(Object.isFrozen(proof.account));assert.ok(Object.isFrozen(proof));
+console.log('SHARED_MP_SELLER_VERIFICATION_OK: independent pin, production credentials, strict identity, no POST or token serialization');
