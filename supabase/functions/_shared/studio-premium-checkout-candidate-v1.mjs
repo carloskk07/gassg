@@ -5,6 +5,8 @@ import {readMercadoPagoJson,mercadoPagoPixDeadline} from './mercadopago.js';
 import {readPremiumProviderEvidence} from './studio-premium-provider-proof-v1.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const state=kind=>Object.freeze({kind});
+// Mercado Pago requires at least 30 minutes; keep one minute of headroom.
+const PIX_MIN_ISSUANCE_REMAINING_MS=31*60*1000;
 export async function requestPremiumPixCandidate({checkoutEnabled,readEnabled,orderId,ownerId}={},deps={}){
  if(checkoutEnabled!==true||readEnabled!==true)return state('disabled');
  if(!uuid(orderId)||!uuid(ownerId))return state('review');
@@ -20,9 +22,10 @@ export async function requestPremiumPixCandidate({checkoutEnabled,readEnabled,or
  const evidence=await readPremiumProviderEvidence({readEnabled:true,expected:e,account:verified.account,observedAt:new Date(now).toISOString()},deps.provider);
  if(evidence.kind!=='none')return state('recover');
  const expires=created+86400000;
- if(expires<=Date.now()+60000)return state('expired');
+ if(expires<=Date.now()+PIX_MIN_ISSUANCE_REMAINING_MS)return state('expired');
  const identity=await deps.loadIdentity(ownerId);
  if(identity?.id!==ownerId||identity.confirmed!==true||identity.anonymous!==false||typeof identity.email!=='string'||identity.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity.email))return state('review');
+ if(expires<=Date.now()+PIX_MIN_ISSUANCE_REMAINING_MS)return state('expired');
  // Claim contract: durable, atomic and irreversible per order. An uncertain
  // or failed claim cannot authorize POST. Never reset claim on timeout.
  const claim=await deps.claim({p_order:orderId,p_owner:ownerId,p_seller:e.sellerId});
