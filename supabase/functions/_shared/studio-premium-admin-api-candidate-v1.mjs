@@ -26,8 +26,8 @@ export function validateStudioPremiumAdminSummary(x,days){
  p.sources>o.orders||p.redeemableMicrocents!==0||p.availableCents!==0||p.pendingMicrocents+p.unallocatedMicrocents+p.reversedMicrocents!==p.historicalMicrocents)return null;
  return x;
 }
-/** @param {{enabled?:boolean,authenticate?:(token:string)=>Promise<any>,quota?:(actor:string)=>Promise<void>,loadSummary?:(args:{p_actor:string,p_days:number})=>Promise<any>}} options */
-export function createStudioPremiumAdminHandler({enabled=false,authenticate,quota,loadSummary}={}){
+/** @param {{enabled?:boolean,authenticate?:(token:string)=>Promise<any>,quota?:(actor:string)=>Promise<void>,loadSummary?:(args:{p_actor:string,p_days:number})=>Promise<any>,providerDiagnosticEnabled?:boolean,verifyAccount?:()=>Promise<any>}} options */
+export function createStudioPremiumAdminHandler({enabled=false,authenticate,quota,loadSummary,providerDiagnosticEnabled=false,verifyAccount}={}){
  return async req=>{
   const origin=req.headers.get('Origin');
   const allowed=!origin||origin==='https://admin.tamao.com.br';
@@ -46,11 +46,19 @@ export function createStudioPremiumAdminHandler({enabled=false,authenticate,quot
    if(!uuid(user?.id)||user.is_anonymous!==false||!Number.isFinite(confirmed)||confirmed>Date.now())return reply({error:'LOGIN_REQUIRED'},401);
    await quota(user.id);
    const body=await readJsonBody(req,{maxBytes:1024});
-   if(!keys(body,['days'])||!Number.isInteger(body.days)||body.days<1||body.days>90)return reply({error:'INVALID_REQUEST'},400);
+   const diagnostic=keys(body,['days','action'])&&body.action==='provider-readiness';
+   if((!keys(body,['days'])&&!diagnostic)||!Number.isInteger(body.days)||body.days<1||body.days>90)return reply({error:'INVALID_REQUEST'},400);
    // Database SECURITY DEFINER RPC independently checks active finance/admin.
    const summary=await loadSummary({p_actor:user.id,p_days:body.days});
    const safe=validateStudioPremiumAdminSummary(summary,body.days);
    if(!safe)return reply({error:'UNAVAILABLE'},503);
+   // A successful canonical finance/admin RPC is required before any PSP call.
+   if(diagnostic){
+    if(providerDiagnosticEnabled!==true||typeof verifyAccount!=='function')return reply({source:'studio_premium_provider_readiness_v1',state:'disabled',readOnly:true,moneyMoved:false});
+    let state='review';
+    try{const proof=await verifyAccount();if(proof?.kind==='verified'&&proof.account?.verifiedPlatform===true)state='verified';else if(proof?.kind==='disabled')state='disabled';}catch{/* Never disclose provider error, account identifiers or credentials. */}
+    return reply({source:'studio_premium_provider_readiness_v1',state,readOnly:true,moneyMoved:false});
+   }
    return reply(safe);
   }catch(error){
    if(error?.code==='42501')return reply({error:'FORBIDDEN'},403);
