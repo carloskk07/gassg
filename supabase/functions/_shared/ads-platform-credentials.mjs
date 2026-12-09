@@ -1,3 +1,4 @@
+import {verifyPlatformMercadoPagoReceiver,verifyMercadoPagoBrazilianSeller} from './mercadopago.js';
 // Server-only platform account selection. Never use merchant OAuth credentials.
 // A partial dedicated Ads connection must not silently switch its recipient.
 export function independentAdsCredentialConfig(getEnv){
@@ -43,4 +44,28 @@ export async function independentAdsProviderReadiness(getEnv,options={}){
   signedWebhookConfigured:config.signedWebhookConfigured,
   readyForFinancialHomologation:config.tokenConfigured&&sellerVerified&&
    config.checkoutConfigured&&config.webhookConfigured&&config.signedWebhookConfigured};
+}
+
+/**
+ * Read-only preflight for migration to the canonical TAMÃO receiver.
+ * Does not select credentials for live checkout or historical reconciliation.
+ * A separate Ads credential can belong to the same seller; compare verified
+ * seller identity, not token equality alone. Never return tokens or IDs.
+ */
+export async function inspectAdsReceiverAlignment(getEnv,options={}){
+ const result=(state,mode)=>Object.freeze({state,credentialMode:mode,readOnly:true});
+ let mode='unknown';
+ try{
+  const ads=independentAdsCredentialConfig(getEnv);mode=ads.mode;
+  const canonical=await verifyPlatformMercadoPagoReceiver(getEnv,options);
+  if(canonical.kind!=='verified')return result('platform_unverified',mode);
+  if(!ads.tokenConfigured||!ads.sellerConfigured)return result('ads_unverified',mode);
+  if(mode==='dedicated'&&ads.sellerId!==canonical.account.sellerId)
+   return result('configured_receiver_conflict',mode);
+  if(ads.token===canonical.account.token)return result('same_receiver',mode);
+  const proof=await verifyMercadoPagoBrazilianSeller({
+   expectedSellerId:canonical.account.sellerId,accessToken:ads.token,fetchImpl:options.fetchImpl
+  });
+  return result(proof.kind==='verified'?'same_receiver':'ads_unverified',mode);
+ }catch{return result('unavailable',mode);}
 }
