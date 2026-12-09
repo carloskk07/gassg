@@ -26,9 +26,9 @@ export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,inv
   if(key!==renderKey){
    renderKey=key;termsEpoch++;shown=s.offer?{...s.offer}:null;termsReady=false;consent.checked=false;terms.textContent='';
    if(shown){
-    const lease=termsEpoch,before=scope(),expected=shown.termsVersion;
+    const lease=termsEpoch,before=scope(),expected=shown.termsVersion,displayed=Object.freeze({...shown});
     terms.textContent='Consultando condições…';
-    Promise.resolve().then(()=>resolveTerms?.(expected)).then(result=>{
+    Promise.resolve().then(()=>resolveTerms?.(expected,displayed)).then(result=>{
      if(disposed||lease!==termsEpoch||scope()!==before)return;
      if(!result||result.version!==expected||typeof result.text!=='string'||!result.text.trim()||result.text.length>40000)throw Error('TERMS_UNAVAILABLE');
      terms.textContent=result.text;termsReady=true;render(c.getState());

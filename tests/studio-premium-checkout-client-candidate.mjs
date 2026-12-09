@@ -167,3 +167,21 @@ console.log('STUDIO_PREMIUM_CHECKOUT_CLIENT_OK: explicit confirmation, single is
  result=[{...rows[0],state:'paid'}];assert.equal((await send(reader,{action:'history',cursor:null})).status,503);
  console.log('STUDIO_PREMIUM_HISTORY_PAGE_OK: separate gate, bounded pages, exact microsecond cursor, no internal owner fields or invalid states');
  }
+
+{
+ const {createStudioPremiumTermsResolver}=await import('../scripts/studio-premium-terms-resolver-v1.mjs');
+ const offer={id:'10000000-0000-4000-8000-000000000004',productKey:'studio_extra_projects',policyVersion:'fixture-policy',termsVersion:'fixture-terms',grossCents:490,durationDays:30,currency:'BRL'};
+ const text='Condições exclusivamente de teste — não constituem oferta.';
+ const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');
+ const closed=createStudioPremiumTermsResolver();assert.equal(await closed(offer.termsVersion,offer),null);
+ const approval={offer:{...offer},text,sha256};
+ const resolve=createStudioPremiumTermsResolver({approval});
+ assert.deepEqual(await resolve(offer.termsVersion,offer),{version:offer.termsVersion,text});
+ for(const change of [{grossCents:491},{durationDays:31},{policyVersion:'other'},{termsVersion:'other'},{id:'10000000-0000-4000-8000-000000000005'},{currency:'USD'},{extra:true}])assert.equal(await resolve(offer.termsVersion,{...offer,...change}),null);
+ assert.equal(await resolve('other',offer),null);
+ assert.equal(await createStudioPremiumTermsResolver({approval:{...approval,text:text+' alterado'}})(offer.termsVersion,offer),null);
+ assert.throws(()=>createStudioPremiumTermsResolver({approval:{...approval,sha256:'invalid'}}),/INVALID/);
+ approval.offer.grossCents=1;approval.text='changed';
+ assert.deepEqual(await resolve(offer.termsVersion,offer),{version:offer.termsVersion,text});
+ console.log('STUDIO_PREMIUM_TERMS_RESOLVER_OK: closed default, exact commercial binding, SHA-256 and immutable approval snapshot');
+}
