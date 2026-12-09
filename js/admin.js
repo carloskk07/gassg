@@ -6382,7 +6382,7 @@ function adminFinanceManagementView(d){
   </section>`;
 }
 
-// Studio Premium: official read-only finance entry. No provider or payment actions.
+// Studio Premium: official read-only finance entry. Identity diagnostic only; no payment actions.
 function adminStudioPremiumValidate(x,days){
  const integer=x=>Number.isSafeInteger(x)&&x>=0;
  const keys=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===k.length&&k.every(y=>Object.hasOwn(x,y));
@@ -6415,7 +6415,7 @@ function adminStudioPremiumActor(){
  const id=adminRuntime.session?.user?.id,role=adminRuntime.data?.currentAdmin?.admin_role;
  return adminReady()&&adminRuntime.section==='finance'&&adminFinanceWorkspaceCurrent()==='summary'&&
   ['finance','superadmin'].includes(role)&&adminRoleCanSection('finance',role)&&
-  typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)?{id,role}:null;
+  typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)?{id,role,epoch:adminRuntime.refreshSeq}:null;
 }
 function adminStudioPremiumClear(){
  adminRuntime.studioPremiumSummary=null;
@@ -6424,8 +6424,8 @@ function adminStudioPremiumState(){
  const actor=adminStudioPremiumActor();
  if(!actor){adminStudioPremiumClear();return null;}
  let s=adminRuntime.studioPremiumSummary;
- if(!s||s.id!==actor.id||s.role!==actor.role){
-  s={...actor,days:30,data:null,loading:false,error:'',checkedAt:0};
+ if(!s||s.id!==actor.id||s.role!==actor.role||s.epoch!==actor.epoch){
+  s={...actor,days:30,data:null,loading:false,error:'',checkedAt:0,provider:null,providerPending:false};
   adminRuntime.studioPremiumSummary=s;
  }
  return s;
@@ -6433,7 +6433,7 @@ function adminStudioPremiumState(){
 async function adminStudioPremiumLoad(days=30){
  if(![7,30,90].includes(days))return;
  const s=adminStudioPremiumState();if(!s||s.loading)return;
- const current=()=>{const a=adminStudioPremiumActor();return adminRuntime.studioPremiumSummary===s&&a?.id===s.id&&a?.role===s.role;};
+ const current=()=>{const a=adminStudioPremiumActor();return adminRuntime.studioPremiumSummary===s&&a?.id===s.id&&a?.role===s.role&&a?.epoch===s.epoch;};
  s.days=days;s.loading=true;s.data=null;s.error='';s.checkedAt=0;render();
  try{
   const token=await adminAccessToken();
@@ -6452,6 +6452,32 @@ async function adminStudioPremiumLoad(days=30){
   s.data=data;s.checkedAt=Date.now();
  }catch{if(current())s.error='Não foi possível confirmar os indicadores. Tente novamente.';}
  finally{if(current()){s.loading=false;render();}}
+}
+async function adminStudioPremiumCheckProvider(){
+ const s=adminStudioPremiumState();if(!s||s.providerPending)return;
+ const current=()=>{const a=adminStudioPremiumActor();return adminRuntime.studioPremiumSummary===s&&a?.id===s.id&&a?.role===s.role&&a?.epoch===s.epoch;};
+ s.providerPending=true;s.provider=null;render();
+ let session=null;
+ try{
+  const token=await adminAccessToken();
+  if(!current())return;
+  session=adminRuntime.session;
+  const response=await globalThis.chamaFetch(CHAMA_BACKEND.url+'/functions/v1/studio-premium-admin',{
+   method:'POST',headers:{'Content-Type':'application/json','apikey':CHAMA_BACKEND.publishableKey,'Authorization':'Bearer '+token},
+   body:JSON.stringify({days:1,action:'provider-readiness'}),cache:'no-store'
+  });
+  if(!current()||!adminSensitiveReadCurrent(session,s.role))return;
+  let state='unavailable';
+  if(response.status===401||response.status===403)state='forbidden';
+  else if(response.ok){
+   const x=await response.json();
+   if(!current()||!adminSensitiveReadCurrent(session,s.role))return;
+   if(!x||Object.keys(x).length!==4||x.source!=='studio_premium_provider_readiness_v1'||x.readOnly!==true||x.moneyMoved!==false||!['verified','disabled','review'].includes(x.state))throw Error('STUDIO_INVALID_DIAGNOSTIC');
+   state=x.state;
+  }
+  s.provider={state,checkedAt:Date.now()};
+ }catch{if(current()&&(!session||adminSensitiveReadCurrent(session,s.role)))s.provider={state:'unavailable',checkedAt:Date.now()};}
+ finally{if(current()){s.providerPending=false;if(session&&!adminSensitiveReadCurrent(session,s.role))s.provider=null;render();}}
 }
 function adminStudioPremiumView(){
  const s=adminStudioPremiumState();if(!s)return '';
@@ -6480,9 +6506,12 @@ function adminStudioPremiumView(){
    '<p class="tiny muted">'+(q.configured?'Percentual configurado: '+esc(new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(q.inviterBps/100))+'%':'Percentual não definido')+' · '+(q.accrualEnabled?'Apuração habilitada':'Apuração desativada')+' · Prazo: '+count(q.maturityDays)+' dias · '+(q.termsApproved?'Termos registrados':'Termos pendentes')+'</p></div></div>'+
    '<div class="card flat"><h3>Controles operacionais</h3><div class="admin-managerial-rows">'+controls.map(([k,label])=>row(label,x.controls[k]?'Habilitado':'Desativado')).join('')+'</div></div>';
  }
+ const providerFresh=s.provider&&Date.now()>=s.provider.checkedAt&&Date.now()-s.provider.checkedAt<=300000;
+ const providerMessage=s.providerPending?'Conferindo identidade da conta…':!providerFresh?(s.provider?'Consulta anterior expirada. Verifique novamente.':'Identidade ainda não consultada.'):{verified:'Identidade da conta confirmada. Tarifas, cobranças e liquidação ainda não homologadas.',disabled:'Consulta desativada na configuração do servidor.',review:'Identidade não confirmada. Revise a configuração antes de vender.',forbidden:'A sessão não autorizou esta consulta.',unavailable:'Não foi possível confirmar a conta recebedora.'}[s.provider.state];
+ const diagnostic='<div class="card flat"><h3>Conta recebedora · Mercado Pago</h3><p class="tiny muted">Verificação de identidade sem geração de Pix ou movimentação financeira.</p><button type="button" class="secondary small" '+(s.providerPending?'disabled':'')+' onclick="adminStudioPremiumCheckProvider()">Verificar conta recebedora</button><p class="muted" role="status">'+esc(providerMessage)+'</p></div>';
  const message=s.loading?'Conferindo indicadores…':s.error||(!x?(s.data?'Consulta anterior expirada. Atualize os indicadores.':'Selecione um período para consultar os indicadores reais.'):'Consulta confirmada pelo serviço oficial.');
  return '<section class="section admin-finance-management" aria-label="Central financeira Studio Premium"><div class="section-head"><div><span class="section-kicker">STUDIO PREMIUM · CONTROLADORIA</span><h2>Receitas e benefícios do Studio</h2><p>Consulta somente leitura. Não representa saldo bancário e não inicia cobranças, repasses ou estornos.</p></div></div>'+
-  '<div class="admin-task-tabs" role="group" aria-label="Período dos pedidos">'+periods+'</div><p class="muted" role="status">'+esc(message)+'</p>'+result+'</section>';
+  '<div class="admin-task-tabs" role="group" aria-label="Período dos pedidos">'+periods+'</div><p class="muted" role="status">'+esc(message)+'</p>'+diagnostic+result+'</section>';
 }
 
 /* V1.192 — source-aware daily finance triage; never approve, charge or settle from navigation. */
