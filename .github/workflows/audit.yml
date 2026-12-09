@@ -1201,6 +1201,8 @@ jobs:
         run: node tests/studio-premium-pix-post-candidate-v1.mjs
       - name: Studio Premium scoped checkout candidate — synthetic lifecycle
         run: node tests/studio-premium-scoped-checkout-candidate-v1.mjs
+      - name: Studio Premium admin provider readiness — authorization and read only
+        run: node tests/studio-premium-admin-provider-readiness-v1.mjs
       - name: Studio Premium checkout client candidate
         run: node tests/studio-premium-checkout-client-candidate.mjs
       - name: Studio Premium candidate provider receipt reconciliation
