@@ -14,7 +14,7 @@ export function mountStudioCommercialJourney(root,{enabled=false,historyEnabled=
  if(enabled!==true||!root?.isConnected||available?.()!==true)return inactive;
  const identity=()=>{const a=currentAccount?.();return a?.verified===true&&uuid(a.id)&&typeof a.sessionKey==='string'&&a.sessionKey.length>0?{id:a.id,verified:true,sessionKey:a.sessionKey}:null;};
  const initial=identity();if(!initial)return inactive;
- let closed=false,catalog=null,history=null,checkout=null,transport=null,activeOrder=null;
+ let closed=false,catalog=null,history=null,checkout=null,transport=null,activeOrder=null,activeIssuance=false;
  const shell=document.createElement('section');shell.className='studio-commercial-journey';
  const catalogRoot=document.createElement('div'),historyRoot=document.createElement('div'),paymentRoot=document.createElement('div');
  shell.append(catalogRoot,historyRoot,paymentRoot);root.append(shell);
@@ -36,7 +36,7 @@ export function mountStudioCommercialJourney(root,{enabled=false,historyEnabled=
  function onOrder(orderId,options,fromCatalog=false){
   const guard=()=>current()&&options?.sessionGuard?.()===true;
   if(!guard()||!uuid(orderId))throw fault('ACCOUNT_CHANGED');
-  if(activeOrder===orderId&&checkout){checkout.refresh();return;}
+  if(activeOrder===orderId&&checkout&&(fromCatalog===true||!activeIssuance)){checkout.refresh();return;}
   // A different order can be selected only by another explicit handoff.
   // Dispose the old checkout before replacing it, including in-flight QR.
   transport?.dispose();checkout?.dispose();activeOrder=null;transport=null;checkout=null;
@@ -49,7 +49,7 @@ export function mountStudioCommercialJourney(root,{enabled=false,historyEnabled=
   try{
    checkout=mountPremiumCheckout(paymentRoot,{enabled:true,issuanceEnabled:mayIssue,confirmAction,currentAccount:transport.currentAccount,invoke:transport.invoke,orderId,copyText,loadQr});
    if(!guard())throw fault('ACCOUNT_CHANGED');
-   activeOrder=orderId;
+   activeOrder=orderId;activeIssuance=mayIssue;
   }catch(e){transport.dispose();checkout?.dispose();transport=null;checkout=null;throw e;}
  }
  try{catalog=mountStudioPremiumCatalog(catalogRoot,{enabled:true,currentAccount:account,invoke,requestId,resolveTerms,onOrder:(id,options)=>onOrder(id,options,true)});
