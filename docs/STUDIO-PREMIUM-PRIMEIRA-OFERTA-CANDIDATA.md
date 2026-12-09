@@ -26,3 +26,13 @@ Antes da venda, completar e aprovar identificação do fornecedor, canais de ate
 5. Instalar apenas os componentes autorizados, inicialmente com flags fechadas; comprovar readback e isolamento. Ativação comercial exige decisão separada.
 
 Não contém oferta cadastrada, credencial, cobrança ou autorização de produção. Todos os valores e condições são propostas de revisão.
+
+## Economia unitária e decisão do piloto
+
+A regra candidata atual reserva 10% do líquido realizado ao fundo coletivo (microcentavos), com comissão direta configurável de até 5%, arredondada para baixo em centavos. São limites do código atual, não autorização de distribuição. A margem deve descontar reservas de tributos, custo variável e reembolsos, explicitamente informadas; nenhuma delas é presumida zero.
+
+Exemplo exclusivamente hipotético: venda de R$ 4,90, líquido R$ 4,85, fundo R$ 0,485, comissão direta máxima R$ 0,24. Com reservas ilustrativas somando R$ 1,00, contribuição restante R$ 3,125. A contribuição não é lucro contábil. Confirmar dados reais e critério de margem antes de aprovar oferta. O cálculo interno em `scripts/studio-premium-pilot-economics-v1.mjs` não autoriza ativação.
+
+## Recuperação pós-migração: ação operacional
+
+Workflow verificado: [Encrypted application and Auth checkpoint](https://github.com/carloskk07/tamao-backup/actions/workflows/auth-application-checkpoint.yml). Selecionar main, Run workflow, confirmação AUTH. Conferir novo checkpoint e restauração isolada vinculada ao novo run, sem reutilizar evidência anterior à migração 20261208221652. A execução manual requer acesso ao GitHub; não confundir health/retention com restauração de um novo dump. Storage é excluído desse checkpoint. Não alterar credenciais, cron, políticas ou chaves para disparar a rotina.

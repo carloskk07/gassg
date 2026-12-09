@@ -185,3 +185,16 @@ console.log('STUDIO_PREMIUM_CHECKOUT_CLIENT_OK: explicit confirmation, single is
  assert.deepEqual(await resolve(offer.termsVersion,offer),{version:offer.termsVersion,text});
  console.log('STUDIO_PREMIUM_TERMS_RESOLVER_OK: closed default, exact commercial binding, SHA-256 and immutable approval snapshot');
 }
+
+{
+ const {assessStudioPilotEconomics}=await import('../scripts/studio-premium-pilot-economics-v1.mjs');
+ const sample={grossCents:490,realizedNetCents:485,taxReserveCents:30,variableCostCents:50,refundReserveCents:20,inviterBps:500,minContributionCents:300};
+ const result=assessStudioPilotEconomics(sample);
+ assert.equal(result.valid,true);assert.equal(result.poolMicrocents,48500000);assert.equal(result.directCents,24);assert.equal(result.reserveCents,100);assert.equal(result.contributionMicrocents,312500000);assert.equal(result.economicPass,true);assert.equal(result.activationAuthorized,false);
+ assert.equal(assessStudioPilotEconomics({...sample,minContributionCents:313}).economicPass,false);
+ assert.equal(assessStudioPilotEconomics({...sample,variableCostCents:500}).economicPass,false);
+ assert.equal(assessStudioPilotEconomics({...sample,inviterBps:0}).directCents,0);
+ for(const patch of [{realizedNetCents:491},{taxReserveCents:undefined},{refundReserveCents:-1},{variableCostCents:1.5},{inviterBps:501},{minContributionCents:0}])assert.equal(assessStudioPilotEconomics({...sample,...patch}).valid,false);
+ assert.equal(assessStudioPilotEconomics().economicPass,false);
+ console.log('STUDIO_PREMIUM_ECONOMICS_OK: explicit reserves, pool in microcents, rounded direct award, margin threshold, no activation');
+}
