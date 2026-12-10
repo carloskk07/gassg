@@ -42,8 +42,12 @@ assert.match(admin,/adminIndependentAdsHomologationAction/);
 assert.match(admin,/Autorizar uma compra real de R\$ 19,90/);
 assert.match(admin,/Abrir laboratório Pix \(sem gerar cobrança\)/);
 assert.match(admin,/adminSetFinanceWorkspace\('lab'\)/);
-const ctx=vm.createContext({
- adminRuntime:{section:'ads',session:{user:{id:'owner'}}},
+const autoReadActions=[];
+ const ctx=vm.createContext({
+ adminRuntime:{section:'ads',refreshSeq:1,session:{user:{id:'owner'}}},
+ adminSensitiveReadCurrent:(session,role)=>ctx.adminRuntime.session===session&&role==='superadmin',
+ adminInvoke:async({action})=>{autoReadActions.push(action);return {source:'ads_independent_psp_preflight_v1_890',readOnly:true,paymentsCreated:0,sellerVerified:true,readyForFinancialHomologation:false,historicalSignedOrderWebhookVerified:true,historicalProofEqualsAdsPaymentWebhook:false,historicalProofEqualsAdsSeller:false,adsPaymentWebhookVerified:false,adsApprovedPaymentEventCount:1,adsReversalEventCount:0,canonicalReceiverState:'platform_unverified',historicalReceiverState:'historical_receiver_confirmed'};},
+ toast:()=>{},
  adminCurrentRole:()=> 'superadmin',adminRoleCanSection:()=>true,
  adminReady:()=>true,adminAdsWorkspaceTab:'campaigns',adminIndependentAdsPane:'institutional',
  adminSetSection:s=>{ctx.section=s},adminSetFinanceWorkspace:s=>{ctx.finance=s},
@@ -57,6 +61,8 @@ assert.match(page,/Institucional — grátis, exclusivo do TAMÃO/);
 assert.match(page,/Criar campanha gratuita para revisão/);
 assert.match(page,/Cupons e benefícios/);
 ctx.choosePane('finance');
+await new Promise(resolve=>setImmediate(resolve));
+assert.deepEqual(autoReadActions,['ads-independent-psp-preflight'],'opening finance only invokes the read-only receiver diagnostic');
 assert.equal(ctx.adminIndependentAdsPane,'finance');
 page=ctx.showAds();
 assert.match(page,/Teste financeiro de publicidade dentro do Admin/);
