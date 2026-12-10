@@ -1193,6 +1193,8 @@ jobs:
         run: node tests/studio-premium-contract-v1.mjs
       - name: Studio micro-premium catalog candidate coverage (no commercial activation)
         run: node tests/studio-micro-premium-catalog-candidate-v1.mjs
+      - name: Studio micro delivery — resource and verified receipt evidence (candidate only)
+        run: node tests/studio-micro-delivery-contract-candidate-v1.mjs
       - name: Studio QR vector rendering candidate (no delivery or checkout)
         run: node tests/studio-qr-vector-candidate-v1.mjs
       - name: Studio micro-premium batch discount and QR print sheet candidates
