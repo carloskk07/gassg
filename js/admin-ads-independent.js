@@ -514,6 +514,7 @@ function adminAdsIndependentSection(){
     (provider?
       '<p>Token de produção: '+(provider.tokenConfigured?'Configurado':'Pendente')+
       ' · Conta recebedora: '+(provider.sellerVerified?'Confirmada':'Não confirmada')+'</p>'+
+      '<p><strong>Recebedor único TAMÃO:</strong> '+(provider.canonicalReceiverState==='same_receiver'?'Mesma conta confirmada':provider.canonicalReceiverState==='configured_receiver_conflict'?'Configuração divergente — não emita novas cobranças':provider.canonicalReceiverState==='platform_unverified'?'Conta central ainda não comprovada':provider.canonicalReceiverState==='ads_unverified'?'Conta Ads ainda não comprovada':'Alinhamento não confirmado')+'</p>'+
       '<p>Checkout: '+(provider.checkoutConfigured?'Configurado':'Pendente')+
       ' · Webhook: '+(provider.webhookConfigured?'Habilitado':'Pendente')+
       ' · Assinatura: '+(provider.signedWebhookConfigured?'Configurada':'Pendente')+'</p>'+

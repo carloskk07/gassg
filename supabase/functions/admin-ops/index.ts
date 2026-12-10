@@ -21,7 +21,7 @@ import {summarizeIndependentAdsPspEvidence} from "../_shared/ads-independent-psp
 import {evaluateFinanceHomologationEvidence} from "./finance-homologation-evidence.js";
 import {readFinanceReceiptProgress,applyFinanceReceiptProgress} from "./finance-receipt-progress.js";
 import {ownedBillingSnapshot} from "./finance-owned-billing.js";
-import {independentAdsCredentialConfig,verifyIndependentAdsSeller,independentAdsProviderReadiness}
+import {independentAdsCredentialConfig,verifyIndependentAdsSeller,independentAdsProviderReadiness,inspectAdsReceiverAlignment,assertAdsIssuanceReceiver}
  from "../_shared/ads-platform-credentials.mjs";
 
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")??"";
@@ -8675,7 +8675,10 @@ Deno.serve(async(req:Request)=>{
       if(String(adminAccess.admin_role||"")!=="superadmin")
         throw new DomainError("ADMIN_PERMISSION_DENIED",
           "Somente o administrador principal pode conferir a conta recebedora.",403);
-      const readiness=await independentAdsProviderReadiness((key:string)=>Deno.env.get(key));
+      const [readiness,receiverAlignment]=await Promise.all([
+        independentAdsProviderReadiness((key:string)=>Deno.env.get(key)),
+        inspectAdsReceiverAlignment((key:string)=>Deno.env.get(key))
+      ]);
       const {tokenConfigured,sellerConfigured,sellerVerified,checkoutConfigured,
         webhookConfigured,signedWebhookConfigured}=readiness;
       const {data:controls,error:controlsError}=await admin
@@ -8720,7 +8723,8 @@ Deno.serve(async(req:Request)=>{
         readOnly:true,tokenConfigured,sellerConfigured,
         sellerVerified,checkoutConfigured,webhookConfigured,
         signedWebhookConfigured,
-        readyForFinancialHomologation:tokenConfigured&&sellerVerified&&
+        canonicalReceiverState:receiverAlignment.state,
+        readyForFinancialHomologation:receiverAlignment.state==="same_receiver"&&tokenConfigured&&sellerVerified&&
           checkoutConfigured&&webhookConfigured&&signedWebhookConfigured,
         liveWebhookDeliveryVerified:false,realPaymentHomologated:false,
         realRefundHomologated:false,
@@ -9427,6 +9431,10 @@ Deno.serve(async(req:Request)=>{
           throw new DomainError("ADS_PSP_DUE_DATE_INVALID",
             "Vencimento do demonstrativo incompatível com a criação do checkout.",409);
         }
+        // New own-revenue checkout only: retain historical reconciliation below.
+        try{await assertAdsIssuanceReceiver((key:string)=>Deno.env.get(key),{token,sellerId});}
+        catch{throw new DomainError("ADS_CANONICAL_RECEIVER_UNVERIFIED",
+          "Confirme a conta recebedora central do TAMÃO. Nenhuma nova cobrança foi iniciada.",503);}
         const requestId=uuid(body.requestId,"requestId");
         const reserved=await admin.rpc("admin_ads_psp_action_v1_314",{
           p_actor:user.id,p_merchant:merchantId,p_operation:"reserve",
