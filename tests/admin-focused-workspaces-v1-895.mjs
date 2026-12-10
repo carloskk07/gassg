@@ -100,7 +100,7 @@ console.log('Admin Business: growth queue ordering, history, evidence scope and 
 // An explicit selected review reason avoids mandatory typing, but wrong
 // decisions and money-changing actions retain all existing server gates.
 const a0=ads.indexOf('function adminIndependentAdsMarked(group){');
-const a1=ads.indexOf('\nasync function adminIndependentAdsCheckProvider()',a0);
+const a1=ads.indexOf('\nfunction adminIndependentAdsProviderScope()',a0);
 assert.ok(a0>=0&&a1>a0);
 const action=ads.slice(a0,a1);
 const events=[];
