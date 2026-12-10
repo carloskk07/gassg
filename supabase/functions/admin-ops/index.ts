@@ -9,7 +9,7 @@ import {
 } from "../_shared/domain.js";
 import { cancelProviderChargesForPaymentRequest } from "../_shared/provider-charge-cancel.js";
 import { paymentEncryptionConfigured } from "../_shared/payment-secrets.js";
-import { mercadoPagoConfigured,mercadoPagoFetch,readMercadoPagoJson,safeMercadoPagoUrl,moneyToCents,mercadoPagoPixDeadline } from "../_shared/mercadopago.js";
+import { mercadoPagoConfigured,mercadoPagoFetch,readMercadoPagoJson,safeMercadoPagoUrl,moneyToCents,mercadoPagoPixDeadline,platformMercadoPagoIssuanceAllowed } from "../_shared/mercadopago.js";
 import { validatePixBrCode } from "../_shared/pix-brcode.js";
 import {refreshAnpProspects,cityKey as marketCityKey} from "../_shared/anp-prospects.js";
 import {publicationSummary,publicationAlertInsight} from "./publication-health.js";
@@ -1500,6 +1500,11 @@ async function adminFinanceLabLivePix(admin:any,actorId:string,email:string,body
     throw new DomainError("FINANCE_LAB_LIVE_PROVIDER_NOT_READY",
       "Conta de produção ou prova recente do webhook não foram confirmadas.",409);
   }
+  // The real laboratory uses the same authorized receiver as every own-revenue module.
+  // A failed identity check must never leave a new audit intent or emit a Pix.
+  if(!await platformMercadoPagoIssuanceAllowed((key:string)=>Deno.env.get(key),token))
+    throw new DomainError("PLATFORM_RECEIVER_UNVERIFIED",
+      "A conta recebedora central do TAMÃO não foi confirmada. Nenhum novo Pix foi emitido.",503);
   if(!intent){
     const {error:audited}=await admin.from("platform_admin_audit").insert({
       id:intentId,actor_user_id:actorId,action:"finance_lab_live_pix_intent",
