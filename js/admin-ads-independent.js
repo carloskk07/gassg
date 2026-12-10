@@ -134,12 +134,11 @@ function adminIndependentAdsProviderScope(){
  if(!actor||!adminReady()||adminCurrentRole()!=='superadmin'||
    adminRuntime.section!=='ads'||adminAdsWorkspaceTab!=='campaigns'||
    adminIndependentAdsPane!=='finance')return null;
- return {actor,epoch:adminRuntime.refreshSeq,session:adminRuntime.session};
+ return {actor,epoch:adminRuntime.refreshSeq,client:adminRuntime.client};
 }
 function adminIndependentAdsProviderScopeCurrent(scope){
  const now=adminIndependentAdsProviderScope();
- return !!now&&now.actor===scope.actor&&now.epoch===scope.epoch&&
-   adminSensitiveReadCurrent(scope.session,'superadmin');
+ return !!now&&now.actor===scope.actor&&now.epoch===scope.epoch&&now.client===scope.client;
 }
 let adminIndependentAdsProviderAttempt=null;
 async function adminIndependentAdsAutoCheckProvider(){
@@ -147,7 +146,7 @@ async function adminIndependentAdsAutoCheckProvider(){
  if(!scope||adminIndependentAdsBusy||adminIndependentAdsState.loadedFor!==scope.actor)return;
  const previous=adminIndependentAdsProviderAttempt;
  if(previous&&previous.actor===scope.actor&&previous.epoch===scope.epoch&&
-   previous.session===scope.session&&Date.now()-previous.at<300000)return;
+   previous.client===scope.client&&Date.now()-previous.at>=0&&Date.now()-previous.at<300000)return;
  await adminIndependentAdsCheckProvider({silent:true});
 }
 async function adminIndependentAdsCheckProvider({silent=false}={}){
@@ -186,7 +185,9 @@ async function adminIndependentAdsCheckProvider({silent=false}={}){
   }
  }finally{
   adminIndependentAdsBusy=false;
-  if(current())render();
+  // Clear the loading state even if a legitimate session refresh invalidated the read.
+  // Scope guards still prevent rendering a result from another actor or epoch.
+  if(adminIndependentAdsProviderScope())render();
  }
 }
 async function adminIndependentAdsHomologationAction(enabled){
