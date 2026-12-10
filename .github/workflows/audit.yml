@@ -1203,6 +1203,8 @@ jobs:
         run: node tests/studio-brand-and-batch-plan-candidate-v1.mjs
       - name: Studio real local file exports — Chromium and ZIP content
         run: node tests/studio-real-file-exports-candidate.mjs
+      - name: Studio factory workspace — mobile, cancellation and local download
+        run: node tests/studio-factory-workspace-browser-candidate.mjs
       - name: Studio Premium provider evidence candidate (read-only)
         run: node tests/studio-premium-provider-proof-v1.mjs
       - name: Studio Premium approved offer adapter — closed default and guarded writer
