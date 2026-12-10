@@ -30,7 +30,7 @@ export function mountStudioFactoryCandidate(root,{enabled=false,runtime,save=dow
  const checks=profiles.map(([id,title,w,h],i)=>{const c=el('input',null,{type:'checkbox',value:id});c.checked=i===0;field(group,title+' · '+w+' × '+h+' px',c);return c;});bf.append(group);
  const mode=field(bf,'Enquadramento',choice([['contain','Imagem inteira, com margens se necessário'],['cover','Preencher, com recorte central']]));
  const format=field(bf,'Formato',choice([['png','PNG'],['jpeg','JPEG (fundo branco)'],['webp','WebP']]));
- const estimate=el('p',null,{class:'sf-estimate'}),bs=el('p',null,{role:'status','aria-live':'polite'}),progress=el('progress',null,{'aria-label':'Progresso da produção',max:1,value:0});
+ const estimate=el('p',null,{class:'sf-estimate','aria-live':'polite'}),bs=el('p',null,{role:'status','aria-live':'polite'}),progress=el('progress',null,{'aria-label':'Progresso da produção',max:1,value:0});
  const run=el('button','Produzir arquivos',{type:'submit'}),cancel=button('Cancelar',()=>{controller?.abort();cancel.disabled=true;bs.textContent='Cancelando após a etapa em andamento…';});
  const clear=button('Limpar seleção',()=>{if(controller)return;bf.reset();invalidateBatch();files.focus();});
  const result=el('div',null,{class:'sf-result'}),actions=el('div',null,{class:'sf-actions'});actions.append(run,cancel,clear);
@@ -38,10 +38,21 @@ export function mountStudioFactoryCandidate(root,{enabled=false,runtime,save=dow
  batch.append(el('h3','Produzir imagens em vários formatos'),bf);
  let controller=null,generation=0,batchZip=null;
  function selected(){return profiles.filter((_,i)=>checks[i].checked).map(([id,,width,height])=>({id,width,height,mode:mode.value,format:format.value}));}
- function updateEstimate(){const n=files.files.length,p=selected(),count=n*p.length,pixels=p.reduce((sum,x)=>sum+x.width*x.height,0)*n;estimate.textContent=count+' arquivo(s) planejado(s)';return {count,valid:n>0&&n<=24&&p.length>0&&count<=72&&pixels<=100000000&&[...files.files].every(f=>f.size>0&&f.size<=16000000&&['image/png','image/jpeg','image/webp'].includes(f.type))&&[...files.files].reduce((s,f)=>s+f.size,0)<=40000000};}
+ function updateEstimate(){
+  const n=files.files.length,p=selected(),count=n*p.length,pixels=p.reduce((sum,x)=>sum+x.width*x.height,0)*n,chosen=[...files.files];
+  let reason='';
+  if(!n)reason='Selecione pelo menos uma imagem.';
+  else if(!p.length)reason='Escolha pelo menos um tamanho.';
+  else if(n>24||count>72)reason='Reduza a seleção: até 24 imagens e 72 resultados.';
+  else if(chosen.some(f=>f.size<1||f.size>16000000||!['image/png','image/jpeg','image/webp'].includes(f.type)))reason='Confira o formato e o limite de 16 MB por imagem.';
+  else if(chosen.reduce((s,f)=>s+f.size,0)>40000000)reason='O conjunto excede 40 MB.';
+  else if(pixels>100000000)reason='Escolha menos imagens ou tamanhos menores: o lote excede o limite de pixels.';
+  estimate.textContent=count+' arquivo(s) planejado(s). '+reason;
+  return {count,valid:!reason};
+ }
  function sync(){const e=updateEstimate();run.disabled=!!controller||!e.valid;cancel.disabled=!controller||controller.signal.aborted;clear.disabled=!!controller;for(const n of [files,mode,format,...checks])n.disabled=!!controller;progress.hidden=!controller;}
  function invalidateBatch(){generation++;batchZip=null;result.replaceChildren();progress.value=0;bs.textContent='';sync();}
- bf.addEventListener('change',invalidateBatch);
+ bf.addEventListener('change',()=>{controller?.abort();invalidateBatch();});
  bf.addEventListener('submit',async e=>{
   e.preventDefault();if(!alive()||controller||!updateEstimate().valid)return;
   invalidateBatch();const stamp=generation,local=new AbortController();controller=local;progress.value=0;progress.max=files.files.length*selected().length;bs.textContent='Preparando imagens…';sync();
