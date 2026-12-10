@@ -1219,13 +1219,13 @@ jobs:
         run: node tests/studio-business-kit-candidate-v1.mjs
       - name: Studio business kit workspace — isolated Chromium and separated downloads
         run: node tests/studio-business-kit-workspace-browser-candidate.mjs
-      - name: Studio specialized planning kits — twenty profiles and verified files
+      - name: Studio specialized planning kits — fifty profiles and verified files
         run: node tests/studio-specialized-kits-candidate-v1.mjs
-      - name: Studio specialized planning workspace — twenty browser journeys
+      - name: Studio specialized planning workspace — fifty browser journeys
         run: node tests/studio-specialized-kits-workspace-browser-candidate.mjs
-      - name: Studio professional suites — twenty composed deliveries and integrity
+      - name: Studio professional suites — fifty composed deliveries and integrity
         run: node tests/studio-premium-suites-candidate-v1.mjs
-      - name: Studio professional suites workspace — twenty browser journeys
+      - name: Studio professional suites workspace — fifty browser journeys
         run: node tests/studio-premium-suites-workspace-browser-candidate.mjs
       - name: Studio certificate print companion — real Chromium and mobile layout
         run: node tests/studio-certificate-print-browser-candidate.mjs

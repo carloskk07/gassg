@@ -501,6 +501,756 @@ const raw=[
    "m"
   ],
   "op": "labor"
+ },
+ {
+  "id": "padaria",
+  "title": "Padaria Pro",
+  "task": "Rendimento e custo de fornada",
+  "label": "Produto",
+  "fields": [
+   "Unidades produzidas",
+   "Custo da fornada (R$)",
+   "Preço por unidade (R$)"
+  ],
+  "types": [
+   "n",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Custo por unidade",
+   "Resultado bruto da fornada"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "portion"
+ },
+ {
+  "id": "pizzaria",
+  "title": "Pizzaria Pro",
+  "task": "Capacidade de produção do forno",
+  "label": "Turno",
+  "fields": [
+   "Minutos disponíveis",
+   "Minutos por fornada",
+   "Pizzas por fornada"
+  ],
+  "types": [
+   "n",
+   "n",
+   "n"
+  ],
+  "outputs": [
+   "Fornadas completas",
+   "Pizzas possíveis"
+  ],
+  "outTypes": [
+   "n",
+   "n"
+  ],
+  "op": "capacity"
+ },
+ {
+  "id": "lancheria",
+  "title": "Lancheria Pro",
+  "task": "Ponto de equilíbrio por produto",
+  "label": "Produto",
+  "fields": [
+   "Despesas fixas (R$)",
+   "Preço unitário (R$)",
+   "Custo variável unitário (R$)"
+  ],
+  "types": [
+   "m",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Contribuição por unidade",
+   "Unidades para cobrir despesas"
+  ],
+  "outTypes": [
+   "m",
+   "n"
+  ],
+  "op": "breakeven"
+ },
+ {
+  "id": "sorveteria",
+  "title": "Sorveteria Pro",
+  "task": "Projeção de vendas e consumo",
+  "label": "Sabor",
+  "fields": [
+   "Porções por dia",
+   "Dias de venda",
+   "Consumo por porção (g)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "n"
+  ],
+  "outputs": [
+   "Porções no período",
+   "Consumo total (g)"
+  ],
+  "outTypes": [
+   "n",
+   "n"
+  ],
+  "op": "volume"
+ },
+ {
+  "id": "floricultura",
+  "title": "Floricultura Pro",
+  "task": "Formação de arranjos",
+  "label": "Flores",
+  "fields": [
+   "Hastes disponíveis",
+   "Hastes por arranjo",
+   "Preço por arranjo (R$)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "m"
+  ],
+  "outputs": [
+   "Arranjos possíveis",
+   "Receita bruta potencial"
+  ],
+  "outTypes": [
+   "n",
+   "m"
+  ],
+  "op": "capacity"
+ },
+ {
+  "id": "petshop",
+  "title": "Pet Shop Pro",
+  "task": "Reposição de mercadorias",
+  "label": "Produto",
+  "fields": [
+   "Unidades disponíveis",
+   "Demanda diária estimada",
+   "Dias de cobertura"
+  ],
+  "types": [
+   "n",
+   "n",
+   "n"
+  ],
+  "outputs": [
+   "Demanda no período",
+   "Unidades a repor"
+  ],
+  "outTypes": [
+   "n",
+   "n"
+  ],
+  "op": "coverage"
+ },
+ {
+  "id": "banho-tosa",
+  "title": "Banho e Tosa Pro",
+  "task": "Capacidade de agenda",
+  "label": "Serviço",
+  "fields": [
+   "Minutos disponíveis",
+   "Minutos por atendimento",
+   "Preço por atendimento (R$)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "m"
+  ],
+  "outputs": [
+   "Atendimentos possíveis",
+   "Receita bruta potencial"
+  ],
+  "outTypes": [
+   "n",
+   "m"
+  ],
+  "op": "capacity"
+ },
+ {
+  "id": "salao-beleza",
+  "title": "Salão de Beleza Pro",
+  "task": "Comissão estimada por atendimento",
+  "label": "Serviço",
+  "fields": [
+   "Receita bruta (R$)",
+   "Comissão (%)",
+   "Outros custos (R$)"
+  ],
+  "types": [
+   "m",
+   "p",
+   "m"
+  ],
+  "outputs": [
+   "Comissão estimada",
+   "Saldo após comissão e custos"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "commission"
+ },
+ {
+  "id": "manicure",
+  "title": "Manicure Pro",
+  "task": "Custo de materiais por atendimento",
+  "label": "Material",
+  "fields": [
+   "Atendimentos previstos",
+   "Consumo por atendimento",
+   "Unidades por embalagem"
+  ],
+  "types": [
+   "n",
+   "n",
+   "n"
+  ],
+  "outputs": [
+   "Consumo total",
+   "Embalagens necessárias"
+  ],
+  "outTypes": [
+   "n",
+   "n"
+  ],
+  "op": "consume"
+ },
+ {
+  "id": "costura",
+  "title": "Costura Pro",
+  "task": "Rendimento de tecido",
+  "label": "Tecido (cm)",
+  "fields": [
+   "Comprimento disponível (cm)",
+   "Comprimento por peça (cm)",
+   "Preço por peça (R$)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "m"
+  ],
+  "outputs": [
+   "Peças possíveis",
+   "Receita bruta potencial"
+  ],
+  "outTypes": [
+   "n",
+   "m"
+  ],
+  "op": "capacity"
+ },
+ {
+  "id": "marcenaria",
+  "title": "Marcenaria Pro",
+  "task": "Compra de chapas por área",
+  "label": "Material (dm²)",
+  "fields": [
+   "Área necessária (dm²)",
+   "Reserva adicional (%)",
+   "Área por chapa (dm²)"
+  ],
+  "types": [
+   "n",
+   "p",
+   "n"
+  ],
+  "outputs": [
+   "Área com reserva (dm²)",
+   "Chapas necessárias"
+  ],
+  "outTypes": [
+   "n",
+   "n"
+  ],
+  "op": "buffer"
+ },
+ {
+  "id": "serralheria",
+  "title": "Serralheria Pro",
+  "task": "Compra de barras por comprimento",
+  "label": "Perfil (cm)",
+  "fields": [
+   "Comprimento necessário (cm)",
+   "Comprimento disponível (cm)",
+   "Comprimento por barra (cm)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "n"
+  ],
+  "outputs": [
+   "Barras a comprar",
+   "Sobra teórica de comprimento (cm)"
+  ],
+  "outTypes": [
+   "n",
+   "n"
+  ],
+  "op": "pack"
+ },
+ {
+  "id": "eletricista",
+  "title": "Eletricista Pro",
+  "task": "Orçamento de tempo e materiais",
+  "label": "Serviço (sem dimensionamento elétrico)",
+  "fields": [
+   "Minutos previstos",
+   "Valor por hora (R$)",
+   "Materiais (R$)"
+  ],
+  "types": [
+   "n",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Mão de obra estimada",
+   "Total estimado"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "labor"
+ },
+ {
+  "id": "encanador",
+  "title": "Encanador Pro",
+  "task": "Planejamento de deslocamento e serviço",
+  "label": "Serviço",
+  "fields": [
+   "Minutos de deslocamento",
+   "Minutos de serviço",
+   "Valor da hora (R$)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "m"
+  ],
+  "outputs": [
+   "Tempo total (min)",
+   "Valor estimado do tempo"
+  ],
+  "outTypes": [
+   "n",
+   "m"
+  ],
+  "op": "timebill"
+ },
+ {
+  "id": "pintor",
+  "title": "Pintor Pro",
+  "task": "Compra de tinta por área informada",
+  "label": "Área (dm²)",
+  "fields": [
+   "Área total com demãos (dm²)",
+   "Reserva adicional (%)",
+   "Cobertura declarada por lata (dm²)"
+  ],
+  "types": [
+   "n",
+   "p",
+   "n"
+  ],
+  "outputs": [
+   "Área planejada (dm²)",
+   "Latas necessárias"
+  ],
+  "outTypes": [
+   "n",
+   "n"
+  ],
+  "op": "buffer"
+ },
+ {
+  "id": "vidracaria",
+  "title": "Vidraçaria Pro",
+  "task": "Estimativa comercial por peça",
+  "label": "Peça",
+  "fields": [
+   "Quantidade",
+   "Preço unitário (R$)",
+   "Custo unitário (R$)"
+  ],
+  "types": [
+   "n",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Receita bruta",
+   "Resultado antes de outras despesas"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "marginqty"
+ },
+ {
+  "id": "hotelaria",
+  "title": "Hotelaria Pro",
+  "task": "Ocupação e receita por período",
+  "label": "Categoria de quarto",
+  "fields": [
+   "Quartos disponíveis",
+   "Diárias ocupadas por quarto (estimativa)",
+   "Preço da diária (R$)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "m"
+  ],
+  "outputs": [
+   "Diárias vendidas estimadas",
+   "Receita bruta estimada"
+  ],
+  "outTypes": [
+   "n",
+   "m"
+  ],
+  "op": "volume"
+ },
+ {
+  "id": "turismo",
+  "title": "Turismo Pro",
+  "task": "Custo de passeio por participante",
+  "label": "Passeio",
+  "fields": [
+   "Participantes",
+   "Custo total do passeio (R$)",
+   "Preço individual (R$)"
+  ],
+  "types": [
+   "n",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Custo por participante",
+   "Resultado antes de outras despesas"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "portion"
+ },
+ {
+  "id": "locacao",
+  "title": "Locação Pro",
+  "task": "Receita e custo por dias locados",
+  "label": "Equipamento",
+  "fields": [
+   "Dias locados",
+   "Diária recebida (R$)",
+   "Custo diário (R$)"
+  ],
+  "types": [
+   "n",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Receita bruta",
+   "Resultado antes de outras despesas"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "marginqty"
+ },
+ {
+  "id": "transportadora",
+  "title": "Transportadora Pro",
+  "task": "Custo estimado por quilômetro",
+  "label": "Rota",
+  "fields": [
+   "Distância total (km)",
+   "Custo variável por km (R$)",
+   "Despesa fixa da viagem (R$)"
+  ],
+  "types": [
+   "n",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Custo variável total",
+   "Custo estimado da viagem"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "routecost"
+ },
+ {
+  "id": "mudancas",
+  "title": "Mudanças Pro",
+  "task": "Planejamento de viagens por capacidade",
+  "label": "Carga (kg, estimativa)",
+  "fields": [
+   "Carga total (kg)",
+   "Capacidade declarada por viagem (kg)",
+   "Custo por viagem (R$)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "m"
+  ],
+  "outputs": [
+   "Viagens estimadas",
+   "Custo estimado"
+  ],
+  "outTypes": [
+   "n",
+   "m"
+  ],
+  "op": "trips"
+ },
+ {
+  "id": "estacionamento",
+  "title": "Estacionamento Pro",
+  "task": "Receita estimada por vaga",
+  "label": "Período",
+  "fields": [
+   "Vagas disponíveis",
+   "Horas pagas por vaga (estimativa)",
+   "Valor por hora (R$)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "m"
+  ],
+  "outputs": [
+   "Horas pagas estimadas",
+   "Receita bruta estimada"
+  ],
+  "outTypes": [
+   "n",
+   "m"
+  ],
+  "op": "volume"
+ },
+ {
+  "id": "lavanderia",
+  "title": "Lavanderia Pro",
+  "task": "Capacidade de ciclos",
+  "label": "Máquina",
+  "fields": [
+   "Minutos disponíveis",
+   "Minutos por ciclo",
+   "Carga por ciclo (kg)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "n"
+  ],
+  "outputs": [
+   "Ciclos completos",
+   "Carga processada (kg)"
+  ],
+  "outTypes": [
+   "n",
+   "n"
+  ],
+  "op": "capacity"
+ },
+ {
+  "id": "papelaria",
+  "title": "Papelaria Pro",
+  "task": "Reposição de estoque e orçamento",
+  "label": "Produto",
+  "fields": [
+   "Estoque atual",
+   "Estoque desejado",
+   "Custo unitário (R$)"
+  ],
+  "types": [
+   "n",
+   "n",
+   "m"
+  ],
+  "outputs": [
+   "Unidades a repor",
+   "Custo de compra"
+  ],
+  "outTypes": [
+   "n",
+   "m"
+  ],
+  "op": "reorder"
+ },
+ {
+  "id": "produtor-conteudo",
+  "title": "Criador de Conteúdo Pro",
+  "task": "Carga de produção",
+  "label": "Formato",
+  "fields": [
+   "Peças planejadas",
+   "Minutos por peça",
+   "Minutos disponíveis"
+  ],
+  "types": [
+   "n",
+   "n",
+   "n"
+  ],
+  "outputs": [
+   "Minutos necessários",
+   "Minutos excedentes"
+  ],
+  "outTypes": [
+   "n",
+   "n"
+  ],
+  "op": "work"
+ },
+ {
+  "id": "marketing",
+  "title": "Marketing Pro",
+  "task": "Custo por resultado e saldo de campanha",
+  "label": "Campanha",
+  "fields": [
+   "Resultados registrados",
+   "Gasto realizado (R$)",
+   "Orçamento total (R$)"
+  ],
+  "types": [
+   "n",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Custo por resultado (arredondado para cima)",
+   "Saldo de orçamento"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "campaign"
+ },
+ {
+  "id": "associacao",
+  "title": "Associação Pro",
+  "task": "Estimativa de arrecadação e saldo",
+  "label": "Período",
+  "fields": [
+   "Contribuições previstas",
+   "Valor unitário (R$)",
+   "Despesas previstas (R$)"
+  ],
+  "types": [
+   "n",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Arrecadação prevista",
+   "Saldo estimado"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "budget"
+ },
+ {
+  "id": "feirante",
+  "title": "Feirante Pro",
+  "task": "Resultado estimado da venda",
+  "label": "Produto",
+  "fields": [
+   "Unidades vendidas",
+   "Preço unitário (R$)",
+   "Custo unitário (R$)"
+  ],
+  "types": [
+   "n",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Receita bruta",
+   "Resultado antes de outras despesas"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "marginqty"
+ },
+ {
+  "id": "reparos-celular",
+  "title": "Reparo de Celular Pro",
+  "task": "Orçamento de reparo",
+  "label": "Serviço",
+  "fields": [
+   "Minutos técnicos",
+   "Valor por hora (R$)",
+   "Peças e materiais (R$)"
+  ],
+  "types": [
+   "n",
+   "m",
+   "m"
+  ],
+  "outputs": [
+   "Mão de obra estimada",
+   "Total estimado"
+  ],
+  "outTypes": [
+   "m",
+   "m"
+  ],
+  "op": "labor"
+ },
+ {
+  "id": "personalizados",
+  "title": "Personalizados Pro",
+  "task": "Tiragem e materiais",
+  "label": "Encomenda",
+  "fields": [
+   "Unidades encomendadas",
+   "Reserva adicional (%)",
+   "Unidades por folha"
+  ],
+  "types": [
+   "n",
+   "p",
+   "n"
+  ],
+  "outputs": [
+   "Unidades planejadas",
+   "Folhas necessárias"
+  ],
+  "outTypes": [
+   "n",
+   "n"
+  ],
+  "op": "buffer"
  }
 ];
 export const STUDIO_SPECIALIZED_KITS=Object.freeze(raw.map(p=>Object.freeze({...p,fields:Object.freeze(p.fields),types:Object.freeze(p.types),outputs:Object.freeze(p.outputs),outTypes:Object.freeze(p.outTypes)})));
@@ -522,6 +1272,15 @@ function compute(op,[a,b,c]){
  case 'consume':return [a*b,ceil(a*b,c)];
  case 'coverage':return [b*c,max(0n,b*c-a)];
  case 'fuel':return [ceil(a*1000n,b),ceil(a*c,b)];
+ case 'breakeven':{const contribution=b-c;if(contribution<=0n)throw Error('NONPOSITIVE_CONTRIBUTION');return [contribution,ceil(a,contribution)];}
+ case 'volume':return [a*b,a*b*c];
+ case 'commission':{const fee=ceil(a*b,10000n);return [fee,a-fee-c];}
+ case 'timebill':return [a+b,ceil((a+b)*c,60n)];
+ case 'marginqty':return [a*b,a*(b-c)];
+ case 'routecost':return [a*b,a*b+c];
+ case 'trips':{const n=ceil(a,b);return [n,n*c];}
+ case 'campaign':return [ceil(b,a),c-b];
+ case 'budget':return [a*b,a*b-c];
  default:throw Error('UNKNOWN_OPERATION');
  }
 }
