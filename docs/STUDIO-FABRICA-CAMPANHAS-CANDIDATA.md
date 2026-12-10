@@ -1,0 +1,3 @@
+# Studio — Fábrica de Campanhas candidata
+
+50 segmentos com sugestões de texto editáveis (não são afirmações verificadas). Três estilos e três SVGs (1080x1080, 1080x1920, 1600x900), panfleto HTML imprimível, legenda JSON e manifesto SHA-256. Editor local, importação de marca revisada, prévia SVG real, legenda selecionável, invalidação ao editar e confirmação antes de substituir texto. SVGs não são PNG; a conversão para formatos aceitos pelas redes e a revisão visual desktop/Opera são pendentes. Não há postagem, anúncio, oferta, cobrança, direito comercial ou rota pública. Testes Node 50 perfis/150 combinações de estilo/50 ZIPs/250 hashes e Chromium representativo escritos, ainda pendentes de CI. Branch independente da cadeia de importação de projetos.
