@@ -4,6 +4,7 @@ import {archive} from './studio-collection/zip.js';
 const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const clean=(s,min,max)=>{
  if(typeof s!=='string'||/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(s))throw Error('INVALID_CERTIFICATE_TEXT');
+ for(const ch of s){const cp=ch.codePointAt(0);if((cp>=0xd800&&cp<=0xdfff)||(cp>=0xfdd0&&cp<=0xfdef)||(cp&0xffff)>=0xfffe)throw Error('INVALID_CERTIFICATE_TEXT');}
  const v=s.trim().normalize('NFC');if(Array.from(v).length<min||Array.from(v).length>max)throw Error('INVALID_CERTIFICATE_TEXT');return v;
 };
 const exact=(o,k)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===k.length&&k.every(x=>Object.hasOwn(o,x));
