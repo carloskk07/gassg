@@ -1227,6 +1227,10 @@ jobs:
         run: node tests/studio-premium-suites-candidate-v1.mjs
       - name: Studio professional suites workspace — fifty browser journeys
         run: node tests/studio-premium-suites-workspace-browser-candidate.mjs
+      - name: Studio campaign factory — fifty sectors and verified creative assets
+        run: node tests/studio-campaign-factory-candidate-v1.mjs
+      - name: Studio campaign factory workspace — local preview and export
+        run: node tests/studio-campaign-factory-workspace-browser-candidate.mjs
       - name: Studio suite discovery — local synonyms and category coverage
         run: node tests/studio-suite-discovery-candidate-v1.mjs
       - name: Studio suite identity reuse — reviewed import and browser discovery
