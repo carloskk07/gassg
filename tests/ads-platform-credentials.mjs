@@ -164,3 +164,35 @@ await assert.rejects(guard(platform,{token:TOKEN,sellerId:'123456789'}),/ADS_CAN
 await assert.rejects(guard(canonical,{token:'fixture',sellerId:'123456789'}),/ADS_CANONICAL_RECEIVER_UNVERIFIED/);
 await assert.rejects(guard(canonical,{token:TOKEN,sellerId:'123456789'},async()=>{throw Error('network');}),/ADS_CANONICAL_RECEIVER_UNVERIFIED/);
 console.log('PASS: issuance guard verifies the actual token and receiver; invalid pin, mismatch and outage fail closed.');
+
+
+const {inspectHistoricalAdsReceiver}=await import('../supabase/functions/_shared/ads-platform-credentials.mjs');
+const historicRow={status:'approved',collector_id:'123456789',provider_payment_id:'12345678901',external_reference:'tamao-ads-credit-'+('a'.repeat(32)),amount_cents:1990};
+const historicPayment={id:12345678901,collector_id:123456789,external_reference:historicRow.external_reference,transaction_amount:19.9,currency_id:'BRL',payment_method_id:'pix',live_mode:true,status:'approved',status_detail:'accredited',transaction_amount_refunded:0};
+let historyCalls=[];
+const historicalFetch=(patch={})=>async(url,options)=>{
+ historyCalls.push(url);assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.headers.Authorization,'Bearer '+TOKEN);
+ if(url==='https://api.mercadolibre.com/users/me')return response({id:123456789,site_id:'MLB',tags:['normal']});
+ assert.equal(url,'https://api.mercadopago.com/v1/payments/12345678901');
+ return response({...historicPayment,...patch});
+};
+const checkHistory=(row=historicRow,fetchImpl=historicalFetch())=>inspectHistoricalAdsReceiver(env(platform),row,{fetchImpl});
+const result=await checkHistory();
+assert.deepEqual(result,{state:'historical_receiver_confirmed',readOnly:true,financialActionTaken:false});
+assert.equal(historyCalls.length,2);
+assert(!JSON.stringify(result).includes(TOKEN));assert(!JSON.stringify(result).includes('123456789'));
+assert.equal(central(env(platform)).kind,'review','history is not a substitute for approved authorization pin');
+for(const patch of [{id:12345678902},{collector_id:987654321},{external_reference:'foreign'},{transaction_amount:20},{currency_id:'USD'},{payment_method_id:'card'},{live_mode:false},{status:'refunded'},{status_detail:'partially_refunded'},{transaction_amount_refunded:1},{transaction_amount_refunded:null}]){
+ assert.equal((await checkHistory(historicRow,historicalFetch(patch))).state,'payment_unverified');
+}
+historyCalls=[];assert.equal((await checkHistory(null)).state,'no_history');
+assert.equal((await checkHistory({...historicRow,collector_id:'bad'})).state,'history_unverified');assert.equal(historyCalls.length,0);
+assert.equal((await checkHistory(historicRow,async()=>response({id:987654321,site_id:'MLB',tags:[]}))).state,'current_identity_unverified');
+const adminSource=read('supabase/functions/admin-ops/index.ts');
+const start=adminSource.indexOf('if(action==="ads-independent-psp-preflight")');
+const end=adminSource.indexOf('if(action==="ads-independent-refund-provider")',start);
+const diagnostic=adminSource.slice(start,end);
+assert.match(diagnostic,/inspectHistoricalAdsReceiver/);assert.match(diagnostic,/historicalReceiverState:historicalReceiver.state/);
+assert.match(diagnostic,/readyForFinancialHomologation:receiverAlignment.state==="same_receiver"/);
+assert(!diagnostic.includes('.insert(')&&!diagnostic.includes('.update('));
+console.log('PASS: previous paid Pix rechecked by central token without issuance, historical proof separated from approval, mismatches fail closed.');
