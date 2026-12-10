@@ -569,3 +569,37 @@ assert.equal(unpaidCancellation.body.status,'canceled');
 assert.equal(unpaidUpdate,'cancelled',
  'unpaid Pix cancellation must still use the existing local invoice transition');
 console.log('PASS: signed coupon Pix, payment-status/detail reversal holds, and unpaid cancellation preserved.');
+
+
+const {platformMercadoPagoIssuanceAllowed}=await import('../supabase/functions/_shared/mercadopago.js');
+const fakeToken='APP_USR-'+('t'.repeat(32)),fakeSeller='123456789';
+const fakeEnv=key=>({MERCADOPAGO_ACCESS_TOKEN:fakeToken,MERCADOPAGO_PLATFORM_SELLER_ID:fakeSeller}[key]);
+let receiverChecks=0;
+const validReceiver=async(url,init)=>{
+ receiverChecks++;
+ assert.equal(url,'https://api.mercadolibre.com/users/me');
+ assert.equal(init.method,'GET');
+ assert.equal(init.redirect,'error');
+ assert.equal(init.headers.Authorization,'Bearer '+fakeToken);
+ return Response.json({id:123456789,site_id:'MLB',tags:[]});
+};
+assert.equal(await platformMercadoPagoIssuanceAllowed(fakeEnv,fakeToken,{fetchImpl:validReceiver}),true);
+assert.equal(await platformMercadoPagoIssuanceAllowed(fakeEnv,'APP_USR-'+('x'.repeat(32)),{fetchImpl:validReceiver}),false);
+assert.equal(receiverChecks,2);
+assert.equal(await platformMercadoPagoIssuanceAllowed(key=>key==='MERCADOPAGO_ACCESS_TOKEN'?fakeToken:undefined,fakeToken,{fetchImpl:validReceiver}),false);
+assert.equal(receiverChecks,2);
+for(const fetchImpl of [async()=>Response.json({id:987654321,site_id:'MLB',tags:[]}),async()=>Response.json({id:123456789,site_id:'MLB',tags:['test_user']}),async()=>{throw Error('network')}]){
+ assert.equal(await platformMercadoPagoIssuanceAllowed(fakeEnv,fakeToken,{fetchImpl}),false);
+}
+const mobility=read('supabase/functions/mobility-fee-pix/index.ts');
+for(const [src,token,post,replay] of [
+ [coupon,'MP_TOKEN','const create=await mercadoPagoFetch("/v1/orders"','if(invoice.status!=="prepared")'],
+ [mobility,'TOKEN','const response=await mercadoPagoFetch("/v1/orders"','if(invoice.status!=="prepared")'],
+ [billing,'mercadoPagoAccessToken','const created=await createMercadoPagoOrder(','if(existing?.status==="completed")']
+]){
+ const guard=src.indexOf('if(!await platformMercadoPagoIssuanceAllowed((key:string)=>Deno.env.get(key),'+token+'))');
+ assert(guard>src.indexOf(replay)&&guard<src.indexOf(post),'guard must be after existing-charge replay and before provider POST');
+}
+assert.match(billing,/if\(found.found\)\{[\s\S]*?providerCharge=found.charge;[\s\S]*?PLATFORM_RECEIVER_PROVIDER_MIGRATION_REQUIRED/);
+assert.doesNotMatch(billing,/createWooviCharge\(/);
+console.log('PASS: central receiver proof before own-revenue issuance; no Woovi POST, legacy reads preserved.');
