@@ -18,7 +18,14 @@ export function studioExtraUiEnabled(env=process.env){
  if(flag==='1')return true;
  throw Error('TAMAO_STUDIO_EXTRA_UI_ENABLED must be 0 or 1');
 }
-export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false}={}){
+// Internal preview only; disabled in normal builds, not a paid entitlement.
+export function studioProPreviewEnabled(env=process.env){
+ const flag=env.TAMAO_STUDIO_PRO_PREVIEW;
+ if(flag===undefined||flag==='0')return false;
+ if(flag==='1')return true;
+ throw Error('TAMAO_STUDIO_PRO_PREVIEW must be 0 or 1');
+}
+export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false}={}){
  const dir=path.join(target,'js');
  for(const name of ['studio-document-v1','studio-account-controller-v1','studio-account-workspace-v1']){
   const src=new URL('./'+name+'.mjs',import.meta.url);
@@ -41,6 +48,14 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false,extraE
   const route=path.join(dir,'studio-account-route-v1.js'),text=fs.readFileSync(route,'utf8'),copy='uma página por conta';
   if(text.split(copy).length!==2)throw Error('Studio free capacity copy changed');
   fs.writeFileSync(route,text.replace(copy,'uma página gratuita por conta'),'utf8');
+ }
+ if(proPreviewEnabled===true){
+  const proDir=path.join(dir,'studio-pro');fs.mkdirSync(path.join(proDir,'studio-collection'),{recursive:true});
+  const names=['studio-pro-workbench-candidate-v1.mjs','studio-business-kit-workspace-candidate-v1.mjs','studio-business-kit-candidate-v1.mjs','studio-premium-suites-candidate-v1.mjs','studio-specialized-kits-candidate-v1.mjs','studio-specialized-kits-workspace-candidate-v1.mjs','studio-suite-discovery-candidate-v1.mjs','studio-brand-kit-candidate-v1.mjs','studio-portable-brand-candidate-v1.mjs','studio-branded-quote-candidate-v1.mjs','studio-sale-scenarios-candidate-v1.mjs','studio-discount-batch-candidate-v1.mjs','studio-local-integrity-candidate-v1.mjs','studio-campaign-factory-candidate-v1.mjs','studio-campaign-factory-workspace-candidate-v1.mjs','studio-campaign-png-browser-candidate-v1.mjs','studio-business-kit-workspace-candidate.css','studio-collection/zip.js'];
+  for(const name of names)fs.copyFileSync(new URL('./'+name,import.meta.url),path.join(proDir,name));
+  const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const proPreviewEnabled=false;';
+  if(source.split(anchor).length!==2)throw Error('Studio Pro preview gate changed');
+  fs.writeFileSync(portal,source.replace(anchor,'const proPreviewEnabled=true;'),'utf8');
  }
  if(publicationEnabled){
   const portal=path.join(dir,'studio-account-portal-candidate.js');

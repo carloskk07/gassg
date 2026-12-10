@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import {buildLivePortals} from '../scripts/build-live-portals.mjs';
-import {studioPrivateEnabled,studioExtraUiEnabled} from '../scripts/build-studio-account-assets.mjs';
+import {studioPrivateEnabled,studioExtraUiEnabled,studioProPreviewEnabled} from '../scripts/build-studio-account-assets.mjs';
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-release-'));
 const env={CHAMA_CUSTOMER_ORIGIN:'https://tamao.com.br',CHAMA_MERCHANT_ORIGIN:'https://parceiro.tamao.com.br',CHAMA_ADMIN_ORIGIN:'https://admin.tamao.com.br',CHAMA_TURNSTILE_SITE_KEY:'0x4AAAAAAFNKDvnzxtYQ9WM2',CHAMA_SOURCE_SHA:'studio-release-contract'};
 const modules=['studio-document-v1.js','studio-account-controller-v1.js','studio-account-workspace-v1.js','studio-account-portal-candidate.js','studio-account-route-v1.js'];
@@ -80,6 +80,17 @@ try{
    assert.match(fs.readFileSync(path.join(base,'js','studio-account-route-v1.js'),'utf8'),/uma página gratuita por conta/);
   }
  }
+ assert.equal(studioProPreviewEnabled({}),false);assert.equal(studioProPreviewEnabled({TAMAO_STUDIO_PRO_PREVIEW:'1'}),true);assert.throws(()=>studioProPreviewEnabled({TAMAO_STUDIO_PRO_PREVIEW:'yes'}));
+ const proCandidate=path.join(root,'pro-candidate');buildLivePortals({...env,TAMAO_STUDIO_PRO_PREVIEW:'1'},{outputRoot:proCandidate});
+ for(const role of ['customer','merchant','admin']){
+  const p=path.join(proCandidate,role),expected=role==='customer';
+  assert.equal(fs.existsSync(path.join(p,'js/studio-pro/studio-pro-workbench-candidate-v1.mjs')),expected);
+  assert.ok(!fs.existsSync(path.join(publicCandidate,role,'js/studio-pro')));
+  assert.doesNotMatch(fs.readFileSync(path.join(p,'sw.js'),'utf8'),/studio-pro\//);
+  assert.doesNotMatch(fs.readFileSync(path.join(p,'index.html'),'utf8'),/<script[^>]+src="[^"]*studio-pro/);
+  if(expected){const src=fs.readFileSync(path.join(p,'js/studio-account-portal-candidate.js'),'utf8');assert.match(src,/const proPreviewEnabled=true;/);new vm.Script(src);}
+ }
+ console.log('STUDIO_PRO_PREVIEW_BUILD_OK: default closed, customer only, lazy loading and no precache');
  console.log('STUDIO_EXTRA_UI_BUILD_OK: independent closed default, customer-only candidate assets, lazy import, no startup script or precache');
  console.log('STUDIO_PUBLIC_RELEASE_BUILD_OK: customer-only owner controls and route, Admin-only moderation, default enabled, explicit rollback and no precache');
  console.log('STUDIO_PRIVATE_RELEASE_BUILD_OK: versioned on, explicit off switch, customer-only assets, lazy route, no private sitemap or precache');

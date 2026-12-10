@@ -8,3 +8,5 @@
 .bk-brand-tools{box-shadow:none;margin-top:14px}.bk-discovery{box-shadow:none;margin-bottom:14px;display:grid;gap:10px}.bk-discovery-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px}.bk-discovery-item{border:1px solid #d3e2d8;border-radius:12px;padding:12px;background:#f7faf8;display:grid;gap:6px}.bk-discovery-item p{font-size:14px;color:#496159}.bk-discovery-item button{align-self:end}.bk-discovery-item strong{overflow-wrap:anywhere}
 
 .bk-campaign-preview img{display:block;width:min(100%,480px);height:auto;border-radius:14px;margin:auto}.bk-campaign-preview textarea{font:inherit;width:100%;min-height:120px;resize:vertical;border:1px solid #829b8e;border-radius:10px;padding:12px;color:#17332a;background:white}
+
+.bk-workbench-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.bk-workbench-grid article{display:grid;gap:10px}.bk-workbench-grid button{align-self:end}.bk-workbench-grid button[aria-pressed=true]{background:#145c45;color:white}.bk-workbench-host>.bk-shell{padding:0;max-width:none}
