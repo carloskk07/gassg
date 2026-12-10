@@ -6,6 +6,7 @@ import {renderStudioBrandedQuote} from './studio-branded-quote-candidate-v1.mjs'
 import {compareStudioSaleScenarios} from './studio-sale-scenarios-candidate-v1.mjs';
 import {readStudioBrandProfile,serializeStudioBrandProfile} from './studio-portable-brand-candidate-v1.mjs';
 import {searchStudioSuites,STUDIO_SUITE_CATEGORIES} from './studio-suite-discovery-candidate-v1.mjs';
+import {serializeStudioSuiteProject,readStudioSuiteProject} from './studio-suite-portable-project-candidate-v1.mjs';
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
 const btn=(text,fn)=>{const b=el('button',text,{type:'button'});b.addEventListener('click',fn);return b;};
 const field=(parent,label,attrs={})=>{const l=el('label'),i=el('input',null,{type:'text',autocomplete:'off',...attrs});l.append(el('span',label),i);parent.append(l);return i;};
@@ -67,7 +68,28 @@ export function mountStudioBusinessKitCandidate(root,{enabled=false,save=saveLoc
  const alive=()=>!closed&&root.isConnected&&shell.isConnected;
  const values=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v.value]));
  function read(){const common={brand:values(brand),quote:{...values(quote),items:items.map(({inputs},i)=>{const v=values(inputs);return {id:'item-'+i,label:v.label,unitCents:decimal(v.unit,100000000),quantity:quantity(v.quantity),discountBps:decimal(v.discount,10000)};})},sales:{unitCostCents:decimal(cost.value,100000000),scenarios:scenarios.map(({inputs},i)=>{const v=values(inputs);return {id:'cenario-'+i,label:v.label,listCents:decimal(v.list,100000000),discountBps:decimal(v.discount,10000),feeBps:decimal(v.fee,10000),fixedFeeCents:decimal(v.fixed,100000000)};})},style:style.value};return suiteMode===true?{...common,planning:readPlanning()}:common;}
- function invalidate(){version++;busy=false;output=null;summary.replaceChildren();result.replaceChildren();status.textContent='';generate.disabled=false;}
+ function invalidate(){clearProject();version++;busy=false;output=null;summary.replaceChildren();result.replaceChildren();status.textContent='';generate.disabled=false;}
+ let projectStamp=0,projectPicker=null,projectStatus=null,projectReview=null,projectConsent=null,pendingProject=null;
+ function clearProject(){projectStamp++;pendingProject=null;if(projectPicker){projectPicker.value='';projectReview.replaceChildren();projectStatus.textContent='';projectConsent.checked=false;}}
+ const cents=n=>Math.floor(n/100)+','+String(n%100).padStart(2,'0');
+ function assign(inputs,values){for(const [k,v] of Object.entries(values))inputs[k].value=String(v);}
+ function restoreProject(p){
+  clearImport();assign(brand,p.brand);for(const k of Object.keys(quote))quote[k].value=p.quote[k];style.value=p.style;cost.value=cents(p.sales.unitCostCents);
+  itemList.replaceChildren();items.length=0;for(const r of p.quote.items){insertItem();assign(items.at(-1).inputs,{label:r.label,unit:cents(r.unitCents),quantity:r.quantity,discount:cents(r.discountBps)});}
+  scenarioList.replaceChildren();scenarios.length=0;for(const r of p.sales.scenarios){insertScenario();assign(scenarios.at(-1).inputs,{label:r.label,list:cents(r.listCents),discount:cents(r.discountBps),fee:cents(r.feeBps),fixed:cents(r.fixedFeeCents)});}
+  sector.value=p.planning.id;resetPlanning();planningList.replaceChildren();planningRows.length=0;const profile=currentSector();for(const r of p.planning.rows){insertPlanning();const v={label:r.label};r.values.forEach((n,i)=>v['v'+i]=profile.types[i]==='n'?String(n):cents(n));assign(planningRows.at(-1).inputs,v);}
+  invalidate();
+ }
+ if(suiteMode===true){
+  const project=el('section',null,{class:'bk-panel bk-private','aria-label':'Arquivo privado do projeto'});project.append(el('h3','Salvar e retomar meu projeto'),el('p','O arquivo JSON privado contém nome de cliente, valores, custos e planejamento. Não é criptografado. Guarde em local seguro e não envie ao cliente.',{class:'bk-note'}));
+  const consentLabel=el('label',null,{class:'bk-consent'});projectConsent=el('input',null,{type:'checkbox'});consentLabel.append(projectConsent,el('span','Entendo que o arquivo contém dados privados.'));project.append(consentLabel);
+  const exportProject=btn('Salvar projeto completo',()=>{if(!alive()||!projectConsent.checked)return;try{if(!form.reportValidity())return;const text=serializeStudioSuiteProject(read());save(new Blob([text],{type:'application/json'}),'tamao-projeto-privado.json');projectStatus.textContent='Projeto preparado para download. Guarde em local seguro.';projectConsent.checked=false;}catch{projectStatus.textContent='Preencha e confira todos os dados da suíte antes de salvar.';}});
+  project.append(exportProject);projectPicker=field(project,'Retomar projeto JSON',{type:'file',accept:'.json,application/json',name:'projectFile'});projectStatus=el('p',null,{role:'status','aria-live':'polite'});projectReview=el('div',null,{class:'bk-actions'});project.append(projectStatus,projectReview);shell.insertBefore(project,form);
+  projectPicker.addEventListener('change',async()=>{const file=projectPicker.files[0];clearProject();if(!file||!alive())return;const stamp=projectStamp;projectStatus.textContent='Validando o projeto…';
+   try{const p=await readStudioSuiteProject(file);if(!alive()||stamp!==projectStamp)return;pendingProject=p;projectStatus.textContent='Projeto encontrado: '+p.brand.name+' · '+STUDIO_SPECIALIZED_KITS.find(x=>x.id===p.planning.id).title+'. Aplicar substituirá todos os dados atuais.';projectReview.append(btn('Restaurar projeto',()=>{if(!alive()||stamp!==projectStamp||pendingProject!==p)return;restoreProject(p);projectStatus.textContent='Projeto restaurado. Gere novos arquivos quando desejar.';}),btn('Manter projeto atual',()=>{if(!alive()||stamp!==projectStamp)return;clearProject();projectStatus.textContent='Importação descartada.';}));}
+   catch{if(alive()&&stamp===projectStamp)projectStatus.textContent='Arquivo incompatível, inválido ou acima de 256 KiB.';}
+  });
+ }
  form.addEventListener('input',invalidate);form.addEventListener('change',invalidate);
  function showPreview(input){const q=renderStudioBrandedQuote({...input.quote,brand:input.brand},{style:input.style}),sales=compareStudioSaleScenarios(input.sales);summary.replaceChildren();const heading=el('h3','Prévia do orçamento do cliente'),total=el('p','Total: '+money(q.totals.netCents),{class:'bk-total'}),frame=el('iframe',null,{title:'Prévia isolada do orçamento',sandbox:'',loading:'eager'});frame.srcdoc=q.html;const priv=el('section',null,{class:'bk-panel bk-private'});priv.append(el('h3','Estimativas internas por unidade'));for(const s of sales.scenarios)priv.append(el('p',s.label+' · Resultado: '+money(s.profitCents)));summary.append(heading,total,frame,priv);if(suiteMode===true){const plan=renderStudioSpecializedKit({...input.planning,brand:input.brand});const f=el('iframe',null,{title:'Prévia isolada do planejamento interno',sandbox:''});f.srcdoc=plan.html;summary.append(el('h3','Planejamento interno · '+plan.profile.title),f);}}
  function preview(){if(!alive()||!form.reportValidity())return;try{showPreview(read());status.textContent='Prévia pronta. Revise os dados antes de gerar.';}catch{summary.replaceChildren();status.textContent='Confira valores, quantidades, identidade, datas e campos obrigatórios. Use até duas casas decimais.';}}
