@@ -143,7 +143,11 @@ try{
  function node(id){if(!nodes.has(id))nodes.set(id,{value:'',dataset:{},events:{},hidden:false,disabled:false,focus(){},addEventListener(k,f){this.events[k]=f;}});return nodes.get(id);}
  const canvas=node('qr-canvas');
  canvas.getContext=()=>({fillStyle:'',fillRect(...a){rects.push([this.fillStyle,...a]);}});
- const sandbox={document:{getElementById:node},TextEncoder};
+ const exports=[],revocations=[],timers=new Map();let timerId=0,failClick=false,failUrl=false,removed=0;
+ function runTimers(delay){for(const [id,timer] of [...timers])if(timer.delay===delay){timers.delete(id);timer.fn();}}
+ const sandbox={document:{getElementById:node,body:{append(){}},createElement(tag){
+  assert.equal(tag,'a');return {click(){if(failClick)throw Error('click failure');exports.push([this.href,this.download]);},remove(){removed++;}};
+ }},TextEncoder,URL:{createObjectURL(){if(failUrl)throw Error('URL failure');return 'blob:qr-test';},revokeObjectURL(url){revocations.push(url);}},setTimeout(fn,delay){const id=++timerId;timers.set(id,{fn,delay});return id;},clearTimeout(id){timers.delete(id);}};
  vm.createContext(sandbox);
  vm.runInContext(fs.readFileSync(new URL('../js/qr-generator.js',import.meta.url),'utf8'),sandbox);
  const runtime=fs.readFileSync(path.join(root,'ferramentas/qr.js'),'utf8');
@@ -160,9 +164,71 @@ try{
   assert.equal(color,'#000');assert.ok(x>=w*4&&y>=h*4);
   assert.ok(x+w<=canvas.width-4*w&&y+h<=canvas.height-4*h);
  }
+ // Export must recover without losing the valid preview or letting a stale callback publish.
+ const callbacks=[];canvas.toBlob=(callback,type)=>{assert.equal(type,'image/png');callbacks.push(callback);};
+ download.events.click();download.events.click();
+ assert.equal(callbacks.length,1);assert.equal(download.disabled,true);
+ callbacks.shift()(null);
+ assert.equal(download.disabled,false);assert.equal(status.dataset.error,'true');assert.equal(canvas.hidden,false);
+ canvas.toBlob=()=>{throw Error('encoding failed');};
+ download.events.click();assert.equal(download.disabled,false);assert.equal(status.dataset.error,'true');
+ canvas.toBlob=callback=>callbacks.push(callback);
+ download.events.click();const stale=callbacks.shift();
+ input.value='novo QR';input.events.input();gen.events.click();
+ download.events.click();const fresh=callbacks.shift();
+ stale({});assert.equal(exports.length,0);assert.equal(download.disabled,true);
+ fresh({});assert.deepEqual(exports,[['blob:qr-test','qrcode-tamao.png']]);assert.equal(download.disabled,false);
+ fresh({});assert.equal(exports.length,1);assert.equal(status.dataset.error,'false');
+ failUrl=true;download.events.click();callbacks.shift()({});failUrl=false;
+ assert.equal(status.dataset.error,'true');assert.equal(download.disabled,false);
+ failClick=true;download.events.click();callbacks.shift()({});failClick=false;
+ assert.equal(status.dataset.error,'true');assert.equal(download.disabled,false);assert.equal(removed,2);
+ download.events.click();callbacks.shift()({});
+ assert.equal(exports.length,2);assert.equal(status.dataset.error,'false');assert.equal(removed,3);
+ runTimers(30000);
+ assert.deepEqual(revocations,['blob:qr-test','blob:qr-test','blob:qr-test']);
+ download.events.click();const cleared=callbacks.shift();node('qr-clear').events.click();cleared({});
+ assert.equal(exports.length,2);assert.equal(download.disabled,true);assert.equal(canvas.hidden,true);
  input.value='á'.repeat(600);input.events.input();assert.equal(download.disabled,true);
  gen.events.click();assert.equal(status.dataset.error,'true');assert.equal(canvas.hidden,true);
  node('qr-clear').events.click();assert.equal(input.value,'');assert.equal(download.disabled,true);
+ // A missing encoder callback must not leave either tool permanently disabled.
+ input.value='QR com timeout';gen.events.click();download.events.click();
+ const lateQR=callbacks.shift();runTimers(15000);
+ assert.equal(download.disabled,false);assert.equal(status.dataset.error,'true');
+ download.events.click();const retryQR=callbacks.shift();lateQR({});
+ assert.equal(exports.length,2);assert.equal(download.disabled,true);
+ retryQR({});assert.equal(exports.length,3);assert.equal(download.disabled,false);
+ assert.ok([...timers.values()].every(t=>t.delay===30000));runTimers(30000);
+ const cardCanvas=node('card-canvas'),cardName=node('card-name'),cardDownload=node('card-download'),cardStatus=node('card-status');
+ cardCanvas.getContext=()=>({fillRect(){},strokeRect(){},beginPath(){},arc(){},stroke(){},fillText(){},measureText(v){return {width:v.length*20};}});
+ vm.runInContext(cardRuntime,sandbox);
+ assert.equal(cardDownload.disabled,true);
+ cardName.value='Pessoa de teste';cardName.events.input();assert.equal(cardDownload.disabled,false);
+ const cardCallbacks=[];cardCanvas.toBlob=(cb,type)=>{assert.equal(type,'image/png');cardCallbacks.push(cb);};
+ cardDownload.events.click();cardDownload.events.click();assert.equal(cardCallbacks.length,1);
+ const lateCard=cardCallbacks.shift();runTimers(15000);
+ assert.equal(cardDownload.disabled,false);assert.equal(cardStatus.dataset.error,'true');
+ cardDownload.events.click();const newCard=cardCallbacks.shift();lateCard({});
+ assert.equal(exports.length,3);assert.equal(cardDownload.disabled,true);
+ newCard(null);assert.equal(cardDownload.disabled,false);assert.equal(cardStatus.dataset.error,'true');
+ cardCanvas.toBlob=()=>{throw Error('encoding failed');};
+ cardDownload.events.click();assert.equal(cardDownload.disabled,false);
+ cardCanvas.toBlob=cb=>cardCallbacks.push(cb);
+ cardDownload.events.click();const editedCard=cardCallbacks.shift();
+ cardName.value='Outro nome';cardName.events.input();editedCard({});
+ assert.equal(exports.length,3);assert.equal(cardDownload.disabled,false);
+ failUrl=true;cardDownload.events.click();cardCallbacks.shift()({});failUrl=false;
+ assert.equal(cardStatus.dataset.error,'true');assert.equal(cardDownload.disabled,false);
+ failClick=true;cardDownload.events.click();cardCallbacks.shift()({});failClick=false;
+ assert.equal(cardStatus.dataset.error,'true');assert.equal(cardDownload.disabled,false);
+ cardDownload.events.click();const savedCard=cardCallbacks.shift();savedCard({});savedCard({});
+ assert.deepEqual(exports.at(-1),['blob:qr-test','cartao-tamao.png']);assert.equal(exports.length,4);
+ assert.equal(cardStatus.dataset.error,'false');assert.equal(cardDownload.disabled,false);
+ cardDownload.events.click();const clearedCard=cardCallbacks.shift();node('card-clear').events.click();clearedCard({});
+ assert.equal(cardDownload.disabled,true);assert.equal(exports.length,4);
+ assert.ok([...timers.values()].every(t=>t.delay===30000));runTimers(30000);assert.equal(timers.size,0);
+ console.log('STUDIO_PNG_EXPORT_RECOVERY_OK (QR/card: timeout, retry, stale callback, failure, duplicate clicks)');
  const live=fs.readFileSync(new URL('../scripts/build-live-portals.mjs',import.meta.url),'utf8');
  assert.match(live,/if\(role==='customer'\)writeStudioToolPages/);
  assert.ok(live.includes('.concat(STUDIO_TOOL_SLUGS)'));
