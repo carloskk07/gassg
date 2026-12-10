@@ -19,7 +19,7 @@ async function readStoredZip(blob){
   assert.equal(v.getUint16(at+8,true),0);const size=v.getUint32(at+18,true),n=v.getUint16(at+26,true),extra=v.getUint16(at+28,true),start=at+30+n+extra;
   const name=new TextDecoder().decode(raw.slice(at+30,at+30+n)),bytes=raw.slice(start,start+size);
   assert.ok(!out.has(name));let crc=0xffffffff;for(const b of bytes){crc^=b;for(let j=0;j<8;j++)crc=(crc&1)?(0xedb88320^(crc>>>1)):(crc>>>1);}
-  assert.equal((crc^0xffffffff)>>>0,v.getUint32(at+14,true));out.set(name,new TextDecoder().decode(bytes));at=start+size;
+  assert.equal((crc^0xffffffff)>>>0,v.getUint32(at+14,true));out.set(name,new TextDecoder('utf-8',{ignoreBOM:true}).decode(bytes));at=start+size;
  }
  assert.equal(v.getUint32(at,true),0x02014b50);return out;
 }
