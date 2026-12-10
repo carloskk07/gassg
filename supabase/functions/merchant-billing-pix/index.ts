@@ -18,8 +18,8 @@ import {
   safeMercadoPagoUrl,
   mercadoPagoQrDataUri,
   moneyToCents,
-  mercadoPagoPixDeadline
-  ,platformMercadoPagoIssuanceAllowed
+  mercadoPagoPixDeadline,
+  platformMercadoPagoIssuanceAllowed
 } from "../_shared/mercadopago.js";
 
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")??"";
@@ -228,23 +228,6 @@ async function getWooviCharge(base:string,appId:string,correlationId:string,expe
   );
   if(!res.ok)return {found:false,status:res.status,data:await readWooviJson(res)};
   return {found:true,status:res.status,charge:normalizeWooviCharge(await readWooviJson(res),correlationId,expectedAmountCents)};
-}
-async function createWooviCharge(
-  base:string,appId:string,correlationId:string,expectedAmountCents:number,comment:string
-){
-  const res=await wooviFetch(base+"/api/v1/charge",{
-    method:"POST",
-    headers:{"Accept":"application/json","Content-Type":"application/json","Authorization":appId},
-    body:JSON.stringify({
-      correlationID:correlationId,
-      value:expectedAmountCents,
-      comment:comment.slice(0,140),
-      expiresIn:86400
-    })
-  });
-  const data=await readWooviJson(res);
-  if(!res.ok)return {ok:false,status:res.status,data};
-  return {ok:true,status:res.status,charge:normalizeWooviCharge(data,correlationId,expectedAmountCents)};
 }
 function mpPayment(order:any){
   const payments=Array.isArray(order?.transactions?.payments)?order.transactions.payments:[];
@@ -470,13 +453,6 @@ function publicCharge(row:any){
     endToEndId:row.end_to_end_id??null
   };
 }
-function chargeComment(planKey:string|null,statementId:string|null,refundRecoveryId:string|null){
-  return planKey
-    ?"TAMÃO • pacote de crédito "+planKey
-    :statementId
-      ?"TAMÃO • fechamento "+String(statementId).slice(0,8)
-      :"TAMÃO • recuperação de refund "+String(refundRecoveryId).slice(0,8);
-}
 
 Deno.serve(async(req:Request)=>{
   const origin=req.headers.get("Origin");
@@ -696,7 +672,6 @@ Deno.serve(async(req:Request)=>{
         // instrument outside the unique Mercado Pago receiver.
         throw new DomainError("PLATFORM_RECEIVER_PROVIDER_MIGRATION_REQUIRED",
           "A emissão por este provedor precisa de migração financeira. Nenhum novo Pix foi emitido.",503);
-
       }
     }
 
