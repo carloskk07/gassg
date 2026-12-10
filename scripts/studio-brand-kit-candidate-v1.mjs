@@ -4,6 +4,8 @@ export function studioBrandProfile(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==keys.length||!keys.every(k=>Object.hasOwn(input,k)))throw Error('INVALID_BRAND');
  const clean=(s,min,max)=>{
   if(typeof s!=='string'||/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(s))throw Error('INVALID_BRAND_TEXT');
+  // Reject malformed UTF-16 and XML-incompatible noncharacters before generating SVG.
+  for(const ch of s){const cp=ch.codePointAt(0);if((cp>=0xd800&&cp<=0xdfff)||(cp>=0xfdd0&&cp<=0xfdef)||(cp&0xffff)>=0xfffe)throw Error('INVALID_BRAND_TEXT');}
   const v=s.trim().normalize('NFC');if(Array.from(v).length<min||Array.from(v).length>max)throw Error('INVALID_BRAND_TEXT');
   return v;
  };
