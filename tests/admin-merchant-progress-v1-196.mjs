@@ -24,7 +24,7 @@ const merchant={
  compliance:{cnpj_status:'verified',anp_status:'verified'},
  representationReview:{owner_user_id:user,merchant_cnpj:cnpj,
    expires_at:new Date(now+30*24*3600000).toISOString(),revoked_at:null},
- readiness:{offerReady:true,nextAction:'ready',cnpjVerificationCurrent:true,anpVerificationCurrent:true}
+ readiness:{merchantId:'22222222-2222-4222-8222-222222222222',merchantStatus:'active',offerReady:true,nextAction:'ready',cnpjVerificationCurrent:true,anpVerificationCurrent:true}
 };
 let role='operations';
 const rt={status:'ready',lastSyncAt:new Date(now-2000).toISOString()};
@@ -80,7 +80,7 @@ assert.equal(ctx.snapshot(staleAnp,now).ready,false);
 assert.ok(ctx.view(staleAnp).includes('Revalidar ANP'));
 const noLongerExempt={...noAnp,readiness:{...merchant.readiness,anpVerificationCurrent:false}};
 assert.equal(ctx.snapshot(noLongerExempt,now).steps.find(s=>s.key==='anp').status,'pending');
-const missingServerEvidence={...merchant,readiness:{offerReady:true,nextAction:'ready'}};
+const missingServerEvidence={...merchant,readiness:{merchantId:merchant.id,merchantStatus:merchant.status,offerReady:true,nextAction:'ready'}};
 assert.equal(ctx.snapshot(missingServerEvidence,now).steps.find(s=>s.key==='cnpj').status,'unknown');
 assert.equal(ctx.snapshot(missingServerEvidence,now).steps.find(s=>s.key==='anp').status,'unknown');
 assert.equal(ctx.snapshot(missingServerEvidence,now).ready,false);
@@ -102,14 +102,14 @@ assert.equal(ctx.snapshot(wrongOwner,now).ready,false);
 const wrongCnpj={...merchant,representationReview:{...merchant.representationReview,merchant_cnpj:'99999999000199'}};
 assert.equal(ctx.snapshot(wrongCnpj,now).ready,false);
 
-const suspended={...merchant,status:'suspended',readiness:{offerReady:false,nextAction:'verify_compliance'}};
+const suspended={...merchant,status:'suspended',readiness:{merchantId:merchant.id,merchantStatus:'suspended',offerReady:false,nextAction:'verify_compliance'}};
 const sSuspended=ctx.snapshot(suspended,now);
 assert.equal(sSuspended.steps.find(s=>s.key==='activation').status,'blocked');
 assert.equal(sSuspended.ready,false);
 assert.ok(ctx.view(suspended).includes('Revenda suspensa'));
 assert.ok(ctx.view(suspended).includes('Próximo passo:'));
 const pending={...merchant,status:'pending',online:false,compliance:{cnpj_status:'pending',anp_status:'pending'},
- representationReview:null,readiness:{offerReady:false,nextAction:'activate_merchant'}};
+ representationReview:null,readiness:{merchantId:merchant.id,merchantStatus:'pending',offerReady:false,nextAction:'activate_merchant'}};
 const sPending=ctx.snapshot(pending,now);
 assert.equal(sPending.ready,false);
 assert.equal(sPending.done,1);
@@ -170,6 +170,26 @@ assert.doesNotMatch(card,/readiness\.offerReady|Revenda ofertável|Próximo pass
 assert.doesNotMatch(ctx.view(expired),/<span class='status-pill online'>Ofertável segundo o servidor/);
 assert.doesNotMatch(ctx.view(offline),/<span class='status-pill online'>Ofertável segundo o servidor/);
 assert.match(ctx.view(serverFalse),/Confirmar preço e estoque/);
+for(const readiness of [
+ {...merchant.readiness,merchantId:'33333333-3333-4333-8333-333333333333',nextAction:'activate_merchant'},
+ {...merchant.readiness,merchantStatus:'pending',nextAction:'activate_merchant'},
+ {...merchant.readiness,merchantId:undefined,nextAction:'activate_merchant'},
+ {...merchant.readiness,merchantStatus:undefined,nextAction:'activate_merchant'}
+]){
+ const mismatched={...merchant,readiness};
+ const progress=ctx.snapshot(mismatched,now);
+ assert.equal(progress.ready,false);
+ assert.equal(progress.conflict,true);
+ assert.equal(progress.next,'');
+ assert.equal(progress.steps.find(x=>x.key==='cnpj').status,'unknown');
+ assert.equal(progress.steps.find(x=>x.key==='anp').status,'unknown');
+ assert.match(ctx.view(mismatched),/Revisão obrigatória/);
+ assert.doesNotMatch(ctx.view(mismatched),/Próximo passo:|Ativar manualmente|Ofertável segundo o servidor/);
+}
+rt.lastSyncAt=new Date(now-15*60000).toISOString();
+assert.doesNotMatch(ctx.view(serverFalse),/Próximo passo:|Confirmar preço e estoque/);
+rt.lastSyncAt=new Date(now-2000).toISOString();
+
 
 assert.ok(card.includes('admin-partner-work-merchant-'));
 const css=read('css/components.css');

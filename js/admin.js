@@ -5204,8 +5204,10 @@ function adminMerchantProgressSnapshot(m,now=Date.now()){
   // and whether the active catalog now requires ANP.
   const cnpjRecorded=status(c.cnpj_status,['verified'],['rejected']);
   const anpRecorded=status(c.anp_status,['verified','not_required'],['rejected']);
-  const cnpjCurrent=m.readiness?.cnpjVerificationCurrent;
-  const anpCurrent=m.readiness?.anpVerificationCurrent;
+  const readiness=m.readiness;
+  const readinessMatches=Boolean(readiness&&typeof m.id==='string'&&readiness.merchantId===m.id&&readiness.merchantStatus===m.status);
+  const cnpjCurrent=readinessMatches?readiness.cnpjVerificationCurrent:undefined;
+  const anpCurrent=readinessMatches?readiness.anpVerificationCurrent:undefined;
   const cnpjState=cnpjRecorded==='done'?
     (cnpjCurrent===true?'done':cnpjCurrent===false?'pending':'unknown'):cnpjRecorded;
   const anpState=anpRecorded==='done'?
@@ -5219,9 +5221,9 @@ function adminMerchantProgressSnapshot(m,now=Date.now()){
     ownerState==='unknown'?'unknown':'pending';
   const activation=status(m.status,['active'],['suspended','rejected']);
   const presence=typeof m.online==='boolean'?(m.online?'done':'pending'):'unknown';
-  const sourceReady=m.readiness?.offerReady;
+  const sourceReady=readinessMatches?readiness.offerReady:undefined;
   const prereqsOk=[ownerState,cnpjState,anpState,repState,activation,presence].every(s=>s==='done');
-  const conflict=sourceReady===true&&!prereqsOk;
+  const conflict=Boolean(readiness&&!readinessMatches)||sourceReady===true&&!prereqsOk;
   const offerState=conflict?'unknown':
     sourceReady===true?'done':sourceReady===false?'pending':'unknown';
   const steps=[
@@ -5242,7 +5244,7 @@ function adminMerchantProgressSnapshot(m,now=Date.now()){
   ];
   const done=steps.filter(x=>x.status==='done').length;
   const unknown=steps.filter(x=>x.status==='unknown').length;
-  const next=String(m.readiness?.nextAction||'');
+  const next=readinessMatches&&!conflict?String(readiness.nextAction||''):'';
   const label=conflict?'Evidências divergentes':
     sourceReady===true&&prereqsOk?'Ofertável segundo o servidor':
     m.status==='suspended'?'Revenda suspensa':
@@ -5262,7 +5264,7 @@ function adminMerchantProgressView(m){
     <div><strong>${esc(step.label)}</strong><small>${esc(step.detail)}</small></div>
     <span class='admin-merchant-progress-tag'>${statusLabel[step.status]}</span>
   </li>`).join('');
-  const next=p.next&&p.next!=='ready'?adminPilotNextActionCopy({onboarding:{nextAction:p.next}}):null;
+  const next=fresh&&!p.conflict&&p.next&&p.next!=='ready'?adminPilotNextActionCopy({onboarding:{nextAction:p.next}}):null;
   return `<section class='admin-merchant-progress' aria-label='Etapas de habilitação da revenda'>
     <div class='admin-merchant-progress-head'>
       <div><strong>Evolução da revenda</strong><small>${p.done} de ${p.total} verificações com evidência positiva
