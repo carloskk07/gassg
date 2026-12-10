@@ -31,7 +31,9 @@ const context={
  adminCurrentRole:()=>context.role,adminMoney:c=>'R$ '+(c/100).toFixed(2),
  esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),
  adminReady:()=>true,render:()=>context.renders++,
- renders:0,
+ renders:0,autoChecks:0,
+ adminIndependentAdsAutoCheckProvider:async()=>{context.autoChecks++},
+ adminIndependentAdsProviderScopeCurrent:()=>false,
  adminInvoke:async()=>({}),
  toast:()=>{}
 };
@@ -51,6 +53,7 @@ assert.doesNotMatch(html,/id="ads-refund-admin-reason-/);
 assert.doesNotMatch(html,/id="ads-homologation-confirm"/);
 context.openPane('finance');assert.equal(context.adminIndependentAdsPane,'finance');
 assert.equal(context.renders,1);
+assert.equal(context.autoChecks,1,'finance navigation schedules a diagnostic');
 html=context.view();
 assert.match(html,/Conferir conta e webhook do TAMÃO Ads/);
 assert.match(html,/name="independent-ads-control-preset"/);
