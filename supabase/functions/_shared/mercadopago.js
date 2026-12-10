@@ -262,3 +262,13 @@ export async function verifyPlatformMercadoPagoReceiver(getEnv,options={}){
     expectedSellerId:config.expectedSellerId,accessToken:config.accessToken,fetchImpl:options.fetchImpl
   });
 }
+
+/**
+ * Authorize a provider POST for TAMÃO-owned revenue, not for merchant sales.
+ * The exact outgoing credential must be the centrally verified credential.
+ * Status reads and historical refunds must not use this new-issuance gate.
+ */
+export async function platformMercadoPagoIssuanceAllowed(getEnv,accessToken,options={}){
+  const proof=await verifyPlatformMercadoPagoReceiver(getEnv,options);
+  return proof.kind==="verified"&&proof.account.token===accessToken;
+}
