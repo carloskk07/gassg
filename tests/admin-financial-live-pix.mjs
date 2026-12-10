@@ -15,7 +15,7 @@ const source=edge.slice(start,end)
   .replaceAll('admin:any','admin').replaceAll('actorId:string','actorId')
   .replaceAll('email:string','email').replaceAll('body:any','body')
   .replaceAll('digest:string','digest').replaceAll('prior:any[]','prior')
-  .replaceAll('req:Request','req')
+  .replaceAll('req:Request','req').replaceAll('(key:string)=>','(key)=>')
   .replaceAll('(item:any)=>','(item)=>').replaceAll('(row:any)=>','(row)=>')
   .replaceAll('(p:any)=>','(p)=>').replaceAll('(event:any)=>','(event)=>')
   .replaceAll('(evt:any)=>','(evt)=>');
@@ -86,6 +86,7 @@ const db={from(table){
   return query;
 }};
 let actorEmail='admin@example.com';
+let receiverApproved=true,receiverChecks=0;
 let liveHealth={ok:true,chargeReady:true,accountBound:true,
   remoteWebhookRegistrationVerified:true,receiveReady:true};
 const ctx=vm.createContext({
@@ -97,6 +98,7 @@ const ctx=vm.createContext({
     return liveHealth;
   },
   mercadoPagoConfigured:s=>s==='mock_production_access_token',
+  platformMercadoPagoIssuanceAllowed:async(getEnv,token)=>{receiverChecks++;assert.equal(getEnv('MERCADOPAGO_ACCESS_TOKEN'),token);return receiverApproved;},
   Deno:{env:{get:name=>({
     MERCADOPAGO_ACCESS_TOKEN:'mock_production_access_token',
     MERCADOPAGO_WEBHOOK_SECRET:'mock_webhook_secret_very_long'
@@ -126,6 +128,12 @@ const snapshot=await ctx.live.ready(db,actorId);
 assert.equal(snapshot.readOnly,true);
 assert.equal(snapshot.providerReady,true);
 assert.equal(snapshot.recent.length,0);
+receiverApproved=false;
+await assert.rejects(()=>ctx.live.create(db,actorId,actorEmail,consent,req),e=>e.code==='PLATFORM_RECEIVER_UNVERIFIED');
+assert.equal(receiverChecks,1);
+assert.equal(rows.length,0,'unconfirmed receiver must not leave a new intent');
+assert.equal(providerCalls.length,0,'unconfirmed receiver must not POST');
+receiverApproved=true;
 const created=await ctx.live.create(db,actorId,actorEmail,consent,req);
 assert.equal(created.ok,true);
 assert.equal(created.mode,'live');
@@ -168,7 +176,11 @@ for(const invalid of [
   await assert.rejects(()=>ctx.live.create(db,actorId,actorEmail,invalid,req),
     e=>e.code==='FINANCE_LAB_LIVE_CONSENT_REQUIRED');
 }
+receiverApproved=false;
+const checksBeforeRead=receiverChecks;
 let checked=await ctx.live.check(db,actorId,{orderId});
+assert.equal(receiverChecks,checksBeforeRead,'historical status must not depend on issuance authorization');
+receiverApproved=true;
 assert.equal(checked.providerProcessed,false);
 assert.equal(checked.webhookSeen,false);
 assert.equal(checked.settlementVerified,false);
