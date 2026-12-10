@@ -10,7 +10,7 @@ export function mountStudioSpecializedKitsCandidate(root,{enabled=false,save=loc
  if(enabled!==true||!root?.isConnected)return inactive;
  if(typeof save!=='function')throw Error('INVALID_SAVE');
  let closed=false,version=0,busy=false,output=null,rows=[];
- const shell=el('section',null,{class:'bk-shell sk-shell','aria-label':'Planejadores especializados — ambiente interno'}),hero=el('header',null,{class:'bk-hero'});hero.append(el('p','TAMÃO STUDIO · SOLUÇÕES PROFISSIONAIS',{class:'bk-kicker'}),el('h2','Planejadores Pro'),el('p','Vinte soluções de planejamento, com cálculos locais, relatórios e planilhas.'));
+ const shell=el('section',null,{class:'bk-shell sk-shell','aria-label':'Planejadores especializados — ambiente interno'}),hero=el('header',null,{class:'bk-hero'});hero.append(el('p','TAMÃO STUDIO · SOLUÇÕES PROFISSIONAIS',{class:'bk-kicker'}),el('h2','Planejadores Pro'),el('p',STUDIO_SPECIALIZED_KITS.length+' soluções de planejamento, com cálculos locais, relatórios e planilhas.'));
  const form=el('form'),chooser=el('section',null,{class:'bk-panel'}),selectLabel=el('label'),select=el('select',null,{name:'kit'});for(const p of STUDIO_SPECIALIZED_KITS)select.append(el('option',p.title,{value:p.id}));selectLabel.append(el('span','Escolha sua atividade'),select);chooser.append(selectLabel);
  const task=el('h3'),help=el('p',null,{class:'bk-note'});chooser.append(task,help);
  const brandPanel=el('section',null,{class:'bk-panel'}),brandGrid=el('div',null,{class:'bk-grid'});brandPanel.append(el('h3','Identidade do relatório'),brandGrid);

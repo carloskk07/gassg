@@ -19,7 +19,7 @@ export function mountStudioBusinessKitCandidate(root,{enabled=false,save=saveLoc
  if(typeof save!=='function')throw Error('INVALID_SAVE');
  let closed=false,version=0,busy=false,output=null;
  const shell=el('section',null,{class:'bk-shell','aria-label':suiteMode===true?'Suítes Pro — ambiente interno':'Minha Empresa Pro — ambiente interno'});
- const hero=el('header',null,{class:'bk-hero'});hero.append(el('p','TAMÃO STUDIO · PRODUÇÃO LOCAL',{class:'bk-kicker'}),el('h2',suiteMode===true?'Suítes Pro':'Minha Empresa Pro'),el('p',suiteMode===true?'Uma identidade, quatro entregas independentes e planejamento para vinte segmentos.':'Uma identidade. Três entregas independentes. Crie, divulgue, venda e organize.'));
+ const hero=el('header',null,{class:'bk-hero'});hero.append(el('p','TAMÃO STUDIO · PRODUÇÃO LOCAL',{class:'bk-kicker'}),el('h2',suiteMode===true?'Suítes Pro':'Minha Empresa Pro'),el('p',suiteMode===true?'Uma identidade, quatro entregas independentes e planejamento para '+STUDIO_SPECIALIZED_KITS.length+' segmentos.':'Uma identidade. Três entregas independentes. Crie, divulgue, venda e organize.'));
  const form=el('form');shell.append(hero,form);root.append(shell);
  const brandPanel=panel(form,'01 · Identidade da empresa'),brandGrid=el('div',null,{class:'bk-grid'});brandPanel.append(brandGrid);
  const brand={};
