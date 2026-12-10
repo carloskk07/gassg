@@ -21,7 +21,7 @@ import {summarizeIndependentAdsPspEvidence} from "../_shared/ads-independent-psp
 import {evaluateFinanceHomologationEvidence} from "./finance-homologation-evidence.js";
 import {readFinanceReceiptProgress,applyFinanceReceiptProgress} from "./finance-receipt-progress.js";
 import {ownedBillingSnapshot} from "./finance-owned-billing.js";
-import {independentAdsCredentialConfig,verifyIndependentAdsSeller,independentAdsProviderReadiness,inspectAdsReceiverAlignment,assertAdsIssuanceReceiver}
+import {independentAdsCredentialConfig,verifyIndependentAdsSeller,independentAdsProviderReadiness,inspectAdsReceiverAlignment,assertAdsIssuanceReceiver,inspectHistoricalAdsReceiver}
  from "../_shared/ads-platform-credentials.mjs";
 
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")??"";
@@ -8675,10 +8675,14 @@ Deno.serve(async(req:Request)=>{
       if(String(adminAccess.admin_role||"")!=="superadmin")
         throw new DomainError("ADMIN_PERMISSION_DENIED",
           "Somente o administrador principal pode conferir a conta recebedora.",403);
-      const [readiness,receiverAlignment]=await Promise.all([
+      const [readiness,receiverAlignment,historicalCredit]=await Promise.all([
         independentAdsProviderReadiness((key:string)=>Deno.env.get(key)),
-        inspectAdsReceiverAlignment((key:string)=>Deno.env.get(key))
+        inspectAdsReceiverAlignment((key:string)=>Deno.env.get(key)),
+        admin.from("ads_credit_topups_v1_1097").select("status,collector_id,provider_payment_id,external_reference,amount_cents")
+          .eq("status","approved").order("created_at",{ascending:false}).limit(1).maybeSingle()
       ]);
+      const historicalReceiver=historicalCredit.error?{state:"unavailable"}:
+        await inspectHistoricalAdsReceiver((key:string)=>Deno.env.get(key),historicalCredit.data);
       const {tokenConfigured,sellerConfigured,sellerVerified,checkoutConfigured,
         webhookConfigured,signedWebhookConfigured}=readiness;
       const {data:controls,error:controlsError}=await admin
@@ -8724,6 +8728,7 @@ Deno.serve(async(req:Request)=>{
         sellerVerified,checkoutConfigured,webhookConfigured,
         signedWebhookConfigured,
         canonicalReceiverState:receiverAlignment.state,
+        historicalReceiverState:historicalReceiver.state,
         readyForFinancialHomologation:receiverAlignment.state==="same_receiver"&&tokenConfigured&&sellerVerified&&
           checkoutConfigured&&webhookConfigured&&signedWebhookConfigured,
         liveWebhookDeliveryVerified:false,realPaymentHomologated:false,
