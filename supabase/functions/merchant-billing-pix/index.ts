@@ -19,6 +19,7 @@ import {
   mercadoPagoQrDataUri,
   moneyToCents,
   mercadoPagoPixDeadline
+  ,platformMercadoPagoIssuanceAllowed
 } from "../_shared/mercadopago.js";
 
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")??"";
@@ -661,6 +662,9 @@ Deno.serve(async(req:Request)=>{
           409
         );
       }
+      if(!await platformMercadoPagoIssuanceAllowed((key:string)=>Deno.env.get(key),mercadoPagoAccessToken))
+        throw new DomainError("PLATFORM_RECEIVER_UNVERIFIED",
+          "A conta recebedora central ainda precisa ser confirmada. Nenhum novo Pix foi emitido.",503);
       const created=await createMercadoPagoOrder(
         mercadoPagoAccessToken,
         correlationId,
@@ -688,28 +692,11 @@ Deno.serve(async(req:Request)=>{
         providerCharge=found.charge;
         recovered=true;
       }else{
-        const created=await createWooviCharge(
-          base,wooviAppId,correlationId,expectedAmountCents,
-          chargeComment(planKey,statementId,refundRecoveryId)
-        );
-        if(created.ok){
-          providerCharge=created.charge;
-        }else{
-          const after=await getWooviCharge(base,wooviAppId,correlationId,expectedAmountCents);
-          if(after.found){
-            providerCharge=after.charge;
-            recovered=true;
-          }else{
-            await admin.rpc("merchant_billing_provider_charge_record_error",{
-              p_charge_id:chargeId,p_error_code:"WOOVI_CHARGE_CREATE_FAILED"
-            });
-            throw new DomainError(
-              "PIX_CHARGE_CREATE_FAILED",
-              "Não foi possível gerar o Pix agora. Tente novamente; a tentativa é idempotente.",
-              503
-            );
-          }
-        }
+        // Keep historical Woovi reads, but do not open a new own-revenue
+        // instrument outside the unique Mercado Pago receiver.
+        throw new DomainError("PLATFORM_RECEIVER_PROVIDER_MIGRATION_REQUIRED",
+          "A emissão por este provedor precisa de migração financeira. Nenhum novo Pix foi emitido.",503);
+
       }
     }
 
