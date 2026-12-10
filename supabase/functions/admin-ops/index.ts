@@ -9,7 +9,7 @@ import {
 } from "../_shared/domain.js";
 import { cancelProviderChargesForPaymentRequest } from "../_shared/provider-charge-cancel.js";
 import { paymentEncryptionConfigured } from "../_shared/payment-secrets.js";
-import { mercadoPagoConfigured,mercadoPagoFetch,readMercadoPagoJson,safeMercadoPagoUrl,moneyToCents,mercadoPagoPixDeadline,platformMercadoPagoIssuanceAllowed } from "../_shared/mercadopago.js";
+import { mercadoPagoConfigured,mercadoPagoFetch,readMercadoPagoJson,safeMercadoPagoUrl,moneyToCents,mercadoPagoPixDeadline,platformMercadoPagoIssuanceAllowed,verifyPlatformMercadoPagoReceiver } from "../_shared/mercadopago.js";
 import { validatePixBrCode } from "../_shared/pix-brcode.js";
 import {refreshAnpProspects,cityKey as marketCityKey} from "../_shared/anp-prospects.js";
 import {publicationSummary,publicationAlertInsight} from "./publication-health.js";
@@ -9065,6 +9065,18 @@ Deno.serve(async(req:Request)=>{
       return json(await adminSystemHealth(admin),200,origin);
     }
     if(action==="billing-provider-health"){
+      // Studio has the same canonical receiver as all TAMÃO-owned revenue.
+      // Keep the legacy billing-health response unchanged for other callers.
+      if(body?.scope==="studio-central-receiver"){
+        if(!["superadmin","finance"].includes(String(adminAccess.admin_role)))
+          throw new DomainError("ADMIN_PERMISSION_DENIED","Acesso restrito à administração financeira.",403);
+        if(Object.keys(body).length!==2)
+          throw new DomainError("INVALID_REQUEST","Consulta financeira inválida.",400);
+        const proof=await verifyPlatformMercadoPagoReceiver((key:string)=>Deno.env.get(key));
+        return json({source:"studio_canonical_receiver_read_v1",provider:"mercadopago",
+          state:proof.kind==="verified"?"verified":"review",checkedAt:new Date().toISOString(),
+          readOnly:true,moneyMoved:false,commercialRelease:false},200,origin);
+      }
       return json(await billingProviderHealth(admin),200,origin);
     }
     if(action==="finance-lab-live-readiness"||action==="finance-lab-live-check"){

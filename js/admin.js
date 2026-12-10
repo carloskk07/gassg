@@ -6453,14 +6453,13 @@ async function adminStudioPremiumLoad(days=30){
  }catch{if(current())s.error='Não foi possível confirmar os indicadores. Tente novamente.';}
  finally{if(current()){s.loading=false;render();}}
 }
-// Reuse the official platform PSP diagnostic. This is not a Studio seller binding or a release gate.
+// Reuse the canonical platform receiver proof. It is not a commercial release gate.
 function adminStudioPremiumProjectProviderHealth(x,now=Date.now()){
  if(!x||typeof x!=='object'||Array.isArray(x))return null;
  const checkedAt=typeof x.checkedAt==='string'?Date.parse(x.checkedAt):NaN;
  if(!Number.isFinite(checkedAt)||checkedAt>now+10000||now-checkedAt>300000)return null;
- if(x.provider!=='mercadopago')return {state:'other_provider',checkedAt};
- if(x.ok===true&&x.status==='healthy'&&x.credentialValid===true&&x.accountBound===true&&x.apiStatus===200)return {state:'platform_verified',checkedAt};
- return {state:'review',checkedAt};
+ if(x.source!=='studio_canonical_receiver_read_v1'||x.provider!=='mercadopago'||x.readOnly!==true||x.moneyMoved!==false||x.commercialRelease!==false||!['verified','review'].includes(x.state))return null;
+ return {state:x.state==='verified'?'platform_verified':'review',checkedAt};
 }
 async function adminStudioPremiumCheckProvider(){
  const s=adminStudioPremiumState();if(!s||s.providerPending)return;
@@ -6473,7 +6472,7 @@ async function adminStudioPremiumCheckProvider(){
   session=adminRuntime.session;
   const response=await globalThis.chamaFetch(CHAMA_BACKEND.url+'/functions/v1/admin-ops',{
    method:'POST',headers:{'Content-Type':'application/json','apikey':CHAMA_BACKEND.publishableKey,'Authorization':'Bearer '+token},
-   body:JSON.stringify({action:'billing-provider-health'}),cache:'no-store'
+   body:JSON.stringify({action:'billing-provider-health',scope:'studio-central-receiver'}),cache:'no-store'
   });
   if(!current()||!adminSensitiveReadCurrent(session,s.role))return;
   let state='unavailable';
@@ -6517,8 +6516,8 @@ function adminStudioPremiumView(){
    '<div class="card flat"><h3>Controles operacionais</h3><div class="admin-managerial-rows">'+controls.map(([k,label])=>row(label,x.controls[k]?'Habilitado':'Desativado')).join('')+'</div></div>';
  }
  const providerFresh=s.provider&&Date.now()>=s.provider.checkedAt&&Date.now()-s.provider.checkedAt<=300000;
- const providerMessage=s.providerPending?'Consultando a integração financeira existente…':!providerFresh?(s.provider?'Consulta anterior expirada. Verifique novamente.':'Integração ainda não consultada.'):{platform_verified:'Integração Mercado Pago da plataforma confirmada. O vínculo do recebedor e a liberação comercial do Studio ainda precisam ser confirmados.',other_provider:'O provedor ativo não foi identificado como Mercado Pago. Confira a integração central.',review:'A consulta central exige revisão. Isso não comprova uma falha na conta recebedora.',forbidden:'A sessão não autorizou esta consulta.',unavailable:'Diagnóstico financeiro central indisponível. Nenhuma cobrança foi iniciada.'}[s.provider.state];
- const diagnostic='<div class="card flat"><h3>Mercado Pago · integração da plataforma</h3><p class="tiny muted">Reutiliza o diagnóstico financeiro existente. Não gera Pix, não movimenta dinheiro e não libera cobranças do Studio.</p><button type="button" class="secondary small" '+(s.providerPending?'disabled':'')+' onclick="adminStudioPremiumCheckProvider()">Verificar integração existente</button><p class="muted" role="status">'+esc(providerMessage)+'</p></div>';
+ const providerMessage=s.providerPending?'Consultando a integração financeira existente…':!providerFresh?(s.provider?'Consulta anterior expirada. Verifique novamente.':'Integração ainda não consultada.'):{platform_verified:'Recebedor único TAMÃO confirmado para o Studio. A liberação comercial continua independente desta consulta.',other_provider:'O provedor ativo não foi identificado como Mercado Pago. Confira a integração central.',review:'A identidade central ainda não foi confirmada nesta consulta. Nenhuma cobrança foi iniciada.',forbidden:'A sessão não autorizou esta consulta.',unavailable:'Diagnóstico financeiro central indisponível. Nenhuma cobrança foi iniciada.'}[s.provider.state];
+ const diagnostic='<div class="card flat"><h3>Mercado Pago · integração da plataforma</h3><p class="tiny muted">Confere a mesma conta recebedora das receitas próprias do TAMÃO. Não gera Pix, não movimenta dinheiro e não libera cobranças do Studio.</p><button type="button" class="secondary small" '+(s.providerPending?'disabled':'')+' onclick="adminStudioPremiumCheckProvider()">Verificar integração existente</button><p class="muted" role="status">'+esc(providerMessage)+'</p></div>';
  const message=s.loading?'Conferindo indicadores…':s.error||(!x?(s.data?'Consulta anterior expirada. Atualize os indicadores.':'Selecione um período para consultar os indicadores reais.'):'Consulta confirmada pelo serviço oficial.');
  return '<section class="section admin-finance-management" aria-label="Central financeira Studio Premium"><div class="section-head"><div><span class="section-kicker">STUDIO PREMIUM · CONTROLADORIA</span><h2>Receitas e benefícios do Studio</h2><p>Consulta somente leitura. Não representa saldo bancário e não inicia cobranças, repasses ou estornos.</p></div></div>'+
   '<div class="admin-task-tabs" role="group" aria-label="Período dos pedidos">'+periods+'</div><p class="muted" role="status">'+esc(message)+'</p>'+diagnostic+result+'</section>';
