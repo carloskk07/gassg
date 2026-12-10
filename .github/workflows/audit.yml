@@ -1219,6 +1219,10 @@ jobs:
         run: node tests/studio-business-kit-candidate-v1.mjs
       - name: Studio business kit workspace — isolated Chromium and separated downloads
         run: node tests/studio-business-kit-workspace-browser-candidate.mjs
+      - name: Studio specialized planning kits — twenty profiles and verified files
+        run: node tests/studio-specialized-kits-candidate-v1.mjs
+      - name: Studio specialized planning workspace — twenty browser journeys
+        run: node tests/studio-specialized-kits-workspace-browser-candidate.mjs
       - name: Studio certificate print companion — real Chromium and mobile layout
         run: node tests/studio-certificate-print-browser-candidate.mjs
       - name: Studio real local file exports — Chromium and ZIP content
