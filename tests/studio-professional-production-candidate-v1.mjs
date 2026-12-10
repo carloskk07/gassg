@@ -31,4 +31,13 @@ const quote={brand,reference:'ORC-01',customer:'Cliente <teste>',issued:'2026-12
 const q=renderStudioBrandedQuote(quote);assert.deepEqual(q.totals,{grossCents:2500,savingsCents:200,netCents:2300});assert.match(q.html,/Cliente &lt;teste&gt;/);assert.match(q.html,/Entrega &amp; revisão/);assert.doesNotMatch(q.html,/<teste>/);assert.ok(q.csv.includes("\"'=2+2\""));
 const qp=await packageStudioBrandedQuote(quote),qfiles=await readStoredZip(qp.zip);assert.equal(qfiles.size,2);assert.equal(qfiles.get('orcamento.html'),q.html);assert.equal(qfiles.get('itens.csv'),q.csv);
 for(const bad of [{...quote,validUntil:'2026-12-09'},{...quote,issued:'2026-02-30'},{...quote,conditions:'a\nb'},{...quote,items:[]}])assert.throws(()=>renderStudioBrandedQuote(bad));
+const styles=['classic','editorial','minimal'];const certStyles=new Set(),quoteStyles=new Set();
+for(const style of styles){
+ const x=renderStudioCertificateBatch({...input,participants:input.participants.slice(0,1)},{style})[0];
+ assert.ok(x.content.includes('data-studio-style="'+style+'"'));assert.match(x.content,/297mm/);assert.match(x.content,/Maria/);certStyles.add(x.content);
+ const y=renderStudioBrandedQuote(quote,{style});assert.ok(y.html.includes('<body class="'+style+'">'));assert.deepEqual(y.totals,q.totals);assert.equal(y.csv,q.csv);quoteStyles.add(y.html);
+ const z=await packageStudioBrandedQuote(quote,{style});assert.equal((await readStoredZip(z.zip)).get('orcamento.html'),y.html);
+}
+assert.equal(certStyles.size,3);assert.equal(quoteStyles.size,3);
+assert.throws(()=>renderStudioCertificateBatch(input,{style:'__proto__'}));assert.throws(()=>renderStudioBrandedQuote(quote,{style:'<script>'}));
 console.log('STUDIO_PROFESSIONAL_PRODUCTION_OK: '+count+' arithmetic cases; 100 certificates and branded quote ZIP/CRC verified');
