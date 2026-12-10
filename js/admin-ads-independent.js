@@ -515,6 +515,7 @@ function adminAdsIndependentSection(){
       '<p>Token de produção: '+(provider.tokenConfigured?'Configurado':'Pendente')+
       ' · Conta recebedora: '+(provider.sellerVerified?'Confirmada':'Não confirmada')+'</p>'+
       '<p><strong>Recebedor único TAMÃO:</strong> '+(provider.canonicalReceiverState==='same_receiver'?'Mesma conta confirmada':provider.canonicalReceiverState==='configured_receiver_conflict'?'Configuração divergente — não emita novas cobranças':provider.canonicalReceiverState==='platform_unverified'?'Conta central ainda não comprovada':provider.canonicalReceiverState==='ads_unverified'?'Conta Ads ainda não comprovada':'Alinhamento não confirmado')+'</p>'+
+      '<p><strong>Pix histórico com a credencial central:</strong> '+(provider.historicalReceiverState==='historical_receiver_confirmed'?'Mesmo recebedor confirmado em pagamento anterior, sem novo Pix':provider.historicalReceiverState==='no_history'?'Nenhuma recarga aprovada encontrada':provider.historicalReceiverState==='current_identity_unverified'?'Identidade atual não confirmada para o histórico':provider.historicalReceiverState==='payment_unverified'?'O pagamento anterior exige revisão': 'Prova histórica não confirmada')+'. Esta consulta não habilita novas cobranças.</p>'+
       '<p>Checkout: '+(provider.checkoutConfigured?'Configurado':'Pendente')+
       ' · Webhook: '+(provider.webhookConfigured?'Habilitado':'Pendente')+
       ' · Assinatura: '+(provider.signedWebhookConfigured?'Configurada':'Pendente')+'</p>'+
