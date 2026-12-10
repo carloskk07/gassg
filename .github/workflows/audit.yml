@@ -1203,6 +1203,8 @@ jobs:
         run: node tests/studio-brand-and-batch-plan-candidate-v1.mjs
       - name: Studio professional reports, certificates and branded quotes (internal)
         run: node tests/studio-professional-production-candidate-v1.mjs
+      - name: Studio professional themes — real Chromium mobile and SVG rendering
+        run: node tests/studio-professional-styles-browser-candidate.mjs
       - name: Studio real local file exports — Chromium and ZIP content
         run: node tests/studio-real-file-exports-candidate.mjs
       - name: Studio Premium provider evidence candidate (read-only)
