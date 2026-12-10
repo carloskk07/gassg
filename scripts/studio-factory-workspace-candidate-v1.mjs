@@ -2,6 +2,7 @@
 import {executeStudioBatchExports,browserStudioImageRuntime} from './studio-batch-export-executor-candidate-v1.mjs';
 import {packageStudioBrandKit} from './studio-brand-package-candidate-v1.mjs';
 import {renderStudioBrandKit} from './studio-brand-kit-candidate-v1.mjs';
+import {readStudioBrandProfile,serializeStudioBrandProfile} from './studio-portable-brand-candidate-v1.mjs';
 const profiles=Object.freeze([
  ['square','Post quadrado',1080,1080],['story','Story vertical',1080,1920],
  ['wide','Banner horizontal',1600,900],['product','Foto de produto',1200,1200],
@@ -12,7 +13,7 @@ const button=(text,fn)=>{const n=el('button',text,{type:'button'});n.addEventLis
 function field(parent,text,control){const l=el('label');l.append(el('span',text),control);parent.append(l);return control;}
 function choice(values){const s=el('select');for(const [v,label] of values)s.append(el('option',label,{value:v}));return s;}
 function downloadLocal(blob,name){const url=URL.createObjectURL(blob);const a=el('a',null,{href:url,download:name});document.body.append(a);try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}}
-const errors={INVALID_BATCH_LIMIT:'Selecione até 24 imagens e até 72 resultados.',INVALID_IMAGE:'Use imagens PNG, JPEG ou WebP válidas, de até 16 MB cada.',INPUT_BUDGET:'O conjunto excede 40 MB. Reduza a seleção.',OUTPUT_BUDGET:'A combinação excede o limite de pixels. Escolha menos formatos ou imagens.',OUTPUT_BYTES_BUDGET:'O ZIP excede 32 MB de arquivos. Reduza o lote.',INVALID_DECODE:'Não foi possível abrir uma imagem dentro dos limites.',DECODE_CHANGED:'Uma imagem não pôde ser aberta de forma consistente.',ENCODE_FORMAT_MISMATCH:'O navegador não oferece o formato escolhido. Tente PNG ou JPEG.',INVALID_BRAND_TEXT:'Confira o nome, a frase e o contato.',INVALID_BRAND_INITIALS:'Use de uma a quatro letras ou números nas iniciais.',INVALID_BRAND_COLOR:'Escolha cores válidas.'};
+const errors={BRAND_FILE_LIMIT:'Escolha um arquivo de identidade de até 16 KiB.',BRAND_FILE_JSON:'O arquivo não contém uma identidade JSON válida.',BRAND_FILE_SCHEMA:'Este arquivo não é uma identidade Minha Marca compatível.',BRAND_FILE_ENCODING:'O arquivo precisa estar em UTF-8.',INVALID_BATCH_LIMIT:'Selecione até 24 imagens e até 72 resultados.',INVALID_IMAGE:'Use imagens PNG, JPEG ou WebP válidas, de até 16 MB cada.',INPUT_BUDGET:'O conjunto excede 40 MB. Reduza a seleção.',OUTPUT_BUDGET:'A combinação excede o limite de pixels. Escolha menos formatos ou imagens.',OUTPUT_BYTES_BUDGET:'O ZIP excede 32 MB de arquivos. Reduza o lote.',INVALID_DECODE:'Não foi possível abrir uma imagem dentro dos limites.',DECODE_CHANGED:'Uma imagem não pôde ser aberta de forma consistente.',ENCODE_FORMAT_MISMATCH:'O navegador não oferece o formato escolhido. Tente PNG ou JPEG.',INVALID_BRAND_TEXT:'Confira o nome, a frase e o contato.',INVALID_BRAND_INITIALS:'Use de uma a quatro letras ou números nas iniciais.',INVALID_BRAND_COLOR:'Escolha cores válidas.'};
 const explain=e=>errors[e?.message]||'Não foi possível concluir. Confira os dados e tente novamente.';
 const inactive=Object.freeze({mounted:false,dispose(){}});
 export function mountStudioFactoryCandidate(root,{enabled=false,runtime,save=downloadLocal}={}){
@@ -72,16 +73,31 @@ export function mountStudioFactoryCandidate(root,{enabled=false,runtime,save=dow
   inputs[key]=field(form,label,el('input',null,{type:'text',maxlength:max,autocomplete:'off',...(key==='name'||key==='initials'?{required:''}:{})}));
  }
  inputs.primary=field(form,'Cor principal',el('input',null,{type:'color',value:'#124a37'}));inputs.accent=field(form,'Cor de destaque',el('input',null,{type:'color',value:'#e9b65a'}));
+ const importBox=el('fieldset');importBox.append(el('legend','Reutilizar uma identidade'));const importFile=field(importBox,'Arquivo identidade.json',el('input',null,{type:'file',accept:'.json,application/json'}));
+ const importStatus=el('p',null,{role:'status','aria-live':'polite'}),importSummary=el('p'),importActions=el('div',null,{class:'sf-actions'});importBox.append(importStatus,importSummary,importActions);
  const preview=el('div',null,{class:'sf-preview'}),ms=el('p',null,{role:'status','aria-live':'polite'}),make=el('button','Gerar pacote da marca',{type:'submit'});
- const reset=button('Limpar marca',()=>{form.reset();invalidateBrand();inputs.name.focus();});
- const ma=el('div',null,{class:'sf-actions'});ma.append(make,reset);
- form.append(el('p','O contato digitado será visível nos materiais gerados. Use apenas informações que deseja compartilhar.'),ma,ms,preview);brand.append(el('h3','Minha Marca'),form);
- let brandVersion=0,brandUrl=null,brandZip=null;
+ const reset=button('Limpar marca',()=>{form.reset();clearImport();invalidateBrand();inputs.name.focus();});
+ const ma=el('div',null,{class:'sf-actions'});const exportProfile=button('Salvar identidade',()=>{if(!alive())return;try{save(new Blob([serializeStudioBrandProfile(currentBrand())],{type:'application/json'}),'identidade.json');ms.textContent='Identidade preparada para download.';}catch(e){ms.textContent=explain(e);}});ma.append(make,exportProfile,reset);
+ form.prepend(importBox);form.append(el('p','O contato digitado será visível nos materiais gerados. Use apenas informações que deseja compartilhar.'),ma,ms,preview);brand.append(el('h3','Minha Marca'),form);
+ let brandVersion=0,brandUrl=null,brandZip=null,importVersion=0,pendingProfile=null;
+ function currentBrand(){return Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]));}
+ function clearImport(){importVersion++;pendingProfile=null;importFile.value='';importSummary.textContent='';importActions.replaceChildren();importStatus.textContent='';}
+ importFile.addEventListener('change',async()=>{
+  const file=importFile.files[0];clearImport();if(!file||!alive())return;
+  const stamp=importVersion;importStatus.textContent='Conferindo identidade…';
+  try{
+   const candidate=await readStudioBrandProfile(file);if(!alive()||stamp!==importVersion)return;
+   pendingProfile=candidate;importSummary.textContent='Marca encontrada: '+candidate.name+' · '+candidate.initials+'. Aplicar substituirá os seis campos atuais.';
+   const apply=button('Aplicar e substituir campos',()=>{if(!alive()||stamp!==importVersion||pendingProfile!==candidate)return;for(const [key,value] of Object.entries(candidate))inputs[key].value=value;clearImport();invalidateBrand();importStatus.textContent='Identidade aplicada. Gere um novo kit quando desejar.';inputs.name.focus();});
+   const discard=button('Manter meus dados',()=>{if(!alive()||stamp!==importVersion)return;clearImport();importStatus.textContent='Importação descartada. Seus campos foram mantidos.';});
+   importActions.append(apply,discard);importStatus.textContent='Confira antes de substituir.';
+  }catch(e){if(alive()&&stamp===importVersion)importStatus.textContent=explain(e);}
+ });
  function invalidateBrand(){brandVersion++;brandZip=null;if(brandUrl)URL.revokeObjectURL(brandUrl);brandUrl=null;preview.replaceChildren();ms.textContent='';make.disabled=false;}
- form.addEventListener('input',invalidateBrand);
+ form.addEventListener('input',e=>{if(Object.values(inputs).includes(e.target)){clearImport();invalidateBrand();}});
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(!alive()||make.disabled)return;invalidateBrand();const stamp=brandVersion;make.disabled=true;
-  const value=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]));
+  const value=currentBrand();
   try{
    const assets=renderStudioBrandKit(value),data=await packageStudioBrandKit(value);
    if(!alive()||stamp!==brandVersion)return;
@@ -91,5 +107,5 @@ export function mountStudioFactoryCandidate(root,{enabled=false,runtime,save=dow
   }catch(err){if(alive()&&stamp===brandVersion)ms.textContent=explain(err);}
   finally{if(alive()&&stamp===brandVersion)make.disabled=false;}
  });
- return Object.freeze({mounted:true,dispose(){if(closed)return;closed=true;generation++;controller?.abort();batchZip=null;invalidateBrand();shell.remove();}});
+ return Object.freeze({mounted:true,dispose(){if(closed)return;closed=true;generation++;controller?.abort();batchZip=null;clearImport();invalidateBrand();shell.remove();}});
 }
