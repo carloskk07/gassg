@@ -70,3 +70,64 @@ assert.match(ui,/Nenhum valor antigo foi creditado novamente/);
 assert.match(ui,/Publicidade independente:/);
 assert.doesNotMatch(ui,/Test[e]? de pagamento e reembolso real:<\/strong> ainda não homologado/);
 console.log('V1.893 PASS: signed Order proof reused, no false payment/settlement homologation or repeat charge.');
+
+
+const begin=ui.indexOf('function adminIndependentAdsProviderScope(){');
+const finish=ui.indexOf('async function adminIndependentAdsHomologationAction(',begin);
+assert(begin>0&&finish>begin);
+const candidate=ui.slice(begin,finish);
+const fixture=()=>{
+ let clock=1000000,role='superadmin',calls=[],result=null,draws=0;
+ const session={user:{id:'owner'}};
+ const ctx=vm.createContext({
+  adminRuntime:{session,section:'ads',refreshSeq:7},
+  adminAdsWorkspaceTab:'campaigns',adminIndependentAdsPane:'finance',
+  adminReady:()=>true,adminCurrentRole:()=>role,
+  adminSensitiveReadCurrent:(session,r)=>ctx.adminRuntime.session===session&&role===r,
+  adminIndependentAdsState:{loadedFor:'owner'},adminIndependentAdsBusy:false,
+  adminIndependentAdsProviderPreflight:null,
+  Date:{now:()=>clock},render:()=>draws++,toast:()=>{},
+  adminInvoke:async body=>{calls.push(body.action);return result;}
+ });
+ vm.runInContext(candidate,ctx);
+ const good={source:'ads_independent_psp_preflight_v1_890',readOnly:true,paymentsCreated:0,
+  sellerVerified:true,readyForFinancialHomologation:false,historicalSignedOrderWebhookVerified:true,
+  historicalProofEqualsAdsPaymentWebhook:false,historicalProofEqualsAdsSeller:false,adsPaymentWebhookVerified:false,
+  adsApprovedPaymentEventCount:1,adsReversalEventCount:0,canonicalReceiverState:'platform_unverified',
+  historicalReceiverState:'historical_receiver_confirmed'};
+ result=good;
+ return {ctx,calls,good,setResult:r=>result=r,setRole:r=>role=r,tick:n=>clock+=n};
+};
+{
+ const f=fixture();
+ await f.ctx.adminIndependentAdsAutoCheckProvider();
+ assert.deepEqual(f.calls,['ads-independent-psp-preflight']);
+ assert.equal(f.ctx.adminIndependentAdsProviderPreflight.data.historicalReceiverState,'historical_receiver_confirmed');
+ await f.ctx.adminIndependentAdsAutoCheckProvider();assert.equal(f.calls.length,1);
+ f.tick(300001);await f.ctx.adminIndependentAdsAutoCheckProvider();assert.equal(f.calls.length,2);
+ await f.ctx.adminIndependentAdsCheckProvider();assert.equal(f.calls.length,3,'manual retry remains available');
+}
+for(const invalid of ['role','section','pane','actor']){
+ const f=fixture();
+ if(invalid==='role')f.setRole('finance');
+ if(invalid==='section')f.ctx.adminRuntime.section='finance';
+ if(invalid==='pane')f.ctx.adminIndependentAdsPane='credit';
+ if(invalid==='actor')f.ctx.adminIndependentAdsState.loadedFor='other';
+ await f.ctx.adminIndependentAdsAutoCheckProvider();assert.equal(f.calls.length,0);
+}
+{
+ const f=fixture();let resolve;f.setResult(new Promise(r=>resolve=r));
+ const pending=f.ctx.adminIndependentAdsAutoCheckProvider();
+ await f.ctx.adminIndependentAdsAutoCheckProvider();assert.equal(f.calls.length,1,'single inflight read');
+ f.ctx.adminRuntime.session={user:{id:'other'}};
+ resolve(f.good);await pending;
+ assert.equal(f.ctx.adminIndependentAdsProviderPreflight,null,'late old-session response must be discarded');
+}
+for(const change of [{paymentsCreated:1},{canonicalReceiverState:undefined},{historicalReceiverState:'fake'},{readyForFinancialHomologation:true}]){
+ const f=fixture();f.setResult({...f.good,...change});
+ await f.ctx.adminIndependentAdsAutoCheckProvider();
+ assert.equal(f.ctx.adminIndependentAdsProviderPreflight,null);
+}
+assert.match(ui,/if\(pane==='finance'\)void adminIndependentAdsAutoCheckProvider\(\)/);
+assert.match(ui,/if\(adminIndependentAdsState.loadedFor===actor\)void adminIndependentAdsAutoCheckProvider\(\)/);
+console.log('PASS: automatically read only once per authorized finance view, safe refresh, manual retry, no cross-session or forged result.');
