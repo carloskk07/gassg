@@ -80,14 +80,13 @@ const fixture=()=>{
  let clock=1000000,role='superadmin',calls=[],result=null,draws=0;
  const session={user:{id:'owner'}};
  const ctx=vm.createContext({
-  adminRuntime:{session,section:'ads',refreshSeq:7},
+  adminRuntime:{session,section:'ads',refreshSeq:7,client:{}},
   adminAdsWorkspaceTab:'campaigns',adminIndependentAdsPane:'finance',
   adminReady:()=>true,adminCurrentRole:()=>role,
-  adminSensitiveReadCurrent:(session,r)=>ctx.adminRuntime.session===session&&role===r,
   adminIndependentAdsState:{loadedFor:'owner'},adminIndependentAdsBusy:false,
   adminIndependentAdsProviderPreflight:null,
   Date:{now:()=>clock},render:()=>draws++,toast:()=>{},
-  adminInvoke:async body=>{calls.push(body.action);return result;}
+  adminInvoke:async body=>{calls.push(body.action);ctx.adminRuntime.session={...ctx.adminRuntime.session};return result;}
  });
  vm.runInContext(candidate,ctx);
  const good={source:'ads_independent_psp_preflight_v1_890',readOnly:true,paymentsCreated:0,
@@ -131,3 +130,17 @@ for(const change of [{paymentsCreated:1},{canonicalReceiverState:undefined},{his
 assert.match(ui,/if\(pane==='finance'\)void adminIndependentAdsAutoCheckProvider\(\)/);
 assert.match(ui,/if\(adminIndependentAdsState.loadedFor===actor\)void adminIndependentAdsAutoCheckProvider\(\)/);
 console.log('PASS: automatically read only once per authorized finance view, safe refresh, manual retry, no cross-session or forged result.');
+
+for(const revoked of ['epoch','role','client','section']){
+ const f=fixture();let resolve;f.setResult(new Promise(r=>resolve=r));
+ const pending=f.ctx.adminIndependentAdsAutoCheckProvider();
+ if(revoked==='epoch')f.ctx.adminRuntime.refreshSeq++;
+ if(revoked==='role')f.setRole('finance');
+ if(revoked==='client')f.ctx.adminRuntime.client={};
+ if(revoked==='section')f.ctx.adminRuntime.section='overview';
+ resolve(f.good);await pending;
+ assert.equal(f.ctx.adminIndependentAdsProviderPreflight,null,'must reject changed '+revoked);
+ assert.equal(f.ctx.adminIndependentAdsBusy,false,'must clear pending flag');
+}
+assert.match(ui,/now.client===scope.client/);
+console.log('PASS: routine replacement of session object does not discard a valid response; owner, role, client and epoch changes still invalidate it.');
