@@ -1,4 +1,4 @@
-import {verifyPlatformMercadoPagoReceiver,verifyMercadoPagoBrazilianSeller} from './mercadopago.js';
+import {verifyPlatformMercadoPagoReceiver,verifyMercadoPagoBrazilianSeller,moneyToCents,readMercadoPagoJson} from './mercadopago.js';
 // Server-only platform account selection. Never use merchant OAuth credentials.
 // A partial dedicated Ads connection must not silently switch its recipient.
 export function independentAdsCredentialConfig(getEnv){
@@ -85,4 +85,43 @@ export async function assertAdsIssuanceReceiver(getEnv,{token,sellerId},{fetchIm
   expectedSellerId:sellerId,accessToken:token,fetchImpl
  });
  if(proof.kind!=='verified')throw Error('ADS_CANONICAL_RECEIVER_UNVERIFIED');
+}
+
+/**
+ * Diagnostic only: compare a server-owned, previously approved Ads credit
+ * with the CURRENT central token. Historical evidence is not an authorization
+ * pin, and cannot enable issuance, settlement, credit or refund.
+ */
+export async function inspectHistoricalAdsReceiver(getEnv,row,{fetchImpl=fetch}={}){
+ const result=state=>Object.freeze({state,readOnly:true,financialActionTaken:false});
+ const numericId=value=>{
+  if(typeof value==="number"&&!Number.isSafeInteger(value))return null;
+  if(typeof value!=="string"&&typeof value!=="number")return null;
+  const id=String(value);return /^[1-9][0-9]{3,29}$/.test(id)?id:null;
+ };
+ try{
+  if(!row)return result('no_history');
+  const seller=numericId(row.collector_id),paymentId=numericId(row.provider_payment_id);
+  if(row.status!=='approved'||!seller||seller.length>20||!paymentId||
+    !/^tamao-ads-credit-[0-9a-f]{32}$/.test(row.external_reference??'')||
+    !Number.isSafeInteger(row.amount_cents)||row.amount_cents<=0)return result('history_unverified');
+  const token=getEnv('MERCADOPAGO_ACCESS_TOKEN');
+  const identity=await verifyMercadoPagoBrazilianSeller({
+    expectedSellerId:seller,accessToken:token,fetchImpl
+  });
+  if(identity.kind!=='verified')return result('current_identity_unverified');
+  const response=await fetchImpl('https://api.mercadopago.com/v1/payments/'+paymentId,{
+    method:'GET',redirect:'error',headers:{Authorization:'Bearer '+token,Accept:'application/json'},
+    signal:AbortSignal.timeout(7000)
+  });
+  if(!response.ok)return result('payment_unavailable');
+  const payment=await readMercadoPagoJson(response);
+  if(numericId(payment?.id)!==paymentId||numericId(payment?.collector_id)!==seller||
+    payment?.external_reference!==row.external_reference||moneyToCents(payment?.transaction_amount)!==row.amount_cents||
+    payment?.currency_id!=='BRL'||payment?.payment_method_id!=='pix'||payment?.live_mode!==true||
+    payment?.status!=='approved'||payment?.status_detail!=='accredited'||
+    (payment?.transaction_amount_refunded!==0&&payment?.transaction_amount_refunded!=='0'&&payment?.transaction_amount_refunded!=='0.00'))
+     return result('payment_unverified');
+  return result('historical_receiver_confirmed');
+ }catch{return result('unavailable');}
 }
