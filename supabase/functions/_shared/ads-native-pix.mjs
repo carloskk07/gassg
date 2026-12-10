@@ -72,6 +72,10 @@ export async function prepareAdsPix(deps,{ownerId,campaignId,token,sellerId,paye
  if(['creating','ready'].includes(row.pix_stage))return recoverAdsPix(deps,row,token,sellerId);
  let existing=await lookup(deps,row,token);
  if(existing)return usePayment(deps,row,existing,token,sellerId);
+ // Only new issuance (and retirement of a still-payable legacy preference)
+ // requires the canonical receiver. Existing Pix recovery above is unchanged.
+ if(typeof deps.assertIssuanceReceiver!=='function')fail('ADS_CANONICAL_RECEIVER_UNVERIFIED');
+ await deps.assertIssuanceReceiver({token,sellerId});
  let closure=null;
  if(row.preference_id){
   const path='/checkout/preferences/'+encodeURIComponent(row.preference_id);

@@ -152,3 +152,15 @@ assert.equal((await alignment(env(adsAligned),{fetchImpl:mismatch})).state,'ads_
 assert.equal((await alignment(env(canonical),{fetchImpl:async()=>response({id:123456789,site_id:'MLB',tags:['test_user']})})).state,'platform_unverified');
 assert(!JSON.stringify(await alignment(env(adsAligned),{fetchImpl:sameSeller})).includes('123456789'));
 console.log('PASS: canonical receiver, safe legacy alias, conflicting pins rejected, Ads alignment read-only, no credentials exposed.');
+
+
+const {assertAdsIssuanceReceiver}=await import('../supabase/functions/_shared/ads-platform-credentials.mjs');
+const guard=(values,credentials,fetchImpl=strictProvider)=>assertAdsIssuanceReceiver(env(values),credentials,{fetchImpl});
+await guard(canonical,{token:TOKEN,sellerId:'123456789'});
+await guard(adsAligned,{token:alternate,sellerId:'123456789'},sameSeller);
+await assert.rejects(guard(canonical,{token:TOKEN,sellerId:'987654321'}),/ADS_CANONICAL_RECEIVER_UNVERIFIED/);
+await assert.rejects(guard(adsAligned,{token:alternate,sellerId:'123456789'},mismatch),/ADS_CANONICAL_RECEIVER_UNVERIFIED/);
+await assert.rejects(guard(platform,{token:TOKEN,sellerId:'123456789'}),/ADS_CANONICAL_RECEIVER_UNVERIFIED/);
+await assert.rejects(guard(canonical,{token:'fixture',sellerId:'123456789'}),/ADS_CANONICAL_RECEIVER_UNVERIFIED/);
+await assert.rejects(guard(canonical,{token:TOKEN,sellerId:'123456789'},async()=>{throw Error('network');}),/ADS_CANONICAL_RECEIVER_UNVERIFIED/);
+console.log('PASS: issuance guard verifies the actual token and receiver; invalid pin, mismatch and outage fail closed.');

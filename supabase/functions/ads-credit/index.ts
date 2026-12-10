@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
 import {readJsonBody,enforceApiQuota} from "../_shared/domain.js";
 import {mercadoPagoFetch,readMercadoPagoJson} from "../_shared/mercadopago.js";
-import {independentAdsCredentialConfig,verifyIndependentAdsSeller,independentAdsProviderReadiness} from "../_shared/ads-platform-credentials.mjs";
+import {independentAdsCredentialConfig,verifyIndependentAdsSeller,independentAdsProviderReadiness,assertAdsIssuanceReceiver} from "../_shared/ads-platform-credentials.mjs";
 import {recordAdsCreditPayment} from "../_shared/ads-credit-payment.mjs";
 import {adsPixProof} from "../_shared/ads-native-pix.mjs";
 import {selectIndependentAdsPayment} from "../_shared/ads-independent-payment-search.mjs";
@@ -271,6 +271,7 @@ Deno.serve(async(req:Request)=>{
   if(typeof user.email!=="string"||!/^\S+@\S+\.\S+$/.test(user.email))
    return respond({error:"VERIFIED_EMAIL_REQUIRED"},401,origin);
   let payment=await providerSearch(token,row.external_reference);
+  if(!payment)await assertAdsIssuanceReceiver((key:string)=>Deno.env.get(key),{token,sellerId});
   const claim=await rpc(admin,"ads_credit_topup_claim_v1_1097",{
    p_owner:user.id,p_topup:row.id});
   if(claim.canCreate!==true)
@@ -296,6 +297,8 @@ Deno.serve(async(req:Request)=>{
   return result(await handlePayment(admin,row,payment,sellerId),false);
  }catch(e){
   const message=String((e as any)?.message||"");
+  if(message.includes("ADS_CANONICAL_RECEIVER_UNVERIFIED"))
+   return respond({error:"ADS_CANONICAL_RECEIVER_UNVERIFIED",message:"A conta recebedora central ainda precisa ser confirmada. Nenhum novo Pix foi emitido."},503,origin);
   if(message.includes("ADS_CREDIT_PILOT_DENIED"))
    return respond({error:"ADS_CREDIT_PILOT_DENIED"},403,origin);
   if(message.includes("ADS_CREDIT_RECHARGE_DISABLED"))

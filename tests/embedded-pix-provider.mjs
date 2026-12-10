@@ -4,7 +4,7 @@ import {verifiedOrderPix} from '../supabase/functions/_shared/order-pix-proof.mj
 import {pixFixture} from './helpers/pix-fixture.mjs';
 const owner='10000000-0000-4000-8000-000000000001',campaign='20000000-0000-4000-8000-000000000002';
 const reference='tamao-ads-ind-'+campaign.replaceAll('-',''),seller='123456789';
-function fixture({legacy=true,existing=false,lost=false,close=true,badIdentity=false,approved=false}={}){
+function fixture({legacy=true,existing=false,lost=false,close=true,badIdentity=false,approved=false,receiverAllowed=true}={}){
  const calls=[],row={owner_user_id:owner,campaign_id:campaign,request_id:campaign,amount_cents:1990,
   duration_days:7,external_reference:reference,status:legacy?'checkout_ready':'reserved',
   preference_id:legacy?'123456789-original':null,pix_stage:'idle'};
@@ -17,7 +17,7 @@ function fixture({legacy=true,existing=false,lost=false,close=true,badIdentity=f
  const pref={id:row.preference_id,collector_id:badIdentity?987654321:Number(seller),external_reference:reference,
   items:[{id:'tamao-ads-independent-'+campaign,currency_id:'BRL',quantity:1,unit_price:19.9}],
   expires:true,expiration_date_to:new Date(Date.now()+3*86400000).toISOString()};
- const deps={webhookUrl:'https://project.invalid/ads-webhook',admin:{rpc:async(name,args)=>{
+ const deps={assertIssuanceReceiver:async credentials=>{calls.push({name:'canonical-receiver'});assert.deepEqual(credentials,{token:'server-token',sellerId:seller});if(!receiverAllowed)throw Error('ADS_CANONICAL_RECEIVER_UNVERIFIED');},webhookUrl:'https://project.invalid/ads-webhook',admin:{rpc:async(name,args)=>{
   calls.push({name,args});
   assert.equal(args.p_owner,owner);assert.equal(args.p_campaign,campaign);
   if(name==='ads_pix_begin'){
@@ -54,7 +54,24 @@ function fixture({legacy=true,existing=false,lost=false,close=true,badIdentity=f
  return {deps,row,calls,prepare,payment};
 }
 for(const legacy of [true,false]){
+ const denied=fixture({legacy,receiverAllowed:false});
+ await assert.rejects(denied.prepare(),/ADS_CANONICAL_RECEIVER_UNVERIFIED/);
+ assert(!denied.calls.some(x=>x.method==='PUT'||x.method==='POST'||x.name==='ads_pix_claim'));
+ assert.equal(denied.row.pix_stage,'closing');
+}
+{
+ const missing=fixture();delete missing.deps.assertIssuanceReceiver;
+ await assert.rejects(missing.prepare(),/ADS_CANONICAL_RECEIVER_UNVERIFIED/);
+ assert(!missing.calls.some(x=>x.method==='PUT'||x.method==='POST'||x.name==='ads_pix_claim'));
+}
+{
+ const historic=fixture({existing:true,receiverAllowed:false});
+ assert.equal((await historic.prepare()).pixCode,pixFixture());
+ assert(!historic.calls.some(x=>x.name==='canonical-receiver'||x.method==='PUT'||x.method==='POST'));
+}
+for(const legacy of [true,false]){
  const f=fixture({legacy});const [a,b]=await Promise.all([f.prepare(),f.prepare()]);
+ assert(f.calls.findIndex(x=>x.name==='canonical-receiver')<f.calls.findIndex(x=>x.name==='ads_pix_claim'));
  assert(a.pixPayable&&b.pixPayable);assert.equal(a.pixCode,pixFixture());assert.equal(a.checkoutUrl,null);
  assert.equal(f.calls.filter(x=>x.path==='/v1/payments'&&x.method==='POST').length,1);
  await f.prepare();assert.equal(f.calls.filter(x=>x.path==='/v1/payments'&&x.method==='POST').length,1);
