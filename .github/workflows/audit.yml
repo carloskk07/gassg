@@ -1207,6 +1207,10 @@ jobs:
         run: node tests/studio-professional-production-candidate-v1.mjs
       - name: Studio professional themes — real Chromium mobile and SVG rendering
         run: node tests/studio-professional-styles-browser-candidate.mjs
+      - name: Studio certificate print delivery — archive and independent SHA-256
+        run: node tests/studio-certificate-print-delivery-candidate-v1.mjs
+      - name: Studio certificate print companion — real Chromium and mobile layout
+        run: node tests/studio-certificate-print-browser-candidate.mjs
       - name: Studio real local file exports — Chromium and ZIP content
         run: node tests/studio-real-file-exports-candidate.mjs
       - name: Studio factory workspace — mobile, cancellation and local download
