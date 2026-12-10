@@ -1215,6 +1215,8 @@ jobs:
         run: node tests/studio-professional-styles-browser-candidate.mjs
       - name: Studio certificate print delivery — archive and independent SHA-256
         run: node tests/studio-certificate-print-delivery-candidate-v1.mjs
+      - name: Studio business kit — coordinated brand and separate audiences
+        run: node tests/studio-business-kit-candidate-v1.mjs
       - name: Studio certificate print companion — real Chromium and mobile layout
         run: node tests/studio-certificate-print-browser-candidate.mjs
       - name: Studio real local file exports — Chromium and ZIP content
