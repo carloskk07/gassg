@@ -458,6 +458,16 @@ jobs:
       - name: Studio sector package delivery — canonical receipt and exact grant commit (rollback)
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-sector-package-delivery-candidate.sql
+      - name: Generate closed Studio Pix and delivery installation over historical releases
+        env:
+          TAMAO_DISPOSABLE_SECTOR_DELIVERY_PACKAGE: '1'
+        run: bash scripts/generate-studio-sector-delivery.sh
+      - name: Archive closed Studio Pix and delivery installation
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-sector-delivery-candidate
+          path: test-results/studio-sector-delivery/
+          if-no-files-found: error
       - name: Studio Premium receipt bridge — disposable rollback only
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-premium-receipt-bridge-candidate.sql
