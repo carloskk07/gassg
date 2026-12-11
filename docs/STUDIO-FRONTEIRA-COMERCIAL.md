@@ -1,0 +1,3 @@
+# Studio — fronteira comercial autenticada
+
+Conecta catálogo, intenção, emissão Pix e recuperação/conciliação aos adaptadores canônicos, com escopo do produto derivado do pedido, titular derivado de Auth, quota, origem e corpo exato; somente 100 produtos com entrega de servidor, campanha excluída. A emissão depende de readiness server-side, a recuperação não emite novo Pix. Reconciliação aceita escopo setor explícito preservando legado. Nenhuma Edge publicada; readiness deve verificar gates e aprovações reais, entrega recuperável e política financeira, antes da abertura. Testes sintéticos escritos, CI pendente; faltam composição hosted, entrega/UI, testes de provider, política de preços, repasses e recuperação. Não ativa nenhuma cobrança.
