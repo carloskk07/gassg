@@ -362,6 +362,9 @@ begin
  perform pg_advisory_xact_lock(hashtextextended('studio-premium-intent-owner:'||p_owner::text,0));
  if not exists(select 1 from auth.users u where u.id=p_owner and u.is_anonymous=false and u.email_confirmed_at is not null and u.email_confirmed_at<=clock_timestamp() and nullif(u.email,'') is not null) then raise exception 'SECTOR_IDENTITY';end if;
  -- Serialize operator changes to gates/approvals with order creation.
+ -- Protect the approved-offer cardinality against concurrent insertion/revocation.
+ lock table public.studio_premium_offers_candidate_v1 in share mode;
+ lock table public.studio_sector_offer_approval_candidate_v1 in share mode;
  perform 1 from public.studio_sector_intent_control_candidate_v1 where singleton for share;
  perform 1 from public.studio_premium_controls_candidate_v1 where singleton for share;
  perform 1 from public.studio_sector_offer_approval_candidate_v1 where offer_id=p_offer for share;
