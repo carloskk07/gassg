@@ -10,6 +10,7 @@ function parse(row,key){
  if(!exact(row,columns)||!uuid(row.id)||row.product_key!==key||!version(row.policy_version)||!version(row.terms_version)||!Number.isSafeInteger(row.price_cents)||row.price_cents<1||row.price_cents>1_000_000_000||!Number.isSafeInteger(row.duration_days)||row.duration_days<1||row.duration_days>366)throw fault('SECTOR_OFFER_INVALID');
  return Object.freeze({id:row.id,productKey:key,policyVersion:row.policy_version,termsVersion:row.terms_version,grossCents:row.price_cents,durationDays:row.duration_days,currency:'BRL'});
 }
+/** @param {{readEnabled?:boolean,intentEnabled?:boolean,rpc?:(name:string,args:Record<string,unknown>)=>Promise<any>}} options */
 export function createStudioSectorCommercialAdapter({readEnabled=false,intentEnabled=false,rpc}={}){
  async function loadApprovedOffer(key){
   const spec=studioSectorDeliverySpec(key);
