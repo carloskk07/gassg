@@ -19,3 +19,8 @@ assert.equal((await invoke(h,intent)).body.orderId,order);assert.equal(issues,1)
 const foreign=createStudioSectorCommerceHandler({...options,loadOrder:async()=>({id:order,ownerId:order,productKey:key})});
 assert.equal((await invoke(foreign,{action:'request',orderId:order})).body.state,'review');
 console.log('STUDIO_SECTOR_COMMERCE_BOUNDARY_OK: closed default, owner-derived scope, exact actions, campaign exclusion, readiness; synthetic only');
+
+const unavailableDelivery=createStudioSectorCommerceHandler({...options,fulfillment:{available:async()=>false}});
+assert.equal((await invoke(unavailableDelivery,{action:'deliver',orderId:order,consent:true,input:{}})).status,503);
+assert.equal((await invoke(unavailableDelivery,{action:'deliver',orderId:order,consent:false,input:{}})).status,400);
+assert.equal((await invoke(unavailableDelivery,{action:'download',orderId:order})).status,503);

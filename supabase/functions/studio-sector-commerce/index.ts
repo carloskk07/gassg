@@ -1,0 +1,62 @@
+// Private authenticated Edge composition. No sale can be enabled solely
+// through environment variables: the release approval remains hard false.
+import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
+import {createClient} from "npm:@supabase/supabase-js@2.117.2";
+import {enforceApiQuota} from "../_shared/domain.js";
+import {createStudioSectorCommerceHandler} from "../_shared/studio-sector-commerce-api-candidate-v1.mjs";
+import {createStudioSectorCommercialAdapter} from "../_shared/studio-sector-commercial-adapter-candidate-v1.mjs";
+import {verifyPremiumPlatformAccount} from "../_shared/studio-premium-platform-account-candidate-v1.mjs";
+import {readMercadoPagoJson} from "../_shared/mercadopago.js";
+import {commitRecoverableStudioPackage,recoverStudioPackage,decodeStudioSectorRecovery} from "../../../scripts/studio-sector-package-recovery-candidate-v1.mjs";
+const url=Deno.env.get("SUPABASE_URL")||"";
+const keys=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}"),secrets=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}");
+const pub=keys.default||Deno.env.get("SUPABASE_ANON_KEY")||"",secret=secrets.default||Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+if(!url||!pub||!secret)throw Error("Studio configuration unavailable");
+const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
+const auth=createClient(url,pub,options),admin=createClient(url,secret,options);
+const enabled=(key:string)=>Deno.env.get(key)==="true";
+const rpc=async(name:string,args:Record<string,unknown>)=>await admin.rpc(name,args);
+const verifyAccount=()=>verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key));
+const releaseApproved=false;
+const catalog=createStudioSectorCommercialAdapter({readEnabled:releaseApproved,intentEnabled:releaseApproved,rpc});
+async function fulfillmentAvailable(){
+ if(!releaseApproved||!enabled("STUDIO_SECTOR_FULFILLMENT_ENABLED"))return false;
+ const {data,error}=await admin.from("studio_sector_intent_control_candidate_v1").select("delivery_ready,recovery_ready").eq("singleton",true).single();
+ return !error&&data?.delivery_ready===true&&data?.recovery_ready===true;
+}
+async function ready(product:string){
+ if(!releaseApproved||!enabled("STUDIO_SECTOR_SALES_ENABLED")||!await fulfillmentAvailable())return false;
+ const [s,f,d,eligible]=await Promise.all([
+  admin.from("studio_sector_intent_control_candidate_v1").select("enabled,checkout_ready").eq("singleton",true).single(),
+  admin.from("studio_premium_controls_candidate_v1").select("checkout_enabled,delivery_enabled,net_enabled,realization_enabled,pool_enabled").eq("singleton",true).single(),
+  admin.from("studio_premium_direct_policy_candidate_v1").select("enabled").eq("singleton",true).single(),
+  rpc("studio_sector_finance_product_candidate_v1",{p_product:product})
+ ]);
+ if(s.error||f.error||d.error||eligible.error||eligible.data!==true||s.data?.enabled!==true||s.data?.checkout_ready!==true||f.data?.checkout_enabled!==true||f.data?.delivery_enabled!==true||f.data?.net_enabled!==true||f.data?.realization_enabled!==true||f.data?.pool_enabled!==true||d.data?.enabled!==true)return false;
+ const receiver=await verifyAccount();
+ return receiver.kind==="verified";
+}
+Deno.serve(createStudioSectorCommerceHandler({
+ enabled:releaseApproved&&enabled("STUDIO_SECTOR_COMMERCE_ROUTE_ENABLED"),
+ authenticate:async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;},
+ quota:async(owner:string)=>{await enforceApiQuota(admin,{userId:owner,actionName:"studio-sector-commerce-v1",limit:30,windowSeconds:60});},
+ ready,catalog,rpc,verifyAccount,
+ loadOrder:async(args:{p_order:string,p_owner:string})=>{
+  const {data,error}=await admin.from("studio_premium_orders_candidate_v1")
+   .select("id,owner_id,studio_premium_offers_candidate_v1!inner(product_key)")
+   .eq("id",args.p_order).eq("owner_id",args.p_owner).maybeSingle();
+  if(error)throw Error("STUDIO_ORDER_UNAVAILABLE");
+  const offer:unknown=data?.studio_premium_offers_candidate_v1;
+  if(!data||!offer||typeof offer!=="object"||Array.isArray(offer)||!("product_key" in offer))return null;
+  return {id:data.id,ownerId:data.owner_id,productKey:offer.product_key};
+ },
+ fulfillment:{available:fulfillmentAvailable,commit:commitRecoverableStudioPackage,recover:recoverStudioPackage,decode:decodeStudioSectorRecovery},
+ provider:{
+  fetchPayment:async(path:string,opts:{method:string;accessToken:string})=>{
+   if(opts.method!=="GET"||!/^APP_USR-\S{20,}$/.test(opts.accessToken))throw Error("STUDIO_PROVIDER_READ_ONLY");
+   if(!/^\/v1\/payments\/[0-9]{5,30}$/.test(path)&&!/^\/v1\/payments\/search\?external_reference=tamao-studio-premium-[a-f0-9]{32}&limit=2&offset=0$/.test(path))throw Error("STUDIO_PROVIDER_PATH");
+   return fetch("https://api.mercadopago.com"+path,{method:"GET",redirect:"error",headers:{Authorization:"Bearer "+opts.accessToken,Accept:"application/json"},signal:AbortSignal.timeout(8000)});
+  },
+  readJson:readMercadoPagoJson
+ }
+}));
