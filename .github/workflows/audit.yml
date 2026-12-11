@@ -1239,7 +1239,7 @@ jobs:
         run: node tests/studio-suite-discovery-candidate-v1.mjs
       - name: Studio suite identity reuse — reviewed import and browser discovery
         run: node tests/studio-suite-discovery-brand-browser-candidate.mjs
-      - name: Studio Pro workbench — four real editors and session isolation
+      - name: Studio Pro workbench — five real editors and session isolation
         run: node tests/studio-pro-workbench-browser-candidate.mjs
       - name: Studio certificate print companion — real Chromium and mobile layout
         run: node tests/studio-certificate-print-browser-candidate.mjs
