@@ -1233,11 +1233,15 @@ jobs:
         run: node tests/studio-campaign-factory-candidate-v1.mjs
       - name: Studio campaign factory workspace — local preview and export
         run: node tests/studio-campaign-factory-workspace-browser-candidate.mjs
+      - name: Studio editorial production — one hundred calendars and dated archives
+        run: node tests/studio-editorial-production-candidate-v1.mjs
+      - name: Studio editorial workspace — monthly planning and PNG weekly block
+        run: node tests/studio-editorial-workspace-browser-candidate.mjs
       - name: Studio suite discovery — local synonyms and category coverage
         run: node tests/studio-suite-discovery-candidate-v1.mjs
       - name: Studio suite identity reuse — reviewed import and browser discovery
         run: node tests/studio-suite-discovery-brand-browser-candidate.mjs
-      - name: Studio Pro workbench — four real editors and session isolation
+      - name: Studio Pro workbench — five real editors and session isolation
         run: node tests/studio-pro-workbench-browser-candidate.mjs
       - name: Studio certificate print companion — real Chromium and mobile layout
         run: node tests/studio-certificate-print-browser-candidate.mjs

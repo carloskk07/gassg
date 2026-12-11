@@ -85,6 +85,8 @@ try{
  for(const role of ['customer','merchant','admin']){
   const p=path.join(proCandidate,role),expected=role==='customer';
   assert.equal(fs.existsSync(path.join(p,'js/studio-pro/studio-pro-workbench-candidate-v1.mjs')),expected);
+  assert.equal(fs.existsSync(path.join(p,'js/studio-pro/studio-editorial-workspace-candidate-v1.mjs')),expected);
+  assert.equal(fs.existsSync(path.join(p,'js/studio-pro/studio-editorial-production-candidate-v1.mjs')),expected);
   assert.ok(!fs.existsSync(path.join(publicCandidate,role,'js/studio-pro')));
   assert.doesNotMatch(fs.readFileSync(path.join(p,'sw.js'),'utf8'),/studio-pro\//);
   assert.doesNotMatch(fs.readFileSync(path.join(p,'index.html'),'utf8'),/<script[^>]+src="[^"]*studio-pro/);
