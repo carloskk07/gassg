@@ -86,7 +86,7 @@ begin
  update public.studio_premium_orders_candidate_v1 set created_at=clock_timestamp()-interval '35 days' where id=o;
  update public.studio_premium_receipts_candidate_v1 set confirmed_at=clock_timestamp()-interval '34 days' where order_id=o;
  update public.studio_sector_package_delivery_candidate_v1 set completed_at=clock_timestamp()-interval '33 days' where order_id=o;
- update public.studio_premium_grants_candidate_v1 set delivered_at=clock_timestamp()-interval '32 days',expires_at=clock_timestamp()-interval '2 days' where order_id=o;
+ update public.studio_premium_grants_candidate_v1 set delivered_at=release_at-interval '32 days',expires_at=release_at-interval '32 days'+interval '30 days' where order_id=o;
  update public.studio_premium_events_candidate_v1 set created_at=clock_timestamp()-interval '31 days' where order_id=o and action='deliver';
  execute 'set local role service_role';
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,990,970,release_at,repeat('e',64),report_ref)<>'realized' then raise exception 'SECTOR_FINANCE_REALIZE';end if;
