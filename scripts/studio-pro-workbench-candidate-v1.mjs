@@ -2,13 +2,15 @@
 import {mountStudioBusinessKitCandidate} from './studio-business-kit-workspace-candidate-v1.mjs';
 import {mountStudioSpecializedKitsCandidate} from './studio-specialized-kits-workspace-candidate-v1.mjs';
 import {mountStudioCampaignFactoryCandidate} from './studio-campaign-factory-workspace-candidate-v1.mjs';
+import {mountStudioEditorialCandidate} from './studio-editorial-workspace-candidate-v1.mjs';
 const el=(tag,t,a={})=>{const n=document.createElement(tag);if(t!=null)n.textContent=t;for(const [k,v] of Object.entries(a))n.setAttribute(k,String(v));return n;};
 const button=(t,f)=>{const n=el('button',t,{type:'button'});n.addEventListener('click',f);return n;};
 const products=Object.freeze([
  Object.freeze({id:'suites',title:'Suítes profissionais',desc:'50 segmentos · marca, orçamento, financeiro e planejamento',mount:(root,opts)=>mountStudioBusinessKitCandidate(root,{...opts,suiteMode:true})}),
  Object.freeze({id:'empresa',title:'Minha Empresa Pro',desc:'Identidade, divulgação e orçamento em três pacotes',mount:mountStudioBusinessKitCandidate}),
  Object.freeze({id:'planejamento',title:'Planejadores Pro',desc:'50 atividades com cálculos e relatórios independentes',mount:mountStudioSpecializedKitsCandidate}),
- Object.freeze({id:'campanhas',title:'Fábrica de Campanhas',desc:'50 segmentos · PNG, SVG, panfleto e legenda',mount:mountStudioCampaignFactoryCandidate})
+ Object.freeze({id:'campanhas',title:'Fábrica de Campanhas',desc:'50 segmentos · PNG, SVG, panfleto e legenda',mount:mountStudioCampaignFactoryCandidate}),
+ Object.freeze({id:'editorial',title:'Central Editorial Pro',desc:'Calendários de 7 ou 30 dias e produção semanal de conteúdo',mount:mountStudioEditorialCandidate})
 ]);
 const inactive=Object.freeze({mounted:false,refresh(){},hasUnsaved:()=>false,dispose(){}});
 const identity=a=>a?.verified===true&&typeof a.id==='string'&&a.id&&typeof a.sessionKey==='string'&&a.sessionKey?JSON.stringify([a.id,a.sessionKey]):'';
