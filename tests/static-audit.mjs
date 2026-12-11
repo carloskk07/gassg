@@ -2000,6 +2000,20 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
         source.includes('fetch("https://api.mercadopago.com"+path'),
         'Studio checkout oficial inicial deve manter emissão, conciliação e entrega bloqueadas');
     }
+  }else if(entry.name==='studio-sector-commerce'){
+    const handler=read('supabase/functions/_shared/studio-sector-commerce-api-candidate-v1.mjs');
+    assert.ok(source.includes('import {createStudioSectorCommerceHandler} from "../_shared/studio-sector-commerce-api-candidate-v1.mjs"')&&
+      source.includes('Deno.serve(createStudioSectorCommerceHandler({')&&source.includes('auth.auth.getUser(token)')&&
+      source.includes('enforceApiQuota(admin,{userId:owner,actionName:"studio-sector-commerce-v1",limit:30,windowSeconds:60})')&&
+      source.includes('const releaseApproved=false;')&&source.includes('enabled:releaseApproved&&enabled("STUDIO_SECTOR_COMMERCE_ROUTE_ENABLED")'),
+      'Studio sector commerce exige handler autenticado, quota e release fechado');
+    assert.ok(handler.includes("import {readJsonBody,DomainError} from './domain.js'")&&
+      handler.includes('await readJsonBody(req,{maxBytes:262144})')&&handler.includes('await quota(u.id)')&&
+      handler.indexOf('await quota(u.id)')<handler.indexOf('await readJsonBody(req,{maxBytes:262144})')&&
+      !/\breq\.(?:json|text|arrayBuffer)\s*\(/.test(handler)&&handler.includes("'Cache-Control':'private, no-store'")&&
+      handler.includes("const orderId=b.orderId,ownerId=u.id")&&handler.includes("order.ownerId!==ownerId")&&
+      handler.includes("studio_sector_package_recoverable_commit_candidate_v1")&&handler.includes("studio_sector_package_recover_candidate_v1"),
+      'Studio sector commerce exige leitura limitada, quota prévia, titular autenticado e recuperação privada');
   }else if(entry.name==='studio-private'){
     // The Edge adapter delegates bounded parsing to a versioned shared handler.
     // Validate the actual imported module and its canonical source, not a comment

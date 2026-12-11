@@ -1205,6 +1205,8 @@ jobs:
         run: node tests/studio-sector-package-recovery-candidate-v1.mjs
       - name: Studio authenticated commercial boundary — catalog, order and closed checkout
         run: node tests/studio-sector-commerce-api-candidate-v1.mjs
+      - name: Studio sector purchase UI contract — 100 products and exact Pix amount
+        run: node tests/studio-sector-purchase-ui-candidate-v1.mjs
       - name: Studio sector commercial adapter — 150 exact canonical RPC contracts
         run: node tests/studio-sector-commercial-adapter-candidate-v1.mjs
       - name: Studio micro reservation model — idempotency and balance (synthetic)
