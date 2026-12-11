@@ -435,6 +435,10 @@ jobs:
       - name: Studio sector one-package transaction — temporary tables and rollback only
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-sector-reservation-transaction-candidate.sql
+      - name: Studio sector reservation — independent PostgreSQL connections and observed lock waits
+        env:
+          TAMAO_DISPOSABLE_SECTOR_RACE: '1'
+        run: node tests/isolated-studio-sector-concurrency.mjs
       - name: Studio Premium receipt bridge — disposable rollback only
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-premium-receipt-bridge-candidate.sql
