@@ -1,5 +1,6 @@
 // Pure server-side design candidate; no mounted route, DB writes, payment or real grant.
 // All arguments must originate from trusted server stores after authentication.
+import {STUDIO_SECTOR_DELIVERY_SPECS} from './studio-sector-delivery-registry-candidate-v1.mjs';
 export const MICRO_DELIVERY_SPECS=Object.freeze([
  ['studio_micro_gerar_qr_code','qr-svg','files',1],
  ['studio_micro_calcular_desconto','discount-report','rows',100],
@@ -9,7 +10,9 @@ export const MICRO_DELIVERY_SPECS=Object.freeze([
  ['studio_micro_criar_certificado','certificate-batch','files',100],
  ['studio_micro_gerar_orcamento','branded-quote','items',100]
 ].map(([productKey,resource,unit,maxUnits])=>Object.freeze({productKey,resource,unit,maxUnits,version:'v1'})));
-const specs=new Map(MICRO_DELIVERY_SPECS.map(s=>[s.productKey,s]));
+export const STUDIO_ALL_DELIVERY_SPECS=Object.freeze([...MICRO_DELIVERY_SPECS,...STUDIO_SECTOR_DELIVERY_SPECS]);
+const specs=new Map(STUDIO_ALL_DELIVERY_SPECS.map(s=>[s.productKey,s]));
+if(specs.size!==STUDIO_ALL_DELIVERY_SPECS.length)throw Error('DUPLICATE_DELIVERY_PRODUCT');
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const token=v=>typeof v==='string'&&/^[A-Za-z0-9_.:-]{1,120}$/.test(v);
 const amount=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000000;
