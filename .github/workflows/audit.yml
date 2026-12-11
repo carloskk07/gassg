@@ -1227,6 +1227,10 @@ jobs:
         run: node tests/studio-premium-suites-candidate-v1.mjs
       - name: Studio professional suites workspace — fifty browser journeys
         run: node tests/studio-premium-suites-workspace-browser-candidate.mjs
+      - name: Studio campaign factory — fifty sectors and verified creative assets
+        run: node tests/studio-campaign-factory-candidate-v1.mjs
+      - name: Studio campaign factory workspace — local preview and export
+        run: node tests/studio-campaign-factory-workspace-browser-candidate.mjs
       - name: Studio suite discovery — local synonyms and category coverage
         run: node tests/studio-suite-discovery-candidate-v1.mjs
       - name: Studio suite identity reuse — reviewed import and browser discovery
@@ -1235,6 +1239,8 @@ jobs:
         run: node tests/studio-suite-portable-project-candidate-v1.mjs
       - name: Studio suite project workspace — private export and reviewed restore
         run: node tests/studio-suite-portable-project-browser-candidate.mjs
+      - name: Studio Pro workbench — four real editors and session isolation
+        run: node tests/studio-pro-workbench-browser-candidate.mjs
       - name: Studio certificate print companion — real Chromium and mobile layout
         run: node tests/studio-certificate-print-browser-candidate.mjs
       - name: Studio real local file exports — Chromium and ZIP content
