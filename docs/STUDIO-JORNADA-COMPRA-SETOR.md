@@ -1,0 +1,3 @@
+# Studio — jornada de compra por produto (candidata)
+
+Reutiliza consentimento, QR Code, Pix copia/cola, estados e isolamento de sessão do checkout já existente. 100 chaves reais, nome e entregáveis do setor, valor/versões exatos, preço sempre do servidor, consentimento, retry com mesma chave, rejeita QR de valor diferente e troca de conta. Mantém checkout legado por padrão. Callback de entrega só após confirmação, sem alegar entrega efetiva. Dependências: endpoint studio-sector-commerce ainda não publicado, readiness, termos, recuperação e entrega UI, conexão com portal privado, revisão visual e E2E. Sem ativação, dados fictícios ou pagamento real. Testes de contrato escritos, CI pendente.
