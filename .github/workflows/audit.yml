@@ -1197,6 +1197,8 @@ jobs:
         run: node tests/studio-micro-delivery-contract-candidate-v1.mjs
       - name: Studio sector delivery — 150 exact products and financial evidence
         run: node tests/studio-sector-delivery-contract-candidate-v1.mjs
+      - name: Studio sector Pix — exact product, receiver and one-shot claim adapter
+        run: node tests/studio-sector-pix-candidate-v1.mjs
       - name: Studio sector commercial adapter — 150 exact canonical RPC contracts
         run: node tests/studio-sector-commercial-adapter-candidate-v1.mjs
       - name: Studio micro reservation model — idempotency and balance (synthetic)
