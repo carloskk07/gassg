@@ -1,7 +1,8 @@
 // Customer portal candidate. The existing customer runtime is the only auth
 // transport. No second Supabase client, no copied access token, no storage.
 (function(){
- let current=null,extra=null,extraSurface=null,freeSurface=null,epoch=0;
+ let current=null,extra=null,extraSurface=null,freeSurface=null,pro=null,proSurface=null,proStyle=null,epoch=0;
+ const proPreviewEnabled=false; // internal build preview only, never commercial authorization
  const extraEnabled=false; // candidate build opt-in only, never a server entitlement
  const publicationEnabled=false; // replaced only by the gated official build
  function valid(){
@@ -13,11 +14,11 @@
   return u&&u.is_anonymous===false&&u.email_confirmed_at?{id:u.id,verified:true,sessionKey:JSON.stringify([liveRuntime.authGeneration||0,String(u.last_sign_in_at||'')])}:null;
  }
  function close(){
-  epoch++;extra?.dispose();extra=null;extraSurface?.remove();extraSurface=null;current?.dispose();current=null;freeSurface?.remove();freeSurface=null;
+  epoch++;pro?.dispose();pro=null;proSurface?.remove();proSurface=null;proStyle?.remove();proStyle=null;extra?.dispose();extra=null;extraSurface?.remove();extraSurface=null;current?.dispose();current=null;freeSurface?.remove();freeSurface=null;
  }
  globalThis.tamaoStudioAccountCandidateClose=close;
- globalThis.tamaoStudioAccountHasUnsaved=()=>current?.hasUnsaved()===true||extra?.hasUnsaved()===true;
- globalThis.tamaoStudioAccountSync=()=>{current?.sync();extra?.refresh();};
+ globalThis.tamaoStudioAccountHasUnsaved=()=>current?.hasUnsaved()===true||extra?.hasUnsaved()===true||pro?.hasUnsaved()===true;
+ globalThis.tamaoStudioAccountSync=()=>{current?.sync();extra?.refresh();pro?.refresh();};
  globalThis.tamaoStudioAccountCandidateMount=async root=>{
   close();const lease=epoch;
   if(!root||!valid())throw Error('STUDIO_ACCOUNT_UNAVAILABLE');
@@ -71,6 +72,22 @@
      if(!mounted.mounted)throw Error('STUDIO_EXTRA_UNAVAILABLE');
      extra=mounted;status.textContent='';open.hidden=true;
     }catch{if(available()){status.textContent='Não foi possível abrir a biblioteca. Sua criação gratuita continua disponível.';open.disabled=false;}}
+   });
+  }
+  if(proPreviewEnabled){
+   const surface=document.createElement('section');surface.className='card studio-pro-access';
+   const heading=document.createElement('h2');heading.textContent='Central Pro — validação interna';
+   const note=document.createElement('p');note.textContent='Ferramentas locais em avaliação. Nenhum pedido ou benefício comercial é liberado aqui.';
+   const open=document.createElement('button');open.type='button';open.textContent='Abrir Central Pro';
+   const status=document.createElement('p');status.setAttribute('role','status');const host=document.createElement('div');surface.append(heading,note,open,status,host);root.append(surface);proSurface=surface;
+   const initial=account(),available=()=>{const a=account();return epoch===lease&&root.isConnected&&host.isConnected&&!!initial&&a?.id===initial.id&&a?.sessionKey===initial.sessionKey;};
+   open.addEventListener('click',async()=>{
+    if(!available()||route()!=='studio'||pro||open.disabled)return;open.disabled=true;status.textContent='Abrindo Central Pro…';
+    try{const mod=await import('./studio-pro/studio-pro-workbench-candidate-v1.mjs');if(!available()||route()!=='studio')return;
+     const style=document.createElement('link');style.rel='stylesheet';style.href='/js/studio-pro/studio-business-kit-workspace-candidate.css';document.head.append(style);proStyle=style;
+     const mounted=mod.mountStudioProWorkbench(host,{enabled:true,available,currentAccount:account,confirmDiscard:message=>confirm(message)});
+     if(!available()){mounted.dispose();return;}if(!mounted.mounted)throw Error('STUDIO_PRO_UNAVAILABLE');pro=mounted;open.hidden=true;status.textContent='';
+    }catch{if(available()){proStyle?.remove();proStyle=null;status.textContent='Não foi possível abrir a Central Pro. Sua criação gratuita continua disponível.';open.disabled=false;}}
    });
   }
   return true;
