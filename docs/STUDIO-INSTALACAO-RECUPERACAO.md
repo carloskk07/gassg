@@ -1,0 +1,3 @@
+# Studio — instalação incremental da recuperação durável
+
+Pacote fechado gerado pela CLI em CI descartável. Executa sobre os quatro releases anteriores; bloqueia estado parcial, gates abertos ou qualquer registro comercial. Locks NOWAIT nas 21 tabelas Studio, valida RLS/ACL, revoga execução do antigo commit somente por hash e confirma novo writer/recovery restritos ao serviço, payload JSONB e controles fechados. Artefato SQL com hashes e casos negativos. Nenhuma instalação ou abertura nesta PR. Após homologação, confirmar backup lógico da estrutura atual e política de retenção/capacidade antes de aplicar. A política financeira por produto e a UI comercial continuam pendentes.
