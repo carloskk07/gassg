@@ -2,12 +2,12 @@
 // resolveTerms must return the approved text for the exact terms version.
 // Missing terms, changed offer or stale session always prevent consent.
 import {createStudioPremiumCatalogClient} from './studio-premium-catalog-client-v1.mjs';
-export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,invoke,requestId,resolveTerms,onOrder=()=>{}}={}){
+export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,invoke,requestId,resolveTerms,onOrder=()=>{},productKey='studio_extra_projects',sectorCommerce=false,productTitle='Mais espaço para seus projetos',productDescription='Amplie sua capacidade de criação, sem substituir o acesso gratuito.'}={}){
  if(enabled!==true)return {refresh(){},dispose(){}};
  const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
  const shell=el('section');shell.className='card studio-premium-catalog';
  const status=el('p'),notice=el('p'),details=el('div'),price=el('h3'),duration=el('p'),terms=el('div'),label=el('label'),consent=el('input');
- const intro=el('header'),eyebrow=el('p','TAMÃO STUDIO · PREMIUM'),steps=el('ol'),summary=el('div'),offerTitle=el('h3','Mais espaço para seus projetos'),priceLabel=el('p','Valor total da oferta'),termsTitle=el('h3','Condições da compra');
+ const intro=el('header'),eyebrow=el('p','TAMÃO STUDIO · PREMIUM'),steps=el('ol'),summary=el('div'),offerTitle=el('h3',productTitle),priceLabel=el('p','Valor total da oferta'),termsTitle=el('h3','Condições da compra');
  steps.setAttribute('aria-label','Etapas da compra');
  const stepItems=['Escolha e condições','Pagamento Pix','Liberação do benefício'].map(text=>{const li=el('li',text);steps.append(li);return li;});
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');notice.setAttribute('role','status');consent.type='checkbox';
@@ -18,7 +18,7 @@ export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,inv
  const load=button('Consultar oferta',()=>task(()=>c.load()));
  const start=button('Registrar pedido',()=>task(async()=>{if(!shown||!termsReady||!consent.checked)return;await c.begin({displayedOffer:shown,termsAccepted:true});}));
  const retry=button('Recuperar mesmo pedido',()=>task(()=>c.retry()));
- const open=button('Consultar pagamento',()=>task(async()=>{const before=scope(),s=c.getState();if(before&&s.orderId&&s.state==='intent_created')await onOrder(s.orderId,{sessionGuard:()=>!disposed&&scope()===before&&c.getState().orderId===s.orderId});}));
+ const open=button('Consultar pagamento',()=>task(async()=>{const before=scope(),s=c.getState();if(before&&s.orderId&&s.state==='intent_created')await onOrder(s.orderId,{grossCents:s.offer?.grossCents,sessionGuard:()=>!disposed&&scope()===before&&c.getState().orderId===s.orderId});}));
  consent.addEventListener('change',()=>render(c.getState()));
  function render(s){
   if(disposed)return;
@@ -53,15 +53,15 @@ export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,inv
  terms.tabIndex=0;terms.setAttribute('aria-label','Condições da oferta');label.append(consent,document.createTextNode(' Li e aceito estas condições.'));
  Object.assign(eyebrow.style,{fontSize:'12px',fontWeight:'700',letterSpacing:'.08em',margin:'0 0 8px'});
  Object.assign(intro.style,{padding:'0 0 16px',borderBottom:'1px solid var(--border, #d7dedc)'});
- intro.append(eyebrow,el('h2','Studio Premium'),el('p','Projetos adicionais privados. Sua criação gratuita continua independente.'));
+ intro.append(eyebrow,el('h2','Studio Premium'),el('p',sectorCommerce===true?'Pacotes digitais profissionais. Sua criação gratuita continua independente.':'Projetos adicionais privados. Sua criação gratuita continua independente.'));
  Object.assign(steps.style,{display:'flex',flexWrap:'wrap',gap:'12px 28px',paddingInlineStart:'22px',fontSize:'14px',margin:'16px 0'});
  Object.assign(summary.style,{padding:'16px',margin:'16px 0',border:'1px solid var(--border, #d7dedc)',borderRadius:'16px',minWidth:'0'});
  Object.assign(price.style,{fontSize:'clamp(28px, 7vw, 42px)',lineHeight:'1.1',margin:'4px 0 8px',fontVariantNumeric:'tabular-nums'});
  Object.assign(priceLabel.style,{fontSize:'13px',margin:'0'});
  Object.assign(label.style,{display:'flex',alignItems:'flex-start',gap:'8px',padding:'12px 0'});
  for(const b of [load,start,retry,open])Object.assign(b.style,{minHeight:'44px',maxWidth:'100%',whiteSpace:'normal'});
- summary.append(offerTitle,el('p','Amplie sua capacidade de criação, sem substituir o acesso gratuito.'),priceLabel,price,duration,el('p','O pedido não confirma pagamento. O benefício depende da confirmação e da liberação.'));
+ summary.append(offerTitle,el('p',productDescription),priceLabel,price,duration,el('p','O pedido não confirma pagamento. O benefício depende da confirmação e da liberação.'));
  details.append(summary,termsTitle,terms,label,start);shell.append(intro,steps,status,load,details,retry,open,notice);root.append(shell);
- c=createStudioPremiumCatalogClient({enabled,currentAccount,invoke,requestId,onChange:render});render(c.getState());
+ c=createStudioPremiumCatalogClient({enabled,currentAccount,invoke,requestId,onChange:render,productKey,sectorCommerce});render(c.getState());
  return {refresh:()=>render(c.getState()),hasUnsaved:()=>!disposed&&(c.getState().busy||c.getState().hasRetry),dispose(){disposed=true;termsEpoch++;c.dispose();shell.remove();}};
 }
