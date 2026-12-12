@@ -12,8 +12,8 @@ const exact=(x,keys)=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.k
 const supported=key=>{const s=studioSectorDeliverySpec(key);return !!s&&s.kind!=='campaign';};
 const originSet=new Set(['https://tamao.com.br','https://www.tamao.com.br']);
 const outputStates=new Set(['disabled','review','recover','expired','not_payable','payment_confirmed','held','reversed','awaiting_payment','access_active','access_expired']);
-/** @param {{enabled?:boolean,authenticate?:(token:string)=>Promise<any>,quota?:(owner:string)=>Promise<void>,ready?:(product:string)=>Promise<boolean>,catalog?:any,loadOrder?:(args:any)=>Promise<any>,rpc?:(name:string,args:any)=>Promise<any>,verifyAccount?:()=>Promise<any>,provider?:any,fetchImpl?:typeof fetch}} options */
-export function createStudioSectorCommerceHandler({enabled=false,authenticate,quota,ready,catalog,loadOrder,rpc,verifyAccount,provider,fetchImpl}={}){
+/** @param {{enabled?:boolean,authenticate?:(token:string)=>Promise<any>,quota?:(owner:string)=>Promise<void>,ready?:(product:string)=>Promise<boolean>,catalog?:any,loadOrder?:(args:any)=>Promise<any>,rpc?:(name:string,args:any)=>Promise<any>,verifyAccount?:()=>Promise<any>,provider?:any,fetchImpl?:typeof fetch,fulfillment?:any}} options */
+export function createStudioSectorCommerceHandler({enabled=false,authenticate,quota,ready,catalog,loadOrder,rpc,verifyAccount,provider,fetchImpl,fulfillment}={}){
  return async req=>{
   const origin=req.headers.get('Origin'),allowed=!origin||originSet.has(origin);
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','Vary':'Origin','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type'};
@@ -30,7 +30,7 @@ export function createStudioSectorCommerceHandler({enabled=false,authenticate,qu
    const u=await authenticate(token.slice(7)),confirmed=typeof u?.email_confirmed_at==='string'?Date.parse(u.email_confirmed_at):NaN;
    if(!uuid(u?.id)||u.is_anonymous!==false||!Number.isFinite(confirmed)||confirmed>Date.now()||typeof u.email!=='string'||u.email.length>254||!/^\S+@\S+\.\S+$/.test(u.email))return reply({error:'LOGIN_REQUIRED'},401);
    await quota(u.id);
-   const b=await readJsonBody(req,{maxBytes:2048});
+   const b=await readJsonBody(req,{maxBytes:262144});
    if(b?.action==='catalog'){
     if(!exact(b,['action','productKey'])||!supported(b.productKey))return reply({error:'INVALID_REQUEST'},400);
     const offer=await ready(b.productKey)===true?await catalog.loadApprovedOffer(b.productKey):null;
@@ -43,13 +43,30 @@ export function createStudioSectorCommerceHandler({enabled=false,authenticate,qu
     if(!uuid(result?.orderId))throw Error('INVALID_ORDER');
     return reply({source:'studio_sector_commerce_v1',state:'intent_created',orderId:result.orderId});
    }
-   if(!exact(b,['action','orderId'])||!uuid(b.orderId)||!['request','recover'].includes(b.action))return reply({error:'INVALID_REQUEST'},400);
+   const deliver=b?.action==='deliver',download=b?.action==='download';
+   if(!b||!uuid(b.orderId)||!(deliver?exact(b,['action','orderId','input','consent'])&&b.consent===true:exact(b,['action','orderId'])&&['request','recover','download'].includes(b.action)))return reply({error:'INVALID_REQUEST'},400);
    const orderId=b.orderId,ownerId=u.id,scope={p_order:orderId,p_owner:ownerId};
    const order=await loadOrder(scope);
    if(order?.id!==orderId||order.ownerId!==ownerId||!supported(order.productKey))return state('review');
    const sectorProductKey=order.productKey;
    const call=async(name,args)=>{if(args.p_order!==orderId||args.p_owner!==ownerId)throw Error('SCOPE');const r=await rpc(name,args);if(r?.error||!r||!Object.hasOwn(r,'data'))throw Error('RPC');return r.data;};
    const loadContext=async args=>{const c=await call('studio_premium_context_candidate_v1',args);return c?.expected?.productKey===sectorProductKey?c:null;};
+   if(deliver||download){
+    if(!fulfillment||await fulfillment.available()!==true)return reply({error:'UNAVAILABLE'},503);
+    const receipt=createStudioPremiumReceiptRpcCandidate({enabled:true,deliveryEnabled:false,orderId,ownerId,rpc});
+    const observed=await reconcilePersistedPremiumCandidate({readEnabled:true,orderId,ownerId,sectorProductKey},{loadContext,verifyAccount,provider,...receipt});
+    if(observed?.kind!=='recorded')return state('review');
+    const fresh=await loadContext(scope);
+    if(!fresh||fresh.receiptState!=='confirmed'||fresh.reversedCents!==0||!['absent','active'].includes(fresh.grantState))return state('review');
+    const result=deliver?await fulfillment.commit({enabled:true,consent:true,orderId,ownerId,productKey:sectorProductKey,input:b.input},{loadContext,commit:args=>call('studio_sector_package_recoverable_commit_candidate_v1',args)}):await fulfillment.recover({enabled:true,orderId,ownerId,productKey:sectorProductKey},{load:args=>call('studio_sector_package_recover_candidate_v1',args)});
+    if(!['delivered','replayed','recovered'].includes(result?.kind))return reply({source:'studio_sector_commerce_v1',state:result?.kind==='conflict'?'conflict':'review'});
+    // Read canonical original bytes once more after the commit. Never
+    // return caller input, unverified bytes or a public storage URL.
+    const saved=await call('studio_sector_package_recover_candidate_v1',{...scope,p_product:sectorProductKey});
+    if(!saved||saved.sha256!==result.package.sha256)return state('review');
+    await fulfillment.decode(sectorProductKey,saved.sha256,saved.payload);
+    return reply({source:'studio_sector_commerce_v1',state:result.kind,orderId,productKey:sectorProductKey,sha256:saved.sha256,payload:saved.payload});
+   }
    const issue=await ready(sectorProductKey)===true;
    if(b.action==='request'){
     if(!issue)return state('disabled');
