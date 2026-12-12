@@ -1,6 +1,7 @@
 // Authenticated commercial boundary for the first 100 server-renderable products.
 // A single order, canonical receiver, durable claim and canonical receipt.
 // No public deployment or gate activation. All flags and owner come from server.
+import {sectorHistoryCursor,sectorHistoryPage} from './studio-sector-history-candidate-v1.mjs';
 import {readJsonBody,DomainError} from './domain.js';
 import {studioSectorDeliverySpec} from './studio-sector-delivery-registry-candidate-v1.mjs';
 import {requestPremiumPixCandidate,recoverPremiumPixCandidate} from './studio-premium-checkout-candidate-v1.mjs';
@@ -12,8 +13,8 @@ const exact=(x,keys)=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.k
 const supported=key=>{const s=studioSectorDeliverySpec(key);return !!s&&s.kind!=='campaign';};
 const originSet=new Set(['https://tamao.com.br','https://www.tamao.com.br']);
 const outputStates=new Set(['disabled','review','recover','expired','not_payable','payment_confirmed','held','reversed','awaiting_payment','access_active','access_expired']);
-/** @param {{enabled?:boolean,authenticate?:(token:string)=>Promise<any>,quota?:(owner:string)=>Promise<void>,ready?:(product:string)=>Promise<boolean>,catalog?:any,loadOrder?:(args:any)=>Promise<any>,rpc?:(name:string,args:any)=>Promise<any>,verifyAccount?:()=>Promise<any>,provider?:any,fetchImpl?:typeof fetch,fulfillment?:any}} options */
-export function createStudioSectorCommerceHandler({enabled=false,authenticate,quota,ready,catalog,loadOrder,rpc,verifyAccount,provider,fetchImpl,fulfillment}={}){
+/** @param {{enabled?:boolean,authenticate?:(token:string)=>Promise<any>,quota?:(owner:string)=>Promise<void>,ready?:(product:string)=>Promise<boolean>,catalog?:any,loadOrder?:(args:any)=>Promise<any>,rpc?:(name:string,args:any)=>Promise<any>,verifyAccount?:()=>Promise<any>,provider?:any,fetchImpl?:typeof fetch,fulfillment?:any,loadHistory?:(owner:string,cursor:any,limit:number)=>Promise<any>}} options */
+export function createStudioSectorCommerceHandler({enabled=false,authenticate,quota,ready,catalog,loadOrder,rpc,verifyAccount,provider,fetchImpl,fulfillment,loadHistory}={}){
  return async req=>{
   const origin=req.headers.get('Origin'),allowed=!origin||originSet.has(origin);
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','Vary':'Origin','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type'};
@@ -31,6 +32,11 @@ export function createStudioSectorCommerceHandler({enabled=false,authenticate,qu
    if(!uuid(u?.id)||u.is_anonymous!==false||!Number.isFinite(confirmed)||confirmed>Date.now()||typeof u.email!=='string'||u.email.length>254||!/^\S+@\S+\.\S+$/.test(u.email))return reply({error:'LOGIN_REQUIRED'},401);
    await quota(u.id);
    const b=await readJsonBody(req,{maxBytes:262144});
+   if(b?.action==='history'){
+    if(!exact(b,['action','cursor'])||!(b.cursor===null||sectorHistoryCursor(b.cursor)))return reply({error:'INVALID_REQUEST'},400);
+    if(typeof loadHistory!=='function')return reply({error:'UNAVAILABLE'},503);
+    return reply(sectorHistoryPage(await loadHistory(u.id,b.cursor,11),b.cursor));
+   }
    if(b?.action==='catalog'){
     if(!exact(b,['action','productKey'])||!supported(b.productKey))return reply({error:'INVALID_REQUEST'},400);
     const offer=await ready(b.productKey)===true?await catalog.loadApprovedOffer(b.productKey):null;

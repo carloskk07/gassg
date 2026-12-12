@@ -2,6 +2,7 @@
 // through environment variables: the release approval remains hard false.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
+import {sectorHistoryKeys} from '../_shared/studio-sector-history-candidate-v1.mjs';
 import {enforceApiQuota} from "../_shared/domain.js";
 import {createStudioSectorCommerceHandler} from "../_shared/studio-sector-commerce-api-candidate-v1.mjs";
 import {createStudioSectorCommercialAdapter} from "../_shared/studio-sector-commercial-adapter-candidate-v1.mjs";
@@ -41,6 +42,34 @@ Deno.serve(createStudioSectorCommerceHandler({
  authenticate:async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;},
  quota:async(owner:string)=>{await enforceApiQuota(admin,{userId:owner,actionName:"studio-sector-commerce-v1",limit:30,windowSeconds:60});},
  ready,catalog,rpc,verifyAccount,
+ loadHistory:async(owner:string,cursor:{createdAt:string;id:string}|null,limit:number)=>{
+  let q=admin.from("studio_premium_orders_candidate_v1")
+   .select("id,created_at,studio_premium_offers_candidate_v1!inner(product_key,price_cents,duration_days)")
+   .eq("owner_id",owner).in("studio_premium_offers_candidate_v1.product_key",[...sectorHistoryKeys])
+   .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(limit);
+  if(cursor)q=q.or("created_at.lt."+cursor.createdAt+",and(created_at.eq."+cursor.createdAt+",id.lt."+cursor.id+")");
+  const {data,error}=await q;if(error||!Array.isArray(data))throw Error("STUDIO_HISTORY_UNAVAILABLE");
+  const rows=[];
+  for(const row of data){
+   const f:unknown=row.studio_premium_offers_candidate_v1;
+   if(!f||typeof f!=="object"||Array.isArray(f)||!("product_key" in f)||!("price_cents" in f)||!("duration_days" in f))throw Error("STUDIO_HISTORY_UNAVAILABLE");
+   const {data:c,error:e}=await rpc("studio_premium_context_candidate_v1",{p_order:row.id,p_owner:owner});
+   if(e)throw Error("STUDIO_HISTORY_UNAVAILABLE");
+   let state="review";
+   if(c?.expected?.id===row.id&&c.expected.ownerId===owner&&c.expected.productKey===f.product_key){
+    if(c.receiptState==="revoked"||c.grantState==="revoked")state="reversed";
+    else if(c.receiptState==="held"||c.grantState==="held"||c.reversedCents>0)state="held";
+    else if(c.receiptState==="confirmed"&&c.reversedCents===0)state="payment_confirmed";
+    else if(["absent","pending"].includes(c.receiptState)&&c.grantState==="absent")state="awaiting_payment";
+   }else if(c===null){
+    const [anchor,grant]=await Promise.all([admin.from("studio_premium_receipt_anchors_candidate_v1").select("order_id").eq("order_id",row.id).maybeSingle(),admin.from("studio_premium_grants_candidate_v1").select("order_id").eq("order_id",row.id).maybeSingle()]);
+    if(anchor.error||grant.error)throw Error("STUDIO_HISTORY_UNAVAILABLE");
+    if(anchor.data===null&&grant.data===null)state="awaiting_payment";
+   }
+   rows.push({id:row.id,createdAt:String(row.created_at).replace(/\+00:00$/,"Z"),productKey:f.product_key,grossCents:f.price_cents,durationDays:f.duration_days,state});
+  }
+  return rows;
+ },
  loadOrder:async(args:{p_order:string,p_owner:string})=>{
   const {data,error}=await admin.from("studio_premium_orders_candidate_v1")
    .select("id,owner_id,studio_premium_offers_candidate_v1!inner(product_key)")
