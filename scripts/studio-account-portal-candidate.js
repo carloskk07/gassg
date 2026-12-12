@@ -2,6 +2,7 @@
 // transport. No second Supabase client, no copied access token, no storage.
 (function(){
  let current=null,extra=null,extraSurface=null,freeSurface=null,pro=null,proSurface=null,proStyle=null,epoch=0;
+ const sectorPreviewEnabled=false; // read-only internal composition, never release authorization
  const proPreviewEnabled=false; // internal build preview only, never commercial authorization
  const extraEnabled=false; // candidate build opt-in only, never a server entitlement
  const publicationEnabled=false; // replaced only by the gated official build
@@ -83,9 +84,10 @@
    const initial=account(),available=()=>{const a=account();return epoch===lease&&root.isConnected&&host.isConnected&&!!initial&&a?.id===initial.id&&a?.sessionKey===initial.sessionKey;};
    open.addEventListener('click',async()=>{
     if(!available()||route()!=='studio'||pro||open.disabled)return;open.disabled=true;status.textContent='Abrindo Central Pro…';
-    try{const mod=await import('./studio-pro/studio-pro-workbench-candidate-v1.mjs');if(!available()||route()!=='studio')return;
+    try{const mod=sectorPreviewEnabled?await import('./studio-pro/studio-sector-portal-composition-candidate-v1.mjs'):await import('./studio-pro/studio-pro-workbench-candidate-v1.mjs');if(!available()||route()!=='studio')return;
      const style=document.createElement('link');style.rel='stylesheet';style.href='/js/studio-pro/studio-business-kit-workspace-candidate.css';document.head.append(style);proStyle=style;
-     const mounted=mod.mountStudioProWorkbench(host,{enabled:true,available,currentAccount:account,confirmDiscard:message=>confirm(message)});
+     const opts={enabled:true,available,currentAccount:account,confirmDiscard:message=>confirm(message)};
+     const mounted=sectorPreviewEnabled?mod.mountStudioSectorPortal(host,{...opts,liveInvoke:(name,body,options)=>liveInvoke(name,body,{sessionGuard:()=>available()&&route()==='studio'&&options.sessionGuard()===true})}):mod.mountStudioProWorkbench(host,opts);
      if(!available()){mounted.dispose();return;}if(!mounted.mounted)throw Error('STUDIO_PRO_UNAVAILABLE');pro=mounted;open.hidden=true;status.textContent='';
     }catch{if(available()){proStyle?.remove();proStyle=null;status.textContent='Não foi possível abrir a Central Pro. Sua criação gratuita continua disponível.';open.disabled=false;}}
    });
