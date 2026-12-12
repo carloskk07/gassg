@@ -172,3 +172,6 @@ verify_jwt = false
 
 [functions.studio-premium-catalog]
 verify_jwt = false
+
+[functions.studio-sector-commerce]
+verify_jwt = false
