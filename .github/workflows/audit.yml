@@ -1205,6 +1205,20 @@ jobs:
         run: node tests/studio-sector-package-recovery-candidate-v1.mjs
       - name: Studio authenticated commercial boundary — catalog, order and closed checkout
         run: node tests/studio-sector-commerce-api-candidate-v1.mjs
+      - name: Generate exact closed Studio sector Edge dependency bundle
+        env:
+          TAMAO_DISPOSABLE_SECTOR_EDGE_PACKAGE: '1'
+        run: node scripts/generate-studio-sector-edge-closed.mjs
+      - name: Rehearse closed official Studio sector Edge over HTTP
+        env:
+          TAMAO_DISPOSABLE_SECTOR_EDGE_PACKAGE: '1'
+        run: bash scripts/test-studio-sector-edge-closed.sh
+      - name: Archive verified closed Studio sector Edge source
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-sector-edge-closed
+          path: test-results/studio-sector-edge-closed/
+          if-no-files-found: error
       - name: Studio sector purchase UI contract — 100 products and exact Pix amount
         run: node tests/studio-sector-purchase-ui-candidate-v1.mjs
       - name: Studio delivery UI — original bytes, explicit consent and session isolation
