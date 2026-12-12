@@ -78,6 +78,8 @@ begin
  if not public.studio_premium_active_candidate_v1(a,product) or (select count(*) from public.studio_sector_package_delivery_candidate_v1 where order_id=o and recovery_payload=payload)<>1 then raise exception 'RECOVERY_CANONICAL_GRANT';end if;
  execute 'reset role';
  update public.studio_premium_controls_candidate_v1 set net_enabled=true,realization_enabled=true;
+ -- The entire DO block shares statement_timestamp(); place this synthetic order inside the Admin cohort before querying.
+ update public.studio_premium_orders_candidate_v1 set created_at=statement_timestamp()-interval '1 second' where id=o;
  release_at:=clock_timestamp();
  execute 'set local role service_role';
  if not exists(select 1 from jsonb_array_elements(public.studio_premium_reconcile_page_candidate_v1('net',null,2)->'items') i where i->>'orderId'=o::text and i->>'ownerId'=a::text) then raise exception 'SECTOR_VISIBILITY_NET_PAGE';end if;
