@@ -17,12 +17,14 @@ end $roles$;
 \ir ../../scripts/studio-sector-finance-candidate.sql
 \ir ../../scripts/studio-sector-finance-visibility-candidate.sql
 do $proof$
-declare release_at timestamptz; report_ref text:='mp-release:tamao-fixture.csv:1234567890'; payload jsonb; manifest text; sha text; a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); k uuid:=gen_random_uuid(); o uuid; ref text; product text:='studio_suite_restaurante';
+declare release_at timestamptz; report_ref text:='mp-release:tamao-fixture.csv:1234567890'; payload jsonb; manifest text; sha text; a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); finance_admin uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); k uuid:=gen_random_uuid(); o uuid; ref text; product text:='studio_suite_restaurante';
 begin
  if has_function_privilege('authenticated','public.studio_sector_intent_candidate_v1(uuid,uuid,uuid,text,text,text)','EXECUTE') or has_table_privilege('service_role','public.studio_sector_offer_approval_candidate_v1','INSERT,UPDATE,DELETE') or has_table_privilege('service_role','public.studio_premium_orders_candidate_v1','INSERT') then raise exception 'SECTOR_ACL';end if;
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  values(a,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',a||'@example.org',now(),false,now(),now()),(b,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',b||'@example.org',null,false,now(),now());
- insert into public.platform_admins(user_id,admin_role,active) values(a,'finance',true);
+ insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
+ values(finance_admin,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',finance_admin||'@example.org',now(),false,now(),now());
+ insert into public.platform_admins(user_id,admin_role,active) values(finance_admin,'finance',true);
  if public.studio_premium_reconcile_page_candidate_v1('net',null,2)->>'enabled' is distinct from 'false' then raise exception 'SECTOR_VISIBILITY_CLOSED';end if;
  insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days) values(f,product,'p1','t1',990,30);
  begin insert into public.studio_premium_offers_candidate_v1(product_key,policy_version,terms_version,price_cents,duration_days) values('studio_suite_unknown','p1','t1',990,30);raise exception 'UNKNOWN_ACCEPTED';exception when check_violation then null;end;
@@ -84,7 +86,7 @@ begin
  execute 'set local role service_role';
  if not exists(select 1 from jsonb_array_elements(public.studio_premium_reconcile_page_candidate_v1('net',null,2)->'items') i where i->>'orderId'=o::text and i->>'ownerId'=a::text) then raise exception 'SECTOR_VISIBILITY_NET_PAGE';end if;
  begin perform public.studio_premium_admin_summary_candidate_v1(b,90);raise exception 'SECTOR_VISIBILITY_ADMIN_UNAUTHORIZED';exception when insufficient_privilege then null;end;
- if public.studio_premium_admin_summary_candidate_v1(a,90)#>>'{orders,confirmedGrossCents}' is distinct from '990' or public.studio_premium_admin_summary_candidate_v1(a,90)#>>'{controls,redemption}' is distinct from 'false' then raise exception 'SECTOR_VISIBILITY_ADMIN_GROSS';end if;
+ if public.studio_premium_admin_summary_candidate_v1(finance_admin,90)#>>'{orders,confirmedGrossCents}' is distinct from '990' or public.studio_premium_admin_summary_candidate_v1(finance_admin,90)#>>'{controls,redemption}' is distinct from 'false' then raise exception 'SECTOR_VISIBILITY_ADMIN_GROSS';end if;
  if not public.studio_sector_finance_product_candidate_v1(product) or public.studio_sector_finance_product_candidate_v1('studio_campaign_restaurante') or public.studio_sector_finance_product_candidate_v1('studio_suite_unknown') then raise exception 'SECTOR_FINANCE_ALLOWLIST';end if;
  if public.studio_premium_record_net_candidate_v1(o,a,'123456789','1234567890',ref,990,970,release_at,repeat('e',64),report_ref)<>'recorded' then raise exception 'SECTOR_FINANCE_NET';end if;
  if public.studio_premium_net_status_candidate_v1(o,a)<>'net_verified' or public.studio_premium_net_context_candidate_v1(o,b) is not null or public.studio_premium_net_context_candidate_v1(o,a) is null then raise exception 'SECTOR_FINANCE_SCOPE';end if;
@@ -100,12 +102,20 @@ begin
  if not exists(select 1 from jsonb_array_elements(public.studio_premium_reconcile_page_candidate_v1('realization',null,2)->'items') i where i->>'orderId'=o::text) then raise exception 'SECTOR_VISIBILITY_REALIZATION_PAGE';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,990,970,release_at,repeat('e',64),report_ref)<>'realized' then raise exception 'SECTOR_FINANCE_REALIZE';end if;
  if public.studio_premium_realize_candidate_v1(o,a,'123456789','1234567890',ref,990,970,release_at,repeat('e',64),report_ref)<>'replayed' then raise exception 'SECTOR_FINANCE_REPLAY';end if;
- if public.studio_premium_admin_summary_candidate_v1(a,90)#>>'{orders,currentlyRealizedNetCents}' is distinct from '970' then raise exception 'SECTOR_VISIBILITY_ADMIN_REALIZED';end if;
+ if public.studio_premium_admin_summary_candidate_v1(finance_admin,90)#>>'{orders,currentlyRealizedNetCents}' is distinct from '970' then raise exception 'SECTOR_VISIBILITY_ADMIN_REALIZED';end if;
  if public.studio_premium_network_source_candidate_v1(o)->>'poolMicrocents' is distinct from '97000000' then raise exception 'SECTOR_FINANCE_POOL';end if;
+ -- An active administrator is intentionally excluded from network benefits.
+ execute 'reset role';
+ insert into public.platform_admins(user_id,admin_role,active) values(a,'finance',true);
+ execute 'set local role service_role';
+ if public.studio_premium_network_source_candidate_v1(o) is not null then raise exception 'SECTOR_VISIBILITY_ADMIN_BUYER_EXCLUSION';end if;
+ execute 'reset role';
+ delete from public.platform_admins where user_id=a;
+ execute 'set local role service_role';
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'disabled' or public.studio_premium_direct_allocate_candidate_v1(o)->>'state' is distinct from 'disabled' then raise exception 'SECTOR_FINANCE_POLICY';end if;
  perform public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('d',64),'BRL',990,'refunded',990,false,null);
  if public.studio_premium_realization_status_candidate_v1(o,a)<>'blocked' or public.studio_premium_network_source_candidate_v1(o) is not null then raise exception 'SECTOR_FINANCE_REFUND';end if;
- if public.studio_premium_admin_summary_candidate_v1(a,90)#>>'{orders,blockedRealizedNetCents}' is distinct from '970' or public.studio_premium_admin_summary_candidate_v1(a,90)#>>'{orders,currentlyRealizedNetCents}' is distinct from '0' then raise exception 'SECTOR_VISIBILITY_ADMIN_REFUND';end if;
+ if public.studio_premium_admin_summary_candidate_v1(finance_admin,90)#>>'{orders,blockedRealizedNetCents}' is distinct from '970' or public.studio_premium_admin_summary_candidate_v1(finance_admin,90)#>>'{orders,currentlyRealizedNetCents}' is distinct from '0' then raise exception 'SECTOR_VISIBILITY_ADMIN_REFUND';end if;
  if public.studio_sector_package_recoverable_commit_candidate_v1(o,a,product,sha,5,payload)<>'blocked' or public.studio_sector_package_recover_candidate_v1(o,a,product) is not null then raise exception 'RECOVERY_REFUND';end if;
  execute 'reset role';
  update public.studio_sector_offer_approval_candidate_v1 set revoked_at=clock_timestamp() where offer_id=f;
