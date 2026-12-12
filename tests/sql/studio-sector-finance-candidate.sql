@@ -119,8 +119,8 @@ begin
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'disabled' or public.studio_premium_direct_allocate_candidate_v1(o)->>'state' is distinct from 'disabled' then raise exception 'SECTOR_FINANCE_POLICY';end if;
  -- Explicit synthetic policy only, inside rollback; does not approve live rates.
  execute 'reset role';
- update public.studio_premium_controls_candidate_v1 set pool_enabled=true,pool_effective_after=clock_timestamp()-interval '40 days',pool_terms_approved_at=clock_timestamp()-interval '40 days',pool_terms_reference='sector-fixture-pool';
- update public.studio_premium_direct_policy_candidate_v1 set enabled=true,inviter_bps=200,terms_reference='sector-fixture-direct',terms_approved_at=clock_timestamp()-interval '40 days',effective_after=clock_timestamp()-interval '40 days';
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=true,pool_effective_after=statement_timestamp()-interval '40 days',pool_terms_approved_at=statement_timestamp()-interval '40 days',pool_terms_reference='sector-fixture-pool';
+ update public.studio_premium_direct_policy_candidate_v1 set enabled=true,inviter_bps=200,terms_reference='sector-fixture-direct',terms_approved_at=statement_timestamp()-interval '40 days',effective_after=statement_timestamp()-interval '40 days';
  execute 'set local role service_role';
  if public.studio_premium_network_source_candidate_v1(o)->>'inviterId' is distinct from inviter::text then raise exception 'SECTOR_NETWORK_ATTRIBUTION';end if;
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'awaiting_close' then raise exception 'SECTOR_NETWORK_WINDOW';end if;
