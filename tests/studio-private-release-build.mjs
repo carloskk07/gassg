@@ -104,6 +104,21 @@ try{
   assert.doesNotMatch(fs.readFileSync(path.join(p,'index.html'),'utf8'),/<script[^>]+src="[^"]*studio-pro/);
   if(expected){const src=fs.readFileSync(path.join(p,'js/studio-account-portal-candidate.js'),'utf8');assert.match(src,/const proPreviewEnabled=true;/);new vm.Script(src);}
  }
+ const sectorCandidate=path.join(root,'sector-candidate');
+ buildLivePortals({...env,TAMAO_STUDIO_PRO_PREVIEW:'1',TAMAO_STUDIO_SECTOR_PREVIEW:'1'},{outputRoot:sectorCandidate});
+ const sectorNames=['studio-premium-history-ui-v1.mjs','studio-sector-history-recovery-candidate-v1.mjs','studio-sector-portal-composition-candidate-v1.mjs'];
+ for(const role of ['customer','merchant','admin']){
+  const p=path.join(sectorCandidate,role),expected=role==='customer';
+  for(const name of sectorNames){
+   assert.equal(fs.existsSync(path.join(p,'js/studio-pro',name)),expected);
+   assert.ok(!fs.existsSync(path.join(proCandidate,role,'js/studio-pro',name)));
+   assert.ok(!fs.existsSync(path.join(publicCandidate,role,'js/studio-pro',name)));
+   if(expected){const source=fs.readFileSync(path.join(p,'js/studio-pro',name),'utf8');for(const m of source.matchAll(/from\s+['"](\.\.?\/[^'"]+)['"]/g)){const dep=path.resolve(p,'js/studio-pro',m[1]);assert.ok(dep.startsWith(path.join(p,'js/studio-pro')+path.sep)&&fs.existsSync(dep));}}
+  }
+  if(expected){const source=fs.readFileSync(path.join(p,'js/studio-account-portal-candidate.js'),'utf8');assert.match(source,/const sectorPreviewEnabled=true;/);new vm.Script(source);}
+  assert.doesNotMatch(fs.readFileSync(path.join(p,'sw.js'),'utf8'),/studio-pro\//);
+ }
+ console.log('STUDIO_SECTOR_PREVIEW_BUILD_OK: isolated opt-in, customer only, no production assets');
  console.log('STUDIO_PRO_PREVIEW_BUILD_OK: default closed, customer only, lazy loading and no precache');
  console.log('STUDIO_EXTRA_UI_BUILD_OK: independent closed default, customer-only candidate assets, lazy import, no startup script or precache');
  console.log('STUDIO_PUBLIC_RELEASE_BUILD_OK: customer-only owner controls and route, Admin-only moderation, default enabled, explicit rollback and no precache');
