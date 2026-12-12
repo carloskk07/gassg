@@ -6,7 +6,7 @@ const field=(root,label,attrs)=>{const n=el('label'),i=el('input',null,{type:'te
 const inactive=Object.freeze({mounted:false,dispose(){}});
 function localSave(blob,name){const u=URL.createObjectURL(blob),a=el('a',null,{href:u,download:name});document.body.append(a);try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}}
 function parseValue(s,t){s=s.trim();if(t==='n'){if(!/^\d{1,7}$/.test(s))throw Error('INVALID_VALUE');return Number(s);}if(!/^\d{1,7}(?:[,.]\d{1,2})?$/.test(s))throw Error('INVALID_VALUE');const [a,b='']=s.replace(',','.').split('.');return Number(a)*100+Number(b.padEnd(2,'0'));}
-export function mountStudioSpecializedKitsCandidate(root,{enabled=false,save=localSave}={}){
+export function mountStudioSpecializedKitsCandidate(root,{enabled=false,save=localSave,onPurchase}={}){
  if(enabled!==true||!root?.isConnected)return inactive;
  if(typeof save!=='function')throw Error('INVALID_SAVE');
  let closed=false,version=0,busy=false,output=null,rows=[];
@@ -17,7 +17,7 @@ export function mountStudioSpecializedKitsCandidate(root,{enabled=false,save=loc
  const brand={name:field(brandGrid,'Nome da empresa',{name:'brandName',required:'',maxlength:48}),initials:field(brandGrid,'Iniciais',{name:'initials',required:'',maxlength:4}),primary:field(brandGrid,'Cor principal',{type:'color',value:'#124a37'}),accent:field(brandGrid,'Cor de destaque',{type:'color',value:'#e9b65a'})};
  const rowPanel=el('section',null,{class:'bk-panel'}),rowList=el('div',null,{class:'bk-rows'});rowPanel.append(el('h3','Dados de planejamento'),rowList);
  const add=button('Adicionar linha',()=>{if(rows.length<50){insert();invalidate();}});rowPanel.append(add);
- const actions=el('div',null,{class:'bk-actions'}),previewBtn=button('Conferir prévia',()=>preview()),submit=el('button','Gerar relatório e planilha',{type:'submit'}),clear=button('Limpar linhas',()=>{resetRows();invalidate();});actions.append(previewBtn,submit,clear);
+ const actions=el('div',null,{class:'bk-actions'}),previewBtn=button('Conferir prévia',()=>preview()),submit=el('button',typeof onPurchase==='function'?'Conferir preço e adquirir planejador':'Gerar relatório e planilha',{type:'submit'}),clear=button('Limpar linhas',()=>{resetRows();invalidate();});actions.append(previewBtn,submit,clear);
  form.append(chooser,brandPanel,rowPanel,actions);const status=el('p',null,{role:'status','aria-live':'polite',class:'bk-status'}),summary=el('div',null,{class:'bk-summary'}),result=el('div',null,{class:'bk-results'});shell.append(hero,form,status,summary,result);root.append(shell);
  const alive=()=>!closed&&root.isConnected&&shell.isConnected;
  const profile=()=>STUDIO_SPECIALIZED_KITS.find(p=>p.id===select.value);
@@ -31,7 +31,7 @@ export function mountStudioSpecializedKitsCandidate(root,{enabled=false,save=loc
  select.addEventListener('change',()=>{resetRows();invalidate();});
  form.addEventListener('input',invalidate);form.addEventListener('change',invalidate);
  form.addEventListener('submit',async e=>{e.preventDefault();if(!alive()||busy||!form.reportValidity())return;invalidate();const stamp=version;busy=true;submit.disabled=true;status.textContent='Preparando os arquivos…';
- try{const input=read();show(renderStudioSpecializedKit(input));const pack=await packageStudioSpecializedKit(input);if(!alive()||stamp!==version)return;output=pack;const card=el('section',null,{class:'bk-download bk-private'});card.append(el('h3',pack.profile.title),el('p','HTML imprimível, CSV e manifesto SHA-256. Contém informações de planejamento interno.'));
+ try{const input=read();show(renderStudioSpecializedKit(input));if(typeof onPurchase==='function'){await onPurchase('planner',input,{current:()=>alive()&&stamp===version});if(alive()&&stamp===version)status.textContent='Confira a oferta e as condições na área de compra. Nenhuma cobrança foi realizada.';return;}const pack=await packageStudioSpecializedKit(input);if(!alive()||stamp!==version)return;output=pack;const card=el('section',null,{class:'bk-download bk-private'});card.append(el('h3',pack.profile.title),el('p','HTML imprimível, CSV e manifesto SHA-256. Contém informações de planejamento interno.'));
  const confirmLabel=el('label',null,{class:'bk-consent'}),confirm=el('input',null,{type:'checkbox'});confirmLabel.append(confirm,el('span','Conferi as informações internas antes de baixar.'));const dl=button('Baixar ZIP',()=>{if(!alive()||stamp!==version||output!==pack||!confirm.checked)return;try{save(pack.zip,pack.name);status.textContent='Download solicitado.';}catch{status.textContent='Não foi possível iniciar o download.';}});dl.disabled=true;confirm.addEventListener('change',()=>dl.disabled=!confirm.checked);card.append(confirmLabel,dl);result.append(card);status.textContent='Arquivos prontos para download.';
  }catch{if(alive()&&stamp===version){output=null;result.replaceChildren();status.textContent='Não foi possível gerar. Revise os campos.';}}finally{if(alive()&&stamp===version){busy=false;submit.disabled=false;}}});
  resetRows();return Object.freeze({mounted:true,dispose(){if(closed)return;closed=true;invalidate();shell.remove();}});

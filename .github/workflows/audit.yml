@@ -1209,6 +1209,8 @@ jobs:
         run: node tests/studio-sector-purchase-ui-candidate-v1.mjs
       - name: Studio delivery UI — original bytes, explicit consent and session isolation
         run: node tests/studio-sector-delivery-ui-candidate-v1.mjs
+      - name: Studio editor purchase preflight — exact immutable input and package bounds
+        run: node tests/studio-sector-purchase-snapshot-candidate-v1.mjs
       - name: Studio sector history — bounded cursor and exact private projection
         run: node tests/studio-sector-history-candidate-v1.mjs
       - name: Studio history recovery — exact order and read-only action scope

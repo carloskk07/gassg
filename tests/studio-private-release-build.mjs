@@ -88,6 +88,17 @@ try{
   assert.equal(fs.existsSync(path.join(p,'js/studio-pro/studio-suite-portable-project-candidate-v1.mjs')),expected);
   assert.equal(fs.existsSync(path.join(p,'js/studio-pro/studio-editorial-workspace-candidate-v1.mjs')),expected);
   assert.equal(fs.existsSync(path.join(p,'js/studio-pro/studio-editorial-production-candidate-v1.mjs')),expected);
+  for(const name of ["studio-sector-purchase-snapshot-candidate-v1.mjs","studio-sector-server-delivery-candidate-v1.mjs","studio-sector-purchase-journey-candidate-v1.mjs","studio-sector-delivery-ui-candidate-v1.mjs","studio-sector-package-decode-v1.mjs","studio-premium-catalog-ui-v1.mjs","studio-premium-catalog-client-v1.mjs","studio-premium-checkout-ui-candidate.mjs","studio-premium-checkout-client-candidate.mjs","studio-sector-delivery-registry-candidate-v1.mjs"])assert.equal(fs.existsSync(path.join(p,'js/studio-pro',name)),expected,role+' private commercial module '+name);
+  if(expected){
+   const pro=path.join(p,'js/studio-pro');
+   for(const name of fs.readdirSync(pro).filter(n=>n.endsWith('.mjs'))){
+    const source=fs.readFileSync(path.join(pro,name),'utf8');
+    for(const m of source.matchAll(/from\s+['"](\.\.?\/[^'"]+)['"]/g)){
+     const dep=path.resolve(pro,m[1]);
+     assert.ok(dep.startsWith(pro+path.sep)&&fs.existsSync(dep),name+' missing private dependency '+m[1]);
+    }
+   }
+  }
   assert.ok(!fs.existsSync(path.join(publicCandidate,role,'js/studio-pro')));
   assert.doesNotMatch(fs.readFileSync(path.join(p,'sw.js'),'utf8'),/studio-pro\//);
   assert.doesNotMatch(fs.readFileSync(path.join(p,'index.html'),'utf8'),/<script[^>]+src="[^"]*studio-pro/);
