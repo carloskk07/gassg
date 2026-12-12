@@ -60,15 +60,16 @@ export function createStudioPremiumCatalogClient({enabled=false,currentAccount,i
    });
    return snapshot();
   },
-  async begin({displayedOffer,termsAccepted=false}={}){
+  async begin({displayedOffer,termsAccepted=false,approvalSha256}={}){
    if(!sync())throw fault('LOGIN_REQUIRED');if(busy)throw fault('BUSY');
    if(pending||orderId)throw fault('RECOVER_ONLY');
    if(!offer||!intentAvailable)throw fault('UNAVAILABLE');
    if(termsAccepted!==true)throw fault('CONFIRM_REQUIRED');
    const shown=parseOffer(displayedOffer,productKey);
    if(Object.keys(offer).some(k=>offer[k]!==shown[k]))throw fault('OFFER_CHANGED');
+   if(sectorCommerce===true&&(typeof approvalSha256!=='string'||!/^[a-f0-9]{64}$/.test(approvalSha256)))throw fault('CONFIRM_REQUIRED');
    const id=requestId();if(!uuid(id))throw fault('INVALID_REQUEST');
-   pending={action:'intent',...(sectorCommerce===true?{productKey}:{}),offerId:offer.id,policyVersion:offer.policyVersion,termsVersion:offer.termsVersion,requestId:id,termsAccepted:true};state='intent_unconfirmed';
+   pending={action:'intent',...(sectorCommerce===true?{productKey,grossCents:offer.grossCents,durationDays:offer.durationDays,approvalSha256}:{}),offerId:offer.id,policyVersion:offer.policyVersion,termsVersion:offer.termsVersion,requestId:id,termsAccepted:true};state='intent_unconfirmed';
    return submit();
   },
   async retry(){if(!sync())throw fault('LOGIN_REQUIRED');if(busy)throw fault('BUSY');return submit();},

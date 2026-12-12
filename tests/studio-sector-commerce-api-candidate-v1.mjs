@@ -12,9 +12,11 @@ assert.equal((await invoke(h,{action:'catalog',productKey:key})).body.offer,null
 assert.equal((await invoke(h,{action:'request',orderId:order})).body.state,'disabled');
 assert.equal((await invoke(h,{action:'request',orderId:order,price:1})).status,400);
 assert.equal(reads,1);assert.equal(issues,0);
-const intent={action:'intent',productKey:key,offerId:order,policyVersion:'p1',termsVersion:'t1',requestId:order,termsAccepted:true};
+const intent={action:'intent',productKey:key,offerId:order,policyVersion:'p1',termsVersion:'t1',requestId:order,termsAccepted:true,grossCents:590,durationDays:30,approvalSha256:'a'.repeat(64)};
 assert.equal((await invoke(h,intent)).status,503);
 ready=true;assert.equal((await invoke(h,{action:'catalog',productKey:key})).body.intentAvailable,true);
+assert.equal((await invoke(h,{...intent,approvalSha256:'bad'})).status,400);
+const {approvalSha256,...legacyIntent}=intent;assert.equal((await invoke(h,legacyIntent)).status,400);
 assert.equal((await invoke(h,intent)).body.orderId,order);assert.equal(issues,1);
 const foreign=createStudioSectorCommerceHandler({...options,loadOrder:async()=>({id:order,ownerId:order,productKey:key})});
 assert.equal((await invoke(foreign,{action:'request',orderId:order})).body.state,'review');

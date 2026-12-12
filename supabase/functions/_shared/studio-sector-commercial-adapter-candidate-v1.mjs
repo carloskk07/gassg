@@ -23,11 +23,12 @@ export function createStudioSectorCommercialAdapter({readEnabled=false,intentEna
  }
  async function createIntent(owner,body){
   if(readEnabled!==true||intentEnabled!==true)throw fault('SECTOR_INTENT_DISABLED');
-  if(!uuid(owner)||!exact(body,['productKey','offerId','policyVersion','termsVersion','requestId','termsAccepted'])||!studioSectorDeliverySpec(body.productKey)||!uuid(body.offerId)||!uuid(body.requestId)||!version(body.policyVersion)||!version(body.termsVersion)||body.termsAccepted!==true)throw fault('SECTOR_INVALID_INTENT');
+  if(!uuid(owner)||!exact(body,['productKey','offerId','policyVersion','termsVersion','requestId','termsAccepted','grossCents','durationDays','approvalSha256'])||!studioSectorDeliverySpec(body.productKey)||studioSectorDeliverySpec(body.productKey).kind==='campaign'||!Number.isSafeInteger(body.grossCents)||body.grossCents<1||body.grossCents>1e9||!Number.isSafeInteger(body.durationDays)||body.durationDays<1||body.durationDays>366||typeof body.approvalSha256!=='string'||!/^[a-f0-9]{64}$/.test(body.approvalSha256)||!uuid(body.offerId)||!uuid(body.requestId)||!version(body.policyVersion)||!version(body.termsVersion)||body.termsAccepted!==true)throw fault('SECTOR_INVALID_INTENT');
   const offer=await loadApprovedOffer(body.productKey);
-  if(!offer||offer.id!==body.offerId||offer.policyVersion!==body.policyVersion||offer.termsVersion!==body.termsVersion)throw fault('SECTOR_OFFER_CHANGED');
-  const response=await rpc('studio_sector_intent_candidate_v1',{p_owner:owner,p_key:body.requestId,p_offer:offer.id,p_product:offer.productKey,p_policy:offer.policyVersion,p_terms:offer.termsVersion});
-  if(response?.error?.code==='P0001'&&['SECTOR_ORDER_EXISTS','SECTOR_REPLAY_CONFLICT','SECTOR_OFFER_UNAVAILABLE'].includes(response.error.message))throw fault(response.error.message);
+  if(!offer||offer.id!==body.offerId||offer.policyVersion!==body.policyVersion||offer.termsVersion!==body.termsVersion||offer.grossCents!==body.grossCents||offer.durationDays!==body.durationDays)throw fault('SECTOR_OFFER_CHANGED');
+  const response=await rpc('studio_sector_intent_with_terms_candidate_v1',{p_owner:owner,p_key:body.requestId,p_offer:offer.id,p_product:offer.productKey,p_policy:offer.policyVersion,p_terms:offer.termsVersion,p_gross:body.grossCents,p_days:body.durationDays,p_sha:body.approvalSha256});
+  if(response?.error?.code==='P0001'&&response.error.message==='SECTOR_OFFER_UNAVAILABLE')throw fault('SECTOR_OFFER_CHANGED');
+  if(response?.error?.code==='P0001'&&['SECTOR_ORDER_EXISTS','SECTOR_REPLAY_CONFLICT'].includes(response.error.message))throw fault(response.error.message);
   if(!response||response.error||!uuid(response.data))throw fault('SECTOR_INTENT_UNAVAILABLE');
   return Object.freeze({orderId:response.data});
  }

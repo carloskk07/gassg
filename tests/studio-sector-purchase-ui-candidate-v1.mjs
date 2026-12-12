@@ -11,7 +11,8 @@ for(const spec of STUDIO_SECTOR_DELIVERY_SPECS.filter(x=>x.kind!=='campaign')){
  await c.load();assert.deepEqual(calls[0],{action:'catalog',productKey:key});
  await assert.rejects(c.begin({displayedOffer:offer,termsAccepted:false}),{code:'CONFIRM_REQUIRED'});
  await assert.rejects(c.begin({displayedOffer:{...offer,grossCents:1},termsAccepted:true}),{code:'OFFER_CHANGED'});
- await c.begin({displayedOffer:offer,termsAccepted:true});assert.equal(c.getState().orderId,id);assert.equal(calls[1].productKey,key);
+ await assert.rejects(c.begin({displayedOffer:offer,termsAccepted:true}),{code:'CONFIRM_REQUIRED'});
+ await c.begin({displayedOffer:offer,termsAccepted:true,approvalSha256:'a'.repeat(64)});assert.equal(c.getState().orderId,id);assert.deepEqual(calls[1],{action:'intent',productKey:key,grossCents:290,durationDays:30,approvalSha256:'a'.repeat(64),offerId:id,policyVersion:'p1',termsVersion:'t1',requestId:request,termsAccepted:true});
  a={...a,sessionKey:a.sessionKey+'x'};assert.equal(c.getState().orderId,null);c.dispose();
  const p=createPremiumCheckoutClient({enabled:true,currentAccount:()=>a,orderId:id,sectorCommerce:true,expectedGrossCents:290,invoke:async()=>({source:'studio_sector_commerce_v1',state:'payable',pix:{copyPaste:'000201'+ 'A'.repeat(30)+'6304FFFF',grossCents:1,expiresAt:new Date(Date.now()+60000).toISOString()}})});
  await assert.rejects(p.recover(),{code:'UNAVAILABLE'});assert.equal(p.getState().pix,null);p.dispose();

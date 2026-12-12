@@ -12,11 +12,11 @@ export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,inv
  const stepItems=['Escolha e condições','Pagamento Pix','Liberação do benefício'].map(text=>{const li=el('li',text);steps.append(li);return li;});
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');notice.setAttribute('role','status');consent.type='checkbox';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.addEventListener('click',fn);return b;};
- let c,disposed=false,shown=null,termsReady=false,renderKey='',termsEpoch=0;
+ let c,disposed=false,shown=null,termsReady=false,termsDigest=null,renderKey='',termsEpoch=0;
  const scope=()=>{const a=currentAccount?.();return !disposed&&a?.verified===true&&typeof a.sessionKey==='string'&&a.sessionKey.length>0?JSON.stringify([a.id,a.sessionKey]):'';};
  async function task(fn){const before=scope();try{notice.textContent='';await fn();}catch(e){if(!disposed&&before&&scope()===before&&e?.code!=='ACCOUNT_CHANGED')notice.textContent=e?.code==='ORDER_EXISTS'?'Nenhum novo pedido foi criado.':'Não foi possível confirmar a solicitação. Confira as condições ou tente recuperar o mesmo pedido.';}}
  const load=button('Consultar oferta',()=>task(()=>c.load()));
- const start=button('Registrar pedido',()=>task(async()=>{if(!shown||!termsReady||!consent.checked)return;await c.begin({displayedOffer:shown,termsAccepted:true});}));
+ const start=button('Registrar pedido',()=>task(async()=>{if(!shown||!termsReady||!consent.checked)return;await c.begin({displayedOffer:shown,termsAccepted:true,approvalSha256:termsDigest});}));
  const retry=button('Recuperar mesmo pedido',()=>task(()=>c.retry()));
  const open=button('Consultar pagamento',()=>task(async()=>{const before=scope(),s=c.getState();if(before&&s.orderId&&s.state==='intent_created')await onOrder(s.orderId,{grossCents:s.offer?.grossCents,sessionGuard:()=>!disposed&&scope()===before&&c.getState().orderId===s.orderId});}));
  consent.addEventListener('change',()=>render(c.getState()));
@@ -24,15 +24,21 @@ export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,inv
   if(disposed)return;
   const key=JSON.stringify([scope(),s.offer]);
   if(key!==renderKey){
-   renderKey=key;termsEpoch++;shown=s.offer?{...s.offer}:null;termsReady=false;consent.checked=false;terms.textContent='';
+   renderKey=key;termsEpoch++;shown=s.offer?{...s.offer}:null;termsReady=false;termsDigest=null;consent.checked=false;terms.textContent='';
    if(shown){
     const lease=termsEpoch,before=scope(),expected=shown.termsVersion,displayed=Object.freeze({...shown});
     terms.textContent='Consultando condições…';
-    Promise.resolve().then(()=>resolveTerms?.(expected,displayed)).then(result=>{
+    Promise.resolve().then(()=>resolveTerms?.(expected,displayed)).then(async result=>{
      if(disposed||lease!==termsEpoch||scope()!==before)return;
      if(!result||result.version!==expected||typeof result.text!=='string'||!result.text.trim()||result.text.length>40000)throw Error('TERMS_UNAVAILABLE');
-     terms.textContent=result.text;termsReady=true;render(c.getState());
-    }).catch(()=>{if(!disposed&&lease===termsEpoch&&scope()===before){terms.textContent='Condições indisponíveis. Nenhum pedido pode ser registrado.';termsReady=false;render(c.getState());}});
+     let digest=null;
+     if(sectorCommerce===true){
+      if(!globalThis.crypto?.subtle)throw Error('TERMS_UNAVAILABLE');
+      digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(result.text))),b=>b.toString(16).padStart(2,'0')).join('');
+     }
+     if(disposed||lease!==termsEpoch||scope()!==before)return;
+     termsDigest=digest;terms.textContent=result.text;termsReady=true;render(c.getState());
+    }).catch(()=>{if(!disposed&&lease===termsEpoch&&scope()===before){terms.textContent='Condições indisponíveis. Nenhum pedido pode ser registrado.';termsReady=false;termsDigest=null;render(c.getState());}});
    }
   }
   const messages={idle:'Consulte a disponibilidade do Studio Premium.',loading:'Consultando oferta…',empty:'Não há oferta aprovada disponível.',offer:'Confira o valor, a duração e as condições.',unavailable:'Não foi possível consultar a oferta.',offer_changed:'A oferta mudou. Consulte as condições novamente.',order_exists:'Já existe um pedido deste produto. Consulte o histórico da sua conta antes de uma nova compra.',intent_unconfirmed:'Pedido sem confirmação. Recupere a mesma solicitação.',intent_created:'Pedido registrado. Isso não confirma pagamento nem liberação do benefício.'};
