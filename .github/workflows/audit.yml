@@ -1215,6 +1215,8 @@ jobs:
         run: node tests/studio-sector-history-candidate-v1.mjs
       - name: Studio history recovery — exact order and read-only action scope
         run: node tests/studio-sector-history-recovery-candidate-v1.mjs
+      - name: Studio sector portal preview — customer-only read boundary
+        run: node tests/studio-sector-portal-composition-candidate-v1.mjs
       - name: Studio sector terms — exact offer, digest and closed default
         run: node tests/studio-sector-terms-resolver-candidate-v1.mjs
       - name: Studio sector commercial adapter — 150 exact canonical RPC contracts

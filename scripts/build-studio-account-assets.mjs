@@ -25,7 +25,14 @@ export function studioProPreviewEnabled(env=process.env){
  if(flag==='1')return true;
  throw Error('TAMAO_STUDIO_PRO_PREVIEW must be 0 or 1');
 }
-export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false}={}){
+export function studioSectorPreviewEnabled(env=process.env){
+ const flag=env.TAMAO_STUDIO_SECTOR_PREVIEW;
+ if(flag===undefined||flag==='0')return false;
+ if(flag==='1'&&studioProPreviewEnabled(env))return true;
+ throw Error('Studio sector preview requires TAMAO_STUDIO_PRO_PREVIEW=1 and explicit sector opt-in');
+}
+export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false,sectorPreviewEnabled=false}={}){
+ if(sectorPreviewEnabled===true&&proPreviewEnabled!==true)throw Error('Studio sector preview requires Pro assets');
  const dir=path.join(target,'js');
  for(const name of ['studio-document-v1','studio-account-controller-v1','studio-account-workspace-v1']){
   const src=new URL('./'+name+'.mjs',import.meta.url);
@@ -58,6 +65,15 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false,extraE
    fs.writeFileSync(path.join(proDir,name),source.replaceAll('../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs','./studio-sector-delivery-registry-candidate-v1.mjs'),'utf8');
   }
   fs.copyFileSync(new URL('../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs',import.meta.url),path.join(proDir,'studio-sector-delivery-registry-candidate-v1.mjs'));
+  if(sectorPreviewEnabled===true){
+   for(const name of ['studio-premium-history-ui-v1.mjs','studio-sector-history-recovery-candidate-v1.mjs','studio-sector-portal-composition-candidate-v1.mjs']){
+    const source=fs.readFileSync(new URL('./'+name,import.meta.url),'utf8');
+    fs.writeFileSync(path.join(proDir,name),source.replaceAll('../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs','./studio-sector-delivery-registry-candidate-v1.mjs'),'utf8');
+   }
+   const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const sectorPreviewEnabled=false;';
+   if(source.split(anchor).length!==2)throw Error('Studio sector preview gate changed');
+   fs.writeFileSync(portal,source.replace(anchor,'const sectorPreviewEnabled=true;'),'utf8');
+  }
   const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const proPreviewEnabled=false;';
   if(source.split(anchor).length!==2)throw Error('Studio Pro preview gate changed');
   fs.writeFileSync(portal,source.replace(anchor,'const proPreviewEnabled=true;'),'utf8');
