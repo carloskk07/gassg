@@ -43,7 +43,7 @@ export function createStudioSectorCommerceHandler({enabled=false,authenticate,qu
     return reply({source:'studio_sector_commerce_v1',productKey:b.productKey,offer,intentAvailable:offer!==null});
    }
    if(b?.action==='intent'){
-    if(!exact(b,['action','productKey','offerId','policyVersion','termsVersion','requestId','termsAccepted'])||!supported(b.productKey))return reply({error:'INVALID_REQUEST'},400);
+    if(!exact(b,['action','productKey','offerId','policyVersion','termsVersion','requestId','termsAccepted','grossCents','durationDays','approvalSha256'])||!supported(b.productKey)||!Number.isSafeInteger(b.grossCents)||b.grossCents<1||b.grossCents>1e9||!Number.isSafeInteger(b.durationDays)||b.durationDays<1||b.durationDays>366||typeof b.approvalSha256!=='string'||!/^[a-f0-9]{64}$/.test(b.approvalSha256))return reply({error:'INVALID_REQUEST'},400);
     if(await ready(b.productKey)!==true)return reply({error:'UNAVAILABLE'},503);
     const {action,...body}=b,result=await catalog.createIntent(u.id,body);
     if(!uuid(result?.orderId))throw Error('INVALID_ORDER');
