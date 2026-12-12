@@ -42,5 +42,5 @@ export function mountStudioSectorPurchase(root,{enabled=false,issuanceEnabled=fa
  const suite=spec.kind==='suite',title=(suite?'Suíte profissional — ':'Planejador — ')+profile.title;
  try{catalog=mountStudioPremiumCatalog(a,{enabled:true,currentAccount:account,invoke,requestId,resolveTerms,onOrder,sectorCommerce:true,productKey,productTitle:title,productDescription:suite?'Quatro pacotes independentes de divulgação, cliente, controle interno e planejamento, além do guia.':'Planejamento especializado, relatório HTML, planilha CSV e manifesto de integridade.'});}
  catch(e){dispose();throw e;}
- return Object.freeze({mounted:true,refresh(){if(!current()){dispose();return;}catalog.refresh();checkout?.refresh();delivery?.refresh();},hasUnsaved:()=>current()&&catalog.hasUnsaved(),dispose});
+ return Object.freeze({mounted:true,refresh(){if(!current()){dispose();return;}catalog.refresh();checkout?.refresh();delivery?.refresh();},hasUnsaved:()=>current()&&(catalog.hasUnsaved()||activeOrder!==null),dispose});
 }
