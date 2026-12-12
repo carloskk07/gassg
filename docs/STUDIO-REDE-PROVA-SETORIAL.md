@@ -1,0 +1,3 @@
+# Studio — prova da Rede em produto setorial
+
+Extensão do teste SQL em rollback: atribuição congelada no pedido, políticas sintéticas de 10% do líquido realizado e 2% de comissão (não são aprovação comercial), fechamento da janela diária, elegibilidade de dois membros, exclusão de comprador, administrador e não confirmado, conservação de microcentavos, idempotência e estorno revertendo os benefícios. O saque continua proibido. Não altera código financeiro de produção, políticas, ofertas, contas ou valores reais. Antes de ativação, revisar políticas reais, evidência do recebedor, reconciliação e E2E. A porcentagem de comissão usada nesta prova é somente fixture.

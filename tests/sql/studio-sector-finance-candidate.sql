@@ -17,13 +17,17 @@ end $roles$;
 \ir ../../scripts/studio-sector-finance-candidate.sql
 \ir ../../scripts/studio-sector-finance-visibility-candidate.sql
 do $proof$
-declare release_at timestamptz; report_ref text:='mp-release:tamao-fixture.csv:1234567890'; payload jsonb; manifest text; sha text; a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); finance_admin uuid:=gen_random_uuid(); f uuid:=gen_random_uuid(); k uuid:=gen_random_uuid(); o uuid; ref text; product text:='studio_suite_restaurante';
+declare release_at timestamptz; report_ref text:='mp-release:tamao-fixture.csv:1234567890'; payload jsonb; manifest text; sha text; a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); finance_admin uuid:=gen_random_uuid(); inviter uuid:=gen_random_uuid(); member uuid:=gen_random_uuid(); v_close timestamptz; f uuid:=gen_random_uuid(); k uuid:=gen_random_uuid(); o uuid; ref text; product text:='studio_suite_restaurante';
 begin
  if has_function_privilege('authenticated','public.studio_sector_intent_candidate_v1(uuid,uuid,uuid,text,text,text)','EXECUTE') or has_table_privilege('service_role','public.studio_sector_offer_approval_candidate_v1','INSERT,UPDATE,DELETE') or has_table_privilege('service_role','public.studio_premium_orders_candidate_v1','INSERT') then raise exception 'SECTOR_ACL';end if;
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  values(a,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',a||'@example.org',now(),false,now(),now()),(b,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',b||'@example.org',null,false,now(),now());
  insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
  values(finance_admin,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',finance_admin||'@example.org',now(),false,now(),now());
+ insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
+ select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now() from unnest(array[inviter,member]) uid;
+ insert into public.network_module_invite_bindings_v1_1041(referred_user_id,inviter_user_id,inviter_kind,referral_code,bound_at)
+ values(a,inviter,'customer','FIXTURE123',clock_timestamp()-interval '40 days');
  insert into public.platform_admins(user_id,admin_role,active) values(finance_admin,'finance',true);
  if public.studio_premium_reconcile_page_candidate_v1('net',null,2)->>'enabled' is distinct from 'false' then raise exception 'SECTOR_VISIBILITY_CLOSED';end if;
  insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days) values(f,product,'p1','t1',990,30);
@@ -113,8 +117,32 @@ begin
  delete from public.platform_admins where user_id=a;
  execute 'set local role service_role';
  if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'disabled' or public.studio_premium_direct_allocate_candidate_v1(o)->>'state' is distinct from 'disabled' then raise exception 'SECTOR_FINANCE_POLICY';end if;
+ -- Explicit synthetic policy only, inside rollback; does not approve live rates.
+ execute 'reset role';
+ update public.studio_premium_controls_candidate_v1 set pool_enabled=true,pool_effective_after=clock_timestamp()-interval '40 days',pool_terms_approved_at=clock_timestamp()-interval '40 days',pool_terms_reference='sector-fixture-pool';
+ update public.studio_premium_direct_policy_candidate_v1 set enabled=true,inviter_bps=200,terms_reference='sector-fixture-direct',terms_approved_at=clock_timestamp()-interval '40 days',effective_after=clock_timestamp()-interval '40 days';
+ execute 'set local role service_role';
+ if public.studio_premium_network_source_candidate_v1(o)->>'inviterId' is distinct from inviter::text then raise exception 'SECTOR_NETWORK_ATTRIBUTION';end if;
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'awaiting_close' then raise exception 'SECTOR_NETWORK_WINDOW';end if;
+ execute 'reset role';
+ update public.studio_premium_realization_candidate_v1 set realized_at=service_completed_at where order_id=o;
+ v_close:=(public.studio_premium_network_source_candidate_v1(o)->>'closedAt')::timestamptz;
+ insert into public.network_member_visits_v1_1030(user_id,visit_hour,last_visit_at,portal)
+ select uid,date_trunc('hour',v_close-interval '2 hours'),v_close-interval '2 hours','customer' from unnest(array[a,inviter,member,finance_admin,b]) uid;
+ execute 'set local role service_role';
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'pending' or public.studio_premium_direct_allocate_candidate_v1(o)->>'state' is distinct from 'pending' then raise exception 'SECTOR_NETWORK_ALLOCATION';end if;
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'replayed' or public.studio_premium_direct_allocate_candidate_v1(o)->>'state' is distinct from 'replayed' then raise exception 'SECTOR_NETWORK_REPLAY';end if;
+ if public.network_source_redeemable_v1_1155('studio_premium') then raise exception 'SECTOR_NETWORK_REDEMPTION';end if;
+ execute 'reset role';
+ if (select count(*) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>2 or (select sum(equal_microcents) from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o)<>97000000 or exists(select 1 from public.network_fee_package_awards_v1_1030 where kind='studio_premium' and source_id=o and (user_id not in(inviter,member) or equal_microcents<>48500000 or inviter_microcents<>0)) then raise exception 'SECTOR_NETWORK_CONSERVATION';end if;
+ if not exists(select 1 from public.studio_premium_direct_awards_candidate_v1 where order_id=o and inviter_id=inviter and realized_net_cents=970 and bonus_cents=19 and state='pending') then raise exception 'SECTOR_NETWORK_DIRECT';end if;
+ execute 'set local role service_role';
  perform public.studio_premium_record_receipt_candidate_v1(o,a,ref,'123456789','1234567890',repeat('d',64),'BRL',990,'refunded',990,false,null);
  if public.studio_premium_realization_status_candidate_v1(o,a)<>'blocked' or public.studio_premium_network_source_candidate_v1(o) is not null then raise exception 'SECTOR_FINANCE_REFUND';end if;
+ if public.studio_premium_pool_allocate_candidate_v1(o)->>'state' is distinct from 'reversed' or public.studio_premium_direct_allocate_candidate_v1(o)->>'state' is distinct from 'reversed' then raise exception 'SECTOR_NETWORK_REVERSAL';end if;
+ execute 'reset role';
+ if not exists(select 1 from public.network_fee_package_sources_v1_1030 where kind='studio_premium' and source_id=o and state='reversed' and matured_at is null) or not exists(select 1 from public.studio_premium_direct_awards_candidate_v1 where order_id=o and state='reversed' and reversed_at is not null) then raise exception 'SECTOR_NETWORK_REVERSAL_PERSISTED';end if;
+ execute 'set local role service_role';
  if public.studio_premium_admin_summary_candidate_v1(finance_admin,90)#>>'{orders,blockedRealizedNetCents}' is distinct from '970' or public.studio_premium_admin_summary_candidate_v1(finance_admin,90)#>>'{orders,currentlyRealizedNetCents}' is distinct from '0' then raise exception 'SECTOR_VISIBILITY_ADMIN_REFUND';end if;
  if public.studio_sector_package_recoverable_commit_candidate_v1(o,a,product,sha,5,payload)<>'blocked' or public.studio_sector_package_recover_candidate_v1(o,a,product) is not null then raise exception 'RECOVERY_REFUND';end if;
  execute 'reset role';
