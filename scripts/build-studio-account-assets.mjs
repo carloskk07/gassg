@@ -52,12 +52,7 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false,extraE
  if(proPreviewEnabled===true){
   const proDir=path.join(dir,'studio-pro');fs.mkdirSync(path.join(proDir,'studio-collection'),{recursive:true});
   const names=['studio-pro-workbench-candidate-v1.mjs','studio-business-kit-workspace-candidate-v1.mjs','studio-business-kit-candidate-v1.mjs','studio-premium-suites-candidate-v1.mjs','studio-specialized-kits-candidate-v1.mjs','studio-specialized-kits-workspace-candidate-v1.mjs','studio-suite-discovery-candidate-v1.mjs','studio-suite-portable-project-candidate-v1.mjs','studio-brand-kit-candidate-v1.mjs','studio-portable-brand-candidate-v1.mjs','studio-branded-quote-candidate-v1.mjs','studio-sale-scenarios-candidate-v1.mjs','studio-discount-batch-candidate-v1.mjs','studio-local-integrity-candidate-v1.mjs','studio-campaign-factory-candidate-v1.mjs','studio-campaign-factory-workspace-candidate-v1.mjs','studio-campaign-png-browser-candidate-v1.mjs','studio-editorial-production-candidate-v1.mjs','studio-editorial-workspace-candidate-v1.mjs','studio-business-kit-workspace-candidate.css','studio-collection/zip.js'];
-  const commercialNames=['studio-sector-purchase-snapshot-candidate-v1.mjs','studio-sector-server-delivery-candidate-v1.mjs','studio-sector-purchase-journey-candidate-v1.mjs','studio-sector-delivery-ui-candidate-v1.mjs','studio-sector-package-decode-v1.mjs','studio-premium-catalog-ui-v1.mjs','studio-premium-catalog-client-v1.mjs','studio-premium-checkout-ui-candidate.mjs','studio-premium-checkout-client-candidate.mjs'];
-  for(const name of [...names,...commercialNames]){
-   const source=fs.readFileSync(new URL('./'+name,import.meta.url),'utf8');
-   fs.writeFileSync(path.join(proDir,name),source.replaceAll('../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs','./studio-sector-delivery-registry-candidate-v1.mjs'),'utf8');
-  }
-  fs.copyFileSync(new URL('../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs',import.meta.url),path.join(proDir,'studio-sector-delivery-registry-candidate-v1.mjs'));
+  for(const name of names)fs.copyFileSync(new URL('./'+name,import.meta.url),path.join(proDir,name));
   const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const proPreviewEnabled=false;';
   if(source.split(anchor).length!==2)throw Error('Studio Pro preview gate changed');
   fs.writeFileSync(portal,source.replace(anchor,'const proPreviewEnabled=true;'),'utf8');
