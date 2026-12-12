@@ -1,4 +1,5 @@
 // Private candidate history. Read-only; no local storage, payment or grants.
+import {studioSectorDeliverySpec} from '../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const instant=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(x)&&Number.isFinite(Date.parse(x));
 const exact=(x,keys)=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
@@ -6,18 +7,18 @@ const states={awaiting_payment:'Aguardando pagamento',payment_confirmed:'Pagamen
 const cursorValid=x=>exact(x,['createdAt','id'])&&instant(x.createdAt)&&uuid(x.id);
 const key=x=>x.createdAt.replace(/(?:\.(\d+))?Z$/,(_,f)=>'.'+(f||'').padEnd(6,'0')+'Z')+'|'+x.id;
 const fail=code=>Object.assign(Error(code),{code});
-function page(r,cursor){
- if(!exact(r,['source','orders','nextCursor'])||r.source!=='studio_premium_catalog_candidate_v1'||!Array.isArray(r.orders)||r.orders.length>10)throw fail('UNAVAILABLE');
+function page(r,cursor,sectorCommerce){
+ if(!exact(r,['source','orders','nextCursor'])||r.source!==(sectorCommerce===true?'studio_sector_commerce_v1':'studio_premium_catalog_candidate_v1')||!Array.isArray(r.orders)||r.orders.length>10)throw fail('UNAVAILABLE');
  let previous=cursor?key(cursor):null;const seen=new Set();
  const orders=r.orders.map(o=>{
-  if(!exact(o,['id','createdAt','productKey','grossCents','durationDays','currency','state'])||!uuid(o.id)||!instant(o.createdAt)||o.productKey!=='studio_extra_projects'||!Number.isSafeInteger(o.grossCents)||o.grossCents<1||o.grossCents>1_000_000_000||!Number.isSafeInteger(o.durationDays)||o.durationDays<1||o.durationDays>366||o.currency!=='BRL'||!Object.hasOwn(states,o.state)||seen.has(o.id))throw fail('UNAVAILABLE');
+  if(!exact(o,['id','createdAt','productKey','grossCents','durationDays','currency','state'])||!uuid(o.id)||!instant(o.createdAt)||(sectorCommerce===true?!studioSectorDeliverySpec(o.productKey)||studioSectorDeliverySpec(o.productKey).kind==='campaign':o.productKey!=='studio_extra_projects')||!Number.isSafeInteger(o.grossCents)||o.grossCents<1||o.grossCents>1_000_000_000||!Number.isSafeInteger(o.durationDays)||o.durationDays<1||o.durationDays>366||o.currency!=='BRL'||!Object.hasOwn(states,o.state)||seen.has(o.id))throw fail('UNAVAILABLE');
   const k=key(o);if(previous!==null&&k>=previous)throw fail('UNAVAILABLE');previous=k;seen.add(o.id);return {...o};
  });
  const last=orders.at(-1),next=r.nextCursor;
  if(next!==null&&(!cursorValid(next)||orders.length!==10||next.id!==last.id||next.createdAt!==last.createdAt))throw fail('UNAVAILABLE');
  return {orders,nextCursor:next?{...next}:null};
 }
-export function mountStudioPremiumHistory(root,{enabled=false,currentAccount,invoke,onOrder=()=>{}}={}){
+export function mountStudioPremiumHistory(root,{enabled=false,currentAccount,invoke,onOrder=()=>{},sectorCommerce=false}={}){
  const inactive=Object.freeze({refresh(){},dispose(){}});
  if(enabled!==true||!root?.isConnected)return inactive;
  let disposed=false,scope='',epoch=0,busy=false,orders=[],cursor=null,nextCursor=null,state='idle',pageNumber=1;
@@ -39,7 +40,7 @@ export function mountStudioPremiumHistory(root,{enabled=false,currentAccount,inv
    if(!current())throw fail('ACCOUNT_CHANGED');
    const data=await invoke({action:'history',cursor:at?{...at}:null},a.id,{sessionGuard:current});
    if(!current())throw fail('ACCOUNT_CHANGED');
-   const validated=page(data,at);orders=validated.orders;cursor=at;nextCursor=validated.nextCursor;pageNumber=n;state='ready';
+   const validated=page(data,at,sectorCommerce);orders=validated.orders;cursor=at;nextCursor=validated.nextCursor;pageNumber=n;state='ready';
   }catch(e){if(current()){orders=[];nextCursor=null;state='unavailable';}else sync();}
   finally{if(current()){busy=false;render();}else if(!disposed)render();}
  }
@@ -49,12 +50,12 @@ export function mountStudioPremiumHistory(root,{enabled=false,currentAccount,inv
   refreshButton.disabled=!a||busy;more.hidden=!nextCursor;more.disabled=!a||busy;
   rows.replaceChildren();
   for(const o of orders){
-   const card=el('article'),title=el('h3','Projetos adicionais'),meta=el('p',new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(o.grossCents/100)+' • '+o.durationDays+' dias');
+   const card=el('article'),title=el('h3',sectorCommerce===true?(studioSectorDeliverySpec(o.productKey).kind==='suite'?'Suíte profissional — ':'Planejador — ')+studioSectorDeliverySpec(o.productKey).sector.replaceAll('-',' '):'Projetos adicionais'),meta=el('p',new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(o.grossCents/100)+' • '+o.durationDays+' dias');
    const label=el('p',states[o.state]),date=el('p',new Date(o.createdAt).toLocaleString('pt-BR'));
    const open=button('Consultar pedido',async()=>{
     const initial=account(),lease=epoch,guard=()=>!disposed&&!!initial&&account()?.scope===initial.scope&&epoch===lease&&orders.some(r=>r.id===o.id);
     if(!guard()||busy)return;
-    try{notice.textContent='';await onOrder(o.id,{sessionGuard:guard});}catch(e){if(guard())notice.textContent='Não foi possível abrir este pedido.';}
+    try{notice.textContent='';await onOrder(o.id,{sessionGuard:guard,...(sectorCommerce===true?{productKey:o.productKey,grossCents:o.grossCents,state:o.state}:{})});}catch(e){if(guard())notice.textContent='Não foi possível abrir este pedido.';}
    });
    Object.assign(card.style,{border:'1px solid var(--border, #d7dedc)',borderRadius:'14px',padding:'12px',margin:'12px 0',overflowWrap:'anywhere'});
    card.append(title,label,meta,date,open);rows.append(card);

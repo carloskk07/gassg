@@ -1211,6 +1211,10 @@ jobs:
         run: node tests/studio-sector-delivery-ui-candidate-v1.mjs
       - name: Studio editor purchase preflight — exact immutable input and package bounds
         run: node tests/studio-sector-purchase-snapshot-candidate-v1.mjs
+      - name: Studio sector history — bounded cursor and exact private projection
+        run: node tests/studio-sector-history-candidate-v1.mjs
+      - name: Studio history recovery — exact order and read-only action scope
+        run: node tests/studio-sector-history-recovery-candidate-v1.mjs
       - name: Studio sector commercial adapter — 150 exact canonical RPC contracts
         run: node tests/studio-sector-commercial-adapter-candidate-v1.mjs
       - name: Studio micro reservation model — idempotency and balance (synthetic)
