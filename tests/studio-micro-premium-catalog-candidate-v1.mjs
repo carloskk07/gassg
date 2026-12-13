@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import {STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
 import {MICRO_PREMIUM_CANDIDATES,microPremiumCandidateFor} from '../scripts/studio-micro-premium-catalog-candidate-v1.mjs';
 const expected=STUDIO_TOOL_SLUGS.filter(s=>s!=='ferramentas').map(s=>s.replace(/^ferramentas\//,''));
-assert.equal(expected.length,100);
-assert.equal(new Set(expected).size,100);
+assert.equal(expected.length,118);
+assert.equal(new Set(expected).size,118);
 assert.equal(MICRO_PREMIUM_CANDIDATES.length,expected.length);
 assert.deepEqual(MICRO_PREMIUM_CANDIDATES.map(x=>x.slug).sort(),expected.slice().sort());
-assert.equal(new Set(MICRO_PREMIUM_CANDIDATES.map(x=>x.key)).size,100);
+assert.equal(new Set(MICRO_PREMIUM_CANDIDATES.map(x=>x.key)).size,118);
 assert.ok(Object.isFrozen(MICRO_PREMIUM_CANDIDATES));
 for(const item of MICRO_PREMIUM_CANDIDATES){
  assert.ok(Object.isFrozen(item));
@@ -21,4 +21,4 @@ for(const item of MICRO_PREMIUM_CANDIDATES){
 }
 for(const invalid of [null,undefined,'','ferramentas','../gerar-qr-code','__proto__','constructor',{},1])assert.equal(microPremiumCandidateFor(invalid),null);
 assert.throws(()=>{MICRO_PREMIUM_CANDIDATES[0].status='active';},TypeError);
-console.log('STUDIO_MICRO_PREMIUM_CANDIDATES_OK: 100/100; no live commercial offer');
+console.log('STUDIO_MICRO_PREMIUM_CANDIDATES_OK: 118/118; no live commercial offer');

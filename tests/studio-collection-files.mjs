@@ -66,5 +66,35 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  }
  await navigate(url('controlar-estoque'));await evaluate("(()=>{const f=document.querySelector('form');f.elements.subject.value='Peça';f.elements.category.value='Saída';f.elements.quantity.value=2;})()");await submit();
  await poll(()=>evaluate("document.querySelector('#sc-status').dataset.error==='true'"),'estoque insuficiente');assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true);
+ // Reopen downloads to verify encoding, escaped text, line folding and local dates.
+ for(const [slug,ext,values] of [
+  ['criar-contato-vcf','vcf',{name:'Ana; Silva',phone:'+55 (55) 99999-9999',company:'São Gabriel, RS'}],
+  ['criar-evento-ics','ics',{name:'Reunião',start:'2026-12-14T09:00',end:'2026-12-14T10:00',alarm:'30',details:'Linha 1\nLinha 2; '+'á'.repeat(80)}]
+ ]){
+  await navigate(url(slug));
+  await evaluate("(()=>{const f=document.querySelector('#sc-controls form');for(const [name,v] of Object.entries("+JSON.stringify(values)+"))f.elements.namedItem(name).value=v;})()");
+  await submit();await ready();
+  const bytes=await getDownload('Baixar '+ext.toUpperCase(),n=>n===slug+'.'+ext);
+  const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  assert.ok(raw.endsWith('\r\n'));
+  for(const line of raw.split('\r\n'))assert.ok(Buffer.byteLength(line)<=75);
+  const body=raw.replaceAll('\r\n ','');
+  if(ext==='vcf'){
+   assert.ok(body.startsWith('BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Ana\\; Silva\r\n'));
+   assert.ok(body.includes('TEL;VALUE=text;TYPE=cell:+5555999999999\r\n'));
+   assert.ok(body.endsWith('ORG:São Gabriel\\, RS\r\nEND:VCARD\r\n'));
+  }else{
+   assert.ok(body.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'));
+   assert.ok(body.includes('DTSTART:20261214T090000\r\nDTEND:20261214T100000\r\n'));
+   assert.ok(body.includes('DESCRIPTION:Linha 1\\nLinha 2\\; '+'á'.repeat(80)+'\r\n'));
+   assert.ok(body.endsWith('TRIGGER:-PT30M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'));
+  }
+ }
+ await navigate(url('extrair-paleta'));
+ await evaluate("(async()=>{const c=document.createElement('canvas');c.width=c.height=12;const ctx=c.getContext('2d');ctx.fillStyle='#004422';ctx.fillRect(0,0,12,12);const d=new DataTransfer();d.items.add(new File([await new Promise(ok=>c.toBlob(ok))],'arte.png',{type:'image/png'}));document.querySelector('input[type=file]').files=d.files;})()");
+ await submit();await ready();
+ assert.equal((await getDownload('Baixar CSS',n=>n==='extrair-paleta.css')).toString(),':root {\n  --cor-1: #004422;\n}\n');
+ assert.match((await getDownload('Baixar TXT',n=>n==='extrair-paleta.txt')).toString(),/#004422 · 100%/);
+ console.log('STUDIO_EVERYDAY_FILES_OK: VCF, ICS, CSS e TXT verificados.');
  console.log('STUDIO_COLLECTION_FILES_OK: PDFs reabertos e ordem conferida; ZIP/PNG e XLSX verificados; HTML, importação de pesquisas e candidaturas por convite verificadas.');
 }

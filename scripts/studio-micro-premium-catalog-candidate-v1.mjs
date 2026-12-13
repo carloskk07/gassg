@@ -801,6 +801,150 @@ export const MICRO_PREMIUM_CANDIDATES = Object.freeze([
     "proposedCents": 190,
     "kind": "asset",
     "status": "candidate"
+  },
+  {
+    "slug": "dividir-conta",
+    "key": "studio_micro_dividir_conta",
+    "benefit": "Rateio por consumo individual com fechamento por pessoa",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
+  },
+  {
+    "slug": "comparar-embalagens",
+    "key": "studio_micro_comparar_embalagens",
+    "benefit": "Tabela comparativa de várias marcas por volume de compra",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
+  },
+  {
+    "slug": "ajustar-receita",
+    "key": "studio_micro_ajustar_receita",
+    "benefit": "Ficha técnica de receita com custos e rendimento por porção",
+    "proposedCents": 290,
+    "kind": "report",
+    "status": "candidate"
+  },
+  {
+    "slug": "regra-de-tres",
+    "key": "studio_micro_regra_de_tres",
+    "benefit": "Caderno de exercícios com resoluções em lote",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
+  },
+  {
+    "slug": "calcular-valor-hora",
+    "key": "studio_micro_calcular_valor_hora",
+    "benefit": "Comparação de cenários de ocupação e remuneração mensal",
+    "proposedCents": 290,
+    "kind": "report",
+    "status": "candidate"
+  },
+  {
+    "slug": "calcular-ponto-equilibrio",
+    "key": "studio_micro_calcular_ponto_equilibrio",
+    "benefit": "Relatório de metas por produto e cenários de volume",
+    "proposedCents": 290,
+    "kind": "report",
+    "status": "candidate"
+  },
+  {
+    "slug": "ratear-desconto",
+    "key": "studio_micro_ratear_desconto",
+    "benefit": "Rateio por pedido com exportação de uma planilha consolidada",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
+  },
+  {
+    "slug": "contar-dias",
+    "key": "studio_micro_contar_dias",
+    "benefit": "Relatório de intervalos de datas com filtros personalizados",
+    "proposedCents": 290,
+    "kind": "report",
+    "status": "candidate"
+  },
+  {
+    "slug": "calcular-prazo",
+    "key": "studio_micro_calcular_prazo",
+    "benefit": "Agenda de prazos em lote com calendários de exceções",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
+  },
+  {
+    "slug": "somar-horas",
+    "key": "studio_micro_somar_horas",
+    "benefit": "Folha mensal de horas por projeto e relatório de intervalos",
+    "proposedCents": 290,
+    "kind": "report",
+    "status": "candidate"
+  },
+  {
+    "slug": "calcular-idade",
+    "key": "studio_micro_calcular_idade",
+    "benefit": "Calendário anual de aniversários para grupos de contatos",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
+  },
+  {
+    "slug": "criar-contato-vcf",
+    "key": "studio_micro_criar_contato_vcf",
+    "benefit": "Lote de contatos vCard com validação das entradas",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
+  },
+  {
+    "slug": "criar-evento-ics",
+    "key": "studio_micro_criar_evento_ics",
+    "benefit": "Convites em lote com recorrência e lembretes adicionais",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
+  },
+  {
+    "slug": "extrair-paleta",
+    "key": "studio_micro_extrair_paleta",
+    "benefit": "Guia visual da marca com paletas alternativas e aplicações",
+    "proposedCents": 290,
+    "kind": "report",
+    "status": "candidate"
+  },
+  {
+    "slug": "verificar-contraste",
+    "key": "studio_micro_verificar_contraste",
+    "benefit": "Relatório de combinações e variações acessíveis da paleta",
+    "proposedCents": 290,
+    "kind": "report",
+    "status": "candidate"
+  },
+  {
+    "slug": "gerar-link-utm",
+    "key": "studio_micro_gerar_link_utm",
+    "benefit": "Lote de URLs rastreáveis por campanha e canal",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
+  },
+  {
+    "slug": "remover-duplicados",
+    "key": "studio_micro_remover_duplicados",
+    "benefit": "Conferência de duplicidades em várias colunas de planilha",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
+  },
+  {
+    "slug": "comparar-listas",
+    "key": "studio_micro_comparar_listas",
+    "benefit": "Conciliação de várias listas por chaves e grupos de dados",
+    "proposedCents": 290,
+    "kind": "batch",
+    "status": "candidate"
   }
 ].map(Object.freeze));
 const lookup = new Map(MICRO_PREMIUM_CANDIDATES.map(item => [item.slug,item]));

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {exerciseEverydayTool} from './studio-everyday-browser.mjs';
 import { COLLECTION } from '../scripts/studio-collection/catalog.mjs';
 
 async function exerciseTool() {
@@ -96,9 +97,10 @@ export async function testCollection({origin,navigate,evaluate,viewport}){
       const expectedService=tool.engine==='presence'?'/#studio':['gerenciar-clientes','emitir-ordem-servico'].includes(tool.slug)?'/agenda/':null;
       const services=await evaluate("Array.from(document.querySelectorAll('[data-studio-service]'),a=>({slug:a.dataset.studioService,href:a.getAttribute('href'),visible:a.getBoundingClientRect().width>0&&a.getBoundingClientRect().height>0}))");
       assert.deepEqual(services,expectedService?[{slug:tool.slug,href:expectedService,visible:true}]:[],tool.slug+' serviços contextuais '+width);
-      await evaluate('('+exerciseTool.toString()+')()');
+      const exercise=tool.id>=101?exerciseEverydayTool:exerciseTool;
+      await evaluate('('+exercise.toString()+')()');
       assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),tool.slug+' estourou a largura '+width);
     }
   }
-  console.log('STUDIO_COLLECTION_BROWSER_OK: 67 fluxos gratuitos em 360 e 1280 px');
+  console.log('STUDIO_COLLECTION_BROWSER_OK: 85 fluxos gratuitos em 360 e 1280 px');
 }

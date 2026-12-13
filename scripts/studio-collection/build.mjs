@@ -8,7 +8,7 @@ import { studioToolIcon } from '../studio-tool-icons.mjs';
 
 const source = path.dirname(fileURLToPath(import.meta.url));
 const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const scripts = ['ui','utility','pdf','image','zip','design','presence','ledger','survey','writing','language','illustration','library','directory','opportunity','share'];
+const scripts = ['ui','utility','pdf','image','zip','design','presence','ledger','survey','writing','language','illustration','library','directory','opportunity','share','everyday-math','everyday-dates','everyday-calendar','everyday-colors','everyday-text','everyday-ui'];
 const startLabels = {image:'Escolha suas imagens',pdf:'Escolha seus PDFs',design:'Personalize sua arte',presence:'Monte a sua página',ledger:'Seus registros',library:'Escolha um material',survey:'Perguntas e respostas',opportunity:'Chamada e proposta',directory:'Acesse o serviço'};
 export function writeCollection(target,{origin,indexing}) {
   const dir=path.join(target,'ferramentas','colecao');
