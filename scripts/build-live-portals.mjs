@@ -9,6 +9,7 @@ import {writeBackupBrandingPages} from './build-backup-branding-pages.mjs';
 import {writePublicLandingPages,PUBLIC_LANDING_SLUGS} from './build-public-landing-pages.mjs';
 import {writeDiscoveryLandingPages,DISCOVERY_LANDING_SLUGS} from './build-discovery-landings.mjs';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from './build-studio-tool-pages.mjs';
+import {writeStudioMoneyAssets} from './build-studio-money-v1.mjs';
 import {studioPrivateEnabled,studioExtraUiEnabled,studioProPreviewEnabled,studioSectorPreviewEnabled,writeStudioAccountAssets} from './build-studio-account-assets.mjs';
 import {stripAdminOnlyCss,publicAdminClassReferences} from './strip-admin-css.mjs';
 
@@ -707,7 +708,8 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       const hook='      if(couponForm)adminCouponCommercialAfterRender(couponForm);';
       if(source.split(hook).length!==2)throw Error('Studio moderation Admin render hook changed');
       const adapter=fs.readFileSync(path.join(ROOT,'scripts','studio-moderation-admin-portal-v1.js'),'utf8');
-      fs.writeFileSync(bootstrap,source.replace(hook,hook+'\n      globalThis.tamaoStudioAdminSync?.(app);')+'\n'+adapter,'utf8');
+      const moneyAdapter=writeStudioMoneyAssets(dir);
+      fs.writeFileSync(bootstrap,source.replace(hook,hook+'\n      globalThis.tamaoStudioAdminSync?.(app);\n      globalThis.tamaoStudioMoneySync?.(app);')+'\n'+adapter+'\n'+moneyAdapter,'utf8');
     }
     fs.writeFileSync(path.join(target,'_headers'),headers(role),'utf8');
     fs.writeFileSync(path.join(target,'_redirects'),

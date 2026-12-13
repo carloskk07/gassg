@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {MONEY_PRODUCTS as catalog} from '../scripts/studio-money-catalog-v1.mjs';
+import {financeReference,estimate,quoteBundle,reportCsv,costsFromFields,validatePlan,toHundredths} from '../scripts/studio-money-v1.mjs';
+import {reviewStudioOfferBatch,exportReviewedStudioBatch} from '../scripts/studio-money-release-v1.mjs';
+import {writeStudioMoneyAssets} from '../scripts/build-studio-money-v1.mjs';
+import {createStudioSectorApprovedCatalog} from '../supabase/functions/_shared/studio-sector-approved-catalog-candidate-v1.mjs';
+import {createStudioSectorCommercialAdapter} from '../supabase/functions/_shared/studio-sector-commercial-adapter-candidate-v1.mjs';
+import {createStudioSectorCommerceHandler} from '../supabase/functions/_shared/studio-sector-commerce-api-candidate-v1.mjs';
+
+assert.equal(catalog.length,218);
+for(const [cents,n] of [[190,20],[290,69],[390,28],[490,1]])assert.equal(catalog.filter(p=>p.kind==='extra'&&p.cents===cents).length,n);
+for(const n of ['-1','1.055','NaN','1e2','',null,0,'1,234','90000000','1,2.3'])assert.throws(()=>toHundredths(n));
+assert.equal(toHundredths('1,90'),190);
+const fields={providerBps:'0,99',fixed:'0,01',taxBps:'3,45',refundBps:'1,50',inviterBps:'2,50',minimum:'0,01',extra:'0,03',planner:'0,06',suite:'0,12'};
+for(const patch of [{inviterBps:'0'},{inviterBps:'5,01'},{fixed:''},{minimum:'0,00'},{taxBps:'101'}])assert.throws(()=>costsFromFields({...fields,...patch}));
+const costs=costsFromFields(fields);
+const model=catalog.find(p=>p.kind==='planner'),prices=estimate(model,costs);
+const general={policy_version:1,active:true,variable_cost_bps:75,minimum_contribution_bps:250,direct_referral_bps:200};
+assert.deepEqual(financeReference(null,{...general,active:false},null),{});
+assert.deepEqual(financeReference({estimate:true,grossCents:10000,feeCents:99,rateBps:99},general,null),{providerBps:99,fixed:0,policy:1,variable:75,minimum:250,inviterBps:200});
+assert.equal(financeReference(null,general,{configured:true,termsApproved:false,inviterBps:300}).inviterBps,200);
+assert.equal(financeReference(null,general,{configured:true,termsApproved:true,inviterBps:300}).inviterBps,300);
+const rated=costsFromFields({...fields,minimum:'2,50',planner:'0,75'},true);
+assert.equal(estimate(model,rated).variableCents,3);
+assert.equal(estimate(model,rated,{[model.key]:2}).variableCents,2);
+assert.equal(quoteBundle(catalog,[model.key],rated).lines[0].variableCents,3);
+assert.throws(()=>costsFromFields({...fields,planner:'100,01'},true));
+assert.deepEqual([prices.providerCents,prices.netCents,prices.reserveTaxCents,prices.reserveRefundCents,prices.commissionCents,prices.poolMicrocents,prices.contributionMicrocents],[4,286,11,5,7,28600000,228400000]);
+assert.equal(estimate(model,costs,{[model.key]:290}).passes,false);
+assert.equal(estimate(model,{...costs,fixed:500}).state,'fee');
+assert.equal(reportCsv(catalog,costs).trim().split('\r\n').length,219);
+const tiers=[{from:2,bps:250},{from:5,bps:600}];
+for(let count=1;count<=catalog.length;count++){
+ const keys=catalog.slice(0,count).map(p=>p.key),q=quoteBundle(catalog,keys,costs,{},tiers);
+ assert.equal(q.chargeAllowed,false);
+ assert.equal(q.discountBps,count>=5?600:count>=2?250:0);
+ assert.equal(q.lines.reduce((s,l)=>s+l.discountCents,0),q.discount);
+ assert.equal(q.lines.reduce((s,l)=>s+l.providerCents,0),q.provider);
+ assert.equal(q.lines.reduce((s,l)=>s+l.grossCents,0),q.total);
+ assert.equal(q.total+q.discount,q.subtotal);
+ assert.deepEqual(quoteBundle(catalog,[...keys].reverse(),costs,{},tiers),q);
+}
+const selected=catalog.filter(p=>p.delivery==='server').map(p=>p.key);
+const plan={schema:'studio_prices_v1',reference:'fixture-only',costs,overrides:{},selected,tiers};
+for(const patch of [{selected:[model.key,model.key]},{selected:['unknown']},{extra:true},{overrides:{unknown:1}},{costs:{...costs,fixed:-1}},{tiers:[{from:5,bps:10000}]}]) assert.throws(()=>validatePlan({...plan,...patch},catalog));
+const details={seller:"Oficina d'Exemplo",support:'teste@example.invalid',delivery:'Entrega de teste conferida.',privacy:'Armazenamento privado de teste.',cancellation:'Regra de teste sem efeitos reais.',policyVersion:'p1',termsVersion:'t1'};
+const review=await reviewStudioOfferBatch(plan,details);
+assert.equal(review.review.rows.length,100);
+assert.equal(review.salesEnabled,false);
+await assert.rejects(exportReviewedStudioBatch(plan,{...details,delivery:'Texto alterado.'},review.digest),/CHANGED/);
+await assert.rejects(reviewStudioOfferBatch({...plan,selected:[catalog[0].key]},details),/UNSUPPORTED/);
+await assert.rejects(reviewStudioOfferBatch({...plan,reference:''},details),/EVIDENCE/);
+await assert.rejects(reviewStudioOfferBatch({...plan,overrides:{[model.key]:900}},details),/MARGIN/);
+await assert.rejects(reviewStudioOfferBatch(plan,{...details,termsVersion:"x'; --"}),/VERSION/);
+const batch=await exportReviewedStudioBatch(plan,details,review.digest);
+assert.doesNotMatch(batch.sql,/Exemplo|example\.invalid|\bdelete\b|\bupdate\b|\bgrant\b|insert into public.studio_premium_orders/i);
+assert.equal(new Set(batch.manifest.map(a=>a.offer.id)).size,100);
+const owner='22222222-2222-4222-8222-222222222222',order='11111111-1111-4111-8111-111111111111';
+let intents=0;
+const index=new Map(batch.manifest.map(x=>[x.offer.productKey,x]));
+function row({offer:o}){return {id:o.id,product_key:o.productKey,price_cents:o.grossCents,policy_version:o.policyVersion,terms_version:o.termsVersion,duration_days:o.durationDays};}
+async function rpc(name,args){
+ const item=index.get(args.p_product);
+ if(name==='studio_sector_approved_offer_candidate_v1')return {data:[row(item)]};
+ assert.equal(name,'studio_sector_intent_with_terms_candidate_v1');
+ assert.equal(args.p_owner,owner);assert.equal(args.p_sha,item.sha256);
+ assert.equal(args.p_gross,item.offer.grossCents);intents++;return {data:order};
+}
+let revoked=false;
+const adapter=createStudioSectorCommercialAdapter({readEnabled:true,intentEnabled:true,rpc});
+const gateway=createStudioSectorApprovedCatalog({adapter,approvals:batch.manifest,loadApproval:async id=>{
+ const item=batch.manifest.find(x=>x.offer.id===id);const {id:offer_id,...rest}=row(item);
+ return {...rest,offer_id,approval_sha256:item.sha256,approved_at:'2020-01-01T00:00:00Z',revoked_at:revoked?'2021-01-01T00:00:00Z':null};
+}});
+const handler=createStudioSectorCommerceHandler({enabled:true,authenticate:async()=>({id:owner,email:'owner@example.invalid',is_anonymous:false,email_confirmed_at:'2020-01-01T00:00:00Z'}),quota:async()=>{},ready:async()=>true,catalog:gateway});
+const call=async body=>handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer fixture','content-type':'application/json'},body:JSON.stringify(body)}));
+for(const {offer:o,sha256} of batch.manifest){
+ const c=await (await call({action:'catalog',productKey:o.productKey})).json();
+ assert.deepEqual(c.offer,o);assert.equal(c.terms.sha256,sha256);assert.equal(c.intentAvailable,true);
+ const req={action:'intent',productKey:o.productKey,offerId:o.id,policyVersion:o.policyVersion,termsVersion:o.termsVersion,requestId:crypto.randomUUID(),termsAccepted:true,grossCents:o.grossCents,durationDays:o.durationDays,approvalSha256:sha256};
+ assert.equal((await call({...req,grossCents:1})).status,409);
+ assert.equal((await call({...req,approvalSha256:'0'.repeat(64)})).status,409);
+ assert.equal((await call({...req,termsAccepted:false})).status>=400,true);
+ assert.equal((await (await call(req)).json()).orderId,order);
+}
+assert.equal(intents,100);revoked=true;
+assert.equal(await gateway.loadApprovedPresentation(model.key),null);
+const target=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-money-'));
+try{
+ const hook=writeStudioMoneyAssets(target);assert.match(hook,/adminStudioPremiumActor/);
+ const files=fs.readdirSync(path.join(target,'studio-money'));
+ for(const name of files) {
+  const content=fs.readFileSync(path.join(target,'studio-money',name),'utf8');
+  assert.doesNotMatch(content,/service_role|\.rpc\(|access_token|Deno\.env|createClient\(|\.mjs'/);
+ }
+}finally{fs.rmSync(target,{recursive:true,force:true});}
+console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 100 ofertas no handler autenticado, recusa de alterações, sem emissão real.');
