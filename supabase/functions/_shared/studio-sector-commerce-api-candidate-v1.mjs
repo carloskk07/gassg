@@ -49,6 +49,20 @@ export function createStudioSectorCommerceHandler({enabled=false,authenticate,qu
     if(!uuid(result?.orderId))throw Error('INVALID_ORDER');
     return reply({source:'studio_sector_commerce_v1',state:'intent_created',orderId:result.orderId});
    }
+   if(b?.action==='order-terms'){
+    if(!exact(b,['action','orderId'])||!uuid(b.orderId))return reply({error:'INVALID_REQUEST'},400);
+    const r=await rpc('studio_sector_order_terms_v1',{p_owner:u.id,p_order:b.orderId});
+    if(r?.error||!Array.isArray(r?.data)||r.data.length!==1)return reply({error:'UNAVAILABLE'},404);
+    const row=r.data[0];
+    if(!row||row.order_id!==b.orderId||!supported(row.product_key)||typeof row.terms_body!=='string'||
+      !row.terms_body.trim()||row.terms_body.length>40000||typeof row.registered_at!=='string'||!Number.isFinite(Date.parse(row.registered_at))||
+      !Number.isSafeInteger(row.price_cents)||row.price_cents<1||row.price_cents>1e9||
+      !Number.isSafeInteger(row.duration_days)||row.duration_days<1||row.duration_days>366)return state('review');
+    const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(row.terms_body))),n=>n.toString(16).padStart(2,'0')).join('');
+    if(sha!==row.approval_sha256)return state('review');
+    return reply({source:'studio_sector_commerce_v1',orderId:b.orderId,productKey:row.product_key,
+      registeredAt:row.registered_at,grossCents:row.price_cents,days:row.duration_days,digest:sha,text:row.terms_body});
+   }
    const deliver=b?.action==='deliver',download=b?.action==='download';
    if(!b||!uuid(b.orderId)||!(deliver?exact(b,['action','orderId','input','consent'])&&b.consent===true:exact(b,['action','orderId'])&&['request','recover','download'].includes(b.action)))return reply({error:'INVALID_REQUEST'},400);
    const orderId=b.orderId,ownerId=u.id,scope={p_order:orderId,p_owner:ownerId};

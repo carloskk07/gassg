@@ -51,14 +51,14 @@ export async function reviewStudioOfferBatch(raw,details){
 }
 // A distinct review of the exact bytes is required before exporting installation material.
 // Template interpolations below are restricted to server registry keys, strict version
-// identifiers, generated UUIDs/digests and bounded integers. No merchant text goes into SQL.
+// identifiers, generated UUIDs/digests and bounded integers. Only hex-encoded UTF-8 is used for the terms.
 export async function exportReviewedStudioBatch(plan,details,digest){
   const b=await reviewStudioOfferBatch(plan,details);
   if(!/^[a-f0-9]{64}$/.test(digest)||digest!==b.digest)throw Error('STUDIO_REVIEW_CHANGED');
   const rows=b.review.rows;
-  const values=rows.map(({offer:o,sha256})=>{
+  const values=rows.map(({offer:o,sha256,text})=>{
     if(!/^studio_(suite|planner)_[a-z0-9_]+$/.test(o.productKey)||!version(o.policyVersion)||!version(o.termsVersion))throw Error('STUDIO_RELEASE_INVALID');
-    return "('"+o.id+"'::uuid,'"+o.productKey+"','"+o.policyVersion+"','"+o.termsVersion+"',"+o.grossCents+","+o.durationDays+",'"+sha256+"')";
+    return "('"+o.id+"'::uuid,'"+o.productKey+"','"+o.policyVersion+"','"+o.termsVersion+"',"+o.grossCents+","+o.durationDays+",'"+sha256+"',convert_from(decode('"+Buffer.from(text,'utf8').toString('hex')+"','hex'),'UTF8'))";
   }).join(',\n');
   const sql=[
     '-- Reviewed offer data only. Owner installation in a closed maintenance window.',
@@ -67,7 +67,7 @@ export async function exportReviewedStudioBatch(plan,details,digest){
     "set local lock_timeout='4s';",
     'lock table public.studio_sector_intent_control_candidate_v1, public.studio_premium_controls_candidate_v1 in share mode;',
     'lock table public.studio_premium_offers_candidate_v1, public.studio_sector_offer_approval_candidate_v1 in share row exclusive mode;',
-    'create temporary table studio_release_input (id uuid primary key, key text unique, policy text, terms text, price integer, days integer, digest text) on commit drop;',
+    'create temporary table studio_release_input (id uuid primary key, key text unique, policy text, terms text, price integer, days integer, digest text, body text) on commit drop;',
     'insert into pg_temp.studio_release_input values '+values+';',
     'do $review$ begin',
     ' if not exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and not checkout_enabled)',
@@ -79,12 +79,12 @@ export async function exportReviewedStudioBatch(plan,details,digest){
     " then raise exception 'STUDIO_OFFER_CONFLICT'; end if;",
     ' insert into public.studio_premium_offers_candidate_v1(id,product_key,policy_version,terms_version,price_cents,duration_days)',
     ' select id,key,policy,terms,price,days from pg_temp.studio_release_input on conflict(id) do nothing;',
-    ' insert into public.studio_sector_offer_approval_candidate_v1(offer_id,product_key,policy_version,terms_version,price_cents,duration_days,approval_sha256,approved_at)',
-    ' select id,key,policy,terms,price,days,digest,statement_timestamp() from pg_temp.studio_release_input on conflict(offer_id) do nothing;',
+    ' insert into public.studio_sector_offer_approval_candidate_v1(offer_id,product_key,policy_version,terms_version,price_cents,duration_days,approval_sha256,approved_at,terms_body)',
+    ' select id,key,policy,terms,price,days,digest,statement_timestamp(),body from pg_temp.studio_release_input on conflict(offer_id) do nothing;',
     ' if (select count(*) from pg_temp.studio_release_input i join public.studio_premium_offers_candidate_v1 f on f.id=i.id join public.studio_sector_offer_approval_candidate_v1 a on a.offer_id=f.id',
     ' where (f.product_key,f.policy_version,f.terms_version,f.price_cents,f.duration_days)=(i.key,i.policy,i.terms,i.price,i.days)',
     ' and (a.product_key,a.policy_version,a.terms_version,a.price_cents,a.duration_days,a.approval_sha256)=(i.key,i.policy,i.terms,i.price,i.days,i.digest)',
-    ' and a.revoked_at is null and a.approved_at<=statement_timestamp())<>'+rows.length,
+    ' and a.terms_body=i.body and a.revoked_at is null and a.approved_at<=statement_timestamp())<>'+rows.length,
     " then raise exception 'STUDIO_RELEASE_MISMATCH'; end if;",
     'end $review$;',
     'commit;',''
@@ -104,6 +104,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(batch){
     save('ofertas.sql',batch.sql);
     save('condicoes.json',JSON.stringify(batch.manifest,null,2)+'\n');
+    save('studio-reviewed-terms-v1.mjs','export const reviewedTerms=Object.freeze('+JSON.stringify(batch.manifest)+'.map(x=>Object.freeze({...x,offer:Object.freeze(x.offer)})));\n');
   }
   console.log(result.review.rows.length+' produtos · SHA-256 '+result.digest+' · nenhuma venda ativada');
 }

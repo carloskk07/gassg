@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {studioStoreIndex,releasedStudioTerms} from '../scripts/build-studio-store-index-v1.mjs';
+import {writeStudioAccountAssets} from '../scripts/build-studio-account-assets.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import {MONEY_PRODUCTS as catalog} from '../scripts/studio-money-catalog-v1.mjs';
@@ -56,6 +58,30 @@ await assert.rejects(reviewStudioOfferBatch({...plan,reference:''},details),/EVI
 await assert.rejects(reviewStudioOfferBatch({...plan,overrides:{[model.key]:900}},details),/MARGIN/);
 await assert.rejects(reviewStudioOfferBatch(plan,{...details,termsVersion:"x'; --"}),/VERSION/);
 const batch=await exportReviewedStudioBatch(plan,details,review.digest);
+assert.equal(releasedStudioTerms({}),null);
+assert.throws(()=>releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'1'}),/RELEASE_REQUIRED/);
+assert.equal(studioStoreIndex(batch.manifest).length,100);
+assert.throws(()=>studioStoreIndex([{...batch.manifest[0],text:'Alterado'}]),/CONFLICT/);
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-approved-test-'));
+try{
+ fs.mkdirSync(path.join(dir,'js'));
+ fs.writeFileSync(path.join(dir,'js','bootstrap.js'),'    tamaoEnsurePublicExperienceStyles(r);');
+ fs.writeFileSync(path.join(dir,'js','backend.js'),'function liveForgetAccount(){}');
+ fs.writeFileSync(path.join(dir,'index.html'),'          <a class="tamao-account-entry" href="#tracking">');
+ writeStudioAccountAssets(dir);
+ assert.equal(fs.existsSync(path.join(dir,'js','studio-pro')),false);
+ assert.throws(()=>writeStudioAccountAssets(dir,{proPreviewEnabled:true,approvedPackages:batch.manifest}),/PREVIEW_CONFLICT/);
+ writeStudioAccountAssets(dir,{approvedPackages:batch.manifest});
+ const asset=fs.readFileSync(path.join(dir,'js','studio-pro','studio-money-entry-v1.mjs'),'utf8');
+ assert.doesNotMatch(asset,/Exemplo|example\.invalid|approval_sha256|terms_body|evidenceReference/);
+ const portal=fs.readFileSync(path.join(dir,'js','studio-account-portal-candidate.js'),'utf8');
+ assert.match(portal,/studio-money-entry-v1/);
+ assert.doesNotMatch(portal,/validação interna/);
+ for(const name of fs.readdirSync(path.join(dir,'js','studio-pro')).filter(n=>n.endsWith('.mjs'))){
+  const js=fs.readFileSync(path.join(dir,'js','studio-pro',name),'utf8');
+  for(const [,dep] of js.matchAll(/from ['"](\.\.?\/[^'"]+)['"]/g))assert.ok(fs.existsSync(path.resolve(dir,'js','studio-pro',dep)),name+' '+dep);
+ }
+}finally{fs.rmSync(dir,{recursive:true,force:true});}
 assert.doesNotMatch(batch.sql,/Exemplo|example\.invalid|\bdelete\b|\bupdate\b|\bgrant\b|insert into public.studio_premium_orders/i);
 assert.equal(new Set(batch.manifest.map(a=>a.offer.id)).size,100);
 const owner='22222222-2222-4222-8222-222222222222',order='11111111-1111-4111-8111-111111111111';
@@ -87,6 +113,21 @@ for(const {offer:o,sha256} of batch.manifest){
  assert.equal((await (await call(req)).json()).orderId,order);
 }
 assert.equal(intents,100);revoked=true;
+const original=batch.manifest[0],proof={order_id:order,product_key:original.offer.productKey,
+ terms_body:original.text,approval_sha256:original.sha256,price_cents:original.offer.grossCents,duration_days:30,registered_at:'2026-12-01T00:00:00Z'};
+const requestTerms=async(body,rows)=>{
+ let accessed=false;
+ const service=createStudioSectorCommerceHandler({enabled:true,authenticate:async()=>({id:owner,email:'owner@example.invalid',is_anonymous:false,email_confirmed_at:'2020-01-01T00:00:00Z'}),quota:async()=>{},rpc:async(name,args)=>{
+  assert.equal(name,'studio_sector_order_terms_v1');assert.deepEqual(args,{p_order:order,p_owner:owner});accessed=true;return {data:rows};
+ }});
+ const response=await service(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer test','content-type':'application/json'},body:JSON.stringify(body)}));
+ return {status:response.status,result:await response.json(),accessed};
+};
+const readTerms={action:'order-terms',orderId:order};
+assert.equal((await requestTerms(readTerms,[proof])).result.text,original.text);
+assert.equal((await requestTerms({...readTerms,ownerId:owner},[proof])).accessed,false);
+assert.equal((await requestTerms(readTerms,[])).status,404);
+assert.equal((await requestTerms(readTerms,[{...proof,terms_body:'alterado'}])).result.state,'review');
 assert.equal(await gateway.loadApprovedPresentation(model.key),null);
 const target=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-money-'));
 try{

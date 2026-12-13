@@ -2,6 +2,7 @@
 // and do not add startup payload or ship these assets to Partner/Admin.
 import fs from 'node:fs';
 import path from 'node:path';
+import {studioStoreIndex} from './build-studio-store-index-v1.mjs';
 // Versioned release decision; a build environment may explicitly turn the
 // feature off without dropping saved data or changing the Edge function.
 // Never merge the enablement commit before post-migration recovery is verified.
@@ -31,7 +32,9 @@ export function studioSectorPreviewEnabled(env=process.env){
  if(flag==='1'&&studioProPreviewEnabled(env))return true;
  throw Error('Studio sector preview requires TAMAO_STUDIO_PRO_PREVIEW=1 and explicit sector opt-in');
 }
-export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false,sectorPreviewEnabled=false}={}){
+export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false,sectorPreviewEnabled=false,approvedPackages=null}={}){
+ const store=approvedPackages===null?null:studioStoreIndex(approvedPackages);
+ if(store&&(proPreviewEnabled||sectorPreviewEnabled))throw Error('STUDIO_STORE_PREVIEW_CONFLICT');
  if(sectorPreviewEnabled===true&&proPreviewEnabled!==true)throw Error('Studio sector preview requires Pro assets');
  const dir=path.join(target,'js');
  for(const name of ['studio-document-v1','studio-account-controller-v1','studio-account-workspace-v1']){
@@ -56,23 +59,37 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false,extraE
   if(text.split(copy).length!==2)throw Error('Studio free capacity copy changed');
   fs.writeFileSync(route,text.replace(copy,'uma página gratuita por conta'),'utf8');
  }
- if(proPreviewEnabled===true){
+ if(proPreviewEnabled===true||store){
   const proDir=path.join(dir,'studio-pro');fs.mkdirSync(path.join(proDir,'studio-collection'),{recursive:true});
   const names=['studio-pro-workbench-candidate-v1.mjs','studio-business-kit-workspace-candidate-v1.mjs','studio-business-kit-candidate-v1.mjs','studio-premium-suites-candidate-v1.mjs','studio-specialized-kits-candidate-v1.mjs','studio-specialized-kits-workspace-candidate-v1.mjs','studio-suite-discovery-candidate-v1.mjs','studio-suite-portable-project-candidate-v1.mjs','studio-brand-kit-candidate-v1.mjs','studio-portable-brand-candidate-v1.mjs','studio-branded-quote-candidate-v1.mjs','studio-sale-scenarios-candidate-v1.mjs','studio-discount-batch-candidate-v1.mjs','studio-local-integrity-candidate-v1.mjs','studio-campaign-factory-candidate-v1.mjs','studio-campaign-factory-workspace-candidate-v1.mjs','studio-campaign-png-browser-candidate-v1.mjs','studio-editorial-production-candidate-v1.mjs','studio-editorial-workspace-candidate-v1.mjs','studio-business-kit-workspace-candidate.css','studio-collection/zip.js'];
   const commercialNames=['studio-sector-purchase-snapshot-candidate-v1.mjs','studio-sector-server-delivery-candidate-v1.mjs','studio-sector-purchase-journey-candidate-v1.mjs','studio-sector-delivery-ui-candidate-v1.mjs','studio-sector-package-decode-v1.mjs','studio-premium-catalog-ui-v1.mjs','studio-premium-catalog-client-v1.mjs','studio-premium-checkout-ui-candidate.mjs','studio-premium-checkout-client-candidate.mjs'];
+  const storeExcludes=/studio-(pro-workbench|campaign-|editorial-)/;
   for(const name of [...names,...commercialNames]){
+   if(store&&storeExcludes.test(name))continue;
    const source=fs.readFileSync(new URL('./'+name,import.meta.url),'utf8');
    fs.writeFileSync(path.join(proDir,name),source.replaceAll('../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs','./studio-sector-delivery-registry-candidate-v1.mjs'),'utf8');
   }
   fs.copyFileSync(new URL('../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs',import.meta.url),path.join(proDir,'studio-sector-delivery-registry-candidate-v1.mjs'));
-  if(sectorPreviewEnabled===true){
-   for(const name of ['studio-premium-history-ui-v1.mjs','studio-sector-history-recovery-candidate-v1.mjs','studio-sector-portal-composition-candidate-v1.mjs']){
+  if(sectorPreviewEnabled===true||store){
+   for(const name of ['studio-premium-history-ui-v1.mjs','studio-sector-history-recovery-candidate-v1.mjs',store?'studio-money-store-v1.mjs':'studio-sector-portal-composition-candidate-v1.mjs']){
     const source=fs.readFileSync(new URL('./'+name,import.meta.url),'utf8');
     fs.writeFileSync(path.join(proDir,name),source.replaceAll('../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs','./studio-sector-delivery-registry-candidate-v1.mjs'),'utf8');
    }
    const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const sectorPreviewEnabled=false;';
    if(source.split(anchor).length!==2)throw Error('Studio sector preview gate changed');
+   if(store){
+    const storefront="import {mountStudioMoneyStore} from './studio-money-store-v1.mjs';\n"+
+      'const index='+JSON.stringify(store)+';\nexport const mountStudioSectorPortal=(root,opts)=>mountStudioMoneyStore(root,{...opts,index});\n';
+    fs.writeFileSync(path.join(proDir,'studio-money-entry-v1.mjs'),storefront,'utf8');
+    const customer=source.replace(anchor,'const sectorPreviewEnabled=true;')
+      .replace('./studio-pro/studio-sector-portal-composition-candidate-v1.mjs','./studio-pro/studio-money-entry-v1.mjs')
+      .replace('Central Pro — validação interna','TAMÃO Studio Pro')
+      .replace('Ferramentas locais em avaliação. Nenhum pedido ou benefício comercial é liberado aqui.','Pacotes profissionais avulsos e histórico de compras. Consulte os preços e confira sua prévia antes de pagar.');
+    if(!customer.includes('studio-money-entry-v1.mjs')||customer.includes('validação interna'))throw Error('STUDIO_STORE_ANCHOR');
+    fs.writeFileSync(portal,customer,'utf8');
+   }else{
    fs.writeFileSync(portal,source.replace(anchor,'const sectorPreviewEnabled=true;'),'utf8');
+   }
   }
   const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const proPreviewEnabled=false;';
   if(source.split(anchor).length!==2)throw Error('Studio Pro preview gate changed');

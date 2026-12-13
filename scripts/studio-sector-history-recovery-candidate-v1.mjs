@@ -16,7 +16,7 @@ export function isSectorHistoryRequest(body,selected){
  if(body?.action==='history')return exact(body,['action','cursor'])&&(body.cursor===null||(exact(body.cursor,['createdAt','id'])&&typeof body.cursor.createdAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(body.cursor.createdAt)&&Number.isFinite(Date.parse(body.cursor.createdAt))&&uuid(body.cursor.id)));
  return !!selected&&exact(body,['action','orderId'])&&['recover','download'].includes(body.action)&&body.orderId===selected.id;
 }
-export function mountStudioSectorHistory(root,{enabled=false,available,currentAccount,liveInvoke,copyText,loadQr,save}={}){
+export function mountStudioSectorHistory(root,{enabled=false,available,currentAccount,liveInvoke,copyText,loadQr,save,showTerms=false}={}){
  const inactive=Object.freeze({mounted:false,refresh(){},dispose(){},hasUnsaved:()=>false});
  if(enabled!==true||!root?.isConnected||available?.()!==true||typeof liveInvoke!=='function')return inactive;
  const identity=()=>{const a=currentAccount?.();return a?.verified===true&&uuid(a.id)&&typeof a.sessionKey==='string'&&a.sessionKey.length?{id:a.id,verified:true,sessionKey:a.sessionKey}:null;};
@@ -38,6 +38,28 @@ export function mountStudioSectorHistory(root,{enabled=false,available,currentAc
   if(!current()||options?.sessionGuard?.()!==true)throw fail('ACCOUNT_CHANGED');
   const next=sectorRecoveryOrder(id,options);clear();selected=next;
   const lease=epoch,active=()=>current()&&epoch===lease&&selected===next;
+  if(showTerms===true){
+   const box=document.createElement('section'),read=document.createElement('button'),info=document.createElement('p'),terms=document.createElement('p');
+   read.type='button';read.textContent='Consultar condições aceitas';info.setAttribute('role','status');
+   Object.assign(terms.style,{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'280px',overflow:'auto'});
+   read.onclick=async()=>{
+    if(!active()||read.disabled)return;
+    read.disabled=true;terms.textContent='';info.textContent='Consultando pedido…';
+    try{
+     const r=await liveInvoke('studio-sector-commerce',{action:'order-terms',orderId:id},{sessionGuard:active});
+     if(!active())return;
+     if(!r||r.source!=='studio_sector_commerce_v1'||r.orderId!==id||r.productKey!==next.productKey||
+       r.grossCents!==next.grossCents||!Number.isFinite(Date.parse(r.registeredAt))||typeof r.text!=='string'||!r.text.trim()||r.text.length>40000)throw Error();
+     const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(r.text))),v=>v.toString(16).padStart(2,'0')).join('');
+     if(!active())return;
+     if(sha!==r.digest)throw Error();
+     info.textContent='Pedido registrado em '+new Date(r.registeredAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília). Esse registro independe da confirmação do pagamento.';
+     terms.textContent=r.text;
+    }catch{if(active())info.textContent='Não foi possível conferir as condições desse pedido.';}
+    finally{if(active())read.disabled=false;}
+   };
+   box.append(read,info,terms);pay.append(box);
+  }
   try{
    checkout=mountPremiumCheckout(pay,{enabled:true,issuanceEnabled:false,currentAccount:()=>active()?account():null,invoke,orderId:id,sectorCommerce:true,expectedGrossCents:next.grossCents,copyText,loadQr,onConfirmed:()=>{
     if(!active()||delivery)return;
