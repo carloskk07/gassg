@@ -30,11 +30,12 @@ export async function reviewStudioOfferBatch(raw,details){
   const rows=[],analysis=[];
   for(const key of [...plan.selected].sort()){
     const item=MONEY_PRODUCTS.find(p=>p.key===key);
-    if(!item||item.delivery!=='server'||item.kind==='extra')throw Error('STUDIO_FULFILLMENT_UNSUPPORTED '+key);
+    if(!item||item.delivery!=='server')throw Error('STUDIO_FULFILLMENT_UNSUPPORTED '+key);
     const economics=estimate(item,plan.costs,plan.overrides);
     if(!economics.passes)throw Error('STUDIO_MARGIN_REQUIRED '+key);
     const text=[kinds[item.kind]+' · '+item.title,item.description,
       'Compra única por Pix no valor total de '+amount(item.cents)+'. Sem renovação automática.',
+      ...(item.kind==='extra'?['Ferramenta HTML para uso local em navegador com JavaScript. Extraia o ZIP e abra o arquivo. Os dados digitados na ferramenta ficam no aparelho. O arquivo baixado pode continuar em uso após o prazo de recuperação.']:[]),
       'Uma geração do pacote por pedido. Recuperação do mesmo pacote durante '+item.durationDays+' dias após a liberação.',
       'Vendedor\n'+seller,'Atendimento\n'+support,'Entrega\n'+delivery,
       'Privacidade e armazenamento\n'+privacy,'Cancelamento e reembolso\n'+cancellation,
@@ -57,7 +58,7 @@ export async function exportReviewedStudioBatch(plan,details,digest){
   if(!/^[a-f0-9]{64}$/.test(digest)||digest!==b.digest)throw Error('STUDIO_REVIEW_CHANGED');
   const rows=b.review.rows;
   const values=rows.map(({offer:o,sha256,text})=>{
-    if(!/^studio_(suite|planner)_[a-z0-9_]+$/.test(o.productKey)||!version(o.policyVersion)||!version(o.termsVersion))throw Error('STUDIO_RELEASE_INVALID');
+    if(!/^studio_(suite|planner|micro)_[a-z0-9_]+$/.test(o.productKey)||!version(o.policyVersion)||!version(o.termsVersion))throw Error('STUDIO_RELEASE_INVALID');
     return "('"+o.id+"'::uuid,'"+o.productKey+"','"+o.policyVersion+"','"+o.termsVersion+"',"+o.grossCents+","+o.durationDays+",'"+sha256+"',convert_from(decode('"+Buffer.from(text,'utf8').toString('hex')+"','hex'),'UTF8'))";
   }).join(',\n');
   const sql=[

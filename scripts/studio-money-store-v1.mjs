@@ -6,7 +6,7 @@ import {prepareStudioPurchaseSnapshot} from './studio-sector-purchase-snapshot-c
 import {mountStudioBusinessKitCandidate} from './studio-business-kit-workspace-candidate-v1.mjs';
 import {mountStudioSpecializedKitsCandidate} from './studio-specialized-kits-workspace-candidate-v1.mjs';
 import {STUDIO_SPECIALIZED_KITS} from './studio-specialized-kits-candidate-v1.mjs';
-import {studioSectorDeliverySpec} from '../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs';
+import {studioSectorDeliverySpec,STUDIO_OFFLINE_PACKAGES} from '../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs';
 
 const identity=a=>a?.verified===true&&typeof a.id==='string'&&/^[0-9a-f-]{36}$/.test(a.id)&&typeof a.sessionKey==='string'&&a.sessionKey?JSON.stringify([a.id,a.sessionKey]):'';
 const el=(tag,text,cls='')=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;n.className=cls;return n;};
@@ -16,19 +16,19 @@ const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 export function mountStudioMoneyStore(root,{enabled=false,available,currentAccount,liveInvoke,confirmDiscard=()=>false,
  confirmAction=message=>confirm(message),index=[],loadQr,copyText,save}={}){
   const initial=identity(currentAccount?.());
-  if(enabled!==true||!root?.isConnected||!initial||available?.()!==true||typeof liveInvoke!=='function'||!Array.isArray(index)||!index.length||index.length>100)return inactive;
+  if(enabled!==true||!root?.isConnected||!initial||available?.()!==true||typeof liveInvoke!=='function'||!Array.isArray(index)||!index.length||index.length>100+STUDIO_OFFLINE_PACKAGES.length)return inactive;
   const accepted=new Map();
   for(const item of index){
     const s=studioSectorDeliverySpec(item?.key);
     if(!s||s.kind==='campaign'||accepted.has(item.key)||!/^[a-f0-9]{64}$/.test(item.digest)||
-      !/^[0-9a-f-]{36}$/.test(item.id)||item.days!==30||item.cents!==(s.kind==='suite'?590:290))return inactive;
+      !/^[0-9a-f-]{36}$/.test(item.id)||item.days!==30||(s.kind==='extra'?![190,290,390,490].includes(item.cents):item.cents!==(s.kind==='suite'?590:290)))return inactive;
     accepted.set(item.key,Object.freeze({...item,spec:s}));
   }
   const shell=el('section',null,'bk-shell'),hero=el('header',null,'bk-hero'),choice=el('section',null,'bk-panel');
-  hero.append(el('p','TAMÃO STUDIO · PACOTES PROFISSIONAIS','bk-kicker'),el('h2','Produza o material da sua empresa'),
-    el('p','Escolha um pacote, prepare a prévia e confira as condições antes de pagar. Compra única por Pix, sem renovação.'));
-  const search=el('input'),list=el('select'),label=el('label','Pesquisar atividade'),product=el('label','Pacote'),description=el('p');
-  search.type='search';search.placeholder='Ex. barbearia ou laboratório';label.append(search);product.append(list);
+  hero.append(el('p','TAMÃO STUDIO · PACOTES PROFISSIONAIS','bk-kicker'),el('h2','Ferramentas e pacotes profissionais'),
+    el('p','Escolha um extra para usar no seu aparelho ou prepare um pacote da sua empresa. Confira as condições antes de pagar. Compra única por Pix, sem renovação.'));
+  const search=el('input'),list=el('select'),label=el('label','Pesquisar ferramenta ou atividade'),product=el('label','Pacote'),description=el('p');
+  search.type='search';search.placeholder='Ex. custos, agenda ou laboratório';label.append(search);product.append(list);
   const editor=el('div'),pay=el('div'),notice=el('p'),history=el('div'),historyBox=el('section',null,'bk-panel');
   notice.setAttribute('role','status');historyBox.append(el('h2','Minhas compras'),el('p','Consulte a situação de um pedido ou recupere os arquivos já gerados.'),history);
   let closed=false,dirty=false,epoch=0,editorHandle=null,purchase=null,orders=null,selected=null,frozen=null;
@@ -38,6 +38,12 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
   const currentPrice=()=>accepted.get(list.value);
   function change(){
     const row=currentPrice(),profile=row&&STUDIO_SPECIALIZED_KITS.find(p=>p.id===row.spec.sector);
+    const extra=row?.spec.kind==='extra';
+    start.textContent=extra?'Ver condições do extra':'Preparar meu pacote';
+    if(extra){
+      description.textContent=row.spec.description+' Inclui uma ferramenta para usar sem internet. Baixe o ZIP, extraia os arquivos e abra o HTML no navegador.';
+      start.disabled=false;return;
+    }
     description.textContent=profile?(row.spec.kind==='planner'?'Relatório e planilha de planejamento. ':'Quatro pacotes e um guia. ')+profile.task+'. A oferta será confirmada pelo servidor.':'Nenhum pacote corresponde à busca.';
     start.disabled=!profile;
   }
@@ -45,9 +51,9 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
     const words=fold(search.value).split(/\s+/);
     list.replaceChildren();
     for(const {spec:s,cents} of accepted.values()){
-      const profile=STUDIO_SPECIALIZED_KITS.find(p=>p.id===s.sector);
+      const profile=s.kind==='extra'?{title:s.title,task:s.description}:STUDIO_SPECIALIZED_KITS.find(p=>p.id===s.sector);
       if(!profile)continue;
-      const name=(s.kind==='suite'?'Suíte':'Planejador')+' · '+profile.title;
+      const name=(s.kind==='extra'?'Extra':s.kind==='suite'?'Suíte':'Planejador')+' · '+profile.title;
       if(!words.every(w=>fold(name+' '+profile.task).includes(w)))continue;
       const option=el('option',name+' · '+(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}));
       option.value=s.productKey;list.append(option);
@@ -65,17 +71,18 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
     if(!current()||!selected||lease.current()!==true||busy())return unavailable();
     clearPurchase();
     const stamp=epoch,row=selected;
-    const snapshot=await prepareStudioPurchaseSnapshot(kind,input);
+    const offline=row.spec.kind==='extra';
+    const snapshot=offline?Object.freeze({productKey:row.key,input:Object.freeze({tool:row.spec.sector})}):await prepareStudioPurchaseSnapshot(kind,input);
     if(!current()||stamp!==epoch||lease.current()!==true||row.key!==snapshot.productKey)return unavailable();
     frozen=snapshot;
     const active=()=>current()&&epoch===stamp&&selected===row&&frozen===snapshot;
     const host=el('div');
-    const back=button('Voltar à edição',()=>{
+    const back=button(offline?'Voltar à lista':'Voltar à edição',()=>{
       if(!active())return;
       if(busy()){notice.textContent='Já existe um pedido em andamento. Consulte o pagamento ou recupere o pedido atual.';return;}
-      clearPurchase();notice.textContent='Edição liberada. Confira os dados novamente antes de comprar.';
+      clearPurchase();notice.textContent=offline?'Selecione outro produto.':'Edição liberada. Confira os dados novamente antes de comprar.';
     });
-    const info=el('p','A compra usa a versão que você conferiu. Os dados de criação só serão enviados quando você autorizar a geração privada.');
+    const info=el('p',offline?'O pedido identifica a ferramenta. Os dados que você digitar ao usá-la ficam no aparelho. Você pode recuperar o mesmo arquivo por 30 dias após a liberação.':'A compra usa a versão que você conferiu. Os dados de criação só serão enviados quando você autorizar a geração privada.');
     pay.append(info,back,host);editor.inert=true;
     const invoke=async(name,body,options)=>{
       const guard=()=>active()&&options?.sessionGuard?.()===true;
@@ -103,6 +110,12 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
     if(dirty&&!confirmDiscard('Descartar a edição atual e preparar outro pacote?'))return;
     if(!current())return;
     clearPurchase();editorHandle?.dispose();editor.replaceChildren();selected=row;dirty=false;
+    editorHandle=null;
+    if(row.spec.kind==='extra'){
+      notice.textContent='';
+      review('extra',null,{current:()=>selected===row}).catch(()=>{if(current()&&selected===row)notice.textContent='Não foi possível conferir o extra.';});
+      return;
+    }
     const opts={enabled:true,onPurchase:review,save};
     try{
       const suite=row.spec.kind==='suite';
@@ -124,6 +137,9 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
   shell.append(hero,choice,notice,editor,pay,historyBox);root.append(shell);
   try{
     filter();
+    const keys=new URLSearchParams(globalThis.location?.search||'').getAll('pacote');
+    if(keys.length===1&&accepted.has(keys[0])){list.value=keys[0];change();}
+    else if(keys.length){list.selectedIndex=-1;change();notice.textContent='O produto indicado não está disponível. Selecione outra opção.';}
     orders=mountStudioSectorHistory(history,{enabled:true,showTerms:true,available:current,currentAccount:account,liveInvoke,save,loadQr,copyText});
     if(!orders.mounted||!current())throw Error();
   }catch{dispose();return inactive;}

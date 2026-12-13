@@ -10,7 +10,7 @@ import {writePublicLandingPages,PUBLIC_LANDING_SLUGS} from './build-public-landi
 import {writeDiscoveryLandingPages,DISCOVERY_LANDING_SLUGS} from './build-discovery-landings.mjs';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from './build-studio-tool-pages.mjs';
 import {writeStudioMoneyAssets} from './build-studio-money-v1.mjs';
-import {releasedStudioTerms} from './build-studio-store-index-v1.mjs';
+import {releasedStudioTerms,writeStudioOfflineLinks} from './build-studio-store-index-v1.mjs';
 import {studioPrivateEnabled,studioExtraUiEnabled,studioProPreviewEnabled,studioSectorPreviewEnabled,writeStudioAccountAssets} from './build-studio-account-assets.mjs';
 import {stripAdminOnlyCss,publicAdminClassReferences} from './strip-admin-css.mjs';
 
@@ -695,6 +695,7 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     if(role==='customer')writePublicLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
     if(role==='customer')writeDiscoveryLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
     if(role==='customer')writeStudioToolPages(target,{origin:'https://tamao.com.br',indexing:true});
+    if(role==='customer'&&studioPrivateEnabled(env))writeStudioOfflineLinks(target,releasedStudioTerms(env));
     // Versioned activation, with an explicit build-time off switch.
     if(role==='customer'&&studioPrivateEnabled(env))writeStudioAccountAssets(target,{approvedPackages:releasedStudioTerms(env),publicationEnabled:studioPublicEnabled(env),extraEnabled:studioExtraUiEnabled(env),proPreviewEnabled:studioProPreviewEnabled(env),sectorPreviewEnabled:studioSectorPreviewEnabled(env)});
     // Admin-only moderation assets are never shipped in customer/merchant or

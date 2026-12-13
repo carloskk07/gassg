@@ -2,6 +2,7 @@
 // through environment variables: the release approval remains hard false.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
+import {STUDIO_OFFLINE_PACKAGES} from '../_shared/studio-sector-delivery-registry-candidate-v1.mjs';
 import {sectorHistoryKeys} from '../_shared/studio-sector-history-candidate-v1.mjs';
 import {enforceApiQuota} from "../_shared/domain.js";
 import {createStudioSectorCommerceHandler} from "../_shared/studio-sector-commerce-api-candidate-v1.mjs";
@@ -51,7 +52,7 @@ Deno.serve(createStudioSectorCommerceHandler({
  loadHistory:async(owner:string,cursor:{createdAt:string;id:string}|null,limit:number)=>{
   let q=admin.from("studio_premium_orders_candidate_v1")
    .select("id,created_at,studio_premium_offers_candidate_v1!inner(product_key,price_cents,duration_days)")
-   .eq("owner_id",owner).in("studio_premium_offers_candidate_v1.product_key",[...sectorHistoryKeys])
+   .eq("owner_id",owner).in("studio_premium_offers_candidate_v1.product_key",[...sectorHistoryKeys,...STUDIO_OFFLINE_PACKAGES.map(p=>p.productKey)])
    .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(limit);
   if(cursor)q=q.or("created_at.lt."+cursor.createdAt+",and(created_at.eq."+cursor.createdAt+",id.lt."+cursor.id+")");
   const {data,error}=await q;if(error||!Array.isArray(data))throw Error("STUDIO_HISTORY_UNAVAILABLE");
