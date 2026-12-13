@@ -487,6 +487,13 @@ jobs:
       - name: Studio sector atomic terms — locked exact approval and legacy writer fence
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-sector-atomic-terms-candidate.sql
+      - name: Studio pricing, approval text, ownership and immutable order evidence
+        run: |
+          set -eu
+          seed_file="$(mktemp)"
+          trap 'rm -f "$seed_file"' EXIT
+          node tests/studio-money-consent-fixture.mjs > "$seed_file"
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -v seed_file="$seed_file" -f tests/sql/studio-money-consent-v1.sql
       - name: Generate closed Studio finance installation over historical releases
         env:
           TAMAO_DISPOSABLE_SECTOR_FINANCE_PACKAGE: '1'

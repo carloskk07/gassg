@@ -1,7 +1,8 @@
 // One canonical consent source. The checked-in approved manifest is empty until
 // reviewed text and the database approval explicitly agree. No suggested price.
 import {createStudioSectorTermsResolver} from '../../../scripts/studio-sector-terms-resolver-candidate-v1.mjs';
-export const STUDIO_SECTOR_APPROVED_TERMS=Object.freeze([]);
+import {reviewedTerms} from './studio-reviewed-terms-v1.mjs';
+export const STUDIO_SECTOR_APPROVED_TERMS=reviewedTerms;
 const exact=(v,k)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===k.length&&k.every(x=>Object.hasOwn(v,x));
 const fault=code=>Object.assign(Error(code),{code});
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
