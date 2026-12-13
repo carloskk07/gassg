@@ -11,14 +11,14 @@ import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from '../scripts/build-studio-to
 import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
 import {isStudioDocument,withStudioDocumentModels} from '../scripts/studio-document-models.mjs';
 
-const coverage=spawnSync(process.execPath,[fileURLToPath(new URL('./studio-catalog-coverage.mjs',import.meta.url)),'100'],{stdio:'inherit',timeout:120000});
+const coverage=spawnSync(process.execPath,[fileURLToPath(new URL('./studio-catalog-coverage.mjs',import.meta.url)),'118'],{stdio:'inherit',timeout:120000});
 if(coverage.error)throw coverage.error;
 assert.equal(coverage.status,0,'Independent Studio catalog coverage failed');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-'));
 try{
  const urls=writeStudioToolPages(root,{origin:'https://tamao.com.br',indexing:true});
  assert.deepEqual(urls,['https://tamao.com.br/ferramentas/','https://tamao.com.br/ferramentas/gerar-qr-code/','https://tamao.com.br/ferramentas/criar-cartao-digital/','https://tamao.com.br/ferramentas/criar-pagina/',...EXPANDED_SLUGS.map(s=>'https://tamao.com.br/'+s+'/'),...COLLECTION.map(t=>'https://tamao.com.br/ferramentas/'+t.slug+'/')]);
- assert.equal(new Set(STUDIO_TOOL_SLUGS).size,101);
+ assert.equal(new Set(STUDIO_TOOL_SLUGS).size,119);
  for(const slug of STUDIO_TOOL_SLUGS){
   const html=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
   assert.match(html,/<html lang="pt-BR">/);
@@ -66,7 +66,7 @@ try{
   assert.equal(scripts.filter(s=>s.includes("style.id = 'ts-document-model'")).length,isStudioDocument(slug.split('/').pop())?1:0,slug);
   assert.equal(html.includes('.ts-document-style{display:grid'),isStudioDocument(slug.split('/').pop()),slug);
  }
- assert.equal((hub.match(/class="ts-card"/g)||[]).length,100);
+ assert.equal((hub.match(/class="ts-card"/g)||[]).length,118);
  assert.equal((hub.match(/class="ts-journey"/g)||[]).length,12);
  assert.equal((hub.match(/data-journey-step="/g)||[]).length,36);
  assert.equal((hub.match(/data-mission="/g)||[]).length,8);
@@ -92,7 +92,7 @@ try{
  assert.ok(hub.includes('id="ts-tool-search"'));
  assert.ok(hub.includes('id="ts-empty-search" class="ts-empty-search" hidden'));
  assert.ok(hub.includes('id="ts-clear-search"'));
- assert.equal(new Set([...hub.matchAll(/data-tool-icon="([a-z0-9-]+)"/g)].map(m=>m[1])).size,100);
+ assert.equal(new Set([...hub.matchAll(/data-tool-icon="([a-z0-9-]+)"/g)].map(m=>m[1])).size,118);
  assert.ok(hub.indexOf('id="ts-tool-search"')<hub.indexOf('id="expanded-tools-title"'));
  const catalogRuntime=fs.readFileSync(path.join(root,'ferramentas/catalog.js'),'utf8');
  new vm.Script(catalogRuntime);
