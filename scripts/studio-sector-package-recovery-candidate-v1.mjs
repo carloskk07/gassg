@@ -2,6 +2,7 @@
 // purchase, no browser manifest authority. Explicit consent is required.
 import {decodeStudioSectorRecovery} from './studio-sector-package-decode-v1.mjs';
 export {decodeStudioSectorRecovery} from './studio-sector-package-decode-v1.mjs';
+import {prepareStudioOfflinePackage} from './studio-offline-package-v1.mjs';
 import {prepareStudioSectorPackage} from './studio-sector-server-delivery-candidate-v1.mjs';
 import {studioSectorDeliverySpec} from '../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
@@ -25,7 +26,8 @@ export async function commitRecoverableStudioPackage({enabled=false,consent=fals
  const c=await deps.loadContext({p_order:orderId,p_owner:ownerId});
  if(c?.expected?.id!==orderId||c.expected.ownerId!==ownerId||c.expected.productKey!==productKey)return state('unavailable');
  if(c.receiptState!=='confirmed'||c.reversedCents!==0||!['absent','active'].includes(c.grantState))return state('blocked');
- const p=await prepareStudioSectorPackage(productKey,input),payload=await serialize(p);
+ const prepare=studioSectorDeliverySpec(productKey).kind==='extra'?prepareStudioOfflinePackage:prepareStudioSectorPackage;
+ const p=await prepare(productKey,input),payload=await serialize(p);
  let result;
  try{result=await deps.commit({p_order:orderId,p_owner:ownerId,p_product:productKey,p_sha:p.sha256,p_files:p.files.length,p_payload:payload});}catch{return state('review');}
  if(!['delivered','replayed'].includes(result))return state(['disabled','blocked','unavailable','conflict','expired'].includes(result)?result:'review');

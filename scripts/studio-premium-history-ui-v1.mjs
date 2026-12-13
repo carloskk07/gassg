@@ -50,7 +50,9 @@ export function mountStudioPremiumHistory(root,{enabled=false,currentAccount,inv
   refreshButton.disabled=!a||busy;more.hidden=!nextCursor;more.disabled=!a||busy;
   rows.replaceChildren();
   for(const o of orders){
-   const card=el('article'),title=el('h3',sectorCommerce===true?(studioSectorDeliverySpec(o.productKey).kind==='suite'?'Suíte profissional — ':'Planejador — ')+studioSectorDeliverySpec(o.productKey).sector.replaceAll('-',' '):'Projetos adicionais'),meta=el('p',new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(o.grossCents/100)+' • '+o.durationDays+' dias');
+   const spec=sectorCommerce===true?studioSectorDeliverySpec(o.productKey):null;
+   const name=!spec?'Projetos adicionais':spec.kind==='extra'?'Extra — '+spec.title:(spec.kind==='suite'?'Suíte profissional — ':'Planejador — ')+spec.sector.replaceAll('-',' ');
+   const card=el('article'),title=el('h3',name),meta=el('p',new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(o.grossCents/100)+' • '+o.durationDays+' dias');
    const label=el('p',states[o.state]),date=el('p',new Date(o.createdAt).toLocaleString('pt-BR'));
    const open=button('Consultar pedido',async()=>{
     const initial=account(),lease=epoch,guard=()=>!disposed&&!!initial&&account()?.scope===initial.scope&&epoch===lease&&orders.some(r=>r.id===o.id);

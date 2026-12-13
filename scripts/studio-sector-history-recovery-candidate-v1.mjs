@@ -63,9 +63,21 @@ export function mountStudioSectorHistory(root,{enabled=false,available,currentAc
   try{
    checkout=mountPremiumCheckout(pay,{enabled:true,issuanceEnabled:false,currentAccount:()=>active()?account():null,invoke,orderId:id,sectorCommerce:true,expectedGrossCents:next.grossCents,copyText,loadQr,onConfirmed:()=>{
     if(!active()||delivery)return;
-    // Never regenerate paid content from arbitrary replacement data here.
-    // Recovery of the stored original is the only available download action.
-    delivery=mountStudioSectorDelivery(files,{enabled:true,currentAccount:()=>active()?account():null,invoke:(body,opts)=>invoke(body,initial.id,opts),orderId:id,productKey:next.productKey,save});
+    // Only a fixed offline SKU can finish a first delivery from history.
+    // Its product is bound by the order. No customer-supplied data or Pix request.
+    const spec=studioSectorDeliverySpec(next.productKey);
+    const offline=showTerms===true&&spec?.kind==='extra';
+    const deliver=async(body,opts)=>{
+     if(body?.action!=='deliver')return invoke(body,initial.id,opts);
+     const guard=()=>active()&&opts?.sessionGuard?.()===true;
+     if(!offline||!guard()||!exact(body,['action','orderId','input','consent'])||body.orderId!==id||
+       body.consent!==true||!exact(body.input,['tool'])||body.input.tool!==spec.sector)throw fail('INVALID_REQUEST');
+     const result=await liveInvoke('studio-sector-commerce',{action:'deliver',orderId:id,input:{tool:spec.sector},consent:true},{sessionGuard:guard});
+     if(!guard())throw fail('ACCOUNT_CHANGED');
+     return result;
+    };
+    delivery=mountStudioSectorDelivery(files,{enabled:true,currentAccount:()=>active()?account():null,invoke:deliver,
+     getValidatedInput:offline?()=>({tool:spec.sector}):undefined,orderId:id,productKey:next.productKey,save});
    }});
    if(!active())throw fail('ACCOUNT_CHANGED');
   }catch(e){clear();throw e;}

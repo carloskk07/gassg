@@ -12,7 +12,7 @@ function parseOffer(o,productKey){
 }
 export function createStudioPremiumCatalogClient({enabled=false,currentAccount,invoke,requestId,onChange=()=>{},productKey='studio_extra_projects',sectorCommerce=false}={}){
  const expectedSource=sectorCommerce===true?'studio_sector_commerce_v1':source;
- if(sectorCommerce!==true&&productKey!=='studio_extra_projects'||sectorCommerce===true&&!/^studio_(suite|planner)_[a-z0-9_]+$/.test(productKey))throw fault('INVALID_PRODUCT');
+ if(sectorCommerce!==true&&productKey!=='studio_extra_projects'||sectorCommerce===true&&!/^studio_(suite|planner|micro)_[a-z0-9_]+$/.test(productKey))throw fault('INVALID_PRODUCT');
  let disposed=false,scope='',actor=null,epoch=0,busy=false,offer=null,terms=null,intentAvailable=false,state='idle',pending=null,orderId=null;
  const identity=()=>{const a=!disposed&&enabled===true?currentAccount?.():null;return a?.verified===true&&uuid(a.id)&&typeof a.sessionKey==='string'&&a.sessionKey.length>0?{id:a.id,scope:JSON.stringify([a.id,a.sessionKey])}:null;};
  const snapshot=()=>({actor,busy,offer:offer?{...offer}:null,terms:terms?{...terms}:null,intentAvailable,state,hasRetry:pending!==null,orderId});

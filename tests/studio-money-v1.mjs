@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {studioStoreIndex,releasedStudioTerms} from '../scripts/build-studio-store-index-v1.mjs';
+import './studio-offline-v1.mjs';
+import {studioStoreIndex,releasedStudioTerms,writeStudioOfflineLinks} from '../scripts/build-studio-store-index-v1.mjs';
 import {writeStudioAccountAssets} from '../scripts/build-studio-account-assets.mjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -13,6 +14,9 @@ import {createStudioSectorCommercialAdapter} from '../supabase/functions/_shared
 import {createStudioSectorCommerceHandler} from '../supabase/functions/_shared/studio-sector-commerce-api-candidate-v1.mjs';
 
 assert.equal(catalog.length,218);
+assert.equal(catalog.filter(p=>p.kind!=='extra'&&p.delivery==='server').length,100);
+assert.equal(catalog.filter(p=>p.kind==='extra'&&p.delivery==='server').length,50);
+assert.equal(catalog.filter(p=>p.delivery==='pending').length,68);
 for(const [cents,n] of [[190,20],[290,69],[390,28],[490,1]])assert.equal(catalog.filter(p=>p.kind==='extra'&&p.cents===cents).length,n);
 for(const n of ['-1','1.055','NaN','1e2','',null,0,'1,234','90000000','1,2.3'])assert.throws(()=>toHundredths(n));
 assert.equal(toHundredths('1,90'),190);
@@ -50,7 +54,7 @@ const plan={schema:'studio_prices_v1',reference:'fixture-only',costs,overrides:{
 for(const patch of [{selected:[model.key,model.key]},{selected:['unknown']},{extra:true},{overrides:{unknown:1}},{costs:{...costs,fixed:-1}},{tiers:[{from:5,bps:10000}]}]) assert.throws(()=>validatePlan({...plan,...patch},catalog));
 const details={seller:"Oficina d'Exemplo",support:'teste@example.invalid',delivery:'Entrega de teste conferida.',privacy:'Armazenamento privado de teste.',cancellation:'Regra de teste sem efeitos reais.',policyVersion:'p1',termsVersion:'t1'};
 const review=await reviewStudioOfferBatch(plan,details);
-assert.equal(review.review.rows.length,100);
+assert.equal(review.review.rows.length,150);
 assert.equal(review.salesEnabled,false);
 await assert.rejects(exportReviewedStudioBatch(plan,{...details,delivery:'Texto alterado.'},review.digest),/CHANGED/);
 await assert.rejects(reviewStudioOfferBatch({...plan,selected:[catalog[0].key]},details),/UNSUPPORTED/);
@@ -60,7 +64,7 @@ await assert.rejects(reviewStudioOfferBatch(plan,{...details,termsVersion:"x'; -
 const batch=await exportReviewedStudioBatch(plan,details,review.digest);
 assert.equal(releasedStudioTerms({}),null);
 assert.throws(()=>releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'1'}),/RELEASE_REQUIRED/);
-assert.equal(studioStoreIndex(batch.manifest).length,100);
+assert.equal(studioStoreIndex(batch.manifest).length,150);
 assert.throws(()=>studioStoreIndex([{...batch.manifest[0],text:'Alterado'}]),/CONFLICT/);
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-approved-test-'));
 try{
@@ -72,6 +76,24 @@ try{
  assert.equal(fs.existsSync(path.join(dir,'js','studio-pro')),false);
  assert.throws(()=>writeStudioAccountAssets(dir,{proPreviewEnabled:true,approvedPackages:batch.manifest}),/PREVIEW_CONFLICT/);
  writeStudioAccountAssets(dir,{approvedPackages:batch.manifest});
+ const anchors='<html><head></head><body><main><section class="ts-next" aria-labelledby="ts-next-title"></section></main></body></html>';
+ const getPath=p=>path.join(dir,'ferramentas',p.slug,'index.html');
+ for(const p of catalog.filter(p=>p.kind==='extra')){
+  fs.mkdirSync(path.dirname(getPath(p)),{recursive:true});
+  fs.writeFileSync(getPath(p),anchors);
+ }
+ assert.equal(writeStudioOfflineLinks(dir,null),0);
+ assert.equal(writeStudioOfflineLinks(dir,batch.manifest),50);
+ for(const p of catalog.filter(p=>p.kind==='extra')){
+  const output=fs.readFileSync(getPath(p),'utf8');
+  if(p.delivery==='pending')assert.equal(output,anchors);
+  else{
+   assert.ok(output.includes('href="/?pacote='+p.key+'#studio"'));
+   assert.doesNotMatch(output,/example\.invalid|<script|\.fetch\(|<form|sessionKey|localStorage/);
+  }
+ }
+ assert.throws(()=>writeStudioOfflineLinks(dir,batch.manifest),/LINK_TARGET/);
+ assert.ok(!fs.readdirSync(path.join(dir,'js','studio-pro')).some(name=>name.startsWith('studio-offline-')));
  const asset=fs.readFileSync(path.join(dir,'js','studio-pro','studio-money-entry-v1.mjs'),'utf8');
  assert.doesNotMatch(asset,/Exemplo|example\.invalid|approval_sha256|terms_body|evidenceReference/);
  const portal=fs.readFileSync(path.join(dir,'js','studio-account-portal-candidate.js'),'utf8');
@@ -83,7 +105,7 @@ try{
  }
 }finally{fs.rmSync(dir,{recursive:true,force:true});}
 assert.doesNotMatch(batch.sql,/Exemplo|example\.invalid|\bdelete\b|\bupdate\b|\bgrant\b|insert into public.studio_premium_orders/i);
-assert.equal(new Set(batch.manifest.map(a=>a.offer.id)).size,100);
+assert.equal(new Set(batch.manifest.map(a=>a.offer.id)).size,150);
 const owner='22222222-2222-4222-8222-222222222222',order='11111111-1111-4111-8111-111111111111';
 let intents=0;
 const index=new Map(batch.manifest.map(x=>[x.offer.productKey,x]));
@@ -112,7 +134,7 @@ for(const {offer:o,sha256} of batch.manifest){
  assert.equal((await call({...req,termsAccepted:false})).status>=400,true);
  assert.equal((await (await call(req)).json()).orderId,order);
 }
-assert.equal(intents,100);revoked=true;
+assert.equal(intents,150);revoked=true;
 const original=batch.manifest[0],proof={order_id:order,product_key:original.offer.productKey,
  terms_body:original.text,approval_sha256:original.sha256,price_cents:original.offer.grossCents,duration_days:30,registered_at:'2026-12-01T00:00:00Z'};
 const requestTerms=async(body,rows)=>{
@@ -138,4 +160,4 @@ try{
   assert.doesNotMatch(content,/service_role|\.rpc\(|access_token|Deno\.env|createClient\(|\.mjs'/);
  }
 }finally{fs.rmSync(target,{recursive:true,force:true});}
-console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 100 ofertas no handler autenticado, recusa de alterações, sem emissão real.');
+console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 150 ofertas no handler autenticado, recusa de alterações, sem emissão real.');
