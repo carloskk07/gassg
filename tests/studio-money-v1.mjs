@@ -15,8 +15,8 @@ import {createStudioSectorCommerceHandler} from '../supabase/functions/_shared/s
 
 assert.equal(catalog.length,218);
 assert.equal(catalog.filter(p=>p.kind!=='extra'&&p.delivery==='server').length,100);
-assert.equal(catalog.filter(p=>p.kind==='extra'&&p.delivery==='server').length,30);
-assert.equal(catalog.filter(p=>p.delivery==='pending').length,88);
+assert.equal(catalog.filter(p=>p.kind==='extra'&&p.delivery==='server').length,50);
+assert.equal(catalog.filter(p=>p.delivery==='pending').length,68);
 for(const [cents,n] of [[190,20],[290,69],[390,28],[490,1]])assert.equal(catalog.filter(p=>p.kind==='extra'&&p.cents===cents).length,n);
 for(const n of ['-1','1.055','NaN','1e2','',null,0,'1,234','90000000','1,2.3'])assert.throws(()=>toHundredths(n));
 assert.equal(toHundredths('1,90'),190);
@@ -54,7 +54,7 @@ const plan={schema:'studio_prices_v1',reference:'fixture-only',costs,overrides:{
 for(const patch of [{selected:[model.key,model.key]},{selected:['unknown']},{extra:true},{overrides:{unknown:1}},{costs:{...costs,fixed:-1}},{tiers:[{from:5,bps:10000}]}]) assert.throws(()=>validatePlan({...plan,...patch},catalog));
 const details={seller:"Oficina d'Exemplo",support:'teste@example.invalid',delivery:'Entrega de teste conferida.',privacy:'Armazenamento privado de teste.',cancellation:'Regra de teste sem efeitos reais.',policyVersion:'p1',termsVersion:'t1'};
 const review=await reviewStudioOfferBatch(plan,details);
-assert.equal(review.review.rows.length,130);
+assert.equal(review.review.rows.length,150);
 assert.equal(review.salesEnabled,false);
 await assert.rejects(exportReviewedStudioBatch(plan,{...details,delivery:'Texto alterado.'},review.digest),/CHANGED/);
 await assert.rejects(reviewStudioOfferBatch({...plan,selected:[catalog[0].key]},details),/UNSUPPORTED/);
@@ -64,7 +64,7 @@ await assert.rejects(reviewStudioOfferBatch(plan,{...details,termsVersion:"x'; -
 const batch=await exportReviewedStudioBatch(plan,details,review.digest);
 assert.equal(releasedStudioTerms({}),null);
 assert.throws(()=>releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'1'}),/RELEASE_REQUIRED/);
-assert.equal(studioStoreIndex(batch.manifest).length,130);
+assert.equal(studioStoreIndex(batch.manifest).length,150);
 assert.throws(()=>studioStoreIndex([{...batch.manifest[0],text:'Alterado'}]),/CONFLICT/);
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-approved-test-'));
 try{
@@ -83,7 +83,7 @@ try{
   fs.writeFileSync(getPath(p),anchors);
  }
  assert.equal(writeStudioOfflineLinks(dir,null),0);
- assert.equal(writeStudioOfflineLinks(dir,batch.manifest),30);
+ assert.equal(writeStudioOfflineLinks(dir,batch.manifest),50);
  for(const p of catalog.filter(p=>p.kind==='extra')){
   const output=fs.readFileSync(getPath(p),'utf8');
   if(p.delivery==='pending')assert.equal(output,anchors);
@@ -105,7 +105,7 @@ try{
  }
 }finally{fs.rmSync(dir,{recursive:true,force:true});}
 assert.doesNotMatch(batch.sql,/Exemplo|example\.invalid|\bdelete\b|\bupdate\b|\bgrant\b|insert into public.studio_premium_orders/i);
-assert.equal(new Set(batch.manifest.map(a=>a.offer.id)).size,130);
+assert.equal(new Set(batch.manifest.map(a=>a.offer.id)).size,150);
 const owner='22222222-2222-4222-8222-222222222222',order='11111111-1111-4111-8111-111111111111';
 let intents=0;
 const index=new Map(batch.manifest.map(x=>[x.offer.productKey,x]));
@@ -134,7 +134,7 @@ for(const {offer:o,sha256} of batch.manifest){
  assert.equal((await call({...req,termsAccepted:false})).status>=400,true);
  assert.equal((await (await call(req)).json()).orderId,order);
 }
-assert.equal(intents,130);revoked=true;
+assert.equal(intents,150);revoked=true;
 const original=batch.manifest[0],proof={order_id:order,product_key:original.offer.productKey,
  terms_body:original.text,approval_sha256:original.sha256,price_cents:original.offer.grossCents,duration_days:30,registered_at:'2026-12-01T00:00:00Z'};
 const requestTerms=async(body,rows)=>{
@@ -160,4 +160,4 @@ try{
   assert.doesNotMatch(content,/service_role|\.rpc\(|access_token|Deno\.env|createClient\(|\.mjs'/);
  }
 }finally{fs.rmSync(target,{recursive:true,force:true});}
-console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 130 ofertas no handler autenticado, recusa de alterações, sem emissão real.');
+console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 150 ofertas no handler autenticado, recusa de alterações, sem emissão real.');

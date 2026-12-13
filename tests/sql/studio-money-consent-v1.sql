@@ -27,7 +27,7 @@ declare
  owner_id_v uuid:=gen_random_uuid(); offer_v record; request_id_v uuid:=gen_random_uuid(); order_id_v uuid;
  proof record; sample_v record; ref_v text;
 begin
- if (select count(*) from public.studio_sector_offer_approval_candidate_v1)<>130 then raise exception 'BAD_CATALOG_SIZE';end if;
+ if (select count(*) from public.studio_sector_offer_approval_candidate_v1)<>150 then raise exception 'BAD_CATALOG_SIZE';end if;
  if has_function_privilege('anon','public.studio_sector_order_terms_v1(uuid,uuid)','execute')
  or has_function_privilege('authenticated','public.studio_sector_order_terms_v1(uuid,uuid)','execute')
  or has_table_privilege('authenticated','public.studio_sector_offer_approval_candidate_v1','select')
@@ -69,7 +69,7 @@ begin
  execute 'reset role';
  if exists(select 1 from public.studio_premium_receipts_candidate_v1) or exists(select 1 from public.studio_premium_grants_candidate_v1) then raise exception 'UNEXPECTED_PAYMENT';end if;
  -- Exercise the same ledger from an actual offline tool through reversal.
- if (select count(*) from public.studio_sector_offer_approval_candidate_v1 where product_key like 'studio\_micro\_%' escape '\')<>30 then raise exception 'BAD_OFFLINE_SIZE';end if;
+ if (select count(*) from public.studio_sector_offer_approval_candidate_v1 where product_key like 'studio\_micro\_%' escape '\')<>50 then raise exception 'BAD_OFFLINE_SIZE';end if;
  select * into strict offer_v from public.studio_sector_offer_approval_candidate_v1 where product_key='studio_micro_dividir_conta';
  select * into strict sample_v from pg_temp.offline_sample;
  if offer_v.price_cents<>290 or offer_v.duration_days<>30 then raise exception 'EXTRA_PRICE';end if;

@@ -34,7 +34,27 @@ declare
   "studio_micro_controlar_receitas":290,
   "studio_micro_registrar_vendas":390,
   "studio_micro_controlar_estoque":390,
-  "studio_micro_controlar_contas":290
+  "studio_micro_controlar_contas":290,
+  "studio_micro_calcular_churrasco":190,
+  "studio_micro_calcular_combustivel":190,
+  "studio_micro_calcular_consumo_energia_eletrica":290,
+  "studio_micro_calcular_consumo_gas":190,
+  "studio_micro_calcular_custo_por_quilometro":290,
+  "studio_micro_contar_palavras":190,
+  "studio_micro_converter_unidades":190,
+  "studio_micro_gerar_listas":190,
+  "studio_micro_organizar_texto":190,
+  "studio_micro_gerenciar_clientes":390,
+  "studio_micro_gerenciar_entregas":290,
+  "studio_micro_planejar_orcamento_familiar":290,
+  "studio_micro_registrar_despesas_veiculo":290,
+  "studio_micro_planejar_viagem":290,
+  "studio_micro_organizar_evento":390,
+  "studio_micro_controlar_metas":190,
+  "studio_micro_traduzir_texto":290,
+  "studio_micro_trabalhos_pontuais":190,
+  "studio_micro_contribuicoes_remuneradas":190,
+  "studio_micro_prosperidade_coletiva":190
  }'::jsonb;
  products text;
  relation regclass;
@@ -50,7 +70,7 @@ begin
  or exists(select 1 from public.studio_premium_offers_candidate_v1 where product_key like 'studio\_micro\_%' escape '\')
  then raise exception 'STUDIO_OFFLINE_NOT_CLOSED'; end if;
  select string_agg(quote_literal(key),',' order by key) into products from jsonb_each_text(prices);
- if (select count(*) from jsonb_each(prices))<>30 or
+ if (select count(*) from jsonb_each(prices))<>50 or
     exists(select 1 from jsonb_each_text(prices) p where p.key !~ '^studio_micro_[a-z0-9_]+$' or p.value not in ('190','290','390','490')
       or public.studio_sector_finance_product_candidate_v1(p.key))
  then raise exception 'STUDIO_OFFLINE_MAP_CONFLICT';end if;

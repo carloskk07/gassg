@@ -306,3 +306,221 @@ tool('controlar-contas','Vencimento|Conta|Tipo|Valor (R$)','01/03/2027|Vendas|en
  });
  return {headers:['Data','Conta','Tipo','Valor','Saldo','Conferência'],rows:result,summary:'Saldo final previsto · '+h.reais(balance)};
 },[['Saldo inicial (R$)','0']]);
+
+tool('calcular-churrasco','Ingrediente|Gramas por pessoa|Pacote (g)|Pacote (R$)','Carne|350|1000|42\nPão|80|400|8\nQueijo|60|300|18',(rows,people,h)=>{
+ const out=[],totals=[];
+ for(const n of people.map(v=>h.integer(v,1,10000))){
+   let cost=0;
+   for(const [food,each,size,price] of rows){
+     const grams=h.integer(each)*n,pack=h.integer(size),units=h.ratio(grams,1,pack,'ceil'),subtotal=h.ratio(h.money(price),units,1);
+     cost+=subtotal;out.push([n,'☐ '+food,grams,units,units*pack-grams,h.reais(subtotal)]);
+   }
+   out.push([n,'Total','','','',h.reais(cost)]);totals.push(n+' pessoas · '+h.reais(cost));
+ }
+ return {headers:['Pessoas','Lista de compras','Consumo (g)','Pacotes','Sobra (g)','Custo'],rows:out,summary:totals.join(' / ')};
+},[['Grupo 1','8'],['Grupo 2','12'],['Grupo 3','16']],'Informe a quantidade desejada por pessoa e o tamanho real da embalagem. Use a impressão para salvar as listas em PDF.');
+
+tool('calcular-combustivel','Trajeto|km totais|km/L|R$ por litro|Pedágios (R$)','Rota A|220|11|6,199|15\nRota B|248|13|6,299|0',(rows,_,h)=>{
+ const trips=rows.map(([name,km,efficiency,price,tolls])=>{
+   const d=h.number(km,3,.001),k=h.number(efficiency,3,.001),fuel=h.ratio(d,h.number(price,3),10*k),other=h.money(tolls);
+   return {name,km,price,litres:d/k,fuel,other,total:fuel+other};
+ }).sort((a,b)=>a.total-b.total);
+ return {headers:['Trajeto','km','R$/L','Litros','Combustível','Pedágios','Total','Diferença'],rows:trips.map(t=>[t.name,t.km,t.price,h.br(t.litres,3),...[t.fuel,t.other,t.total,t.total-trips[0].total].map(h.reais)]),summary:'Menor gasto informado · '+trips[0].name+' · '+h.reais(trips[0].total)};
+},[],'Inclua a volta na distância e nos pedágios quando necessário. O cálculo usa o consumo antes de arredondar os litros.');
+
+tool('calcular-consumo-energia-eletrica','Equipamento|Potência (W)|Minutos por dia|Dias no mês|Unidades','Lâmpada|10|360|30|8\nVentilador|75|240|25|1',(rows,settings,h)=>{
+ const rates=settings.map(s=>h.number(s,5,0,100)),totals=[0,0,0];let usage=0;
+ const out=rows.map(([name,watt,minutes,days,units])=>{
+   const wm=h.integer(watt,1,1000000)*h.integer(minutes,0,1440)*h.integer(days,1,31)*h.integer(units,1,1000);
+   usage+=wm;
+   return [name,h.br(wm/60000,4),...rates.map((rate,i)=>{const value=h.ratio(wm,rate,60000000);totals[i]+=value;return h.reais(value);})];
+ });
+ out.push(['Total mensal',h.br(usage/60000,4),...totals.map(h.reais)]);
+ return {headers:['Equipamento','kWh',...settings.map(s=>'R$ '+s+'/kWh')],rows:out,summary:'Estimativa baseada na potência constante e nas tarifas informadas. Exclui cobranças fixas.'};
+},[['Tarifa 1 (R$/kWh)','0,70'],['Tarifa 2 (R$/kWh)','0,85'],['Tarifa 3 (R$/kWh)','1,00']]);
+
+tool('calcular-consumo-gas','Equipamento|Consumo (g/h)|Minutos por dia|Dias no mês','Forno|200|45|18\nFogão|160|55|30',(rows,[kg,amount],h)=>{
+ const weight=h.number(kg,3,.001,10000),price=h.money(amount);let used=0,total=0;
+ const output=rows.map(([name,rate,time,n])=>{
+   const gramMinutes=h.integer(rate,1,100000)*h.integer(time,0,1440)*h.integer(n,1,31);
+   const cost=h.ratio(gramMinutes,price,60*weight);used+=gramMinutes;total+=cost;
+   return [name,h.br(gramMinutes/60000,3),h.reais(cost)];
+ });
+ return {headers:['Aparelho','kg por mês','Custo proporcional'],rows:output,summary:'Consumo mensal · '+h.br(used/60000,3)+' kg / '+h.reais(total)};
+},[['Quantidade comprada (kg)','13'],['Preço da compra (R$)','0']],'Informe o consumo horário indicado pelo fabricante e o preço pago pelo gás.');
+
+tool('calcular-custo-por-quilometro','Cenário|km mensais|Fixo (R$)|Combustível (R$)|Manutenção (R$)|Outros variáveis (R$)','Uso leve|500|580|300|80|45\nUso intenso|1800|580|1080|200|180',(rows,_,h)=>({
+ headers:['Cenário','km','Fixo','Variável','Total','Fixo/km','Variável/km','Total/km'],
+ rows:rows.map(([name,distance,f,...rest])=>{
+   const km=h.number(distance,2,.01)/100,fixed=h.money(f),variable=h.sum(rest,h.money);
+   return [name,h.br(km),...[fixed,variable,fixed+variable].map(h.reais),...[fixed,variable,fixed+variable].map(v=>'R$ '+h.br(v/(km*100),4))];
+ }),summary:'Custos mensais divididos pela distância de cada cenário.'
+}));
+
+tool('contar-palavras','Versão|Trecho','Original|A loja abre cedo\nRevisão|A nova loja abre cedo e fecha cedo',(rows,_,h)=>{
+ const versions=h.group(rows,r=>r[0]),counts=new Map(),labels=[...versions.keys()],totals=[];
+ h.check(versions.size>=2&&versions.size<=10,'Use de duas a dez versões. Repita o nome para acrescentar trechos.');
+ for(const [name,part] of versions){
+   const index=labels.indexOf(name);let n=0;
+   for(const [,text] of part)for(const word of h.key(text).match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)||[]){
+     h.check(counts.has(word)||counts.size<2500,'Use até 2.500 palavras diferentes.');
+     if(!counts.has(word))counts.set(word,labels.map(()=>0));
+     counts.get(word)[index]++;n++;
+   }
+   totals.push(name+' · '+n);
+ }
+ return {headers:['Palavra',...labels,'Última menos primeira'],rows:[...counts].sort((a,b)=>h.sum(b[1])-h.sum(a[1])||a[0].localeCompare(b[0],'pt-BR')).map(([word,n])=>[word,...n,n.at(-1)-n[0]]),summary:totals.join(' / ')};
+});
+
+tool('converter-unidades','Medida|Valor|De|Para','Distância|1|mi|m\nTamanho|2,5|pol|cm\nPeso|900|g|kg',(rows,_,h)=>{
+ const units=[
+   {mm:1000,cm:10000,m:1000000,km:1000000000,pol:25400,ft:304800,mi:1609344000},
+   {mg:1,g:1000,kg:1000000,t:1000000000},{ml:1,l:1000,'m³':1000000},
+   {'cm²':1,'m²':10000,ha:100000000,'km²':10000000000},{s:1,min:60,h:3600,dia:86400}
+ ];
+ return {headers:['Medida','Original','De','Resultado','Para','Precisão'],rows:rows.map(([name,value,from,to])=>{
+   const a=h.key(from),b=h.key(to),map=units.find(m=>Object.hasOwn(m,a)&&Object.hasOwn(m,b));
+   h.check(map,'Unidades incompatíveis ou desconhecidas para '+name+'.');
+   h.check(/^\d{1,18}([.,]\d{1,12})?$/.test(value),'Use até 18 algarismos inteiros e 12 decimais.');
+   const [i,f='']=value.replace(',','.').split('.'),n=BigInt(i+f)*BigInt(map[a])*1000000000000n,d=10n**BigInt(f.length)*BigInt(map[b]);
+   const formatted=((n+d/2n)/d).toString().padStart(13,'0');
+   const digits=formatted.slice(-12).replace(/0+$/,'');
+   return [name,value,a,formatted.slice(0,-12)+(digits?','+digits:''),b,n%d===0n?'Exato':'Arredondado'];
+ }),summary:'Resultados arredondados apenas na apresentação, com até 12 casas decimais.'};
+},[],'Use unidades da mesma família. Comprimento em mm, cm, m, km, pol, ft e mi. Massa em mg, g, kg e t. Volume em ml, l e m³. Área em cm², m², ha e km². Tempo em s, min, h e dia.');
+
+tool('gerar-listas','Grupo|Item|Quantidade ou minutos|Detalhe','Cozinha|Café|2|Pacotes\nFeira|Maçã|6|Unidades',(rows,[model],h)=>{
+ const names=new Map([['compras',['Setor','Comprar','Quantidade','Unidade']],['inventário',['Local','Item','Quantidade','Referência']],['tarefas',['Projeto','Atividade','Minutos','Responsável']]]);
+ const labels=names.get(h.key(model));h.check(labels,'Escolha compras, inventário ou tarefas.');
+ const out=[];
+ for(const part of h.group(rows,r=>h.key(r[0])).values()){
+   for(const [group,label,n,detail] of part)out.push([group,label,h.integer(n,0),detail,'☐']);
+   if(h.key(model)==='tarefas')out.push([part[0][0],'Tempo total',h.sum(part,r=>h.integer(r[2],0)),'','']);
+ }
+ return {headers:[...labels,'Conferido'],rows:out,summary:model+' · '+rows.length+' itens agrupados'};
+},[['Modelo','compras']],'Use compras, inventário ou tarefas. O último campo indica unidade, referência ou responsável conforme a escolha.');
+
+tool('organizar-texto','Identificador|Texto','Linha 1|Texto   com   espaços\nLinha 2|LETRAS DIFERENTES',(rows,[recipe,find,replace],h)=>{
+ const rules=new Map([['espaços',s=>s.replace(/\s+/gu,' ')],['minúsculas',s=>s.toLocaleLowerCase('pt-BR')],['maiúsculas',s=>s.toLocaleUpperCase('pt-BR')],['acentos',s=>s.normalize('NFD').replace(/\p{M}/gu,'')],['trocar',s=>{
+   const parts=s.split(find);h.check(parts.length<200&&parts.length*replace.length<8000,'A substituição gera texto muito longo.');
+   return parts.join(replace==='*'?'':replace);
+ }]]);
+ const pipeline=recipe.split(',').map(v=>rules.get(h.key(v)));
+ h.check(pipeline.length<=6&&pipeline.every(Boolean),'Escolha até seis regras da lista.');
+ return {headers:['Identificador','Original','Resultado','Regras'],rows:rows.map(([name,text])=>[name,text,pipeline.reduce((v,f)=>f(v),text),recipe]),summary:'Reaplique as regras trocando apenas as linhas da planilha.'};
+},[['Regras na ordem desejada','espaços,minúsculas'],['Localizar','exemplo'],['Substituir por ou *','*']],'Regras disponíveis para combinar com vírgula — espaços, minúsculas, maiúsculas, acentos e trocar. A regra acentos remove os diacríticos e trocar usa busca literal.');
+
+tool('gerenciar-clientes','Cliente ou código|Segmento|Data|Atendimento|Valor (R$)','C01|Loja|03/02/2027|Entrega|150\nC01|Loja|10/02/2027|Revisão|50\nC02|Serviço|08/02/2027|Visita|80',(rows,[segment,day],h)=>{
+ const asOf=h.date(day),data=[];
+ for(const part of h.group(rows,r=>JSON.stringify([h.key(r[0]),h.key(r[1])])).values()){
+   if(segment!=='*'&&h.key(part[0][1])!==h.key(segment))continue;
+   const events=part.map(([,,d,task,v])=>[h.date(d),task,h.money(v)]).filter(r=>r[0]<=asOf).sort((a,b)=>a[0]-b[0]);
+   if(events.length)data.push([part[0][0],part[0][1],events.length,h.display(events.at(-1)[0]),asOf-events.at(-1)[0],h.reais(h.sum(events,r=>r[2])),events.map(([d,t])=>h.display(d)+' · '+t).join(' / ')]);
+ }
+ return {headers:['Cliente','Segmento','Atendimentos','Mais recente','Dias sem contato','Total','Histórico'],rows:data.sort((a,b)=>b[4]-a[4]),summary:'Clientes por segmento até '+h.display(asOf)};
+},[['Segmento ou *','*'],['Data de referência','28/02/2027']],'Prefira códigos em vez de nomes. Para consultar todo o histórico, use uma data posterior aos atendimentos.');
+
+tool('gerenciar-entregas','Pedido|Recebido em|Prazo|Entregue em ou *','A01|08/03/2027 09:00|08/03/2027 10:00|08/03/2027 09:45\nA02|08/03/2027 10:00|08/03/2027 11:00|*',(rows,[ref],h)=>{
+ const instant=s=>{const parts=s.split(' ');h.check(parts.length===2,'Use data e hora separadas por um espaço.');return h.date(parts[0])*1440+h.time(parts[1]);};
+ const now=instant(ref);let pending=0,late=0;
+ const result=rows.map(([id,received,due,done])=>{
+   const start=instant(received),limit=instant(due),end=done==='*'?now:instant(done);
+   h.check(start<=limit&&start<=end&&end<=now,'Revise horários de '+id+'.');
+   if(done==='*')pending++;if(end>limit)late++;
+   return [id,done==='*'?'Pendente':'Entregue',due,h.duration(end-start),end>limit?h.duration(end-limit):'No prazo'];
+ });
+ return {headers:['Pedido','Situação','Prazo','Tempo decorrido','Atraso'],rows:result,summary:'Pendentes · '+pending+' / Fora do prazo · '+late};
+},[['Referência local','08/03/2027 11:30']],'Use dia/mês/ano e hora local em formato de 24 horas. Registre entregas pendentes com *.');
+
+tool('planejar-orcamento-familiar','Cenário|Receita (R$)|Fixas (R$)|Variáveis (R$)|Reserva atual (R$)','Atual|3500|1900|1100|500\nRevisado|3500|1900|920|500',(rows,[span],h)=>{
+ const months=h.integer(span,1,24);h.check(rows.length*months<=3000,'Reduza o número de cenários ou meses para até 3.000 resultados.');
+ return {headers:['Cenário','Mês','Entradas','Despesas','Saldo do mês','Reserva projetada'],rows:rows.flatMap(([label,gross,f,v,s])=>{
+   const income=h.money(gross),expenses=h.money(f)+h.money(v),saved=h.money(s);
+   return Array.from({length:months},(_,i)=>[label,i+1,...[income,expenses,income-expenses,saved+(i+1)*(income-expenses)].map(h.reais)]);
+ }),summary:'Valores mensais constantes. Eventuais déficits reduzem a reserva. Sem rendimento ou juros.'};
+},[['Meses','6']]);
+
+tool('registrar-despesas-veiculo','Veículo|Data|Categoria|Custo (R$)|Odômetro (km)','Carro A|01/03/2027|Combustível|250|10300\nCarro A|17/03/2027|Manutenção|320|10800',(rows,_,h)=>{
+ const result=[];
+ for(const records of h.group(rows,r=>h.key(r[0])).values()){
+   const entries=records.map(([v,d,c,value,km])=>({v,day:h.date(d),category:h.key(c),amount:h.money(value),km:h.integer(km,0,9999999)})).sort((a,b)=>a.day-b.day||a.km-b.km);
+   h.check(entries.every((e,i)=>!i||entries[i-1].km<=e.km),'O odômetro de um veículo diminuiu. Confira os registros.');
+   for(const [month,items] of h.group(entries,r=>h.iso(r.day).slice(0,7))){
+     const service=items.filter(r=>r.category==='manutenção'||r.category==='revisão'),cost=h.sum(service,r=>r.amount),total=h.sum(items,r=>r.amount);
+     result.push([items[0].v,month,items.at(-1).km,h.reais(cost),h.reais(total-cost),h.reais(total),service.map(s=>h.display(s.day)+' · '+s.km+' km').join(' / ')||'—']);
+   }
+ }
+ return {headers:['Veículo','Mês','Último km','Manutenção','Outros','Total','Registro de serviços'],rows:result,summary:'Custos por veículo e mês com histórico de serviços.'};
+},[],'Use manutenção ou revisão para separar esses gastos das outras despesas.');
+
+tool('planejar-viagem','Roteiro|Despesa|Tipo|Qtd.|Preço (R$)|Pessoas','Praia|Hotel|grupo|3|300|4\nPraia|Passeio|pessoa|1|80|4\nSerra|Hospedagem|grupo|2|450|4',(rows,_,h)=>{
+ const trips=[];
+ for(const part of h.group(rows,r=>h.key(r[0])).values()){
+   const people=h.integer(part[0][5],1,1000);let total=0;
+   const lines=part.map(([name,label,mode,n,v,p])=>{
+     const way=h.key(mode);h.check(h.integer(p)===people&&['grupo','pessoa'].includes(way),'Use o mesmo grupo no roteiro e indique grupo ou pessoa.');
+     const qty=h.integer(n),value=h.ratio(h.money(v),qty*(way==='pessoa'?people:1),1);
+     total+=value;return [name,label,way,qty,h.reais(value),h.reais(h.ratio(value,1,people))];
+   });
+   const avg=h.ratio(total,1,people);
+   lines.push([part[0][0],'Total',people+' pessoas','',h.reais(total),h.reais(avg)]);
+   trips.push({avg,lines});
+ }
+ return {headers:['Roteiro','Despesa','Base','Quantidade','Grupo','Por pessoa'],rows:trips.sort((a,b)=>a.avg-b.avg).flatMap(t=>t.lines),summary:'Roteiros por custo médio por viajante. Médias arredondadas ao centavo.'};
+},[],'Use grupo para valores compartilhados e pessoa para valores individuais. Repita o total de viajantes nas linhas do roteiro.');
+
+tool('organizar-evento','Evento|Data|Hora|Fornecedor|Serviço|Total (R$)|Pago (R$)|Confirmado','Festa|13/03/2027|11:00|Equipe A|Decoração|500|200|sim\nFesta|13/03/2027|10:30|Equipe B|Som|350|0|não',(rows,_,h)=>{
+ let pending=0,due=0;
+ const tasks=rows.map(([name,date,time,supplier,task,value,paid,ok])=>{
+   const amount=h.money(value),balance=amount-h.money(paid),confirmed=h.key(ok);
+   h.check(balance>=0&&['sim','não'].includes(confirmed),'Confira os valores pagos e informe sim ou não.');
+   if(confirmed==='não')pending++;due+=balance;
+   return {at:h.date(date)*1440+h.time(time),row:[date,time,name,supplier,task,confirmed==='sim'?'☑ Confirmado':'☐ Confirmar',h.reais(balance)]};
+ });
+ return {headers:['Data','Hora','Evento','Fornecedor','Serviço','Confirmação','Falta pagar'],rows:tasks.sort((a,b)=>a.at-b.at).map(t=>t.row),summary:'A confirmar · '+pending+' / Saldo a pagar · '+h.reais(due)};
+});
+
+tool('controlar-metas','Meta|Início|Última medição|Inicial|Atual|Objetivo','Leitura|01/03/2027|11/03/2027|0|75|300\nTreinos|01/03/2027|15/03/2027|0|6|12',(rows,_,h)=>({
+ headers:['Meta','Evolução','Progresso','Falta','Projeção'],rows:rows.map(([label,start,day,base,level,target])=>{
+   const first=h.date(start),last=h.date(day),a=h.number(base),b=h.number(level),c=h.number(target);
+   h.check(last>first&&c>a,'Use uma medição posterior ao início e uma meta maior que o valor inicial.');
+   const left=Math.max(c-b,0),n=b>a?h.ratio(left,last-first,b-a,'ceil'):null;
+   const when=!left?'Concluída':n===null?'Sem avanço':last+n>h.date('31/12/2200')?'Fora do horizonte':h.display(last+n);
+   return [label,h.br((b-a)/100),h.br(100*(b-a)/(c-a))+'%',h.br(left/100),when];
+ }),summary:'Projeção linear pelo ritmo entre as duas medições. Metas de crescimento.'
+}));
+
+tool('traduzir-texto','Área|Idioma de origem|Termo|Idioma final|Tradução','Comércio|pt|pedido|es|pedido\nComércio|pt|entrega|en|delivery',(rows,[area],h)=>{
+ const filtered=rows.filter(r=>area==='*'||h.key(area)===h.key(r[0])),output=[];
+ for(const part of h.group(filtered,r=>JSON.stringify(r.slice(0,4).map(h.key))).values()){
+   const versions=[...new Set(part.map(r=>r[4]))];
+   output.push([...part[0].slice(0,4),versions.join(' / '),versions.length>1?'Revisar traduções':'Conferido']);
+ }
+ return {headers:['Área','Origem','Termo','Destino','Tradução informada','Variações'],rows:output.sort((a,b)=>a[2].localeCompare(b[2],'pt-BR')),summary:'Termos distintos · '+output.length};
+},[['Filtrar área ou *','*']],'Informe seus pares de termos. O glossário sinaliza versões diferentes para o mesmo termo e idioma.');
+
+tool('trabalhos-pontuais','Oportunidade|Contato|Etapa|Retorno em|Proposta (R$)','Projeto A|Loja A|Enviada|15/03/2027|460\nProjeto B|Estúdio B|Entrevista|13/03/2027|350',(rows,[ref],h)=>{
+ const day=h.date(ref);
+ const items=rows.map(([job,who,status,next,value])=>({job,who,status,next:h.date(next),amount:h.money(value)})).sort((a,b)=>a.next-b.next);
+ return {headers:['Data de retorno','Oportunidade','Contato','Etapa','Proposta','Ação'],rows:items.map(r=>[h.display(r.next),r.job,r.who,r.status,h.reais(r.amount),r.next<day?'Revisar prazo':r.next===day?'Retornar hoje':'Agendado']),summary:'Propostas informadas · '+h.reais(h.sum(items,r=>r.amount))+'. Valores sujeitos a confirmação.'};
+},[['Referência','13/03/2027']]);
+
+tool('contribuicoes-remuneradas','Entrega|Data|Código do comprovante ou *|Combinado (R$)|Recebido (R$)','Material A|02/03/2027|P-123|160|160\nMaterial B|05/03/2027|*|120|40',(rows,_,h)=>{
+ const seen=new Set();let due=0,missing=0;
+ const data=rows.map(([item,day,proof,value,received])=>{
+   const v=h.money(value),p=h.money(received);h.check(p<=v,'O recebido supera o combinado.');
+   const state=proof==='*'?'Anexar ao arquivo pessoal':seen.has(proof)?'Conferir repetição':'Registrado';
+   if(proof==='*')missing++;else seen.add(proof);
+   due+=v-p;return [h.display(h.date(day)),item,proof,h.reais(v),h.reais(p),h.reais(v-p),state];
+ });
+ return {headers:['Data','Entrega','Referência','Combinado','Recebido','Falta receber','Comprovante'],rows:data,summary:'Comprovantes em falta · '+missing+' / Saldo informado · '+h.reais(due)};
+},[],'Use apenas um código de referência do seu arquivo pessoal. O controle não recebe anexos ou pagamentos.');
+
+tool('prosperidade-coletiva','Meta por ordem de prioridade|Objetivo (R$)|Já guardado (R$)','Reserva|1000|820\nCurso|350|100',(rows,[income,cost],h)=>{
+ const budget=h.money(income)-h.money(cost);let available=Math.max(0,budget);
+ const data=rows.map(([label,target,saved])=>{
+   const total=h.money(target),now=h.money(saved),left=Math.max(0,total-now),value=Math.min(left,available);
+   available-=value;return [label,h.reais(total),h.reais(now),h.reais(value),h.reais(left-value),total?h.br((now+value)*100/total)+'%':'—'];
+ });
+ return {headers:['Meta','Objetivo','Já guardado','Destinação sugerida','Falta','Cobertura'],rows:data,summary:'Saldo do orçamento · '+h.reais(budget)+' / Disponível após metas · '+h.reais(available)};
+},[['Entradas do mês (R$)','0'],['Despesas do mês (R$)','0']],'Use valores do seu orçamento pessoal. A planilha respeita a ordem das metas e não realiza transferências.');
