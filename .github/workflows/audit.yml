@@ -1233,6 +1233,8 @@ jobs:
         run: node tests/studio-sector-portal-composition-candidate-v1.mjs
       - name: Studio sector terms — exact offer, digest and closed default
         run: node tests/studio-sector-terms-resolver-candidate-v1.mjs
+      - name: Studio sector approved catalog — exact manifest and canonical digest
+        run: node tests/studio-sector-approved-catalog-candidate-v1.mjs
       - name: Studio sector commercial adapter — 150 exact canonical RPC contracts
         run: node tests/studio-sector-commercial-adapter-candidate-v1.mjs
       - name: Studio micro reservation model — idempotency and balance (synthetic)

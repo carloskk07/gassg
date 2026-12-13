@@ -7,7 +7,7 @@ let a={id:owner,verified:true,sessionKey:'session1'},n=0;
 for(const spec of STUDIO_SECTOR_DELIVERY_SPECS.filter(x=>x.kind!=='campaign')){
  const key=spec.productKey,offer={id,productKey:key,policyVersion:'p1',termsVersion:'t1',grossCents:290,durationDays:30,currency:'BRL'};
  let calls=[];
- const c=createStudioPremiumCatalogClient({enabled:true,sectorCommerce:true,productKey:key,currentAccount:()=>a,requestId:()=>request,invoke:async b=>{calls.push(b);return b.action==='catalog'?{source:'studio_sector_commerce_v1',productKey:key,offer,intentAvailable:true}:{source:'studio_sector_commerce_v1',state:'intent_created',orderId:id};}});
+ const c=createStudioPremiumCatalogClient({enabled:true,sectorCommerce:true,productKey:key,currentAccount:()=>a,requestId:()=>request,invoke:async b=>{calls.push(b);return b.action==='catalog'?{source:'studio_sector_commerce_v1',productKey:key,offer,terms:{version:'t1',text:'fixture',sha256:'a'.repeat(64)},intentAvailable:true}:{source:'studio_sector_commerce_v1',state:'intent_created',orderId:id};}});
  await c.load();assert.deepEqual(calls[0],{action:'catalog',productKey:key});
  await assert.rejects(c.begin({displayedOffer:offer,termsAccepted:false}),{code:'CONFIRM_REQUIRED'});
  await assert.rejects(c.begin({displayedOffer:{...offer,grossCents:1},termsAccepted:true}),{code:'OFFER_CHANGED'});
