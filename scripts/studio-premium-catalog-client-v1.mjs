@@ -13,11 +13,11 @@ function parseOffer(o,productKey){
 export function createStudioPremiumCatalogClient({enabled=false,currentAccount,invoke,requestId,onChange=()=>{},productKey='studio_extra_projects',sectorCommerce=false}={}){
  const expectedSource=sectorCommerce===true?'studio_sector_commerce_v1':source;
  if(sectorCommerce!==true&&productKey!=='studio_extra_projects'||sectorCommerce===true&&!/^studio_(suite|planner)_[a-z0-9_]+$/.test(productKey))throw fault('INVALID_PRODUCT');
- let disposed=false,scope='',actor=null,epoch=0,busy=false,offer=null,intentAvailable=false,state='idle',pending=null,orderId=null;
+ let disposed=false,scope='',actor=null,epoch=0,busy=false,offer=null,terms=null,intentAvailable=false,state='idle',pending=null,orderId=null;
  const identity=()=>{const a=!disposed&&enabled===true?currentAccount?.():null;return a?.verified===true&&uuid(a.id)&&typeof a.sessionKey==='string'&&a.sessionKey.length>0?{id:a.id,scope:JSON.stringify([a.id,a.sessionKey])}:null;};
- const snapshot=()=>({actor,busy,offer:offer?{...offer}:null,intentAvailable,state,hasRetry:pending!==null,orderId});
+ const snapshot=()=>({actor,busy,offer:offer?{...offer}:null,terms:terms?{...terms}:null,intentAvailable,state,hasRetry:pending!==null,orderId});
  const emit=()=>{if(!disposed)onChange(snapshot());};
- function sync(){const a=identity(),next=a?.scope||'';if(scope!==next){scope=next;actor=a?.id||null;epoch++;busy=false;offer=null;intentAvailable=false;state='idle';pending=null;orderId=null;emit();}return actor;}
+ function sync(){const a=identity(),next=a?.scope||'';if(scope!==next){scope=next;actor=a?.id||null;epoch++;busy=false;offer=null;terms=null;intentAvailable=false;state='idle';pending=null;orderId=null;emit();}return actor;}
  async function run(body,accept){
   if(!sync())throw fault('LOGIN_REQUIRED');
   if(busy)throw fault('BUSY');
@@ -32,10 +32,10 @@ export function createStudioPremiumCatalogClient({enabled=false,currentAccount,i
   }catch(e){
    if(!current()){sync();throw fault('ACCOUNT_CHANGED');}
    if(body.action==='intent'){
-    if(['OFFER_CHANGED','SECTOR_OFFER_CHANGED'].includes(e?.code)){pending=null;offer=null;intentAvailable=false;state='offer_changed';}
-    else if(['ORDER_EXISTS','SECTOR_ORDER_EXISTS'].includes(e?.code)){pending=null;offer=null;intentAvailable=false;state='order_exists';}
+    if(['OFFER_CHANGED','SECTOR_OFFER_CHANGED'].includes(e?.code)){pending=null;offer=null;terms=null;intentAvailable=false;state='offer_changed';}
+    else if(['ORDER_EXISTS','SECTOR_ORDER_EXISTS'].includes(e?.code)){pending=null;offer=null;terms=null;intentAvailable=false;state='order_exists';}
     else state='intent_unconfirmed';
-   }else{offer=null;intentAvailable=false;state='unavailable';}
+   }else{offer=null;terms=null;intentAvailable=false;state='unavailable';}
    throw e;
   }finally{if(current()){busy=false;emit();}}
  }
@@ -53,10 +53,16 @@ export function createStudioPremiumCatalogClient({enabled=false,currentAccount,i
   async load(){
    if(!sync())throw fault('LOGIN_REQUIRED');if(busy)throw fault('BUSY');
    if(pending||orderId)throw fault('RECOVER_ONLY');
-   offer=null;intentAvailable=false;state='loading';
+   offer=null;terms=null;intentAvailable=false;state='loading';
    await run(sectorCommerce===true?{action:'catalog',productKey}:{action:'catalog'},r=>{
-    if(!exact(r,sectorCommerce===true?['source','productKey','offer','intentAvailable']:['source','offer','intentAvailable'])||(sectorCommerce===true&&r.productKey!==productKey)||r.source!==expectedSource||typeof r.intentAvailable!=='boolean'||(r.offer===null&&r.intentAvailable))throw fault('UNAVAILABLE');
-    offer=r.offer===null?null:parseOffer(r.offer,productKey);intentAvailable=r.intentAvailable;state=offer?'offer':'empty';
+    if(!exact(r,sectorCommerce===true?['source','productKey','offer','terms','intentAvailable']:['source','offer','intentAvailable'])||(sectorCommerce===true&&r.productKey!==productKey)||r.source!==expectedSource||typeof r.intentAvailable!=='boolean'||(r.offer===null&&r.intentAvailable))throw fault('UNAVAILABLE');
+    offer=r.offer===null?null:parseOffer(r.offer,productKey);
+    if(sectorCommerce===true){
+     if(!offer){if(r.terms!==null)throw fault('UNAVAILABLE');}
+     else if(!exact(r.terms,['version','text','sha256'])||r.terms.version!==offer.termsVersion||typeof r.terms.text!=='string'||!r.terms.text.trim()||r.terms.text.length>40000||typeof r.terms.sha256!=='string'||!/^[a-f0-9]{64}$/.test(r.terms.sha256))throw fault('UNAVAILABLE');
+     else terms=Object.freeze({...r.terms});
+    }
+    intentAvailable=r.intentAvailable;state=offer?'offer':'empty';
    });
    return snapshot();
   },
@@ -67,12 +73,12 @@ export function createStudioPremiumCatalogClient({enabled=false,currentAccount,i
    if(termsAccepted!==true)throw fault('CONFIRM_REQUIRED');
    const shown=parseOffer(displayedOffer,productKey);
    if(Object.keys(offer).some(k=>offer[k]!==shown[k]))throw fault('OFFER_CHANGED');
-   if(sectorCommerce===true&&(typeof approvalSha256!=='string'||!/^[a-f0-9]{64}$/.test(approvalSha256)))throw fault('CONFIRM_REQUIRED');
+   if(sectorCommerce===true&&(!terms||typeof approvalSha256!=='string'||approvalSha256!==terms.sha256))throw fault('CONFIRM_REQUIRED');
    const id=requestId();if(!uuid(id))throw fault('INVALID_REQUEST');
    pending={action:'intent',...(sectorCommerce===true?{productKey,grossCents:offer.grossCents,durationDays:offer.durationDays,approvalSha256}:{}),offerId:offer.id,policyVersion:offer.policyVersion,termsVersion:offer.termsVersion,requestId:id,termsAccepted:true};state='intent_unconfirmed';
    return submit();
   },
   async retry(){if(!sync())throw fault('LOGIN_REQUIRED');if(busy)throw fault('BUSY');return submit();},
-  dispose(){disposed=true;epoch++;scope='';actor=null;busy=false;offer=null;intentAvailable=false;pending=null;orderId=null;state='idle';}
+  dispose(){disposed=true;epoch++;scope='';actor=null;busy=false;offer=null;terms=null;intentAvailable=false;pending=null;orderId=null;state='idle';}
  });
 }

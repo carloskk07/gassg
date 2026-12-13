@@ -6,6 +6,7 @@ import {sectorHistoryKeys} from '../_shared/studio-sector-history-candidate-v1.m
 import {enforceApiQuota} from "../_shared/domain.js";
 import {createStudioSectorCommerceHandler} from "../_shared/studio-sector-commerce-api-candidate-v1.mjs";
 import {createStudioSectorCommercialAdapter} from "../_shared/studio-sector-commercial-adapter-candidate-v1.mjs";
+import {createStudioSectorApprovedCatalog} from "../_shared/studio-sector-approved-catalog-candidate-v1.mjs";
 import {verifyPremiumPlatformAccount} from "../_shared/studio-premium-platform-account-candidate-v1.mjs";
 import {readMercadoPagoJson} from "../_shared/mercadopago.js";
 import {commitRecoverableStudioPackage,recoverStudioPackage,decodeStudioSectorRecovery} from "../../../scripts/studio-sector-package-recovery-candidate-v1.mjs";
@@ -19,7 +20,12 @@ const enabled=(key:string)=>Deno.env.get(key)==="true";
 const rpc=async(name:string,args:Record<string,unknown>)=>await admin.rpc(name,args);
 const verifyAccount=()=>verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key));
 const releaseApproved=false;
-const catalog=createStudioSectorCommercialAdapter({readEnabled:releaseApproved,intentEnabled:releaseApproved,rpc});
+const adapter=createStudioSectorCommercialAdapter({readEnabled:releaseApproved,intentEnabled:releaseApproved,rpc});
+const catalog=createStudioSectorApprovedCatalog({adapter,loadApproval:async(id:string)=>{
+ const {data,error}=await admin.from("studio_sector_offer_approval_candidate_v1").select("offer_id,product_key,policy_version,terms_version,price_cents,duration_days,approval_sha256,approved_at,revoked_at").eq("offer_id",id).maybeSingle();
+ if(error)throw Error("STUDIO_APPROVAL_UNAVAILABLE");
+ return data;
+}});
 async function fulfillmentAvailable(){
  if(!releaseApproved||!enabled("STUDIO_SECTOR_FULFILLMENT_ENABLED"))return false;
  const {data,error}=await admin.from("studio_sector_intent_control_candidate_v1").select("delivery_ready,recovery_ready").eq("singleton",true).single();

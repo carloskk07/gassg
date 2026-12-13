@@ -39,8 +39,8 @@ export function createStudioSectorCommerceHandler({enabled=false,authenticate,qu
    }
    if(b?.action==='catalog'){
     if(!exact(b,['action','productKey'])||!supported(b.productKey))return reply({error:'INVALID_REQUEST'},400);
-    const offer=await ready(b.productKey)===true?await catalog.loadApprovedOffer(b.productKey):null;
-    return reply({source:'studio_sector_commerce_v1',productKey:b.productKey,offer,intentAvailable:offer!==null});
+    const presentation=await ready(b.productKey)===true?await catalog.loadApprovedPresentation(b.productKey):null;
+    return reply({source:'studio_sector_commerce_v1',productKey:b.productKey,offer:presentation?.offer??null,terms:presentation?.terms??null,intentAvailable:!!presentation});
    }
    if(b?.action==='intent'){
     if(!exact(b,['action','productKey','offerId','policyVersion','termsVersion','requestId','termsAccepted','grossCents','durationDays','approvalSha256'])||!supported(b.productKey)||!Number.isSafeInteger(b.grossCents)||b.grossCents<1||b.grossCents>1e9||!Number.isSafeInteger(b.durationDays)||b.durationDays<1||b.durationDays>366||typeof b.approvalSha256!=='string'||!/^[a-f0-9]{64}$/.test(b.approvalSha256))return reply({error:'INVALID_REQUEST'},400);

@@ -22,19 +22,20 @@ export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,inv
  consent.addEventListener('change',()=>render(c.getState()));
  function render(s){
   if(disposed)return;
-  const key=JSON.stringify([scope(),s.offer]);
+  const key=JSON.stringify([scope(),s.offer,s.terms]);
   if(key!==renderKey){
    renderKey=key;termsEpoch++;shown=s.offer?{...s.offer}:null;termsReady=false;termsDigest=null;consent.checked=false;terms.textContent='';
    if(shown){
     const lease=termsEpoch,before=scope(),expected=shown.termsVersion,displayed=Object.freeze({...shown});
     terms.textContent='Consultando condições…';
-    Promise.resolve().then(()=>resolveTerms?.(expected,displayed)).then(async result=>{
+    Promise.resolve().then(()=>sectorCommerce===true?s.terms:resolveTerms?.(expected,displayed)).then(async result=>{
      if(disposed||lease!==termsEpoch||scope()!==before)return;
      if(!result||result.version!==expected||typeof result.text!=='string'||!result.text.trim()||result.text.length>40000)throw Error('TERMS_UNAVAILABLE');
      let digest=null;
      if(sectorCommerce===true){
       if(!globalThis.crypto?.subtle)throw Error('TERMS_UNAVAILABLE');
       digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(result.text))),b=>b.toString(16).padStart(2,'0')).join('');
+      if(digest!==result.sha256)throw Error('TERMS_UNAVAILABLE');
      }
      if(disposed||lease!==termsEpoch||scope()!==before)return;
      termsDigest=digest;terms.textContent=result.text;termsReady=true;render(c.getState());

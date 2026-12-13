@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createStudioSectorCommerceHandler} from '../supabase/functions/_shared/studio-sector-commerce-api-candidate-v1.mjs';
 const owner='22222222-2222-4222-8222-222222222222',order='11111111-1111-4111-8111-111111111111',key='studio_suite_restaurante';
 let reads=0,issues=0,ready=false;
-const options={enabled:true,authenticate:async()=>({id:owner,is_anonymous:false,email:'fixture@example.invalid',email_confirmed_at:'2020-01-01T00:00:00Z'}),quota:async()=>{},ready:async()=>ready,catalog:{loadApprovedOffer:async()=>({productKey:key}),createIntent:async()=>{issues++;return {orderId:order};}},loadOrder:async()=>{reads++;return {id:order,ownerId:owner,productKey:key};}};
+const options={enabled:true,authenticate:async()=>({id:owner,is_anonymous:false,email:'fixture@example.invalid',email_confirmed_at:'2020-01-01T00:00:00Z'}),quota:async()=>{},ready:async()=>ready,catalog:{loadApprovedPresentation:async()=>({offer:{productKey:key},terms:{version:'t1',text:'fixture',sha256:'a'.repeat(64)}}),createIntent:async()=>{issues++;return {orderId:order};}},loadOrder:async()=>{reads++;return {id:order,ownerId:owner,productKey:key};}};
 const invoke=async(handler,body,headers={})=>{const r=await handler(new Request('https://fixture.invalid',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json',Origin:'https://tamao.com.br',...headers},body:JSON.stringify(body)}));return {status:r.status,body:await r.json()};};
 const h=createStudioSectorCommerceHandler(options);
 assert.equal((await invoke(createStudioSectorCommerceHandler(),{action:'catalog',productKey:key})).status,503);
