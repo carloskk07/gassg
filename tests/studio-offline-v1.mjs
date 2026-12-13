@@ -1,3 +1,5 @@
+import '../scripts/studio-offline-assets-build-v1.mjs';
+import {editions} from '../scripts/studio-offline-catalog-v1.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -16,17 +18,26 @@ const run=(slug,rows,options)=>{
  const definition=offlineDefinition(slug);
  return runOffline(definition,rows||definition.sample,options||definition.options.map(o=>o[1]),helper);
 };
-assert.equal(STUDIO_OFFLINE_PACKAGES.length,50);
+assert.equal(STUDIO_OFFLINE_PACKAGES.length,118);
+assert.equal(editions.size,68);
 assert.equal(Object.keys(prices).length,50);
+const upgrade=readFileSync(new URL('../scripts/studio-money-editions-v1.sql',import.meta.url),'utf8');
+const next=JSON.parse(upgrade.split("prices constant jsonb:='")[1].split("'::jsonb")[0]);
+assert.equal(Object.keys(next).length,68);
+Object.assign(prices,next);assert.equal(Object.keys(prices).length,118);
 for(const spec of STUDIO_OFFLINE_PACKAGES){
  const {productKey,sector}=spec,tool=offlineDefinition(sector);
  const product=MONEY_PRODUCTS.find(p=>p.key===productKey);
  assert.equal(product.slug,sector);assert.equal(product.cents,prices[productKey]);assert.equal(product.durationDays,30);
+ if(tool){
  const result=run(sector);
  assert.ok(result.rows.every(row=>row.length===result.headers.length));
  assert.doesNotMatch(JSON.stringify(result),/NaN|Infinity|undefined/);
  assert.throws(()=>run(sector,[]));assert.throws(()=>run(sector,[['incomplete']]));
  assert.throws(()=>run(sector,Array(501).fill(tool.sample[0])));
+ }else{
+  assert.ok(editions.has(sector));assert.ok(next[productKey]);
+ }
  const input={tool:sector};
  await assert.rejects(prepareStudioOfflinePackage(productKey,{...input,contacts:'forbidden'}),/MISMATCH/);
  await assert.rejects(prepareStudioOfflinePackage(productKey,{tool:'other'}),/MISMATCH/);
@@ -118,4 +129,4 @@ assert.equal(run('traduzir-texto',[['Loja','pt','casa','en','home'],['Loja','pt'
 assert.equal(run('trabalhos-pontuais').rows[0].at(-1),'Retornar hoje');
 assert.equal(run('contribuicoes-remuneradas').rows[1][5],'R$ 80,00');
 assert.equal(run('prosperidade-coletiva',null,['350','100']).rows[1][3],'R$ 70,00');
-console.log('STUDIO_OFFLINE_OK · 50 ferramentas, integridade, consentimento, replay e recuperação.');
+console.log('STUDIO_OFFLINE_OK · 118 ferramentas, integridade, consentimento, replay e recuperação.');

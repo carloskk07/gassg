@@ -18,6 +18,7 @@ end $roles$;
 \ir ../../scripts/studio-sector-atomic-terms-candidate.sql
 \ir ../../scripts/studio-money-consent-v1.sql
 \ir ../../scripts/studio-money-extras-v1.sql
+\ir ../../scripts/studio-money-editions-v1.sql
 set local tamao.money_disposable='rollback';
 \i :seed_file
 drop table pg_temp.studio_release_input;
@@ -25,9 +26,9 @@ drop table pg_temp.studio_release_input;
 do $test$
 declare
  owner_id_v uuid:=gen_random_uuid(); offer_v record; request_id_v uuid:=gen_random_uuid(); order_id_v uuid;
- proof record; sample_v record; ref_v text;
+ proof record; sample_v record; pay_v text; ref_v text;
 begin
- if (select count(*) from public.studio_sector_offer_approval_candidate_v1)<>150 then raise exception 'BAD_CATALOG_SIZE';end if;
+ if (select count(*) from public.studio_sector_offer_approval_candidate_v1)<>218 then raise exception 'BAD_CATALOG_SIZE';end if;
  if has_function_privilege('anon','public.studio_sector_order_terms_v1(uuid,uuid)','execute')
  or has_function_privilege('authenticated','public.studio_sector_order_terms_v1(uuid,uuid)','execute')
  or has_table_privilege('authenticated','public.studio_sector_offer_approval_candidate_v1','select')
@@ -69,9 +70,11 @@ begin
  execute 'reset role';
  if exists(select 1 from public.studio_premium_receipts_candidate_v1) or exists(select 1 from public.studio_premium_grants_candidate_v1) then raise exception 'UNEXPECTED_PAYMENT';end if;
  -- Exercise the same ledger from an actual offline tool through reversal.
- if (select count(*) from public.studio_sector_offer_approval_candidate_v1 where product_key like 'studio\_micro\_%' escape '\')<>50 then raise exception 'BAD_OFFLINE_SIZE';end if;
- select * into strict offer_v from public.studio_sector_offer_approval_candidate_v1 where product_key='studio_micro_dividir_conta';
- select * into strict sample_v from pg_temp.offline_sample;
+ if (select count(*) from public.studio_sector_offer_approval_candidate_v1 where product_key like 'studio\_micro\_%' escape '\')<>118 then raise exception 'BAD_OFFLINE_SIZE';end if;
+ if (select count(*) from pg_temp.offline_sample)<>2 then raise exception 'MISSING_SAMPLES';end if;
+ for sample_v in select * from pg_temp.offline_sample loop
+ select * into strict offer_v from public.studio_sector_offer_approval_candidate_v1 where product_key=sample_v.sku;
+ pay_v:=case when sample_v.sku='studio_micro_dividir_conta' then '1234567890' else '1234567891' end;
  if offer_v.price_cents<>290 or offer_v.duration_days<>30 then raise exception 'EXTRA_PRICE';end if;
  update public.studio_premium_controls_candidate_v1 set delivery_enabled=true;
  update public.studio_sector_intent_control_candidate_v1 set checkout_ready=true,delivery_ready=true,recovery_ready=true;
@@ -82,7 +85,7 @@ begin
  if public.studio_premium_claim_issuance_candidate_v1(order_id_v,owner_id_v,'123456789')<>'acquired' then raise exception 'EXTRA_ISSUANCE';end if;
  if public.studio_sector_package_recoverable_commit_candidate_v1(order_id_v,owner_id_v,offer_v.product_key,sample_v.sha,1,sample_v.payload)<>'blocked'
  then raise exception 'EXTRA_UNPAID';end if;
- perform public.studio_premium_record_receipt_candidate_v1(order_id_v,owner_id_v,ref_v,'123456789','1234567890',repeat('c',64),'BRL',290,'confirmed',0,false,clock_timestamp());
+ perform public.studio_premium_record_receipt_candidate_v1(order_id_v,owner_id_v,ref_v,'123456789',pay_v,repeat(case when pay_v='1234567890' then 'c' else 'a' end,64),'BRL',290,'confirmed',0,false,clock_timestamp());
  if public.studio_sector_package_recoverable_commit_candidate_v1(order_id_v,gen_random_uuid(),offer_v.product_key,sample_v.sha,1,sample_v.payload)<>'unavailable'
  then raise exception 'EXTRA_OWNER';end if;
  if public.studio_sector_package_recoverable_commit_candidate_v1(order_id_v,owner_id_v,offer_v.product_key,sample_v.sha,1,sample_v.payload)<>'delivered'
@@ -93,9 +96,10 @@ begin
  or public.studio_sector_package_recover_candidate_v1(order_id_v,gen_random_uuid(),offer_v.product_key) is not null
  or public.studio_sector_package_recover_candidate_v1(order_id_v,owner_id_v,'studio_micro_ajustar_receita') is not null
  then raise exception 'EXTRA_BYTES';end if;
- perform public.studio_premium_record_receipt_candidate_v1(order_id_v,owner_id_v,ref_v,'123456789','1234567890',repeat('d',64),'BRL',290,'refunded',290,false,null);
+ perform public.studio_premium_record_receipt_candidate_v1(order_id_v,owner_id_v,ref_v,'123456789',pay_v,repeat(case when pay_v='1234567890' then 'd' else 'b' end,64),'BRL',290,'refunded',290,false,null);
  if public.studio_sector_package_recover_candidate_v1(order_id_v,owner_id_v,offer_v.product_key) is not null then raise exception 'EXTRA_REFUND';end if;
  execute 'reset role';
+ end loop;
  raise notice 'STUDIO_OFFLINE_ZIP_LEDGER_OK';
  raise notice 'STUDIO_MONEY_CONSENT_OK';
 end $test$;

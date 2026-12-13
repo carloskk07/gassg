@@ -1,5 +1,6 @@
 // This module belongs exclusively to the server package graph. Never copy the
 // renderer or its calculation functions into a public portal asset.
+import {professionalPage} from './studio-offline-editions-v1.mjs';
 import {archive} from './studio-collection/zip.js';
 import {studioSectorDeliverySpec} from '../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs';
 import {offlineHelpers,runOffline,sheetText} from './studio-offline-core-v1.mjs';
@@ -113,12 +114,16 @@ export async function prepareStudioOfflinePackage(productKey,input){
  if(spec?.kind!=='extra'||!input||typeof input!=='object'||Array.isArray(input)||
     Object.keys(input).length!==1||!Object.hasOwn(input,'tool')||input.tool!==spec.sector)throw Error('OFFLINE_TOOL_MISMATCH');
  const definition=offlineDefinition(spec.sector);
- if(!definition)throw Error('OFFLINE_TOOL_UNAVAILABLE');
+ let content;
+ if(!definition){
+  content=await professionalPage(spec);
+  if(!content)throw Error('OFFLINE_TOOL_UNAVAILABLE');
+ }else{
  const {calculate,...config}=definition;
  const script='"use strict";('+offlinePage.toString()+')({...'+JSON.stringify(config)+',calculate:'+calculate.toString()+'},('+offlineHelpers.toString()+')(),'+runOffline.toString()+','+sheetText.toString()+');';
  if(script.toLowerCase().includes('</script'))throw Error('OFFLINE_SCRIPT');
  const hash=btoa(String.fromCharCode(...await sha(new Blob([script]))));
- const content=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+ content=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(spec.title)} · TAMÃO Studio</title><style>${css}</style></head>
 <body><main><header><b>TAMÃO STUDIO • EXTRA</b><h1>${esc(spec.title)}</h1><p>${esc(spec.description)}</p></header>
@@ -129,6 +134,7 @@ export async function prepareStudioOfflinePackage(productKey,input){
 <section id="output" hidden><h2>Resultado</h2><p id="summary" tabindex="-1"></p><div id="exports"></div><div id="report"></div></section>
 <footer>Funciona sem internet. Os dados ficam nesta página. Exporte o resultado antes de fechar.</footer>
 <noscript>Habilite o JavaScript local no navegador para usar esta ferramenta.</noscript></main><script>${script}</script></body></html>`;
+ }
  const name='tamao-'+spec.sector;
  const html=new Blob([content],{type:'text/html;charset=utf-8'});
  const integrity=new Blob([JSON.stringify({productKey,version:spec.version,file:name+'.html',sha256:await hex(html)})],{type:'application/json'});
