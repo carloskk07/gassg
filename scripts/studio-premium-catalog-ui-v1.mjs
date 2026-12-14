@@ -2,7 +2,7 @@
 // resolveTerms must return the approved text for the exact terms version.
 // Missing terms, changed offer or stale session always prevent consent.
 import {createStudioPremiumCatalogClient} from './studio-premium-catalog-client-v1.mjs';
-export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,invoke,requestId,resolveTerms,onOrder=()=>{},productKey='studio_extra_projects',sectorCommerce=false,productTitle='Mais espaço para seus projetos',productDescription='Amplie sua capacidade de criação, sem substituir o acesso gratuito.'}={}){
+export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,invoke,requestId,resolveTerms,onOrder=()=>{},productKey='studio_extra_projects',sectorCommerce=false,loadOnOpen=false,productTitle='Mais espaço para seus projetos',productDescription='Amplie sua capacidade de criação, sem substituir o acesso gratuito.'}={}){
  if(enabled!==true)return {refresh(){},dispose(){}};
  const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
  const shell=el('section');shell.className='card studio-premium-catalog';
@@ -50,6 +50,7 @@ export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,inv
   price.textContent=s.offer?new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(s.offer.grossCents/100):'';
   duration.textContent=s.offer?'Vigência: '+s.offer.durationDays+' dias após a liberação.':'';
   load.disabled=!s.actor||s.busy||s.hasRetry||!!s.orderId;
+  if(loadOnOpen)load.hidden=!!s.orderId||s.busy||(!!s.offer&&termsReady);
   consent.disabled=!s.actor||s.busy||s.hasRetry||!s.intentAvailable||!termsReady;
   start.disabled=consent.disabled||!consent.checked;
   retry.hidden=!s.hasRetry;retry.disabled=s.busy;
@@ -70,5 +71,6 @@ export function mountStudioPremiumCatalog(root,{enabled=false,currentAccount,inv
  summary.append(offerTitle,el('p',productDescription),priceLabel,price,duration,el('p','O pedido não confirma pagamento. O benefício depende da confirmação e da liberação.'));
  details.append(summary,termsTitle,terms,label,start);shell.append(intro,steps,status,load,details,retry,open,notice);root.append(shell);
  c=createStudioPremiumCatalogClient({enabled,currentAccount,invoke,requestId,onChange:render,productKey,sectorCommerce});render(c.getState());
+ if(sectorCommerce&&loadOnOpen)task(()=>c.load());
  return {refresh:()=>render(c.getState()),hasUnsaved:()=>!disposed&&(c.getState().busy||c.getState().hasRetry),dispose(){disposed=true;termsEpoch++;c.dispose();shell.remove();}};
 }

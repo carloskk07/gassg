@@ -97,7 +97,7 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
       return response;
     };
     try{
-      purchase=mountStudioSectorPurchase(host,{enabled:true,issuanceEnabled:true,productKey:row.key,available:active,currentAccount:account,
+      purchase=mountStudioSectorPurchase(host,{enabled:true,issuanceEnabled:true,loadOnOpen:true,productKey:row.key,available:active,currentAccount:account,
         liveInvoke:invoke,requestId:()=>crypto.randomUUID(),confirmAction:msg=>active()&&confirmAction(msg)===true&&active(),
         getValidatedInput:()=>active()?structuredClone(snapshot.input):unavailable(),save,copyText,loadQr});
       if(!purchase.mounted)return unavailable();

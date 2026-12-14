@@ -9,7 +9,8 @@ import {writeStudioMoneyAssets} from '../scripts/build-studio-money-v1.mjs';
 const require=createRequire(import.meta.url);
 const {chromium}=require('playwright');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-money-admin-'));
-const boot=writeStudioMoneyAssets(path.join(dir,'js'));
+// This fixture exercises a closed seller preparing an unpublished batch.
+const boot=writeStudioMoneyAssets(path.join(dir,'js'),[]);
 const host=fs.readFileSync(new URL('../js/admin.js',import.meta.url),'utf8');
 const start=host.indexOf('function adminStudioPremiumValidate('),end=host.indexOf('function adminStudioPremiumView(',start);
 assert.ok(start>=0&&end>start);
