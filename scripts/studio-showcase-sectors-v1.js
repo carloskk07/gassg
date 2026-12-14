@@ -47,7 +47,30 @@
    // Reuse the free catalog's aliases and filters. Nothing typed is stored
    // or appended to a URL. Never send a broad search to an arbitrary offer.
    const options=new Map(Array.from(extra.options,o=>[o.value,o]));
-   const sectors=Array.from(select.options,o=>({option:o,words:fold(o.text).split(' ').filter(w=>w!=='pro')}));
+   // Terms used in Brazil for the same activity. Each points to the pair
+   // of existing products, never to an order or a default purchase.
+   const jobs={
+    restaurante:'restaurantes cozinheiro cozinheira',confeitaria:'confeiteiro confeiteira bolos doces',
+    barbearia:'barbeiro barbeira', 'laboratorio-protese':'laboratorio protese dentaria protesista tpd',
+    oficina:'mecanica mecanico',comercio:'comerciante lojista',eventos:'cerimonialista organizador festas',
+    fotografia:'fotografo fotografa ensaio',artesanato:'artesao artesa',jardinagem:'jardineiro jardineira',
+    limpeza:'diarista faxina faxineira',reforma:'pedreiro reformas obras',educacao:'professor professora aulas',
+    rural:'agricultor agricultora agropecuaria', 'loja-online':'loja virtual ecommerce e commerce',
+    assistencia:'assistencia tecnica',grafica:'graficas', 'estetica-auto':'estetica automotiva automovel lava jato',
+    entregas:'entregador entregadora motoboy delivery',freelancer:'freela',padaria:'padeiro padeira',
+    pizzaria:'pizzaiolo pizza',lancheria:'lanchonete hamburgueria lanches',sorveteria:'sorvetes',
+    floricultura:'florista flores',petshop:'petshop', 'banho-tosa':'tosador tosadora',
+    'salao-beleza':'cabeleireiro cabeleireira',manicure:'pedicure unhas',costura:'costureira costureiro',
+    marcenaria:'marceneiro marceneira',serralheria:'serralheiro',eletricista:'eletrica eletricistas',
+    encanador:'hidraulica encanamento',pintor:'pintura pintora',vidracaria:'vidraceiro',
+    hotelaria:'hotel pousada',turismo:'guia turistico',locacao:'aluguel',
+    transportadora:'transporte cargas',mudancas:'mudanca carreto',estacionamento:'garagem',
+    lavanderia:'lavanderias',papelaria:'papelarias','produtor-conteudo':'produtor criadora influencer',
+    marketing:'agencia marketing',associacao:'associacoes',feirante:'feira',
+    'reparos-celular':'conserto celular celulares reparos',personalizados:'brindes personalizados'
+   };
+   const sectors=Array.from(select.options,o=>({option:o,words:fold(o.text+' '+(jobs[o.value]||'')).split(' ').filter(w=>w!=='pro')}));
+   const ignore=new Set('de do da dos das para pra por pro meu minha como com um uma o a e sou quero trabalho em na no kit kits pacote pacotes suite planejador premium'.split(' '));
    const make=(tag,cls,text)=>{
     const node=document.createElement(tag);node.className=cls;node.textContent=text;return node;
    };
@@ -62,7 +85,10 @@
     if(term.length<2)return;
     const hits=document.querySelectorAll('.ts-card:not([hidden])');
     const links=make('div','tp-links','');
-    if(hits.length===1){
+    const words=term.replace(/\btecnico (?=em protese)/,'').split(' ').filter(w=>!ignore.has(w));
+    const found=words.some(w=>w.length>=3)?
+     sectors.filter(s=>words.every(w=>s.words.some(v=>v===w||w.length>=4&&v.startsWith(w)))):[];
+    if(hits.length===1&&found.length!==1){
      const slug=hits[0].getAttribute('href')?.split('/')[2],option=options.get(slug);
      if(!option)return;
      if(sync){extra.value=slug;update();}
@@ -74,9 +100,6 @@
      show(option.dataset.name,option.dataset.benefit,links);
      return;
     }
-    const words=term.split(' ').filter(w=>!['de','do','da','pro','para','kit','suite','planejador'].includes(w));
-    if(!words.some(w=>w.length>=3))return;
-    const found=sectors.filter(s=>words.every(w=>s.words.some(v=>v.startsWith(w))));
     if(found.length!==1)return;
     const option=found[0].option,row=rows.find(r=>r.dataset.sector===option.value);
     if(!row)return;

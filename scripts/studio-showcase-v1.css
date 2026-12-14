@@ -42,7 +42,7 @@
  .tp-box .tp-jewel{position:absolute;top:14px;left:16px;width:25px;height:25px;border-radius:8px}
  .tp-box .tp-jewel svg{width:17px;height:17px}
  .tp-box .tp-copy{grid-column:1/-1;gap:6px}
- .tp-box .tp-label{padding-left:34px;line-height:22px}
+ .tp-box:is(.tp-extra,.tp-directory) .tp-label{padding-left:34px;line-height:22px}
  .tp-box .tp-price b{font-size:1.16rem}
  .tp-box .tp-sub{font-size:.88rem}
  .tp-box .tp-price{justify-items:start;align-content:center}
