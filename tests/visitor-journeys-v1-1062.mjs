@@ -14,7 +14,7 @@ for(const [link,label] of [
   ['href="#club"','Ver meus benefícios'],
   ['href="#merchants"','Tenho uma empresa'],
   ['href="#earn"','Quero indicar'],
-  ['href="#studio"','TAMÃO Studio'],
+  ['href="/ferramentas/"','TAMÃO Studio'],
   ['href="#advertise"','Anunciar']
 ]){
   assert.ok(html.includes(link),link+' ausente');
@@ -40,7 +40,9 @@ const benefits=page.match(/<template id="tamao-home-benefits-template">([\s\S]*?
 assert.match(benefits,/<details class="tamao-benefits-expand"><summary>/);
 assert.match(benefits,/<details class="tamao-benefits-expand">[\s\S]*?<div class="tamao-benefits-grid">/);
 assert.match(page,/if\(details\)details\.open=true/);
-assert.match(html,/href="#studio"[\s\S]*?Ferramentas gratuitas e extras Premium/);
+assert.ok(html.includes('href="/ferramentas/"'));
+assert.ok(html.includes("Ferramentas gratuitas para criar e trabalhar"));
+assert.doesNotMatch(html,/href="#studio"/);
 const access=page.match(/<template id="tamao-participant-access-template">([\s\S]*?)<\/template>/)?.[1]||'';
 assert.match(access,/href="#tracking"/);
 assert.match(access,/Meus pedidos/);
