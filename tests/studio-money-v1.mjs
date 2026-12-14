@@ -7,7 +7,9 @@ import {fileURLToPath} from 'node:url';
 import {readStudioDraft,createStudioReviewFile,readStudioReviewFile,reserveBound} from '../scripts/studio-money-review-v1.mjs';
 import fs from 'node:fs';
 import './studio-offline-v1.mjs';
-import {studioStoreIndex,releasedStudioTerms,writeStudioOfflineLinks} from '../scripts/build-studio-store-index-v1.mjs';
+import {writeStudioToolPages} from '../scripts/build-studio-tool-pages.mjs';
+import {writeStudioShowcase} from '../scripts/build-studio-showcase-v1.mjs';
+import {studioStoreIndex,releasedStudioTerms} from '../scripts/build-studio-store-index-v1.mjs';
 import {writeStudioAccountAssets} from '../scripts/build-studio-account-assets.mjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -154,23 +156,34 @@ try{
  assert.equal(fs.existsSync(path.join(dir,'js','studio-pro')),false);
  assert.throws(()=>writeStudioAccountAssets(dir,{proPreviewEnabled:true,approvedPackages:batch.manifest}),/PREVIEW_CONFLICT/);
  writeStudioAccountAssets(dir,{approvedPackages:batch.manifest});
- const anchors='<html><head></head><body><main><section class="ts-next" aria-labelledby="ts-next-title"></section></main></body></html>';
- const getPath=p=>path.join(dir,'ferramentas',p.slug,'index.html');
- for(const p of catalog.filter(p=>p.kind==='extra')){
-  fs.mkdirSync(path.dirname(getPath(p)),{recursive:true});
-  fs.writeFileSync(getPath(p),anchors);
- }
- assert.equal(writeStudioOfflineLinks(dir,null),0);
- assert.equal(writeStudioOfflineLinks(dir,batch.manifest),118);
- for(const p of catalog.filter(p=>p.kind==='extra')){
-  const output=fs.readFileSync(getPath(p),'utf8');
-  if(p.delivery==='pending')assert.equal(output,anchors);
-  else{
-   assert.ok(output.includes('href="/?pacote='+p.key+'#studio"'));
-   assert.doesNotMatch(output,/example\.invalid|<script|\.fetch\(|<form|sessionKey|localStorage/);
+ // Check the actual free pages, including all layout families, with closed,
+ // partially approved and fully approved catalogs. Reject double decoration.
+ for(const manifest of [null,[batch.manifest[0],batch.manifest[118]],batch.manifest]){
+  const target=path.join(dir,'tools-'+(manifest?.length||0));
+  writeStudioToolPages(target,{indexing:true});
+  const active=new Set((manifest||[]).map(a=>a.offer.productKey));
+  assert.deepEqual(writeStudioShowcase(target,manifest),{products:218,available:active.size});
+  const hub=fs.readFileSync(path.join(target,'ferramentas','index.html'),'utf8');
+  const contacts=fs.readFileSync(path.join(target,'ferramentas','interesse-v1.mjs'),'utf8');
+  assert.equal(hub.match(/class="tp-tag"/g)?.length,118);
+  assert.equal(hub.match(/class="tp-pair"/g)?.length,50);
+  assert.equal(hub.match(/class="tp-go"/g)?.length,100);
+  for(const p of catalog){
+   const page=p.kind==='extra'?fs.readFileSync(path.join(target,'ferramentas',p.slug,'index.html'),'utf8'):hub;
+   const card=page.match(/<details id="(?:studio-)?premium" class="tp-box[\s\S]*?<\/details>/)?.[0];
+   assert.ok(card&&card.includes(p.title)&&card.includes('R$ '+(p.cents/100).toFixed(2).replace('.',',')),p.key);
+   assert.equal(card.includes('href="/?pacote='+p.key+'#studio"'),active.has(p.key),p.key);
+   assert.equal(card.includes('studio_interesse='+p.key+'#contact"'),!active.has(p.key),p.key);
+   assert.equal(contacts.includes('"'+p.key+'"'),!active.has(p.key),p.key);
+   assert.doesNotMatch(card,/example\.invalid|<script|\.fetch\(|<form|sessionKey|localStorage|approval_sha256|terms_body/);
+   if(p.kind==='extra'){
+    assert.equal(card.match(/class="tp-go"/g).length,1);
+    assert.ok(page.indexOf(card)<page.indexOf('id="ts-next-title"')&&card.includes('<li>'));
+    assert.ok(page.includes('class="ts-trust"'));
+   }
   }
+  assert.throws(()=>writeStudioShowcase(target,manifest),/LINK_TARGET/);
  }
- assert.throws(()=>writeStudioOfflineLinks(dir,batch.manifest),/LINK_TARGET/);
  assert.ok(!fs.readdirSync(path.join(dir,'js','studio-pro')).some(name=>name.startsWith('studio-offline-')));
  const asset=fs.readFileSync(path.join(dir,'js','studio-pro','studio-money-entry-v1.mjs'),'utf8');
  assert.doesNotMatch(asset,/Exemplo|example\.invalid|approval_sha256|terms_body|evidenceReference/);
