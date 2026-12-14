@@ -8,7 +8,7 @@ import {studioSectorDeliverySpec} from '../supabase/functions/_shared/studio-sec
 import {STUDIO_SPECIALIZED_KITS} from './studio-specialized-kits-candidate-v1.mjs';
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
 const fault=code=>Object.assign(Error(code),{code});
-export function mountStudioSectorPurchase(root,{enabled=false,issuanceEnabled=false,productKey,available,currentAccount,liveInvoke,requestId,resolveTerms,confirmAction,copyText,loadQr,onDeliveryReady,getValidatedInput,save}={}){
+export function mountStudioSectorPurchase(root,{enabled=false,issuanceEnabled=false,loadOnOpen=false,productKey,available,currentAccount,liveInvoke,requestId,resolveTerms,confirmAction,copyText,loadQr,onDeliveryReady,getValidatedInput,save}={}){
  const inactive=Object.freeze({mounted:false,refresh(){},dispose(){},hasUnsaved:()=>false});
  const spec=studioSectorDeliverySpec(productKey),profile=spec?.kind==='extra'?spec:spec&&STUDIO_SPECIALIZED_KITS.find(p=>p.id===spec.sector);
  if(enabled!==true||!root?.isConnected||available?.()!==true||!spec||spec.kind==='campaign'||!profile)return inactive;
@@ -40,7 +40,7 @@ export function mountStudioSectorPurchase(root,{enabled=false,issuanceEnabled=fa
   }});
  }
  const suite=spec.kind==='suite',title=(spec.kind==='extra'?'Extra — ':suite?'Suíte profissional — ':'Planejador — ')+profile.title;
- try{catalog=mountStudioPremiumCatalog(a,{enabled:true,currentAccount:account,invoke,requestId,resolveTerms,onOrder,sectorCommerce:true,productKey,productTitle:title,productDescription:spec.kind==='extra'?spec.description+' Arquivo ZIP com ferramenta HTML para uso local e verificação de integridade.':suite?'Quatro pacotes independentes de divulgação, cliente, controle interno e planejamento, além do guia.':'Planejamento especializado, relatório HTML, planilha CSV e manifesto de integridade.'});}
+ try{catalog=mountStudioPremiumCatalog(a,{enabled:true,currentAccount:account,invoke,requestId,resolveTerms,onOrder,sectorCommerce:true,loadOnOpen,productKey,productTitle:title,productDescription:spec.kind==='extra'?spec.description+' Arquivo ZIP com ferramenta HTML para uso local e verificação de integridade.':suite?'Quatro pacotes independentes de divulgação, cliente, controle interno e planejamento, além do guia.':'Planejamento especializado, relatório HTML, planilha CSV e manifesto de integridade.'});}
  catch(e){dispose();throw e;}
  return Object.freeze({mounted:true,refresh(){if(!current()){dispose();return;}catalog.refresh();checkout?.refresh();delivery?.refresh();},hasUnsaved:()=>current()&&(catalog.hasUnsaved()||activeOrder!==null),dispose});
 }

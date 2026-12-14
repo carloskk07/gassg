@@ -2,6 +2,14 @@
 
 Em 12/12/2026 o proprietário escolheu os valores de referência de 118 extras (R$ 1,90 a R$ 4,90), 50 planejadores (R$ 2,90) e 50 suítes (R$ 5,90). O acesso gratuito foi preservado. Não há assinatura. A tabela de preços não comprova ativação.
 
+## Versão comercial de 14/12/2026
+
+A versão `studio-20261214-v1` identifica 118 extras, 50 planejadores e 50 suítes. A página gratuita permite continuar a tarefa ou iniciar uma compra. A conta abre o pacote selecionado. A consulta à oferta ocorre quando a pessoa escolhe conferir as condições. Registrar o pedido exige aceite. Emitir o Pix exige confirmação separada.
+
+O arquivo público `studio-reviewed-terms-v1.mjs` contém apenas identificadores, preço, prazo e hashes. O cadastro do vendedor, o canal de suporte e o texto completo ficam no registro aprovado do servidor. O catálogo confere o hash de cada texto e a identidade completa da oferta a cada consulta e novamente antes do pedido. O resumo conjunto usa SHA-256 do JSON compacto das linhas ordenadas por chave, com chave, UUID, centavos e SHA-256 do texto. O aplicativo e o servidor precisam da mesma versão.
+
+Para suspender **novas vendas** imediatamente, desligue `checkout_enabled` nos controles financeiros do Studio e `enabled` e `checkout_ready` no controle de intenção. Preserve entrega, recuperação, conciliação e histórico de pedidos existentes. Uma parada adicional de emissão pode usar `STUDIO_SECTOR_SALES_ENABLED=false`. Não use a desativação completa da rota para parar novas vendas. O histórico e a consulta de pagamentos dependem dela. A reabertura requer a conferência do lote atual, da conta recebedora e dos controles de entrega.
+
 ## Operação no Admin
 
 Acesse Financeiro, abra o resumo e selecione **TAMÃO Studio · Preços e rentabilidade**. Os perfis Financeiro e Superadmin podem pesquisar produtos, conferir custos, selecionar itens e baixar a planilha. O painel carrega a estimativa do Pix do Admin e a política econômica geral da sessão, quando disponíveis. A comissão própria do Studio tem preferência quando há termos aprovados. A taxa geral de indicação serve como referência para análise. Somente a apuração financeira oficial determina o valor devido.
@@ -30,7 +38,7 @@ O painel funciona no navegador. Selecione um produto ou use **Selecionar resulta
 
 ## Fluxo do comprador
 
-A área autenticada em Minhas criações utiliza exclusivamente a lista revisada de produtos. A cobrança exige consulta à oferta canônica, correspondência do valor e do resumo SHA-256, aceite das condições, registro idempotente do pedido e confirmação separada para gerar Pix. A entrega exige nova conferência de pagamento e autorização de geração e guarda. O histórico permite consultar condições e recuperar os arquivos originais dentro da vigência. Os controles de venda e o recebedor central continuam no servidor. A lista pública de aprovação começa vazia.
+A área autenticada em Minhas criações utiliza exclusivamente a lista revisada de produtos. A cobrança exige consulta à oferta canônica, correspondência do valor e do resumo SHA-256, aceite das condições, registro idempotente do pedido e confirmação separada para gerar Pix. A entrega exige nova conferência de pagamento e autorização de geração e guarda. O histórico permite consultar condições e recuperar os arquivos originais dentro da vigência. Os controles de venda e o recebedor central continuam no servidor. A lista de aprovação restringe a vitrine aos itens revisados.
 
 ### Cópia das condições e pedido de cancelamento
 
@@ -51,7 +59,7 @@ O fluxo com dois arquivos também está disponível.
 3. Execute `node scripts/studio-money-release-v1.mjs plano.json termos.json revisao` em pasta privada. Confira os 218 produtos ou o subconjunto escolhido, margens e condições em revisao.json. Uma revisão não é autorização de lançamento.
 4. Para exportar a versão conferida, use `node scripts/studio-money-release-v1.mjs plano.json termos.json pacote DIGEST` com o resumo conferido. Mudanças de preço, texto, custo ou referência exigem uma nova revisão. O gerador escreve o manifesto de termos e o SQL de dados, sem executar comandos remotos. Mantenha a análise de custos privada.
 5. A instalação fechada exige a estrutura de consentimento de scripts/studio-money-consent-v1.sql sobre o esquema já compatível. Em uma transação fechada, aplique em seguida scripts/studio-money-extras-v1.sql e scripts/studio-money-editions-v1.sql, nessa ordem, uma única vez por ambiente, para estender os filtros do mesmo livro de pedidos e a verificação de preço dos extras. Em ambiente com a migração 20261213140526 já aplicada, execute apenas o último script. Nenhum desses scripts altera os controles de abertura. O lote usa texto UTF-8 vinculado ao hash e exige que a venda esteja fechada. O manifesto público correspondente fica em supabase/functions/_shared/studio-reviewed-terms-v1.mjs. Repetir o lote idêntico preserva os IDs e uma oferta conflitante interrompe a transação.
-6. A abertura é independente. Verifique a política do Studio, conta central, condições, backup e recuperação, conciliação e reversões. A versão oficial do servidor permanece fechada até a homologação comercial. O build do Cliente com TAMAO_STUDIO_PAID_PACKAGES=1 exige manifesto revisado e recusa a combinação com prévia interna. Desativar novas vendas deve preservar a consulta dos pedidos e a recuperação de arquivos já pagos.
+6. A abertura é independente. Verifique a política do Studio, conta central, condições, backup e recuperação, conciliação e reversões. O build do Cliente usa o manifesto aprovado por padrão e recusa a combinação com prévia interna. TAMAO_STUDIO_PAID_PACKAGES=0 é destinado a builds sem a loja e sem o histórico. Use o controle de novas vendas para uma pausa comercial. Desativar novas vendas deve preservar a consulta dos pedidos e a recuperação de arquivos já pagos.
 
 ## Extras para uso no aparelho
 

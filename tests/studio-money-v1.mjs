@@ -106,8 +106,16 @@ await assert.rejects(reviewStudioOfferBatch({...plan,reference:''},details),/EVI
 await assert.rejects(reviewStudioOfferBatch({...plan,overrides:{[model.key]:900}},details),/MARGIN/);
 await assert.rejects(reviewStudioOfferBatch(plan,{...details,termsVersion:"x'; --"}),/VERSION/);
 const batch=await exportReviewedStudioBatch(plan,details,review.digest);
-assert.equal(releasedStudioTerms({}),null);
-assert.throws(()=>releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'1'}),/RELEASE_REQUIRED/);
+assert.equal(releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'0'}),null);
+const published=releasedStudioTerms({});
+assert.equal(studioStoreIndex(published).length,218);
+assert.equal(releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'1'}),published);
+assert.throws(()=>releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'yes'}),/RELEASE_REQUIRED/);
+for(const {offer,sha256} of published){
+ assert.equal(offer.grossCents,catalog.find(p=>p.key===offer.productKey).cents);
+ assert.match(sha256,/^[a-f0-9]{64}$/);
+ assert.ok(Object.isFrozen(offer));
+}
 assert.equal(studioStoreIndex(batch.manifest).length,218);
 const release=new Map(studioStoreIndex(batch.manifest).map(p=>[p.key,p]));
 const checkedRows=new Map(batch.manifest.map(r=>[r.offer.productKey,r]));
@@ -170,7 +178,7 @@ try{
   assert.equal(hub.match(/class="tp-go"/g)?.length,100);
   for(const p of catalog){
    const page=p.kind==='extra'?fs.readFileSync(path.join(target,'ferramentas',p.slug,'index.html'),'utf8'):hub;
-   const card=page.match(/<details id="(?:studio-)?premium" class="tp-box[\s\S]*?<\/details>/)?.[0];
+   const card=page.match(/<(?:details|section) id="(?:studio-)?premium" class="tp-box[\s\S]*?<\/details>/)?.[0];
    assert.ok(card&&card.includes(p.title)&&card.includes('R$ '+(p.cents/100).toFixed(2).replace('.',',')),p.key);
    assert.equal(card.includes('href="/?pacote='+p.key+'#studio"'),active.has(p.key),p.key);
    assert.equal(card.includes('studio_interesse='+p.key+'#contact"'),!active.has(p.key),p.key);
@@ -178,6 +186,11 @@ try{
    assert.doesNotMatch(card,/example\.invalid|<script|\.fetch\(|<form|sessionKey|localStorage|approval_sha256|terms_body/);
    if(p.kind==='extra'){
     assert.equal(card.match(/class="tp-go"/g).length,1);
+    assert.ok(card.indexOf('class="tp-go"')<card.indexOf('<details id="tp-preview"'));
+    assert.equal(card.includes('Comprar por R$'),active.has(p.key));
+    assert.ok(card.includes('href="#usar-gratis"')&&page.includes('id="usar-gratis"'));
+    assert.ok(page.includes('class="tp-return"')&&page.includes('href="#studio-premium"'));
+    assert.doesNotMatch(card,/undefined|NaN|https?:\/\/wa\.me|[0-9]{11}/);
     assert.ok(page.indexOf(card)<page.indexOf('id="ts-next-title"')&&card.includes('<li>'));
     assert.ok(page.includes('class="ts-trust"'));
    }

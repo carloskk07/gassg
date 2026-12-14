@@ -2005,8 +2005,28 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
     assert.ok(source.includes('import {createStudioSectorCommerceHandler} from "../_shared/studio-sector-commerce-api-candidate-v1.mjs"')&&
       source.includes('Deno.serve(createStudioSectorCommerceHandler({')&&source.includes('auth.auth.getUser(token)')&&
       source.includes('enforceApiQuota(admin,{userId:owner,actionName:"studio-sector-commerce-v1",limit:30,windowSeconds:60})')&&
-      source.includes('const releaseApproved=false;')&&source.includes('enabled:releaseApproved&&enabled("STUDIO_SECTOR_COMMERCE_ROUTE_ENABLED")'),
-      'Studio sector commerce exige handler autenticado, quota e release fechado');
+      source.includes('const releaseApproved=reviewedTerms.length===218&&releaseHash===studioReleaseDigest;')&&
+      source.includes('enabled:releaseApproved&&enabled("STUDIO_SECTOR_COMMERCE_ROUTE_ENABLED")')&&
+      source.includes('!enabled("STUDIO_SECTOR_SALES_ENABLED")||!await fulfillmentAvailable()')&&
+      source.includes('!enabled("STUDIO_SECTOR_FULFILLMENT_ENABLED")')&&
+      source.includes('eligible.data!==true')&&source.includes('f.data?.checkout_enabled!==true')&&
+      source.includes('f.data?.delivery_enabled!==true')&&source.includes('s.data?.checkout_ready!==true')&&
+      source.includes('d.data.inviter_bps!==200')&&source.includes('f.data.pool_maturity_days!==7')&&
+      source.includes('return receiver.kind==="verified";'),
+      'Studio exige titular autenticado, quota, manifesto aprovado, entrega, controles financeiros e recebedor verificado');
+    const {reviewedTerms,studioReleaseDigest}=await import('../supabase/functions/_shared/studio-reviewed-terms-v1.mjs');
+    const {createHash}=await import('node:crypto');
+    assert.equal(reviewedTerms.length,218);
+    const entries=reviewedTerms.map(({offer,sha256,...extra})=>{
+      assert.deepEqual(extra,{});
+      assert.equal(offer.durationDays,30);
+      assert.equal(offer.currency,'BRL');
+      assert.match(sha256,/^[a-f0-9]{64}$/);
+      return [offer.productKey,offer.id,offer.grossCents,sha256];
+    });
+    assert.equal(createHash('sha256').update(JSON.stringify(entries)).digest('hex'),studioReleaseDigest);
+    assert.equal(new Set(entries.map(row=>row[0])).size,218);
+    assert.equal(new Set(entries.map(row=>row[1])).size,218);
     assert.ok(handler.includes("import {readJsonBody,DomainError} from './domain.js'")&&
       handler.includes('await readJsonBody(req,{maxBytes:262144})')&&handler.includes('await quota(u.id)')&&
       handler.indexOf('await quota(u.id)')<handler.indexOf('await readJsonBody(req,{maxBytes:262144})')&&

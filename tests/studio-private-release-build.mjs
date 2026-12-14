@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import {buildLivePortals} from '../scripts/build-live-portals.mjs';
 import {studioPrivateEnabled,studioExtraUiEnabled,studioProPreviewEnabled} from '../scripts/build-studio-account-assets.mjs';
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-release-'));
-const env={CHAMA_CUSTOMER_ORIGIN:'https://tamao.com.br',CHAMA_MERCHANT_ORIGIN:'https://parceiro.tamao.com.br',CHAMA_ADMIN_ORIGIN:'https://admin.tamao.com.br',CHAMA_TURNSTILE_SITE_KEY:'0x4AAAAAAFNKDvnzxtYQ9WM2',CHAMA_SOURCE_SHA:'studio-release-contract'};
+const env={TAMAO_STUDIO_PAID_PACKAGES:'0',CHAMA_CUSTOMER_ORIGIN:'https://tamao.com.br',CHAMA_MERCHANT_ORIGIN:'https://parceiro.tamao.com.br',CHAMA_ADMIN_ORIGIN:'https://admin.tamao.com.br',CHAMA_TURNSTILE_SITE_KEY:'0x4AAAAAAFNKDvnzxtYQ9WM2',CHAMA_SOURCE_SHA:'studio-release-contract'};
 const modules=['studio-document-v1.js','studio-account-controller-v1.js','studio-account-workspace-v1.js','studio-account-portal-candidate.js','studio-account-route-v1.js'];
 const extraModules=['studio-extra-workspace-candidate.js','studio-extra-workspace-ui-candidate.js','studio-extra-customer-transport-v1.js','studio-extra-customer-mount-v1.js'];
 try{
@@ -81,6 +81,20 @@ try{
   }
  }
  assert.equal(studioProPreviewEnabled({}),false);assert.equal(studioProPreviewEnabled({TAMAO_STUDIO_PRO_PREVIEW:'1'}),true);assert.throws(()=>studioProPreviewEnabled({TAMAO_STUDIO_PRO_PREVIEW:'yes'}));
+ const paid=path.join(root,'paid');
+ const {TAMAO_STUDIO_PAID_PACKAGES:paidOff,...approved}=env;
+ buildLivePortals(approved,{outputRoot:paid});
+ for(const role of ['customer','merchant','admin']){
+  const base=path.join(paid,role,'js','studio-pro');
+  assert.equal(fs.existsSync(path.join(base,'studio-money-entry-v1.mjs')),role==='customer');
+  assert.ok(!fs.existsSync(path.join(base,'studio-pro-workbench-candidate-v1.mjs')));
+  if(role==='customer'){
+   const portal=fs.readFileSync(path.join(base,'../studio-account-portal-candidate.js'),'utf8');
+   assert.match(portal,/const storeEnabled=true;/);
+   assert.doesNotMatch(portal,/validação interna/);
+   new vm.Script(portal);
+  }
+ }
  const proCandidate=path.join(root,'pro-candidate');buildLivePortals({...env,TAMAO_STUDIO_PRO_PREVIEW:'1'},{outputRoot:proCandidate});
  for(const role of ['customer','merchant','admin']){
   const p=path.join(proCandidate,role),expected=role==='customer';

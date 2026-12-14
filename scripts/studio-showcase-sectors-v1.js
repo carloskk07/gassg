@@ -3,6 +3,17 @@
  const panel=document.getElementById('premium'),select=document.getElementById('tp-sector');
  if(!panel||!select)return;
  const rows=Array.from(panel.querySelectorAll('[data-sector]'));
+ const extra=document.getElementById('tp-extra'),view=document.getElementById('tp-view');
+ if(extra&&view){
+  const update=()=>{
+   if(!/^[a-z0-9-]+$/.test(extra.value))return;
+   view.href='/ferramentas/'+extra.value+'/#studio-premium';
+  };
+  extra.onchange=update;
+  window.addEventListener('pageshow',update);
+  update();
+  extra.closest('.tp-pick').hidden=false;
+ }
  function choose(){
   for(const row of rows)row.hidden=row.dataset.sector!==select.value;
  }
