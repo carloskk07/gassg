@@ -20,6 +20,32 @@ p=check();await waitForCall(2);runtime.refreshSeq++;runtime.session={...runtime.
 p=check();await waitForCall(3);runtime.session={...runtime.session};resolve({status:200,ok:true,json:async()=>good});await p;assert.match(view(),/Integração ainda não consultada/);assert.equal(state().providerPending,false);
 mode='immediate';payload={...good,secret:'fixture'};await check();assert.match(view(),/Recebedor único TAMÃO confirmado para o Studio/);assert.doesNotMatch(view(),/secret|fixture/);assert.deepEqual(Object.keys(state().provider).sort(),['checkedAt','state']);
 payload={...good,state:'review'};await check();assert.match(view(),/identidade central ainda não foi confirmada/);
+
+// The server can be slightly ahead of the browser clock. Exercise the view
+// at fixed times, including both boundaries, without depending on real delays.
+const base=Date.parse(good.checkedAt);
+context.Date=class extends Date{static now(){return base;}};
+const timed=(offset,state='verified')=>({...good,state,checkedAt:new Date(base+offset).toISOString()});
+for(const offset of [1,4000,10000]){
+ payload=timed(offset);await check();assert.match(view(),/Recebedor único TAMÃO confirmado/);assert.equal(state().provider.checkedAt,base);
+}
+payload=timed(10001);await check();assert.match(view(),/Diagnóstico financeiro central indisponível/);
+payload=timed(-300000);await check();assert.match(view(),/Recebedor único TAMÃO confirmado/);assert.equal(state().provider.checkedAt,base-300000);
+payload=timed(-300001);await check();assert.match(view(),/Diagnóstico financeiro central indisponível/);
+payload=timed(5000,'review');await check();assert.match(view(),/identidade central ainda não foi confirmada/);
+runtime.pollPending=true;runtime.refreshSeq++;assert.match(view(),/identidade central ainda não foi confirmada/);
+payload=timed(-4000);await check();
+const beforePoll=calls.length;
+state().data={private:true};runtime.refreshSeq++;
+assert.match(view(),/Recebedor único TAMÃO confirmado/);assert.equal(state().data,null);
+assert.equal(calls.length,beforePoll);assert.equal(state().provider.checkedAt,base-4000);
+state().provider.checkedAt=base-300001;runtime.refreshSeq++;assert.match(view(),/Integração ainda não consultada/);
+await check();runtime.refreshSeq++;runtime.data.currentAdmin.admin_role='superadmin';assert.match(view(),/Integração ainda não consultada/);
+await check();runtime.refreshSeq++;const priorSession=runtime.session;
+runtime.session={user:{id:'22222222-2222-4222-8222-222222222222'}};assert.match(view(),/Integração ainda não consultada/);
+runtime.session=priorSession;runtime.data.currentAdmin.admin_role='finance';await check();runtime.pollPending=false;runtime.refreshSeq++;
+assert.match(view(),/Integração ainda não consultada/);
+delete context.Date;
 for(const invalid of [{source:'old_health'},{provider:'woovi'},{moneyMoved:true},{commercialRelease:true},{readOnly:false},{state:'unknown'},{readOnly:undefined}]){payload={...good,...invalid};await check();assert.match(view(),/Diagnóstico financeiro central indisponível/);assert.doesNotMatch(view(),/Recebedor único TAMÃO confirmado/);}
 for(const checkedAt of [null,'invalid',new Date(Date.now()-301000).toISOString(),new Date(Date.now()+60000).toISOString()]){payload={...good,checkedAt};await check();assert.match(view(),/Diagnóstico financeiro central indisponível/);}
 code=503;await check();assert.match(view(),/Diagnóstico financeiro central indisponível/);
