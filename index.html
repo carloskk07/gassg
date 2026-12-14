@@ -74,6 +74,12 @@ details.tamao-network-clarity summary:focus-visible{outline:3px solid #b98121;ou
 .tamao-quick-path-arrow{position:absolute;right:14px;top:18px;color:#08774d;font-weight:900}
 .tamao-quick-paths-more{display:flex;flex-wrap:wrap;align-items:center;gap:9px 15px;margin-top:16px;color:#4d6959;font-size:12px}
 .tamao-quick-paths-more a{color:#086b49;font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.tamao-home-shortcuts{display:grid;gap:10px;margin-top:14px;padding-top:13px;border-top:1px solid #d5e5db}
+.tamao-home-shortcut-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.tamao-home-shortcut-row>span{font-size:12px;font-weight:750;color:#365c46;margin-right:4px}
+.tamao-home-shortcut-row a{display:inline-flex;align-items:center;min-height:44px;padding:6px 11px;border:1px solid #d5e5db;border-radius:10px;background:#fff;color:#086b49;font-size:12px;font-weight:750;text-decoration:none;box-sizing:border-box}
+.tamao-home-shortcut-row a:hover{border-color:#70b58b;background:#f1f8f3}
+.tamao-home-shortcut-row a:focus-visible{outline:3px solid #b58020;outline-offset:3px}
 .tamao-quick-path:focus-visible,.tamao-quick-paths-more a:focus-visible{outline:3px solid #b58020;outline-offset:3px}
 @media(max-width:900px){.tamao-quick-paths-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.tamao-quick-paths{padding:16px 13px;border-radius:18px}.tamao-quick-paths-grid{gap:8px}.tamao-quick-path{min-height:112px;padding:12px}.tamao-quick-path strong{font-size:13px}.tamao-quick-path small{font-size:11px}.tamao-quick-path-icon{width:33px;height:33px;font-size:18px;margin-bottom:10px}.tamao-quick-path-arrow{right:11px;top:13px}}
@@ -222,10 +228,23 @@ details.tamao-network-clarity summary:focus-visible{outline:3px solid #b98121;ou
           <span class="tamao-quick-path-arrow" aria-hidden="true">→</span>
         </a>
       </div>
-      <div class="tamao-quick-paths-more">
-        <span>Para seu negócio:</span>
-        <a href="#merchants">Tenho uma empresa <span aria-hidden="true">→</span></a>
-        <a href="#advertise">Anunciar <span aria-hidden="true">→</span></a>
+      <div class="tamao-home-shortcuts">
+        <nav class="tamao-home-shortcut-row" aria-label="Ferramentas gratuitas em destaque">
+          <span>Crie agora, grátis:</span>
+          <a href="/ferramentas/gerar-qr-code/">QR Code</a>
+          <a href="/ferramentas/unir-pdfs/">Unir PDFs</a>
+          <a href="/ferramentas/criar-post/">Criar post</a>
+        </nav>
+        <nav class="tamao-home-shortcut-row" aria-label="Mobilidade e caronas">
+          <span>Para se deslocar:</span>
+          <a href="#mobility">Moto e carro</a>
+          <a href="#rides">Caronas</a>
+        </nav>
+        <nav class="tamao-home-shortcut-row" aria-label="Para seu negócio">
+          <span>Para seu negócio:</span>
+          <a href="#merchants">Tenho uma empresa</a>
+          <a href="#advertise">Anunciar</a>
+        </nav>
       </div>
     </section>
   </template>
