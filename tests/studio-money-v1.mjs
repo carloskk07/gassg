@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {readStudioDraft,createStudioReviewFile,readStudioReviewFile,reserveBound} from '../scripts/studio-money-review-v1.mjs';
 import fs from 'node:fs';
 import './studio-offline-v1.mjs';
 import {studioStoreIndex,releasedStudioTerms,writeStudioOfflineLinks} from '../scripts/build-studio-store-index-v1.mjs';
@@ -55,6 +58,41 @@ for(const patch of [{selected:[model.key,model.key]},{selected:['unknown']},{ext
 const details={seller:"Oficina d'Exemplo",support:'teste@example.invalid',delivery:'Entrega de teste conferida.',privacy:'Armazenamento privado de teste.',cancellation:'Regra de teste sem efeitos reais.',policyVersion:'p1',termsVersion:'t1'};
 const review=await reviewStudioOfferBatch(plan,details);
 assert.equal(review.review.rows.length,218);
+// Incomplete input stays local, blanks are distinct from zero and the bound
+// deducts the actual minimum and rounds down only at the final cent.
+const blank={...fields,taxBps:'',refundBps:''};
+const draft={schema:'studio_preparo_v1',mode:'cash',fields:blank,two:'',five:'',reference:'',overrides:{},selected,details:{...details,privacy:''}};
+assert.deepEqual(readStudioDraft(draft,catalog),draft);
+assert.throws(()=>costsFromFields(readStudioDraft(draft,catalog).fields));
+assert.equal(reserveBound(model,blank,false),243);
+assert.equal(reserveBound(model,{...blank,minimum:'2,50',planner:'0,75'},true),239);
+assert.equal(reserveBound(model,blank,false,{[model.key]:250}),-1);
+assert.equal(reserveBound(model,{...blank,fixed:'5'},false),null);
+for(const patch of [{selected:['other']},{selected:[model.key,model.key]},{overrides:{other:1}},
+  {details:{...details,extra:'unexpected'}},{fields:{...blank,taxBps:'1e2'}},{extra:'unexpected'}]){
+  assert.throws(()=>readStudioDraft({...draft,...patch},catalog));
+}
+const prepared=await createStudioReviewFile(plan,details,catalog);
+assert.deepEqual(prepared.result,review);
+assert.deepEqual(await readStudioReviewFile(JSON.parse(JSON.stringify(prepared.file)),catalog),prepared);
+for(const patch of [{plan:{...plan,tiers:[{from:2,bps:200},tiers[1]]}},{details:{...details,support:'alterado@example.invalid'}},
+  {plan:{...plan,selected:selected.slice(1)}},{plan:{...plan,overrides:{[model.key]:2}}},{digest:'0'.repeat(64)},
+  {checksum:'0'.repeat(64)},{extra:true}]){
+  await assert.rejects(readStudioReviewFile({...prepared.file,...patch},catalog));
+}
+await assert.rejects(readStudioReviewFile(prepared.file,catalog.map(p=>p===model?{...p,cents:p.cents+1}:p)),/CHANGED/);
+await assert.rejects(createStudioReviewFile(plan,draft.details,catalog),/INCOMPLETE/);
+await assert.rejects(createStudioReviewFile({...plan,selected:[]},details,catalog),/EVIDENCE/);
+await assert.rejects(createStudioReviewFile({...plan,overrides:{[model.key]:900}},details,catalog),/MARGIN/);
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-review-'));
+try{
+ const cli=fileURLToPath(new URL('../scripts/studio-money-release-v1.mjs',import.meta.url));
+ const input=path.join(tmp,'tamao-revisao.json'),out=path.join(tmp,'inspecao');
+ fs.writeFileSync(input,JSON.stringify(prepared.file));
+ execFileSync(process.execPath,[cli,'--revisao',input,out]);
+ assert.deepEqual(fs.readdirSync(out),['revisao.json']);
+ assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out,'revisao.json'),'utf8')),review);
+}finally{fs.rmSync(tmp,{recursive:true,force:true});}
 assert.equal(review.salesEnabled,false);
 await assert.rejects(exportReviewedStudioBatch(plan,{...details,delivery:'Texto alterado.'},review.digest),/CHANGED/);
 assert.equal((await reviewStudioOfferBatch({...plan,selected:[catalog[0].key]},details)).review.rows.length,1);
@@ -156,9 +194,12 @@ const target=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-money-'));
 try{
  const hook=writeStudioMoneyAssets(target);assert.match(hook,/adminStudioPremiumActor/);
  const files=fs.readdirSync(path.join(target,'studio-money'));
+ assert.ok(files.includes('studio-money-review-v1.js'));
+ assert.match(hook,/clube-coupon-commercial-status/);
+ assert.doesNotMatch(hook,/taxDocument|providerSeller|\.address|clube-coupon-commercial-release/);
  for(const name of files) {
   const content=fs.readFileSync(path.join(target,'studio-money',name),'utf8');
-  assert.doesNotMatch(content,/service_role|\.rpc\(|access_token|Deno\.env|createClient\(|\.mjs'/);
+  assert.doesNotMatch(content,/service_role|\.rpc\(|access_token|Deno\.env|node:|ofertas\.sql|createClient\(|\.mjs'/);
  }
 }finally{fs.rmSync(target,{recursive:true,force:true});}
 console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas no handler autenticado, recusa de alterações, sem emissão real.');

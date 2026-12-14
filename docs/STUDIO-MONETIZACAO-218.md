@@ -8,11 +8,25 @@ Acesse Financeiro, abra o resumo e selecione **TAMÃO Studio · Preços e rentab
 
 A tarifa e as reservas usam o bruto. O fundo usa 10% do líquido e conserva microcentavos. A comissão estimada usa o líquido e é truncada no centavo. A contribuição mínima e o custo podem usar percentual do preço ou valor fixo. O custo por produto prevalece sobre a categoria. Identifique a fonte dos custos e informe reservas validadas. O plano JSON é local e não inclui dados de clientes. Os descontos de 2 e 5 itens são estudos de margem com distribuição dos centavos por maior resto. Não há cobrança conjunta.
 
+### Preparar ofertas e condições de venda
+
+O painel funciona no navegador. Selecione um produto ou use **Selecionar resultados** para incluir todos os itens filtrados, inclusive os das outras páginas. Para revisar o catálogo inteiro, limpe a busca e os filtros antes de selecionar.
+
+- Em **Preparar ofertas e condições de venda**, o Superadmin pode escolher **Usar cadastro do Clube**. A consulta somente lê o registro comercial ativo e preenche nome e suporte vazios. Confira se são adequados ao Studio. O editor não importa documento fiscal, endereço ou dados de acesso e não transfere autorizações entre produtos. O perfil Financeiro pode preencher os campos manualmente. **Usar instruções de entrega** oferece um texto editável sobre a recuperação em Minhas criações. Confira a redação antes de concluir.
+- O limite conjunto em reais indica quanto cabe nas duas reservas mantendo a margem mínima por venda. Considera a estimativa do Pix, o custo variável, a comissão e o fundo. O limite não determina percentuais. As reservas em branco impedem a revisão. O painel arredonda cada dedução em separado.
+- **Salvar rascunho** guarda campos incompletos no aparelho. **Importar plano** aceita plano de custos, rascunho ou revisão. Um plano simples não contém textos comerciais e limpa os textos anteriores. Os arquivos têm dados internos, inclusive custos e contatos. Mantenha-os fora do repositório e de pastas públicas.
+- **Revisar ofertas** exige custos completos, referência, seleção atendida pelos geradores, margem mínima e condições por escrito, com as respectivas versões. Confira a prévia de cada produto. **Baixar revisão** inclui o plano e os textos para reproduzir a conferência. Mudanças nos dados invalidam a prévia. Ao importar uma revisão, o painel refaz os cálculos e compara os resumos SHA-256. Esses resumos verificam o conteúdo e não autenticam quem o aprovou.
+- A preparação não grava ofertas, registra aceite, altera comissões ou gera Pix. Fechar a sessão descarta o trabalho que não tiver sido exportado.
+
 ## Fluxo do comprador
 
 A área autenticada em Minhas criações utiliza exclusivamente a lista revisada de produtos. A cobrança exige consulta à oferta canônica, correspondência do valor e do resumo SHA-256, aceite das condições, registro idempotente do pedido e confirmação separada para gerar Pix. A entrega exige nova conferência de pagamento e autorização de geração e guarda. O histórico permite consultar condições e recuperar os arquivos originais dentro da vigência. Os controles de venda e o recebedor central continuam no servidor. A lista pública de aprovação começa vazia.
 
 ## Revisão de lote
+
+Para verificar o arquivo único do Admin em ambiente privado, execute `node scripts/studio-money-release-v1.mjs --revisao tamao-revisao.json conferencia`. O resultado inclui somente revisao.json. Para produzir o pacote de instalação após a conferência, indique outra pasta e forneça separadamente o SHA-256 da revisão conferida como último argumento. A verificação interna do arquivo nunca aciona essa etapa sozinha. As etapas de instalação e abertura abaixo continuam independentes.
+
+O fluxo com dois arquivos também está disponível.
 
 1. No Admin, filtre produtos com gerador. Selecione os produtos individuais a revisar e salve o plano de custos. Os 118 extras possuem entrega em ZIP para uso local. Uma cesta com desconto nunca é convertida silenciosamente em um único pagamento.
 2. Prepare os textos comerciais revisados em um JSON com os campos seller, support, delivery, privacy, cancellation, policyVersion e termsVersion. O canal de atendimento é https://tamao.com.br/#contact. Não copie documentos do vendedor do Clube para o repositório. Não inclua dados privados de clientes ou segredos no texto público.
@@ -34,6 +48,7 @@ O prazo proposto de recuperação é de 30 dias, seguindo os pacotes existentes.
 ## Testes reproduzíveis
 
 - `node tests/studio-money-v1.mjs` valida os preços, o rateio, o catálogo, as negativas de consentimento e as duas modalidades de build.
+- `node tests/studio-money-admin-browser-v1.mjs` usa Playwright e uma sessão sintética para conferir o editor em duas larguras, a importação de arquivos, as permissões e o descarte de consultas atrasadas. STUDIO_TEST_BROWSER aceita o caminho do navegador compatível.
 - A integração isolada executa tests/sql/studio-money-consent-v1.sql em PostgreSQL descartável. A carga é sintética, deve ser executada somente nesse teste e termina em rollback. O teste verifica 218 ofertas, repetição segura, proteção de alterações, proprietário e prova após revogação. Também testa os ZIPs da divisão de conta e da compressão de PDF com recibos sintéticos, recuperação exata e bloqueio após estorno.
 
 

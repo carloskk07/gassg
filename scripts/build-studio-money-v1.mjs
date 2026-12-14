@@ -7,13 +7,13 @@ export function writeStudioMoneyAssets(dir){
   const target=path.join(dir,'studio-money');
   fs.mkdirSync(target,{recursive:true});
   const read=name=>fs.readFileSync(new URL('./'+name,import.meta.url),'utf8');
-  for(const name of ['studio-money-v1','studio-premium-pilot-economics-v1','studio-money-admin-v1']){
+  for(const name of ['studio-money-v1','studio-premium-pilot-economics-v1','studio-money-review-v1','studio-money-admin-v1']){
     const content=read(name+'.mjs').replaceAll(".mjs'",".js'");
     fs.writeFileSync(path.join(target,name+'.js'),content,'utf8');
   }
   fs.writeFileSync(path.join(target,'index.js'),
     "import {mountMoneyAdmin} from './studio-money-admin-v1.js';\n"+
     'const catalog='+JSON.stringify(MONEY_PRODUCTS)+';\n'+
-    'export const mount=(root,current,references)=>mountMoneyAdmin(root,{catalog,current,references});\n','utf8');
+    'export const mount=(root,current,references,loadSeller)=>mountMoneyAdmin(root,{catalog,current,references,loadSeller});\n','utf8');
   return read('studio-money-portal-v1.js');
 }

@@ -42,7 +42,19 @@
      return {tariff:typeof adminFinancePixTariff==='function'?adminFinancePixTariff(10000):null,
       policy:adminRuntime.data?.commercialPolicy,studio:fresh?s.data?.direct?.policy:null};
     };
-    lease.instance=mod.mount(body,current,references);toggle.setAttribute('aria-expanded','true');
+    const loadSeller=adminStudioPremiumActor()?.role==='superadmin'?async()=>{
+     if(!current()||adminStudioPremiumActor()?.role!=='superadmin')throw Error('ADMIN_REQUIRED');
+     const d=await adminInvoke({action:'clube-coupon-commercial-status'});
+     if(!current()||d?.ok!==true||d.source!=='clube_commercial_release_status_v1_819'||
+       d.packageKey!=='all_products_3x5_sponsor'||d.enabled!==true)throw Error('STUDIO_SELLER_UNAVAILABLE');
+     // Only the two public fields from the active record can cross into the editor.
+     const seller=typeof d.seller?.name==='string'?d.seller.name.trim():'';
+     const support=typeof d.seller?.supportEmail==='string'?d.seller.supportEmail.trim():'';
+     if(seller.length<5||seller.length>500||support.length>400||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(support)||
+        /[\u0000-\u001f\u007f]/.test(seller))throw Error('STUDIO_SELLER_UNAVAILABLE');
+     return {seller,support};
+    }:null;
+    lease.instance=mod.mount(body,current,references,loadSeller);toggle.setAttribute('aria-expanded','true');
     toggle.textContent='TAMÃO Studio · Preços e rentabilidade';
    }catch{if(current())toggle.textContent='Tentar abrir preços do Studio novamente';}
    finally{if(current())toggle.disabled=false;}
