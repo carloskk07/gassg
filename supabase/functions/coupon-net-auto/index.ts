@@ -447,7 +447,10 @@ Deno.serve(async req=>{
     return response;
    };
    return runStudioCronCandidate({
-    getEnv:(key:string)=>Deno.env.get(key),client,
+    // Studio release of 14/12/2026. Only these two switches default on.
+    // Explicit environment stops and the database controls remain authoritative.
+    getEnv:(key:string)=>Deno.env.get(key)??(
+     key==="STUDIO_PREMIUM_CRON_ENABLED"||key==="STUDIO_PREMIUM_PROVIDER_READ_ENABLED"?"true":undefined),client,
     providerGet:async(path:string,verifiedToken:string)=>readMercadoPagoJson(await read(path,verifiedToken)),
     getReports:(invoice:any,verifiedToken:string)=>discoverInvoiceReleaseReports(invoice,async(path:string)=>readMercadoPagoJson(await read(path,verifiedToken))),
     getCsv:async(name:string,verifiedToken:string)=>limitedCsv(await read('/v1/account/release_report/'+encodeURIComponent(name),verifiedToken))

@@ -83,10 +83,11 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false,extraE
       'const index='+JSON.stringify(store)+';\nexport const mountStudioSectorPortal=(root,opts)=>mountStudioMoneyStore(root,{...opts,index,submitSupport:(payload,scope)=>publicRequestSubmit(payload,scope)});\n';
     fs.writeFileSync(path.join(proDir,'studio-money-entry-v1.mjs'),storefront,'utf8');
     const customer=source.replace(anchor,'const sectorPreviewEnabled=true;')
+      .replace('const storeEnabled=false;', 'const storeEnabled=true;')
       .replace('./studio-pro/studio-sector-portal-composition-candidate-v1.mjs','./studio-pro/studio-money-entry-v1.mjs')
       .replace('Central Pro — validação interna','TAMÃO Studio Pro')
       .replace('Ferramentas locais em avaliação. Nenhum pedido ou benefício comercial é liberado aqui.','Pacotes profissionais avulsos e histórico de compras. Consulte os preços e confira sua prévia antes de pagar.');
-    if(!customer.includes('studio-money-entry-v1.mjs')||customer.includes('validação interna'))throw Error('STUDIO_STORE_ANCHOR');
+    if(!customer.includes('const storeEnabled=true;')||!customer.includes('studio-money-entry-v1.mjs')||customer.includes('validação interna'))throw Error('STUDIO_STORE_ANCHOR');
     fs.writeFileSync(portal,customer,'utf8');
    }else{
    fs.writeFileSync(portal,source.replace(anchor,'const sectorPreviewEnabled=true;'),'utf8');

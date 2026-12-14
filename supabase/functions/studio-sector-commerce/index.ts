@@ -1,5 +1,6 @@
-// Private authenticated Edge composition. No sale can be enabled solely
-// through environment variables: the release approval remains hard false.
+// The release pins the approved offers. Operational stops, receiver checks,
+// exact terms and readiness of every database control are still mandatory.
+import {reviewedTerms,studioReleaseDigest} from '../_shared/studio-reviewed-terms-v1.mjs';
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
 import {STUDIO_OFFLINE_PACKAGES} from '../_shared/studio-sector-delivery-registry-candidate-v1.mjs';
@@ -17,13 +18,18 @@ const pub=keys.default||Deno.env.get("SUPABASE_ANON_KEY")||"",secret=secrets.def
 if(!url||!pub||!secret)throw Error("Studio configuration unavailable");
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const auth=createClient(url,pub,options),admin=createClient(url,secret,options);
-const enabled=(key:string)=>Deno.env.get(key)==="true";
+const releaseBytes=new TextEncoder().encode(JSON.stringify(reviewedTerms.map(({offer:o,sha256})=>
+ [o.productKey,o.id,o.grossCents,sha256])));
+const releaseHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",releaseBytes)),
+ b=>b.toString(16).padStart(2,"0")).join("");
+const releaseApproved=reviewedTerms.length===218&&releaseHash===studioReleaseDigest;
+const enabled=(key:string)=>(Deno.env.get(key)??(releaseApproved?"true":"false"))==="true";
 const rpc=async(name:string,args:Record<string,unknown>)=>await admin.rpc(name,args);
-const verifyAccount=()=>verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key));
-const releaseApproved=false;
+const verifyAccount=()=>verifyPremiumPlatformAccount((key:string)=>
+ key==="STUDIO_PREMIUM_PROVIDER_READ_ENABLED"?String(enabled(key)):Deno.env.get(key));
 const adapter=createStudioSectorCommercialAdapter({readEnabled:releaseApproved,intentEnabled:releaseApproved,rpc});
 const catalog=createStudioSectorApprovedCatalog({adapter,loadApproval:async(id:string)=>{
- const {data,error}=await admin.from("studio_sector_offer_approval_candidate_v1").select("offer_id,product_key,policy_version,terms_version,price_cents,duration_days,approval_sha256,approved_at,revoked_at").eq("offer_id",id).maybeSingle();
+ const {data,error}=await admin.from("studio_sector_offer_approval_candidate_v1").select("offer_id,product_key,policy_version,terms_version,price_cents,duration_days,approval_sha256,approved_at,revoked_at,terms_body").eq("offer_id",id).maybeSingle();
  if(error)throw Error("STUDIO_APPROVAL_UNAVAILABLE");
  return data;
 }});
@@ -36,11 +42,12 @@ async function ready(product:string){
  if(!releaseApproved||!enabled("STUDIO_SECTOR_SALES_ENABLED")||!await fulfillmentAvailable())return false;
  const [s,f,d,eligible]=await Promise.all([
   admin.from("studio_sector_intent_control_candidate_v1").select("enabled,checkout_ready").eq("singleton",true).single(),
-  admin.from("studio_premium_controls_candidate_v1").select("checkout_enabled,delivery_enabled,net_enabled,realization_enabled,pool_enabled").eq("singleton",true).single(),
-  admin.from("studio_premium_direct_policy_candidate_v1").select("enabled").eq("singleton",true).single(),
+  admin.from("studio_premium_controls_candidate_v1").select("checkout_enabled,delivery_enabled,net_enabled,realization_enabled,pool_enabled,pool_maturity_days").eq("singleton",true).single(),
+  admin.from("studio_premium_direct_policy_candidate_v1").select("enabled,inviter_bps,maturity_days").eq("singleton",true).single(),
   rpc("studio_sector_finance_product_candidate_v1",{p_product:product})
  ]);
- if(s.error||f.error||d.error||eligible.error||eligible.data!==true||s.data?.enabled!==true||s.data?.checkout_ready!==true||f.data?.checkout_enabled!==true||f.data?.delivery_enabled!==true||f.data?.net_enabled!==true||f.data?.realization_enabled!==true||f.data?.pool_enabled!==true||d.data?.enabled!==true)return false;
+ if(s.error||f.error||d.error||eligible.error||eligible.data!==true||s.data?.enabled!==true||s.data?.checkout_ready!==true||f.data?.checkout_enabled!==true||f.data?.delivery_enabled!==true||f.data?.net_enabled!==true||f.data?.realization_enabled!==true||f.data?.pool_enabled!==true||d.data?.enabled!==true||
+    d.data.inviter_bps!==200||d.data.maturity_days!==7||f.data.pool_maturity_days!==7)return false;
  const receiver=await verifyAccount();
  return receiver.kind==="verified";
 }
