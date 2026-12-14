@@ -8,6 +8,16 @@ Acesse Financeiro, abra o resumo e selecione **TAMÃO Studio · Preços e rentab
 
 A tarifa e as reservas usam o bruto. O fundo usa 10% do líquido e conserva microcentavos. A comissão estimada usa o líquido e é truncada no centavo. A contribuição mínima e o custo podem usar percentual do preço ou valor fixo. O custo por produto prevalece sobre a categoria. Identifique a fonte dos custos e informe reservas validadas. O plano JSON é local e não inclui dados de clientes. Os descontos de 2 e 5 itens são estudos de margem com distribuição dos centavos por maior resto. Não há cobrança conjunta.
 
+### Conferência comercial
+
+**Selecionar os 218 produtos** inclui o catálogo inteiro, independentemente da busca. Sem seleção, a conferência considera o catálogo. Com uma seleção, ela passa a acompanhar esse grupo. **Ver pendências** leva aos campos incompletos, aos produtos sem entrega ou margem e às divergências entre os termos da revisão e os da versão instalada.
+
+- O valor que falta para a margem mínima considera os custos e as duas reservas. O cálculo mantém as frações do fundo e arredonda o déficit para cima no centavo. Quando a tarifa supera o preço, o painel indica essa condição separadamente.
+- A comparação confere identificador da oferta, chave, preço, moeda, prazo e SHA-256 das condições contra a lista da versão do software. Uma coincidência não confirma a aprovação no banco nem a abertura da loja.
+- **Conferir servidor** reaproveita as consultas do Financeiro ao resumo do Studio e ao recebedor central. O painel mostra a hora da leitura, descarta retornos de sessões ou atualizações diferentes e deixa de considerar o resultado após cinco minutos. Uma consulta ausente ou incompleta não comprova que o serviço está desligado. A consulta não preenche nem modifica o plano.
+- **Baixar diagnóstico CSV** inclui o catálogo completo e marca a seleção. O arquivo informa a margem mínima, o déficit e a situação dos termos por item. Não inclui contatos, texto dos termos, respostas do servidor ou dados da conta.
+- Em **Estudar descontos progressivos**, use **Calcular limite de desconto** com ao menos dois produtos e os custos preenchidos. A análise procura, de 99% a 0%, o maior percentual inteiro que preserva o mínimo de cada item da cesta. Cada tentativa usa o rateio efetivo dos centavos. O resultado depende da combinação, do custo informado e da hipótese de um único Pix. O cálculo não muda as faixas nem oferece venda conjunta.
+
 ### Preparar ofertas e condições de venda
 
 O painel funciona no navegador. Selecione um produto ou use **Selecionar resultados** para incluir todos os itens filtrados, inclusive os das outras páginas. Para revisar o catálogo inteiro, limpe a busca e os filtros antes de selecionar.

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {inspectItems,invalidCostFields,operationLines,bestWholeDiscount,itemCheckCsv} from '../scripts/studio-money-check-v1.mjs';
+import {invalidTermFields} from '../scripts/studio-money-review-v1.mjs';
 import {orderHelpRequest} from '../scripts/studio-order-help-v1.mjs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -105,6 +107,42 @@ const batch=await exportReviewedStudioBatch(plan,details,review.digest);
 assert.equal(releasedStudioTerms({}),null);
 assert.throws(()=>releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'1'}),/RELEASE_REQUIRED/);
 assert.equal(studioStoreIndex(batch.manifest).length,218);
+const release=new Map(studioStoreIndex(batch.manifest).map(p=>[p.key,p]));
+const checkedRows=new Map(batch.manifest.map(r=>[r.offer.productKey,r]));
+const inspected=inspectItems(catalog,costs,{},release,checkedRows);
+assert.equal(inspected.length,218);
+assert.ok(inspected.every(r=>r.eligible&&r.gap===0&&r.publication==='matched'));
+assert.ok(inspectItems(catalog,null,{},new Map(),new Map()).every(r=>!r.eligible&&r.gap===null&&r.publication==='absent'));
+assert.ok(inspectItems(catalog,costs,{},release,new Map()).every(r=>r.publication==='published'));
+const change=new Map(release);change.set(model.key,{...release.get(model.key),digest:'0'.repeat(64)});
+const discrepant=inspectItems([model],costs,{[model.key]:250},change,checkedRows)[0];
+assert.equal(discrepant.publication,'different');assert.equal(discrepant.gap,17);assert.equal(discrepant.eligible,false);
+assert.equal(inspectItems([model],costs,{[model.key]:234},release,checkedRows)[0].gap,1);
+assert.equal(inspectItems([model],rated,{},release,new Map())[0].min,8);
+assert.equal(inspectItems([model],{...costs,fixed:500},{},release,new Map())[0].gap,null);
+assert.equal(itemCheckCsv(inspected,new Set(selected)).trim().split('\r\n').length,219);
+assert.doesNotMatch(itemCheckCsv(inspected,new Set(selected)),/example\.invalid|fixture-only|Oficina d'Exemplo|registeredAt/);
+assert.deepEqual(invalidCostFields(blank,false),['taxBps','refundBps']);
+assert.deepEqual(invalidCostFields({...fields,minimum:'0',inviterBps:'5,01',suite:'101'},true),['inviterBps','minimum','suite']);
+assert.deepEqual(invalidTermFields(details),[]);
+assert.deepEqual(invalidTermFields({...details,delivery:'curto',policyVersion:'a b',seller:''}),['seller','delivery','policyVersion']);
+const now=Date.now();
+const signal={providerAt:now,provider:'platform_verified',checkedAt:now,controls:{checkout:false,delivery:true},policy:{configured:true,inviterBps:250,termsApproved:true,accrualEnabled:false}};
+const seenStatus=Object.fromEntries(operationLines(signal,200,now));
+assert.equal(seenStatus['Recebedor central'],'Conferido');assert.equal(seenStatus['Cobrança'],'Desligado');
+assert.match(seenStatus['Indicação do Studio'],/difere/);
+for(const elapsed of [-1,300000])assert.ok(operationLines(signal,250,now+elapsed).every(x=>x[1]==='Sem confirmação recente'));
+for(const size of [2,5,17,218]){
+ const ids=selected.slice(0,size);
+ const choice=await bestWholeDiscount(catalog,ids,costs);
+ assert.ok(choice&&choice.quote.passes&&!choice.quote.chargeAllowed);
+ assert.equal(choice.quote.discountBps,choice.percent*100);
+ for(let n=choice.percent+1;n<=99;n++)assert.ok(!quoteBundle(catalog,ids,costs,{},[{from:2,bps:n*100}]).passes);
+}
+assert.equal(await bestWholeDiscount(catalog,selected.slice(0,2),costs,{[selected[0]]:1e6}),null);
+assert.equal(await bestWholeDiscount(catalog,selected,costs,{},()=>false),null);
+await assert.rejects(bestWholeDiscount(catalog,selected.slice(0,1),costs),/INCOMPLETE/);
+await assert.rejects(bestWholeDiscount(catalog,selected,null),/INCOMPLETE/);
 assert.throws(()=>studioStoreIndex([{...batch.manifest[0],text:'Alterado'}]),/CONFLICT/);
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-approved-test-'));
 try{
@@ -206,7 +244,13 @@ const target=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-money-'));
 try{
  const hook=writeStudioMoneyAssets(target);assert.match(hook,/adminStudioPremiumActor/);
  const files=fs.readdirSync(path.join(target,'studio-money'));
- assert.ok(files.includes('studio-money-review-v1.js'));
+ assert.ok(files.includes('studio-money-review-v1.js')&&files.includes('studio-money-check-v1.js'));
+ const tested=path.join(target,'approved');
+ writeStudioMoneyAssets(tested,batch.manifest);
+ const browserIndex=fs.readFileSync(path.join(tested,'studio-money','index.js'),'utf8');
+ assert.ok(browserIndex.includes(batch.manifest[0].sha256));
+ assert.doesNotMatch(browserIndex,/example\.invalid|fixture-only|Oficina d'Exemplo|Entrega de teste conferida/);
+ assert.throws(()=>writeStudioMoneyAssets(tested,[{...batch.manifest[0],text:'Diferente'}]),/CONFLICT/);
  assert.match(hook,/clube-coupon-commercial-status/);
  assert.doesNotMatch(hook,/taxDocument|providerSeller|\.address|clube-coupon-commercial-release/);
  for(const name of files) {
