@@ -6425,7 +6425,15 @@ function adminStudioPremiumState(){
  if(!actor){adminStudioPremiumClear();return null;}
  let s=adminRuntime.studioPremiumSummary;
  if(!s||s.id!==actor.id||s.role!==actor.role||s.epoch!==actor.epoch){
-  s={...actor,days:30,data:null,loading:false,error:'',checkedAt:0,provider:null,providerPending:false};
+  // A silent dashboard refresh advances the epoch every 15 s. Only keep
+  // a completed, unexpired receiver check for the same authorized actor.
+  // In-flight responses and financial summaries remain bound to their epoch.
+  const last=adminRuntime.pollPending&&s?.id===actor.id&&s.role===actor.role&&
+   s.epoch+1===actor.epoch&&!s.providerPending?s.provider:null;
+  const age=last?Date.now()-last.checkedAt:NaN;
+  const provider=age>=0&&age<=300000&&['platform_verified','review'].includes(last.state)
+   ?{state:last.state,checkedAt:last.checkedAt}:null;
+  s={...actor,days:30,data:null,loading:false,error:'',checkedAt:0,provider,providerPending:false};
   adminRuntime.studioPremiumSummary=s;
  }
  return s;
@@ -6459,7 +6467,9 @@ function adminStudioPremiumProjectProviderHealth(x,now=Date.now()){
  const checkedAt=typeof x.checkedAt==='string'?Date.parse(x.checkedAt):NaN;
  if(!Number.isFinite(checkedAt)||checkedAt>now+10000||now-checkedAt>300000)return null;
  if(x.source!=='studio_canonical_receiver_read_v1'||x.provider!=='mercadopago'||x.readOnly!==true||x.moneyMoved!==false||x.commercialRelease!==false||!['verified','review'].includes(x.state))return null;
- return {state:x.state==='verified'?'platform_verified':'review',checkedAt};
+ // A provider clock up to 10 s ahead was already accepted above. Anchor
+ // only that skew to local receipt time, never renew an older observation.
+ return {state:x.state==='verified'?'platform_verified':'review',checkedAt:Math.min(checkedAt,now)};
 }
 async function adminStudioPremiumCheckProvider(){
  const s=adminStudioPremiumState();if(!s||s.providerPending)return;
