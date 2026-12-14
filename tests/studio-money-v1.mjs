@@ -3,7 +3,7 @@ import {inspectItems,invalidCostFields,operationLines,bestWholeDiscount,itemChec
 import {invalidTermFields} from '../scripts/studio-money-review-v1.mjs';
 import {orderHelpRequest} from '../scripts/studio-order-help-v1.mjs';
 import {execFileSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {readStudioDraft,createStudioReviewFile,readStudioReviewFile,reserveBound} from '../scripts/studio-money-review-v1.mjs';
 import fs from 'node:fs';
 import './studio-offline-v1.mjs';
@@ -162,8 +162,19 @@ try{
  fs.writeFileSync(path.join(dir,'index.html'),'          <a class="tamao-account-entry" href="#tracking">');
  writeStudioAccountAssets(dir);
  assert.equal(fs.existsSync(path.join(dir,'js','studio-pro')),false);
+ const selectionFile=path.join(dir,'js','studio-selection-v1.mjs');
+ assert.equal(fs.existsSync(selectionFile),false);
  assert.throws(()=>writeStudioAccountAssets(dir,{proPreviewEnabled:true,approvedPackages:batch.manifest}),/PREVIEW_CONFLICT/);
  writeStudioAccountAssets(dir,{approvedPackages:batch.manifest});
+ const {selectionFor}=await import(pathToFileURL(selectionFile).href);
+ assert.equal(selectionFor('studio_micro_missing'),undefined);
+ assert.doesNotMatch(fs.readFileSync(selectionFile,'utf8'),/example\.invalid|approval_sha256|terms_body|sessionKey|evidenceReference|\.fetch\(/);
+ for(const p of catalog){
+  const selected=selectionFor(p.key);
+  assert.deepEqual([selected.title,selected.kind,selected.cents],[p.title,p.kind,p.cents],p.key);
+  assert.ok(selected.benefit&&selected.benefit.length>10,p.key);
+  assert.equal(p.kind==='extra'?selected.slug:selected.sector,p.kind==='extra'?p.slug:p.sector,p.key);
+ }
  // Check the actual free pages, including all layout families, with closed,
  // partially approved and fully approved catalogs. Reject double decoration.
  for(const manifest of [null,[batch.manifest[0],batch.manifest[118]],batch.manifest]){
@@ -174,6 +185,7 @@ try{
   const hub=fs.readFileSync(path.join(target,'ferramentas','index.html'),'utf8');
   const contacts=fs.readFileSync(path.join(target,'ferramentas','interesse-v1.mjs'),'utf8');
   assert.equal(hub.match(/class="tp-tag"/g)?.length,118);
+  assert.equal(hub.match(/ data-product="/g)?.length||0,catalog.filter(p=>p.kind==='extra'&&active.has(p.key)).length);
   assert.equal(hub.match(/class="tp-pair"/g)?.length,50);
   assert.equal(hub.match(/class="tp-go"/g)?.length,100);
   for(const p of catalog){
@@ -190,6 +202,14 @@ try{
     assert.equal(card.includes('Comprar por R$'),active.has(p.key));
     assert.ok(card.includes('href="#usar-gratis"')&&page.includes('id="usar-gratis"'));
     assert.ok(page.includes('class="tp-return"')&&page.includes('href="#studio-premium"'));
+    const after=page.match(/<aside class="tp-return"[\s\S]*?<\/aside>/)?.[0];
+    assert.ok(after&&after.includes(p.title)&&after.includes('id="tp-question"'),p.key);
+    assert.equal(after.includes('href="/?pacote='+p.key+'#studio"'),active.has(p.key),p.key);
+    assert.equal(after.includes('studio_interesse='+p.key+'#contact"'),!active.has(p.key),p.key);
+    assert.equal(hub.includes('data-product="'+p.key+'"'),active.has(p.key),p.key);
+    assert.ok(after.includes('rel="nofollow noopener noreferrer" referrerpolicy="no-referrer"'));
+    assert.doesNotMatch(after,/undefined|NaN|example\.invalid|https?:\/\/wa\.me|[0-9]{11}|<script|<form/);
+    if(p.slug==='calcular-churrasco')for(const n of [8,12,16])assert.ok(after.includes('<td>'+n+'</td>'));
     assert.doesNotMatch(card,/undefined|NaN|https?:\/\/wa\.me|[0-9]{11}/);
     assert.ok(page.indexOf(card)<page.indexOf('id="ts-next-title"')&&card.includes('<li>'));
     assert.ok(page.includes('class="ts-trust"'));

@@ -102,6 +102,14 @@ try{
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),1);
  for(const [query,slug] of [
   ['quero fazer um currículo','criar-curriculo'],
+  ['quero criar meu currículo','criar-curriculo'],
+  ['montar um curriculo','criar-curriculo'],
+  ['criar QR code','gerar-qr-code'],
+  ['gerar um QR','gerar-qr-code'],
+  ['criar orçamento','gerar-orcamento'],
+  ['quero comprimir PDF','comprimir-pdf'],
+  ['quanto custa o churrasco','calcular-churrasco'],
+  ['melhorar minha foto','melhorar-resolucao'],
   ['como juntar arquivos PDF','unir-pdfs'],
   ['tirar fundo da foto','remover-fundo'],
   ['link do zap','gerar-link-whatsapp'],

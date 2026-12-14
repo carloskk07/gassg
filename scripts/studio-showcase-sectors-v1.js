@@ -4,23 +4,124 @@
  if(!panel||!select)return;
  const rows=Array.from(panel.querySelectorAll('[data-sector]'));
  const extra=document.getElementById('tp-extra'),view=document.getElementById('tp-view');
- if(extra&&view){
-  const update=()=>{
-   if(!/^[a-z0-9-]+$/.test(extra.value))return;
-   view.href='/ferramentas/'+extra.value+'/#studio-premium';
-  };
-  extra.onchange=update;
-  window.addEventListener('pageshow',update);
-  update();
-  extra.closest('.tp-pick').hidden=false;
+ const pay=document.getElementById('tp-pay'),benefit=document.getElementById('tp-benefit');
+ const input=document.getElementById('ts-tool-search'),match=document.getElementById('tp-match');
+ const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ function link(button,option){
+  const {product,name,price}=option.dataset;
+  button.hidden=true;
+  button.removeAttribute('href');
+  if(!product||product!=='studio_micro_'+option.value.replaceAll('-','_'))return;
+  button.href='/?pacote='+product+'#studio';
+  button.textContent='Comprar por '+price+' ↗';
+  button.setAttribute('aria-label','Comprar '+name+' por '+price+' (abre em outra aba)');
+  button.hidden=false;
+ }
+ function update(){
+  const option=extra.selectedOptions[0];
+  if(!option||!/^[a-z0-9-]+$/.test(option.value))return;
+  view.href='/ferramentas/'+option.value+'/#studio-premium';
+  benefit.textContent=option.dataset.benefit;
+  link(pay,option);
  }
  function choose(){
   for(const row of rows)row.hidden=row.dataset.sector!==select.value;
  }
  function visit(){
+  if(location.hash.startsWith('#premium-')){
+   const sector=location.hash.slice(9);
+   if(!rows.some(row=>row.dataset.sector===sector))return;
+   select.value=sector;choose();panel.open=true;
+   select.scrollIntoView({block:'start'});return;
+  }
   if(location.hash!=='#premium')return;
   panel.open=true;
   panel.scrollIntoView({block:'start'});
+ }
+ if(extra&&view&&pay&&benefit){
+  extra.onchange=update;
+  window.addEventListener('pageshow',update);
+  update();
+  extra.closest('.tp-pick').hidden=false;
+  if(input&&match){
+   // Reuse the free catalog's aliases and filters. Nothing typed is stored
+   // or appended to a URL. Never send a broad search to an arbitrary offer.
+   const options=new Map(Array.from(extra.options,o=>[o.value,o]));
+   // Terms used in Brazil for the same activity. Each points to the pair
+   // of existing products, never to an order or a default purchase.
+   const jobs={
+    restaurante:'restaurantes cozinheiro cozinheira',confeitaria:'confeiteiro confeiteira bolos doces',
+    barbearia:'barbeiro barbeira', 'laboratorio-protese':'laboratorio protese dentaria protesista tpd',
+    oficina:'mecanica mecanico',comercio:'comerciante lojista',eventos:'cerimonialista organizador festas',
+    fotografia:'fotografo fotografa ensaio',artesanato:'artesao artesa',jardinagem:'jardineiro jardineira',
+    limpeza:'diarista faxina faxineira',reforma:'pedreiro reformas obras',educacao:'professor professora aulas',
+    rural:'agricultor agricultora agropecuaria', 'loja-online':'loja virtual ecommerce e commerce',
+    assistencia:'assistencia tecnica',grafica:'graficas', 'estetica-auto':'estetica automotiva automovel lava jato',
+    entregas:'entregador entregadora motoboy delivery',freelancer:'freela',padaria:'padeiro padeira',
+    pizzaria:'pizzaiolo pizza',lancheria:'lanchonete hamburgueria lanches',sorveteria:'sorvetes',
+    floricultura:'florista flores',petshop:'petshop', 'banho-tosa':'tosador tosadora',
+    'salao-beleza':'cabeleireiro cabeleireira',manicure:'pedicure unhas',costura:'costureira costureiro',
+    marcenaria:'marceneiro marceneira',serralheria:'serralheiro',eletricista:'eletrica eletricistas',
+    encanador:'hidraulica encanamento',pintor:'pintura pintora',vidracaria:'vidraceiro',
+    hotelaria:'hotel pousada',turismo:'guia turistico',locacao:'aluguel',
+    transportadora:'transporte cargas',mudancas:'mudanca carreto',estacionamento:'garagem',
+    lavanderia:'lavanderias',papelaria:'papelarias','produtor-conteudo':'produtor criadora influencer',
+    marketing:'agencia marketing',associacao:'associacoes',feirante:'feira',
+    'reparos-celular':'conserto celular celulares reparos',personalizados:'brindes personalizados'
+   };
+   const sectors=Array.from(select.options,o=>({option:o,words:fold(o.text+' '+(jobs[o.value]||'')).split(' ').filter(w=>w!=='pro')}));
+   const ignore=new Set('de do da dos das para pra por pro meu minha como com um uma o a e sou quero trabalho em na no kit kits pacote pacotes suite planejador premium'.split(' '));
+   const make=(tag,cls,text)=>{
+    const node=document.createElement(tag);node.className=cls;node.textContent=text;return node;
+   };
+   const show=(title,description,links)=>{
+    const copy=make('div','tp-copy','');
+    copy.append(make('span','tp-label','Studio Premium'),make('strong','',title),make('p','',description));
+    match.replaceChildren(copy,links);match.hidden=false;
+   };
+   function suggest(sync){
+    match.hidden=true;match.replaceChildren();
+    const term=fold(input.value);
+    if(term.length<2)return;
+    const hits=document.querySelectorAll('.ts-card:not([hidden])');
+    const links=make('div','tp-links','');
+    const words=term.replace(/\btecnico (?=em protese)/,'').split(' ').filter(w=>!ignore.has(w));
+    const found=words.some(w=>w.length>=3)?
+     sectors.filter(s=>words.every(w=>s.words.some(v=>v===w||w.length>=4&&v.startsWith(w)))):[];
+    if(hits.length===1&&found.length!==1){
+     const slug=hits[0].getAttribute('href')?.split('/')[2],option=options.get(slug);
+     if(!option)return;
+     if(sync){extra.value=slug;update();}
+     if(panel.open||!option.dataset.product)return;
+     const free=make('a','tp-link','Usar grátis →');
+     free.href='/ferramentas/'+slug+'/#usar-gratis';
+     const buy=pay.cloneNode(false);buy.removeAttribute('id');link(buy,option);
+     links.append(buy,free);
+     show(option.dataset.name,option.dataset.benefit,links);
+     return;
+    }
+    if(found.length!==1)return;
+    const option=found[0].option,row=rows.find(r=>r.dataset.sector===option.value);
+    if(!row)return;
+    if(sync){select.value=option.value;choose();}
+    if(panel.open)return;
+    const compare=make('a','tp-go tp-next','Comparar os pacotes ↓');
+    compare.href='#premium';
+    compare.onclick=event=>{
+     event.preventDefault();select.value=option.value;choose();match.hidden=true;panel.open=true;
+     select.focus({preventScroll:true});select.scrollIntoView({block:'start'});
+    };
+    links.append(compare);
+    show(option.text,Array.from(row.querySelectorAll('h3'),h=>h.textContent).join(' · '),links);
+   }
+   const refresh=()=>requestAnimationFrame(()=>suggest(false));
+   input.addEventListener('input',()=>requestAnimationFrame(()=>suggest(true)));
+   input.addEventListener('keydown',e=>{if(e.key==='Escape')refresh();});
+   document.getElementById('ts-clear-search')?.addEventListener('click',refresh);
+   window.addEventListener('pageshow',refresh);
+   panel.addEventListener('toggle',refresh);
+   refresh();
+  }
  }
  select.addEventListener('change',choose);
  window.addEventListener('hashchange',visit);
