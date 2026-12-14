@@ -26,6 +26,9 @@ try{
    const base=path.join(dir,role),expected=enabled&&role==='customer';
    const html=fs.readFileSync(path.join(base,'index.html'),'utf8');
    assert.equal(html.includes('href="#studio"'),expected,role+' menu gate');
+   const preloads=[...html.matchAll(/<link rel="preload" as="script" href="(\.\/js\/[^"]+)" \/>/g)].map(m=>m[1]);
+   assert.deepEqual(preloads,role==='customer'?['./js/runtime-config.js?v=studio-release-contract','./js/backend.js?v=studio-release-contract','./js/customer.js?v=studio-release-contract']:[],role+' startup preload isolation');
+   for(const href of preloads)assert.ok(html.includes('src="'+href+'"'),'Preload URL matches execution URL');
    if(role==='customer'){
     const home=html.match(/<template id="tamao-home-journeys-template">([\s\S]*?)<\/template>/)?.[1]||'';
     assert.ok(home.includes('href="/ferramentas/"'),'Public Studio catalog accessible independently of private account gate');
