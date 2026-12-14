@@ -22,6 +22,14 @@ O painel funciona no navegador. Selecione um produto ou use **Selecionar resulta
 
 A área autenticada em Minhas criações utiliza exclusivamente a lista revisada de produtos. A cobrança exige consulta à oferta canônica, correspondência do valor e do resumo SHA-256, aceite das condições, registro idempotente do pedido e confirmação separada para gerar Pix. A entrega exige nova conferência de pagamento e autorização de geração e guarda. O histórico permite consultar condições e recuperar os arquivos originais dentro da vigência. Os controles de venda e o recebedor central continuam no servidor. A lista pública de aprovação começa vazia.
 
+### Cópia das condições e pedido de cancelamento
+
+Na loja com ofertas aprovadas, abra **Minhas criações → Minhas compras → Consultar meus pedidos → Consultar pedido**. Em **Consultar condições aceitas**, o histórico confere o pedido, o produto, o valor e o SHA-256 do texto devolvido pelo servidor. **Baixar condições em TXT** guarda a versão aceita com a data de registro. Uma falha de verificação invalida a cópia anterior. Esse registro é independente da liquidação do Pix.
+
+**Solicitar cancelamento ou reembolso** permite encaminhar uma solicitação à fila de atendimento já existente. A conta deve estar ativa, o comprador informa nome e e-mail, confirma a finalidade e escolhe enviar. A mensagem inclui o identificador do pedido. O sistema reutiliza a mesma chave para o mesmo pedido e dados normalizados. A via de atendimento permanece disponível mesmo que a consulta aos termos falhe.
+
+O protocolo pode ser baixado assim que o serviço confirmar o recebimento. Ele não comprova titularidade, cancelamento, pagamento ou estorno. O atendimento deve verificar a titularidade e o estado real do pedido antes de qualquer medida financeira. A solicitação não altera o acesso, o recebimento, a comissão ou o fundo. A liberação comercial e a validação dos procedimentos de atendimento e reembolso permanecem separadas.
+
 ## Revisão de lote
 
 Para verificar o arquivo único do Admin em ambiente privado, execute `node scripts/studio-money-release-v1.mjs --revisao tamao-revisao.json conferencia`. O resultado inclui somente revisao.json. Para produzir o pacote de instalação após a conferência, indique outra pasta e forneça separadamente o SHA-256 da revisão conferida como último argumento. A verificação interna do arquivo nunca aciona essa etapa sozinha. As etapas de instalação e abertura abaixo continuam independentes.
@@ -49,6 +57,7 @@ O prazo proposto de recuperação é de 30 dias, seguindo os pacotes existentes.
 
 - `node tests/studio-money-v1.mjs` valida os preços, o rateio, o catálogo, as negativas de consentimento e as duas modalidades de build.
 - `node tests/studio-money-admin-browser-v1.mjs` usa Playwright e uma sessão sintética para conferir o editor em duas larguras, a importação de arquivos, as permissões e o descarte de consultas atrasadas. STUDIO_TEST_BROWSER aceita o caminho do navegador compatível.
+- `node tests/studio-order-help-browser-v1.mjs` verifica no navegador o histórico, a cópia dos termos, o aceite, as tentativas repetidas, a confirmação do protocolo e a troca de conta. A rede é interceptada e os dados são sintéticos.
 - A integração isolada executa tests/sql/studio-money-consent-v1.sql em PostgreSQL descartável. A carga é sintética, deve ser executada somente nesse teste e termina em rollback. O teste verifica 218 ofertas, repetição segura, proteção de alterações, proprietário e prova após revogação. Também testa os ZIPs da divisão de conta e da compressão de PDF com recibos sintéticos, recuperação exata e bloqueio após estorno.
 
 

@@ -78,8 +78,9 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false,extraE
    const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const sectorPreviewEnabled=false;';
    if(source.split(anchor).length!==2)throw Error('Studio sector preview gate changed');
    if(store){
+    fs.copyFileSync(new URL('./studio-order-help-v1.mjs',import.meta.url),path.join(proDir,'studio-order-help-v1.mjs'));
     const storefront="import {mountStudioMoneyStore} from './studio-money-store-v1.mjs';\n"+
-      'const index='+JSON.stringify(store)+';\nexport const mountStudioSectorPortal=(root,opts)=>mountStudioMoneyStore(root,{...opts,index});\n';
+      'const index='+JSON.stringify(store)+';\nexport const mountStudioSectorPortal=(root,opts)=>mountStudioMoneyStore(root,{...opts,index,submitSupport:(payload,scope)=>publicRequestSubmit(payload,scope)});\n';
     fs.writeFileSync(path.join(proDir,'studio-money-entry-v1.mjs'),storefront,'utf8');
     const customer=source.replace(anchor,'const sectorPreviewEnabled=true;')
       .replace('./studio-pro/studio-sector-portal-composition-candidate-v1.mjs','./studio-pro/studio-money-entry-v1.mjs')

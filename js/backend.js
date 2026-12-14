@@ -564,11 +564,13 @@ async function prelaunchLeadSubmit(payload){
 }
 
 let pendingPublicRequest=null;
-async function publicRequestSubmit(payload){
- const body=JSON.stringify({...payload,attribution:prelaunchAttribution()});
- const key=pendingPublicRequest?.body===body?pendingPublicRequest.key:liveIdempotency('public-request');
- pendingPublicRequest={body,key};
+async function publicRequestSubmit(payload,scope=null){
+ if(scope&&(scope.current?.()!==true||!/^studio-[a-f0-9]{64}$/.test(scope.key)||payload?.requestKind!=='support'))throw Error('INVALID_SCOPE');
+ const body=JSON.stringify({...payload,attribution:scope?{source:'studio',landingPath:'/?tamao_help=cliente&modulo=studio#contact'}:prelaunchAttribution()});
+ const key=scope?scope.key:pendingPublicRequest?.body===body?pendingPublicRequest.key:liveIdempotency('public-request');
+ if(!scope)pendingPublicRequest={body,key};
  const data=await retryAmbiguousOnce(async()=>{
+  if(scope&&scope.current()!==true)throw Error('ACCOUNT_CHANGED');
   const res=await chamaFetch(CHAMA_BACKEND.url+'/functions/v1/submit-public-request',{
    method:'POST',headers:{'Content-Type':'application/json',apikey:CHAMA_BACKEND.publishableKey,'Idempotency-Key':key},body,cache:'no-store'});
   const json=await res.json().catch(()=>null);
@@ -576,7 +578,7 @@ async function publicRequestSubmit(payload){
    {code:json?.error||'HTTP_'+res.status,status:res.status});
   return json;
  });
- if(pendingPublicRequest?.key===key)pendingPublicRequest=null;
+ if(!scope&&pendingPublicRequest?.key===key)pendingPublicRequest=null;
  return data;
 }
 

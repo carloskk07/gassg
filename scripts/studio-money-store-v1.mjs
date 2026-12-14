@@ -1,5 +1,6 @@
 // Authenticated storefront. A release index can restrict the visible products;
 // only the authenticated catalog and canonical receipt can enable a purchase.
+import {mountOrderTools} from './studio-order-help-v1.mjs';
 import {mountStudioSectorHistory} from './studio-sector-history-recovery-candidate-v1.mjs';
 import {mountStudioSectorPurchase} from './studio-sector-purchase-journey-candidate-v1.mjs';
 import {prepareStudioPurchaseSnapshot} from './studio-sector-purchase-snapshot-candidate-v1.mjs';
@@ -13,7 +14,7 @@ const el=(tag,text,cls='')=>{const n=document.createElement(tag);if(text!=null)n
 const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b;};
 const inactive=Object.freeze({mounted:false,refresh(){},hasUnsaved:()=>false,dispose(){}});
 const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-export function mountStudioMoneyStore(root,{enabled=false,available,currentAccount,liveInvoke,confirmDiscard=()=>false,
+export function mountStudioMoneyStore(root,{enabled=false,available,currentAccount,liveInvoke,submitSupport,confirmDiscard=()=>false,
  confirmAction=message=>confirm(message),index=[],loadQr,copyText,save}={}){
   const initial=identity(currentAccount?.());
   if(enabled!==true||!root?.isConnected||!initial||available?.()!==true||typeof liveInvoke!=='function'||!Array.isArray(index)||!index.length||index.length>100+STUDIO_OFFLINE_PACKAGES.length)return inactive;
@@ -140,7 +141,8 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
     const keys=new URLSearchParams(globalThis.location?.search||'').getAll('pacote');
     if(keys.length===1&&accepted.has(keys[0])){list.value=keys[0];change();}
     else if(keys.length){list.selectedIndex=-1;change();notice.textContent='O produto indicado não está disponível. Selecione outra opção.';}
-    orders=mountStudioSectorHistory(history,{enabled:true,showTerms:true,available:current,currentAccount:account,liveInvoke,save,loadQr,copyText});
+    orders=mountStudioSectorHistory(history,{enabled:true,showTerms:true,available:current,currentAccount:account,liveInvoke,save,loadQr,copyText,
+      orderTools:(box,order,guard)=>mountOrderTools(box,{order,current:guard,submit:submitSupport})});
     if(!orders.mounted||!current())throw Error();
   }catch{dispose();return inactive;}
   return Object.freeze({mounted:true,dispose,refresh(){if(!current()){dispose();return;}orders.refresh();purchase?.refresh();},

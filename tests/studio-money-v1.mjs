@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {orderHelpRequest} from '../scripts/studio-order-help-v1.mjs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {readStudioDraft,createStudioReviewFile,readStudioReviewFile,reserveBound} from '../scripts/studio-money-review-v1.mjs';
@@ -135,6 +136,8 @@ try{
  assert.ok(!fs.readdirSync(path.join(dir,'js','studio-pro')).some(name=>name.startsWith('studio-offline-')));
  const asset=fs.readFileSync(path.join(dir,'js','studio-pro','studio-money-entry-v1.mjs'),'utf8');
  assert.doesNotMatch(asset,/Exemplo|example\.invalid|approval_sha256|terms_body|evidenceReference/);
+ assert.match(asset,/publicRequestSubmit/);
+ assert.ok(fs.existsSync(path.join(dir,'js','studio-pro','studio-order-help-v1.mjs')));
  const portal=fs.readFileSync(path.join(dir,'js','studio-account-portal-candidate.js'),'utf8');
  assert.match(portal,/studio-money-entry-v1/);
  assert.doesNotMatch(portal,/validação interna/);
@@ -146,6 +149,15 @@ try{
 assert.doesNotMatch(batch.sql,/Exemplo|example\.invalid|\bdelete\b|\bupdate\b|\bgrant\b|insert into public.studio_premium_orders/i);
 assert.equal(new Set(batch.manifest.map(a=>a.offer.id)).size,218);
 const owner='22222222-2222-4222-8222-222222222222',order='11111111-1111-4111-8111-111111111111';
+const help=await orderHelpRequest(order,' Pessoa  de Teste ','Nome@EXAMPLE.invalid',true);
+assert.deepEqual(help,await orderHelpRequest(order,'Pessoa de Teste','nome@example.invalid',true));
+assert.notEqual(help.key,(await orderHelpRequest(owner,'Pessoa de Teste','nome@example.invalid',true)).key);
+assert.equal(help.payload.requestKind,'support');assert.equal(help.payload.contactChannel,'email');
+assert.match(help.key,/^studio-[a-f0-9]{64}$/);assert.ok(help.payload.message.includes(order));
+assert.deepEqual(Object.keys(help.payload).sort(),['acknowledged','contactChannel','contactName','contactValue','message','requestKind']);
+for(const params of [[order,'Nome','teste@example.invalid',false],[order,'Nome','invalid',true],['invalid','Nome','teste@example.invalid',true],[order,'','teste@example.invalid',true]]){
+ await assert.rejects(orderHelpRequest(...params),/INVALID_CONTACT/);
+}
 let intents=0;
 const index=new Map(batch.manifest.map(x=>[x.offer.productKey,x]));
 function row({offer:o}){return {id:o.id,product_key:o.productKey,price_cents:o.grossCents,policy_version:o.policyVersion,terms_version:o.termsVersion,duration_days:o.durationDays};}
