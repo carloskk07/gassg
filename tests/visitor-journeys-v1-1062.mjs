@@ -13,14 +13,16 @@ for(const [link,label] of [
   ['href="#professionals"','Encontrar profissionais'],
   ['href="#club"','Ver meus benefícios'],
   ['href="#merchants"','Tenho uma empresa'],
-  ['href="#earn"','Quero indicar']
+  ['href="#earn"','Quero indicar'],
+  ['href="/ferramentas/"','TAMÃO Studio'],
+  ['href="#advertise"','Anunciar']
 ]){
   assert.ok(html.includes(link),link+' ausente');
   assert.ok(html.includes(label),label+' ausente');
 }
 assert.match(html,/onclick="homeDiscoverFocus\(\)"/);
-assert.equal((html.match(/class="tamao-quick-path(?: tamao-quick-path-primary)?"/g)||[]).length,4,
-  'Quatro escolhas, não outra lista extensa');
+assert.equal((html.match(/class="tamao-quick-path(?: tamao-quick-path-primary)?"/g)||[]).length,6,
+  'Seis caminhos diretos e compactos, incluindo Studio e Rede');
 assert.doesNotMatch(html,/admin\.tamao\.com\.br|https:\/\/.*github\.io|simula[cç][aã]o|pagamento garantido/i);
 const live=customer.slice(customer.indexOf('if(!testDemo&&!internalPilot)return shell('),
   customer.indexOf('const heroVisualCodes=',customer.indexOf('if(!testDemo&&!internalPilot)return shell(')));
@@ -34,8 +36,15 @@ for(const name of ['.tamao-quick-paths-grid','.tamao-quick-path:focus-visible',
   '@media(max-width:900px)','@media(max-width:520px)','@media(prefers-reduced-motion:reduce)']){
   assert.ok(page.includes(name),'Layout responsivo e acessível: '+name);
 }
+const benefits=page.match(/<template id="tamao-home-benefits-template">([\s\S]*?)<\/template>/)?.[1]||'';
+assert.match(benefits,/<details class="tamao-benefits-expand"><summary>/);
+assert.match(benefits,/<details class="tamao-benefits-expand">[\s\S]*?<div class="tamao-benefits-grid">/);
+assert.match(page,/if\(details\)details\.open=true/);
+assert.ok(html.includes('href="/ferramentas/"'));
+assert.ok(html.includes("Ferramentas gratuitas para criar e trabalhar"));
+assert.doesNotMatch(html,/href="#studio"/);
 const access=page.match(/<template id="tamao-participant-access-template">([\s\S]*?)<\/template>/)?.[1]||'';
 assert.match(access,/href="#tracking"/);
 assert.match(access,/Meus pedidos/);
 assert.doesNotMatch(access,/admin\.tamao\.com\.br|Superadmin|Administraç/i);
-console.log('V1.1062 PASS: rotas oficiais, compra em primeiro lugar, seis acessos, foco e mobile.');
+console.log('V1.1062 PASS: rotas oficiais, compra em primeiro lugar, Studio, Rede, benefícios recolhíveis, foco e mobile.');
