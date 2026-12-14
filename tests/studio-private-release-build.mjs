@@ -26,6 +26,12 @@ try{
    const base=path.join(dir,role),expected=enabled&&role==='customer';
    const html=fs.readFileSync(path.join(base,'index.html'),'utf8');
    assert.equal(html.includes('href="#studio"'),expected,role+' menu gate');
+   if(role==='customer'){
+    const home=html.match(/<template id="tamao-home-journeys-template">([\s\S]*?)<\/template>/)?.[1]||'';
+    assert.ok(home.includes('href="/ferramentas/"'),'Public Studio catalog accessible independently of private account gate');
+    assert.doesNotMatch(home,/href="#studio"/);
+    assert.ok(fs.existsSync(path.join(base,'ferramentas','index.html')),'Public catalog built even when private account is disabled');
+   }
    for(const name of modules)assert.equal(fs.existsSync(path.join(base,'js',name)),expected,role+' '+name);
    for(const name of extraModules)assert.equal(fs.existsSync(path.join(base,'js',name)),false,role+' closed extra UI '+name);
    const bootstrap=fs.readFileSync(path.join(base,'js/bootstrap.js'),'utf8');
