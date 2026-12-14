@@ -4,6 +4,38 @@
  let currentRoot=null,currentOwner='',loadEpoch=0,pending=false,dirtyGuard=false,active=false;
  const requested=new URLSearchParams(location.search).getAll('pacote');
  const buying=requested.length===1&&/^studio_(micro|suite|planner)_[a-z0-9_]{1,90}$/.test(requested[0]);
+ const loadSelection=null;
+ // The link identifies a product only. Never trust a title, amount or consent
+ // from URL parameters. This summary cannot initiate an order or grant access.
+ async function describeSelection(intro){
+  if(!loadSelection)return;
+  if(!document.getElementById('studio-selection-style')){
+   const style=document.createElement('link');style.id='studio-selection-style';
+   style.rel='stylesheet';style.href='/js/studio-selection-v1.css';document.head.append(style);
+  }
+  let offer;
+  try{offer=(await loadSelection()).selectionFor(requested[0]);}catch{return;}
+  if(!intro.isConnected||!allowed()||route()!=='studio')return;
+  const title=intro.querySelector('h1'),lead=intro.querySelector('.studio-lead');
+  const description=intro.querySelector('.studio-description'),back=intro.querySelector('.studio-tools-link');
+  if(!offer){
+   title.textContent='Pacote indisponível';
+   lead.textContent='Escolha outra opção do Studio.';
+   description.textContent='';back.href='/ferramentas/#premium';back.textContent='Ver pacotes disponíveis';return;
+  }
+  const type={extra:'Extra',suite:'Suíte',planner:'Planejador'}[offer.kind];
+  intro.querySelector('.studio-kicker').textContent='STUDIO PREMIUM · '+type.toUpperCase();
+  title.textContent=offer.title;
+  lead.textContent='R$ '+(offer.cents/100).toFixed(2).replace('.',',')+' · Pix único · Sem assinatura';
+  description.textContent=offer.benefit;
+  if(offer.slug){
+   back.href='/ferramentas/'+offer.slug+'/#studio-premium';
+   back.textContent='Ver a ferramenta gratuita';
+  }else{
+   back.href='/ferramentas/#premium-'+offer.sector;
+   back.textContent='Comparar os dois pacotes';
+  }
+ }
  let returning=false;
  const signIn=()=>{returning=buying;go('club');};
  const allowed=()=>globalThis.CHAMA_PORTAL_ROLE==='customer'&&
@@ -38,7 +70,7 @@
   if(!verified()){
    if(typeof liveRuntime!=='undefined'&&liveRuntime.status==='loading'){show(root,'Conectando à sua conta TAMÃO…');return;}
    if(typeof liveRuntime!=='undefined'&&liveRuntime.status==='guest'){
-    show(root,buying?'Entre com seu e-mail confirmado para ver o pacote escolhido. Você confere o valor e as condições antes de gerar o Pix.':'Entre na sua conta e confirme seu e-mail para abrir suas criações privadas.',signIn,buying?'Entrar e continuar':'Acessar minha conta');return;
+    show(root,buying?'Entre com seu e-mail confirmado para continuar. Você confere as condições e o valor antes de gerar o Pix.':'Entre na sua conta e confirme seu e-mail para abrir suas criações privadas.',signIn,buying?'Entrar e continuar':'Acessar minha conta');return;
    }
    if(typeof liveReady==='function'&&liveReady()){
     show(root,'Confirme o e-mail da sua conta antes de continuar.',signIn,'Minha conta');return;
@@ -89,11 +121,14 @@
    root=app.querySelector('#studio-account-root');
    if(buying){
     const intro=app.querySelector('.studio-intro');
+    intro.closest('.studio-page').classList.add('studio-choosing');
+    intro.querySelector('.studio-kicker').textContent='TAMÃO STUDIO · PREMIUM';
     intro.querySelector('h1').textContent='Seu pacote Premium';
     intro.querySelector('.studio-lead').textContent='Confira o produto antes de pagar.';
     intro.querySelector('.studio-description').textContent='Compra avulsa por Pix. Você pode reabrir o pacote em Minhas compras por 30 dias após a liberação.';
     intro.querySelector('.studio-intro-aside')?.remove();
-    intro.querySelector('[data-studio-access]').textContent='Continuar para o pacote';
+    intro.querySelector('[data-studio-access]')?.remove();
+    describeSelection(intro);
    }
    app.querySelector('[data-studio-access]')?.addEventListener('click',()=>{if(!verified()){signIn();return;}root.scrollIntoView({block:'start'});root.querySelector('button:not([disabled])')?.focus({preventScroll:true});});
   }

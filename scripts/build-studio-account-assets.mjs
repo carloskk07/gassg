@@ -2,6 +2,8 @@
 // and do not add startup payload or ship these assets to Partner/Admin.
 import fs from 'node:fs';
 import path from 'node:path';
+import {MONEY_PRODUCTS} from './studio-money-catalog-v1.mjs';
+import {previewFor} from './studio-showcase-preview-v1.mjs';
 import {studioStoreIndex} from './build-studio-store-index-v1.mjs';
 // Versioned release decision; a build environment may explicitly turn the
 // feature off without dropping saved data or changing the Edge function.
@@ -79,6 +81,18 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false,extraE
    if(source.split(anchor).length!==2)throw Error('Studio sector preview gate changed');
    if(store){
     fs.copyFileSync(new URL('./studio-order-help-v1.mjs',import.meta.url),path.join(proDir,'studio-order-help-v1.mjs'));
+    // Public copy only. Price and eligibility are still checked at checkout.
+    const selections=store.map(({key,cents})=>{
+     const p=MONEY_PRODUCTS.find(item=>item.key===key);
+     return [key,{kind:p.kind,title:p.title,cents,slug:p.slug||null,sector:p.sector||null,
+      benefit:p.kind==='extra'?previewFor(p.slug).benefit:p.description}];
+    });
+    const landing=path.join(dir,'studio-account-route-v1.js');
+    const template=fs.readFileSync(landing,'utf8'),slot='const loadSelection=null;';
+    if(template.split(slot).length!==2)throw Error('STUDIO_SELECTION_ANCHOR');
+    fs.writeFileSync(path.join(dir,'studio-selection-v1.mjs'),'const options=new Map('+JSON.stringify(selections)+');\nexport const selectionFor=key=>options.get(key);\n','utf8');
+    fs.copyFileSync(new URL('./studio-selection-v1.css',import.meta.url),path.join(dir,'studio-selection-v1.css'));
+    fs.writeFileSync(landing,template.replace(slot,"const loadSelection=()=>import('./studio-selection-v1.mjs');"),'utf8');
     const storefront="import {mountStudioMoneyStore} from './studio-money-store-v1.mjs';\n"+
       'const index='+JSON.stringify(store)+';\nexport const mountStudioSectorPortal=(root,opts)=>mountStudioMoneyStore(root,{...opts,index,submitSupport:(payload,scope)=>publicRequestSubmit(payload,scope)});\n';
     fs.writeFileSync(path.join(proDir,'studio-money-entry-v1.mjs'),storefront,'utf8');

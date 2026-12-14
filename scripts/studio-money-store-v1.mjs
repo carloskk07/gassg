@@ -32,6 +32,26 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
   search.type='search';search.placeholder='Ex. custos, agenda ou laboratório';label.append(search);product.append(list);
   const editor=el('div'),pay=el('div'),notice=el('p'),history=el('div'),historyBox=el('section',null,'bk-panel');
   notice.setAttribute('role','status');historyBox.append(el('h2','Minhas compras'),el('p','Consulte a situação de um pedido ou recupere os arquivos já gerados.'),history);
+  // A direct visit leads with the selected product. Searching the entire
+  // catalog remains optional and never starts a purchase.
+  const picker=el('div',null,'bk-picker');
+  picker.append(label,product);choice.classList.add('bk-choice');
+  const switcher=button('Trocar de pacote',()=>{
+    if(!current())return;
+    picker.hidden=false;switcher.hidden=true;hero.replaceChildren(...normalHero);
+    shell.classList.remove('bk-direct');search.focus();
+  });
+  const normalHero=Array.from(hero.children);
+  switcher.hidden=true;
+  function spotlight(row){
+    const profile=row.spec.kind==='extra'?row.spec:STUDIO_SPECIALIZED_KITS.find(p=>p.id===row.spec.sector);
+    if(!profile)return;
+    const type={extra:'EXTRA',suite:'SUÍTE',planner:'PLANEJADOR'}[row.spec.kind];
+    const price='R$ '+(row.cents/100).toFixed(2).replace('.',',');
+    hero.replaceChildren(el('p','STUDIO PREMIUM · '+type,'bk-kicker'),el('h2',profile.title),
+      el('p',price+' · Pix único · Sem assinatura','bk-price'));
+    shell.classList.add('bk-direct');picker.hidden=true;switcher.hidden=false;
+  }
   let closed=false,dirty=false,epoch=0,editorHandle=null,purchase=null,orders=null,selected=null,frozen=null;
   const current=()=>!closed&&root.isConnected&&shell.isConnected&&available()===true&&identity(currentAccount())===initial;
   const account=()=>current()?currentAccount():null;
@@ -42,10 +62,10 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
     const extra=row?.spec.kind==='extra';
     start.textContent=extra?'Ver condições do extra':'Preparar meu pacote';
     if(extra){
-      description.textContent=row.spec.description+' Inclui uma ferramenta para usar sem internet. Baixe o ZIP, extraia os arquivos e abra o HTML no navegador.';
+      description.textContent=row.spec.description.replace(/[.]+$/,'')+'. Baixe o ZIP em Minhas compras, extraia os arquivos e abra o HTML. Funciona mesmo sem internet.';
       start.disabled=false;return;
     }
-    description.textContent=profile?(row.spec.kind==='planner'?'Relatório e planilha de planejamento. ':'Quatro pacotes e um guia. ')+profile.task+'. A oferta será confirmada pelo servidor.':'Nenhum pacote corresponde à busca.';
+    description.textContent=profile?(row.spec.kind==='planner'?'Relatório e planilha de planejamento. ':'Quatro pacotes e um guia. ')+profile.task+'. Confira a prévia antes de pagar.':'Nenhum pacote corresponde à busca.';
     start.disabled=!profile;
   }
   function filter(){
@@ -131,15 +151,15 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
       editor.scrollIntoView({block:'nearest'});
     }catch{editorHandle?.dispose();editor.replaceChildren();selected=null;notice.textContent='Não foi possível abrir o editor.';}
   }
-  const start=button('Preparar meu pacote',open);
+  const start=button('Preparar meu pacote',open);start.className='bk-review';
   search.oninput=filter;list.onchange=change;
-  choice.append(label,product,description,start);
+  choice.append(picker,description,start,switcher);
   for(const name of ['input','change','click'])editor.addEventListener(name,()=>{if(current())dirty=true;},true);
   shell.append(hero,choice,notice,editor,pay,historyBox);root.append(shell);
   try{
     filter();
     const keys=new URLSearchParams(globalThis.location?.search||'').getAll('pacote');
-    if(keys.length===1&&accepted.has(keys[0])){list.value=keys[0];change();}
+    if(keys.length===1&&accepted.has(keys[0])){list.value=keys[0];change();spotlight(currentPrice());}
     else if(keys.length){list.selectedIndex=-1;change();notice.textContent='O produto indicado não está disponível. Selecione outra opção.';}
     orders=mountStudioSectorHistory(history,{enabled:true,showTerms:true,available:current,currentAccount:account,liveInvoke,save,loadQr,copyText,
       orderTools:(box,order,guard)=>mountOrderTools(box,{order,current:guard,submit:submitSupport})});

@@ -4,6 +4,127 @@ import {editions} from './studio-offline-catalog-v1.mjs';
 import {offlineDefinition} from './studio-offline-tools-v1.mjs';
 import {offlineHelpers,runOffline} from './studio-offline-core-v1.mjs';
 
+const headlines={
+ 'gerar-qr-code':'Vai levar esse QR para a gráfica?',
+ 'criar-cartao-digital':'Seu cartão cabe nos stories e na carteira?',
+ 'criar-pagina':'Quer testar outro visual com o mesmo conteúdo?',
+ 'calcular-churrasco':'E se vierem mais quatro pessoas?',
+ 'calcular-combustivel':'Vale a pena pegar o desvio para evitar o pedágio?',
+ 'calcular-consumo-energia-eletrica':'Qual aparelho pesa mais na sua conta?',
+ 'calcular-consumo-gas':'Quanto do botijão vai para o forno?',
+ 'calcular-custo-por-quilometro':'Rodar mais muda o seu custo por km?',
+ 'calcular-desconto':'Qual oferta fica mais barata no caixa?',
+ 'calcular-margem-lucro':'E se o fornecedor aumentar o preço?',
+ 'calcular-porcentagem':'Uma lista inteira para reajustar?',
+ 'calcular-preco-venda':'Quanto sobra em cada canal de venda?',
+ 'calcular-quantidade-revestimento':'Quantas caixas levar para cada cômodo?',
+ 'comprimir-imagem':'O site impõe um limite de tamanho?',
+ 'contar-palavras':'Qual palavra apareceu demais na revisão?',
+ 'converter-imagem':'Qual formato fica melhor em cada canal?',
+ 'converter-imagens-para-pdf':'Quer entregar as fotos em um único álbum?',
+ 'converter-unidades':'Uma tabela inteira de medidas para converter?',
+ 'cortar-imagem':'Sua foto também precisa caber nos stories?',
+ 'criar-carta-apresentacao':'Como começar a conversa com a empresa?',
+ 'criar-curriculo':'Uma vaga pede experiência. Outra, habilidades.',
+ 'criar-proposta-comercial':'O cliente sabe exatamente o que vai receber?',
+ 'gerar-link-whatsapp':'Um link diferente para cada cliente?',
+ 'gerar-listas':'O que ainda falta separar?',
+ 'gerar-marca-dagua':'Quer assinar o ensaio inteiro?',
+ 'gerar-orcamento':'O cliente pediu só o resumo?',
+ 'gerar-recibo':'Vai fechar os recibos do mês?',
+ 'gerar-senha':'Cada conta pede uma regra diferente?',
+ 'organizar-lista-de-compras':'Compensa passar em dois mercados?',
+ 'organizar-tarefas':'Qual tarefa merece a primeira hora do dia?',
+ 'organizar-texto':'Sua planilha veio cheia de espaços extras?',
+ 'planejar-estudos':'Quando revisar a matéria de hoje?',
+ 'redimensionar-imagem':'Precisa da mesma foto em seis tamanhos?',
+ 'gerar-codigo-de-barras':'Vai etiquetar uma prateleira inteira?',
+ 'criar-calendario':'Que tal deixar o ano todo pronto para imprimir?',
+ 'criar-formulario':'Como reunir as respostas em um só lugar?',
+ 'remover-fundo':'Ficou um pedacinho do fundo na foto?',
+ 'editar-fotografia':'Quer repetir a mesma luz no resto do ensaio?',
+ 'criar-colagem':'Como a montagem fica no feed e nos stories?',
+ 'melhorar-resolucao':'Qual ampliação preserva melhor os detalhes?',
+ 'editar-imagens-em-lote':'Duas galerias, dois padrões de entrega?',
+ 'comprimir-pdf':'Tem uma pasta inteira de PDFs para reduzir?',
+ 'unir-pdfs':'Seu cliente consegue achar cada documento?',
+ 'separar-pdf':'Cada parte do PDF precisa de um nome?',
+ 'editar-documento':'Seu texto ficaria melhor como guia ou caderno?',
+ 'criar-post':'Um post para o feed, os stories e a tela da loja?',
+ 'criar-panfleto':'Que tal imprimir dois panfletos por folha?',
+ 'criar-cartao-de-visita':'Dez cartões em uma folha A4',
+ 'criar-banner':'Seu banner precisa funcionar em quatro espaços?',
+ 'criar-convite':'O convite já pode ir com a confirmação',
+ 'criar-logotipo':'Como levar a mesma marca do perfil à fachada?',
+ 'criar-etiquetas':'Cada produto precisa da própria referência?',
+ 'criar-certificado':'Vai emitir certificados para a turma inteira?',
+ 'criar-anuncio':'Qual chamada combina com cada formato?',
+ 'planejar-conteudo':'O que vai ao ar na próxima semana?',
+ 'criar-link-na-bio':'Qual estilo combina com a sua bio?',
+ 'criar-vitrine':'Mesmos produtos, na tela e no balcão',
+ 'criar-catalogo':'Como ajudar o cliente a encontrar a peça certa?',
+ 'criar-cardapio':'Mudou o preço de um prato?',
+ 'criar-portfolio':'O que há por trás de cada projeto?',
+ 'criar-pagina-evento':'A programação mudou de última hora?',
+ 'criar-pagina-comercial':'Quer mostrar seus serviços durante a visita?',
+ 'criar-pagina-recomendacoes':'Como compartilhar uma seleção de favoritos?',
+ 'organizar-agenda':'Ainda cabe outro atendimento hoje?',
+ 'gerenciar-clientes':'Quem está há mais tempo sem voltar?',
+ 'controlar-estoque':'O que precisa entrar no próximo pedido?',
+ 'registrar-vendas':'O que vendeu mais este mês?',
+ 'gerenciar-despesas':'Qual gasto mais cresceu desde o mês passado?',
+ 'controlar-receitas':'Qual fonte de renda mudou mais?',
+ 'emitir-ordem-servico':'Da entrada do serviço à entrega ao cliente',
+ 'gerenciar-entregas':'Qual pedido já passou do horário?',
+ 'controlar-fidelidade':'Qual recompensa vai no último selo?',
+ 'criar-pesquisa-satisfacao':'Em qual pergunta veio a menor nota?',
+ 'planejar-orcamento-familiar':'E se a renda da casa mudar?',
+ 'controlar-contas':'Vai ter saldo no dia do vencimento?',
+ 'registrar-despesas-veiculo':'Qual veículo custou mais este mês?',
+ 'planejar-viagem':'Quanto sai cada roteiro por pessoa?',
+ 'organizar-evento':'Quem ainda precisa confirmar?',
+ 'organizar-calendario-familiar':'Que tal colocar a agenda da família na geladeira?',
+ 'controlar-metas':'Quando você chega lá neste ritmo?',
+ 'assistente-escrita':'O mesmo assunto rende um artigo e um guia?',
+ 'revisar-texto':'O que mudou entre as duas versões?',
+ 'resumir-documento':'Quanto do texto vale manter?',
+ 'gerar-descricao-comercial':'Vai anunciar na loja e no WhatsApp?',
+ 'criar-legenda':'Uma ideia, vários tons de voz',
+ 'assistente-atendimento':'Como responder quando a entrega atrasa?',
+ 'traduzir-texto':'O mesmo termo ganhou duas traduções?',
+ 'assistente-planejamento':'O que precisa estar pronto até sexta?',
+ 'gerar-imagem':'Que tal uma coleção com a sua assinatura?',
+ 'assistente-produtividade':'O que avançou desde segunda-feira?',
+ 'explorar-produtos-digitais':'O que falta para lançar sua coleção?',
+ 'baixar-modelos-documentos':'A reunião acabou. O que ficou decidido?',
+ 'baixar-artes-digitais':'Três artes com a mesma paleta',
+ 'baixar-planilhas':'Como acompanhar o estoque, o caixa e as vendas?',
+ 'materiais-educativos':'A atividade e o gabarito em mãos separadas',
+ 'servicos-remotos':'Do portfólio à proposta para o cliente',
+ 'trabalhos-pontuais':'Qual proposta pede um retorno hoje?',
+ 'contribuicoes-remuneradas':'Que pagamento ainda está sem comprovante?',
+ 'indicacoes-comerciais':'Onde sua indicação vai aparecer?',
+ 'prosperidade-coletiva':'Qual meta você consegue completar este mês?',
+ 'dividir-conta':'Só uma pessoa pediu sobremesa?',
+ 'comparar-embalagens':'Duas pequenas ou uma grande?',
+ 'ajustar-receita':'Quanto custa cada fatia?',
+ 'regra-de-tres':'Precisa conferir uma lista de proporções?',
+ 'calcular-valor-hora':'E se você faturar menos horas no mês?',
+ 'calcular-ponto-equilibrio':'Quantas vendas cobrem os custos?',
+ 'ratear-desconto':'Como dividir o desconto sem perder um centavo?',
+ 'contar-dias':'Quantos fins de semana cabem em cada período?',
+ 'calcular-prazo':'Como ficam os prazos com uma folga no meio?',
+ 'somar-horas':'Quantas horas foram para cada projeto?',
+ 'calcular-idade':'Quem faz aniversário no próximo mês?',
+ 'criar-contato-vcf':'Dezenas de contatos para cadastrar?',
+ 'criar-evento-ics':'Vai repetir esse compromisso toda semana?',
+ 'extrair-paleta':'Texto claro ou escuro em cada cor?',
+ 'verificar-contraste':'Qual tom melhora a leitura?',
+ 'gerar-link-utm':'Como distinguir o link da bio do link do anúncio?',
+ 'remover-duplicados':'Antes de apagar, qual linha vale manter?',
+ 'comparar-listas':'Onde as duas listas deixam de bater?'
+};
+
 const benefits={
  'gerar-qr-code':'Do cartão à fachada, imprima o mesmo QR sem perder nitidez. Escolha as cores e exporte em SVG.',
  'criar-cartao-digital':'Mude seu contato uma vez e gere as três artes para publicar, enviar e imprimir.',
@@ -127,23 +248,43 @@ const benefits={
 
 export function previewFor(slug){
  const edition=editions.get(slug),table=offlineDefinition(slug);
- const benefit=benefits[slug];
- if(!benefit||!!table===!!edition)throw Error('STUDIO_PREVIEW_MISSING '+slug);
+ const benefit=benefits[slug],headline=headlines[slug];
+ if(!headline||!benefit||!!table===!!edition)throw Error('STUDIO_PREVIEW_MISSING '+slug);
  const labels=edition?edition.fields.map(f=>f[0]):[...table.fields,...table.options.map(o=>o[0])];
  const fields=[...new Set(labels.flatMap(s=>s.split('|')).map(s=>s.trim()).filter(Boolean))];
  if(edition){
   const {recipe,fields:inputs}=edition;
   const formats=recipe.sizes?.map(([w,h])=>w+' × '+h+' px')||recipe.models?.map(row=>row[0])||
    inputs.find(f=>f[2]==='select')?.[1];
-  return {benefit,fields,formats:Array.isArray(formats)?formats:[],note:edition.note};
+  return {headline,benefit,fields,formats:Array.isArray(formats)?formats:[],note:edition.note};
  }
  const options=table.options.map(o=>o[1]);
  if(slug==='prosperidade-coletiva')options.splice(0,2,'2100','1850');
  if(slug==='calcular-consumo-gas')options[1]='120';
  const {headers,rows}=runOffline(table,table.sample,options,offlineHelpers());
+ // Show comparable results instead of three ingredients from the first group.
+ if(slug==='calcular-churrasco'){
+  const totals=rows.filter(row=>row[1]==='Total');
+  if(totals.length!==3)throw Error('STUDIO_PREVIEW_TOTALS');
+  return {headline,benefit,fields,headers:['Pessoas','Custo total'],rows:totals.map(r=>[String(r[0]),r.at(-1)]),
+   caption:'Exemplo com carne, pão e queijo',note:table.note};
+ }
+ if(slug==='converter-unidades'){
+  return {headline,benefit,fields,headers:['Original','Resultado','Precisão'],
+   rows:rows.slice(0,3).map(r=>[r[1]+' '+r[2],r[3]+' '+r[4],r[5]]),note:table.note};
+ }
+ if(slug==='prosperidade-coletiva'){
+  return {headline,benefit,fields,headers:['Meta','Destinar','Falta'],rows:rows.slice(0,2).map(r=>[r[0],r[3],r[4]]),
+   caption:'Exemplo com R$ 250 livres no mês',note:table.note};
+ }
  // Suppress contact details and links, including invented ones.
  const subset=headers.map((_,i)=>i).filter(i=>!/(telefone|e-mail|link|mensagem)/i.test(headers[i]));
- const columns=subset.length>3?[subset[0],...subset.slice(-2)]:subset;
+ const focus={
+  'calcular-ponto-equilibrio':[0,2,3],
+  'calcular-quantidade-revestimento':[0,headers.findIndex(h=>/caixa/i.test(h)),headers.length-1]
+ };
+ const columns=focus[slug]??(subset.length>3?[subset[0],...subset.slice(-2)]:subset);
+ if(columns.some(i=>!subset.includes(i)))throw Error('STUDIO_PREVIEW_COLUMNS '+slug);
  const project=r=>columns.map(i=>String(r[i]));
- return {benefit,fields,headers:project(headers),rows:rows.slice(0,3).map(project),note:table.note};
+ return {headline,benefit,fields,headers:project(headers),rows:rows.slice(0,3).map(project),note:table.note};
 }
