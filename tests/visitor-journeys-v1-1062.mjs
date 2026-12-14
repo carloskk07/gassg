@@ -43,6 +43,23 @@ assert.match(page,/if\(details\)details\.open=true/);
 assert.ok(html.includes('href="/ferramentas/"'));
 assert.ok(html.includes("Ferramentas gratuitas para criar e trabalhar"));
 assert.doesNotMatch(html,/href="#studio"/);
+const shortcuts=html.match(/<div class="tamao-home-shortcuts">([\s\S]*?)<\/div>/)?.[1]||'';
+for(const [href,label] of [
+  ['/ferramentas/gerar-qr-code/','QR Code'],
+  ['/ferramentas/unir-pdfs/','Unir PDFs'],
+  ['/ferramentas/criar-post/','Criar post'],
+  ['#mobility','Moto e carro'],
+  ['#rides','Caronas']
+]){
+  assert.ok(shortcuts.includes('href="'+href+'"'),href);
+  assert.ok(shortcuts.includes(label),label);
+}
+assert.equal((shortcuts.match(/<nav /g)||[]).length,3);
+assert.match(page,/\.tamao-home-shortcut-row a\{[^}]*min-height:44px/);
+assert.match(page,/\.tamao-home-shortcut-row a:focus-visible/);
+const core=read('js/core.js');
+assert.match(core,/\['mobility','Moto e carro'\]/);
+assert.match(core,/\['rides','Caronas'\]/);
 const access=page.match(/<template id="tamao-participant-access-template">([\s\S]*?)<\/template>/)?.[1]||'';
 assert.match(access,/href="#tracking"/);
 assert.match(access,/Meus pedidos/);
