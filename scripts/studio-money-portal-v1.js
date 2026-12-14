@@ -38,7 +38,9 @@
     const references=()=>{
      if(!current())return {};
      const s=adminRuntime.studioPremiumSummary;
-     const fresh=s&&s.id===adminRuntime.session.user.id&&s.epoch===adminRuntime.refreshSeq&&Date.now()-s.checkedAt<300000;
+     const age=s?Date.now()-s.checkedAt:NaN;
+     const fresh=s&&s.id===adminRuntime.session.user.id&&s.role===adminStudioPremiumActor()?.role&&
+      s.epoch===adminRuntime.refreshSeq&&age>=0&&age<300000&&!s.loading&&!s.error;
      return {tariff:typeof adminFinancePixTariff==='function'?adminFinancePixTariff(10000):null,
       policy:adminRuntime.data?.commercialPolicy,studio:fresh?s.data?.direct?.policy:null};
     };
@@ -54,7 +56,26 @@
         /[\u0000-\u001f\u007f]/.test(seller))throw Error('STUDIO_SELLER_UNAVAILABLE');
      return {seller,support};
     }:null;
-    lease.instance=mod.mount(body,current,references,loadSeller);toggle.setAttribute('aria-expanded','true');
+    // Reuse only the two read-only operations of the current finance session.
+    const checkServer=async()=>{
+     if(!current()||typeof adminStudioPremiumLoad!=='function'||typeof adminStudioPremiumCheckProvider!=='function')return null;
+     const epoch=adminRuntime.refreshSeq,previous=adminRuntime.studioPremiumSummary;
+     if(previous?.loading||previous?.providerPending)return null;
+     const days=[7,30,90].includes(previous?.days)?previous.days:30;
+     const started=Date.now();
+     const [summary,provider]=await Promise.allSettled([adminStudioPremiumLoad(days),adminStudioPremiumCheckProvider()]);
+     const s=adminRuntime.studioPremiumSummary;
+     if(!current()||epoch!==adminRuntime.refreshSeq||!s||s.id!==adminRuntime.session.user.id||
+        s.role!==adminStudioPremiumActor()?.role||s.epoch!==epoch)return null;
+     const data=summary.status==='fulfilled'&&!s.loading&&!s.error&&s.checkedAt>=started&&
+      s.data?.source==='studio_premium_admin_candidate_v1'&&s.data.readOnly===true&&s.data.moneyMoved===false?s.data:null;
+     const c=data?.controls,d=data?.direct?.policy;
+     const account=provider.status==='fulfilled'&&!s.providerPending?s.provider:null;
+     return {checkedAt:data?s.checkedAt:null,providerAt:account?.checkedAt,provider:account?.state,
+       controls:c?{checkout:c.checkout,delivery:c.delivery,net:c.net,realization:c.realization,pool:c.pool}:null,
+       policy:d?{configured:d.configured,termsApproved:d.termsApproved,inviterBps:d.inviterBps,accrualEnabled:d.accrualEnabled}:null};
+    };
+    lease.instance=mod.mount(body,current,references,loadSeller,checkServer);toggle.setAttribute('aria-expanded','true');
     toggle.textContent='TAMÃO Studio · Preços e rentabilidade';
    }catch{if(current())toggle.textContent='Tentar abrir preços do Studio novamente';}
    finally{if(current())toggle.disabled=false;}

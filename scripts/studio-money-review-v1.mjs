@@ -54,6 +54,13 @@ const exact=(v,keys)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v
 const short=(s,n)=>typeof s==='string'&&s.length<=n&&!/[\u0000-\u0008\u000b-\u001f\u007f]/.test(s);
 const numeric=s=>short(s,12)&&(!s.trim()||toHundredths(s)>=0);
 export const termLimits=Object.freeze({seller:500,support:400,delivery:5000,privacy:5000,cancellation:5000,policyVersion:80,termsVersion:80});
+export function invalidTermFields(details){
+  const minimum={seller:5,support:6,delivery:12,privacy:12,cancellation:12};
+  return Object.entries(termLimits).filter(([key,max])=>{
+    if(key.endsWith('Version'))return !version(details?.[key]);
+    try{reviewedText(details?.[key],minimum[key],max);return false;}catch{return true;}
+  }).map(([key])=>key);
+}
 const validDetails=d=>exact(d,Object.keys(termLimits))&&Object.entries(termLimits).every(([k,n])=>short(d[k],n));
 const validTiers=t=>Array.isArray(t)&&t.length===2&&t[0]?.from===2&&t[1]?.from===5;
 

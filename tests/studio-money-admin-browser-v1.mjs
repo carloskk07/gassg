@@ -10,15 +10,19 @@ const require=createRequire(import.meta.url);
 const {chromium}=require('playwright');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-money-admin-'));
 const boot=writeStudioMoneyAssets(path.join(dir,'js'));
+const host=fs.readFileSync(new URL('../js/admin.js',import.meta.url),'utf8');
+const start=host.indexOf('function adminStudioPremiumValidate('),end=host.indexOf('function adminStudioPremiumView(',start);
+assert.ok(start>=0&&end>start);
+const premium=host.slice(start,end);
 const admin=`
 globalThis.CHAMA_PORTAL_ROLE='admin';
 const adminReady=()=>true,adminFinanceWorkspaceCurrent=()=>'summary',adminRoleCanSection=()=>true;
 const adminRuntime={session:{user:{id:'11111111-1111-4111-8111-111111111111',is_anonymous:false,email_confirmed_at:'2026-12-01T00:00:00Z'}},data:{currentAdmin:{admin_role:'superadmin'},commercialPolicy:{active:true,policy_version:1,variable_cost_bps:75,minimum_contribution_bps:250,direct_referral_bps:200}},refreshSeq:1,section:'finance'};
-function adminStudioPremiumActor(){
- const id=adminRuntime.session?.user?.id,role=adminRuntime.data?.currentAdmin?.admin_role;
- return adminReady()&&adminRuntime.section==='finance'&&adminFinanceWorkspaceCurrent()==='summary'&&
-  ['finance','superadmin'].includes(role)&&adminRoleCanSection('finance',role)&&
-  typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)?{id,role,epoch:adminRuntime.refreshSeq}:null;
+${premium}
+const CHAMA_BACKEND={url:'https://example.invalid',publishableKey:'fixture'};
+const adminAccessToken=async()=>'fixture',adminSensitiveReadCurrent=s=>s===adminRuntime.session;
+function render(){
+ const host=document.querySelector('.admin-main');host.replaceChildren();globalThis.tamaoStudioMoneySync(document.body);
 }
 function adminFinancePixTariff(cents){
  if(!Number.isSafeInteger(cents)||cents<1||cents>1000000000)return null;
@@ -28,6 +32,25 @@ function adminFinancePixTariff(cents){
 }
 `;
 const mock=`
+ globalThis.readCount=0;
+ globalThis.chamaFetch=async (url,options)=>{
+   const body=JSON.parse(options.body);readCount++;
+   if(globalThis.expireQuery)await new Promise(ok=>(globalThis.readResolvers??=[]).push(ok));
+   if(url.endsWith('/admin-ops')&&body.action==='billing-provider-health'&&body.scope==='studio-central-receiver'){
+     return Response.json({source:'studio_canonical_receiver_read_v1',provider:'mercadopago',checkedAt:new Date().toISOString(),
+       state:'verified',moneyMoved:false,commercialRelease:false,readOnly:true});
+   }
+   if(!url.endsWith('/studio-premium-admin')||body.days!==30||Object.keys(body).length!==1)throw Error('unexpected read');
+   const zeros=keys=>Object.fromEntries(keys.split(' ').map(k=>[k,0]));
+   return Response.json({source:'studio_premium_admin_candidate_v1',readOnly:true,moneyMoved:false,notBankBalance:true,
+     periodBasis:'order_created_at',currency:'BRL',microcentsPerCent:1000000,
+     from:new Date(Date.now()-30*86400000).toISOString(),to:new Date().toISOString(),
+     controls:{checkout:false,delivery:false,net:false,realization:false,pool:false,redemption:false,directCommission:false},
+     orders:zeros('orders orderedGrossCents confirmedOrders confirmedGrossCents historicalVerifiedNetCents historicalRealizedNetCents currentlyRealizedNetCents blockedRealizedNetCents reversedGrossCents awaitingRelease awaitingDelivery awaitingCompletion awaitingRecheck reviewOrBlocked'),
+     pool:zeros('sources historicalMicrocents pendingMicrocents unallocatedMicrocents reversedMicrocents redeemableMicrocents availableCents'),
+     direct:{...zeros('awards historicalCents pendingCents reversedCents availableCents'),
+        policy:{configured:true,accrualEnabled:false,inviterBps:275,maturityDays:7,termsApproved:true}}});
+ };
  globalThis.sellerCalls=0;
  globalThis.adminInvoke=async req=>{
   if(req.action!=='clube-coupon-commercial-status'||Object.keys(req).length!==1)throw Error('unexpected request');
@@ -56,6 +79,22 @@ try{
   assert.equal(await field('extra').inputValue(),'0,75');assert.equal(await field('inviterBps').inputValue(),'2,00');
   assert.equal(await field('taxBps').inputValue(),'');
   await page.getByText(/Limite estimado para a soma/).first().waitFor();
+  const dashboard=page.getByRole('region',{name:'Conferência comercial'});
+  assert.equal(await page.evaluate(()=>readCount),0);
+  await btn('Conferir servidor').click();
+  await dashboard.getByText('Conferido',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>readCount),2);
+  assert.equal(await field('inviterBps').inputValue(),'2,00');
+  assert.equal(await field('taxBps').inputValue(),'');
+  assert.match(await dashboard.innerText(),/2,75% · difere do plano/);
+  assert.equal(await dashboard.getByText('Desligado',{exact:true}).count(),5);
+  await btn('Selecionar os 218 produtos').click();
+  await btn('Ver pendências').click();
+  await dashboard.locator('#pending').getByText(/218 sem termos/).waitFor();
+  await dashboard.locator('#pending').getByRole('button',{name:/Conferir Reserva tributária/}).click();
+  assert.ok(await field('taxBps').evaluate(el=>el.getRootNode().activeElement===el));
+  await page.locator('summary').first().click();
+  await btn('Ocultar pendências').click();await btn('Limpar seleção').click();
   const download=async label=>{const [file]=await Promise.all([page.waitForEvent('download'),btn(label).click()]);return fs.readFileSync(await file.path(),'utf8');};
   const upload=async value=>page.locator('input[type=file]').setInputFiles({name:'plan.json',mimeType:'application/json',buffer:Buffer.from(value)});
   const panel=page.locator('summary').nth(2);
@@ -88,6 +127,10 @@ try{
   await page.locator('summary').nth(1).click();
   await field('two').fill('5');await field('five').fill('10');
   assert.match(await page.locator('details').nth(1).innerText(),/8,36/);
+  await btn('Calcular limite de desconto').click();await page.getByText(/Limite calculado para esta cesta/).waitFor();
+  assert.equal(await field('two').inputValue(),'5');assert.equal(await field('five').inputValue(),'10');
+  await field('two').fill('4');assert.equal(await page.getByText(/Limite calculado para esta cesta/).count(),0);
+  await field('two').fill('5');
   const csv=await download('Baixar tabela CSV');assert.equal(csv.trim().split('\n').length,219);
   const plan=await download('Salvar plano');const data=JSON.parse(plan);
   assert.equal(data.selected.length,2);assert.ok(data.costs.percentage);
@@ -113,6 +156,10 @@ try{
   const prv=page.locator('pre');const a=await prv.textContent();assert.ok(a.includes('Oficina Demonstração'));
   await page.locator('details').nth(2).locator('select').selectOption({index:217});
   assert.notEqual(await prv.textContent(),a);
+  const analysis=await download('Baixar diagnóstico CSV');
+  assert.equal(analysis.trim().split('\r\n').length,219);
+  assert.doesNotMatch(analysis,/Demonstração|example\.invalid|SENTINEL|2,75% · difere/);
+  assert.match(await dashboard.innerText(),/218 de 218/);
   const reviewed=await download('Baixar revisão');
   assert.doesNotMatch(reviewed,/SENTINEL|INSERT INTO|ofertas.sql/i);
   assert.equal(JSON.parse(reviewed).plan.selected.length,218);
@@ -125,6 +172,12 @@ try{
   await page.getByText(/218 ofertas para conferência/).scrollIntoViewIfNeeded();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await btn('Limpar seleção').click();assert.equal(await btn('Baixar revisão').count(),0);
+  await page.evaluate(()=>globalThis.expireQuery=true);
+  await btn('Conferir servidor').click();
+  await page.waitForFunction(()=>globalThis.readResolvers?.length===2);
+  await page.evaluate(()=>{adminRuntime.refreshSeq++;globalThis.readResolvers.forEach(f=>f());});
+  await dashboard.getByText(/Sem leitura válida/).waitFor();
+  assert.equal(await dashboard.getByText('Conferido',{exact:true}).count(),0);
   await field('seller').fill('');
   await page.evaluate(()=>globalThis.waitForSeller=true);
   await btn('Usar cadastro do Clube').click();
