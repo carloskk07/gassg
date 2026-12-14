@@ -1,5 +1,7 @@
 import {financeReference,estimate,reportCsv,validatePlan,costsFromFields,quoteBundle,toHundredths,kinds} from './studio-money-v1.mjs';
 
+import {termLimits,reserveBound,readStudioDraft,createStudioReviewFile,readStudioReviewFile} from './studio-money-review-v1.mjs';
+
 const brl=n=>n==null?'—':(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const micro=n=>n==null?'—':(n/1e8).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:8});
 const inputValue=n=>(n/100).toFixed(2).replace('.',',');
@@ -27,9 +29,9 @@ function picker(parent,label,values){
   for(const [value,title] of Object.entries(values))el.append(node('option',title,{value}));
   wrap.append(el);parent.append(wrap);return el;
 }
-const styles=':host{display:block;color:#162e27;margin:18px 0;font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}*{box-sizing:border-box}h2,h3,h4,p{margin:0 0 9px}h2{font-size:clamp(23px,4vw,34px);line-height:1.14;letter-spacing:-.03em}small,p{color:#52695e}small{display:block}header{padding:22px;color:#fff;border-radius:18px;background:linear-gradient(115deg,#073528,#126048)}header p{color:#daf1e3;margin:10px 0 0}header small{font-weight:800;color:#f3d181;letter-spacing:.1em;margin-bottom:8px}.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:12px 0}.stats,.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));margin:14px 0}.stats div,details,.box,article{background:#fff;border:1px solid #d7e4dc;border-radius:14px;padding:15px;min-width:0}details+details,article+article{margin-top:9px}.stats strong{display:block;color:#074934;font-size:24px}summary,label,b{font-weight:650}summary,button{cursor:pointer}summary{color:#09513d}label{display:block;min-width:0;font-size:14px}input,select,button{display:block;min-height:43px;border:1px solid #9cb4a8;border-radius:10px;background:white;color:#113b2c;padding:9px;font:inherit;max-width:100%}input,select{width:100%;margin-top:5px}button{font-weight:650;padding-inline:14px}button:hover,summary:hover{color:#157152}button.primary,button[aria-pressed=true]{background:#07563e;color:white;border-color:#07563e}button:disabled{opacity:.55;cursor:default}button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ce8f27;outline-offset:2px}.pass,.margin,.muted{border-radius:8px;padding:5px 9px;font-size:13px;font-weight:650;background:#e5f5eb;color:#0d593a}.margin{background:#fff0df;color:#853c0c}.muted{background:#eff3f1;color:#395446}.spread{justify-content:space-between}.sub{font-size:13px;letter-spacing:.04em;text-transform:uppercase;font-weight:700;color:#417260}.price{font-size:21px}.warn{color:#914117}article p{font-size:14px}a{color:#0a5c44}hr{border:0;border-top:1px solid #dce6df;margin:18px 0}';
+const styles=':host{display:block;color:#162e27;margin:18px 0;font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}*{box-sizing:border-box}h2,h3,h4,p{margin:0 0 9px}h2{font-size:clamp(23px,4vw,34px);line-height:1.14;letter-spacing:-.03em}small,p{color:#52695e}small{display:block}header{padding:22px;color:#fff;border-radius:18px;background:linear-gradient(115deg,#073528,#126048)}header p{color:#daf1e3;margin:10px 0 0}header small{font-weight:800;color:#f3d181;letter-spacing:.1em;margin-bottom:8px}.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:12px 0}.stats,.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));margin:14px 0}.stats div,details,.box,article{background:#fff;border:1px solid #d7e4dc;border-radius:14px;padding:15px;min-width:0}details+details,article+article{margin-top:9px}.stats strong{display:block;color:#074934;font-size:24px}summary,label,b{font-weight:650}summary,button{cursor:pointer}summary{color:#09513d}label{display:block;min-width:0;font-size:14px}textarea,input,select,button{display:block;min-height:43px;border:1px solid #9cb4a8;border-radius:10px;background:white;color:#113b2c;padding:9px;font:inherit;max-width:100%}textarea,input,select{width:100%;margin-top:5px}button{font-weight:650;padding-inline:14px}button:hover,summary:hover{color:#157152}button.primary,button[aria-pressed=true]{background:#07563e;color:white;border-color:#07563e}button:disabled{opacity:.55;cursor:default}button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #ce8f27;outline-offset:2px}.pass,.margin,.muted{border-radius:8px;padding:5px 9px;font-size:13px;font-weight:650;background:#e5f5eb;color:#0d593a}.margin{background:#fff0df;color:#853c0c}.muted{background:#eff3f1;color:#395446}.spread{justify-content:space-between}.sub{font-size:13px;letter-spacing:.04em;text-transform:uppercase;font-weight:700;color:#417260}.price{font-size:21px}.warn{color:#914117}article p{font-size:14px}a{color:#0a5c44}hr{border:0;border-top:1px solid #dce6df;margin:18px 0}textarea{resize:vertical}.terms{display:grid;gap:12px;margin-top:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;border-left:3px solid #167555;background:#f1f7f3;padding:14px;max-height:24rem;overflow:auto}summary+*{margin-top:12px}details h3{margin-top:16px}details small+label{margin-top:12px}';
 const labels={providerBps:'Tarifa variável (%)',fixed:'Tarifa fixa por Pix (R$)',taxBps:'Reserva tributária (%)',refundBps:'Reserva para estorno (%)',inviterBps:'Comissão da indicação (%)',minimum:'Margem mínima por item (R$)',extra:'Custo de um extra (R$)',planner:'Custo de um planejador (R$)',suite:'Custo de uma suíte (R$)'};
-export function mountMoneyAdmin(host,{catalog,current,references=()=>({}),saveFile=save}){
+export function mountMoneyAdmin(host,{catalog,current,references=()=>({}),loadSeller=null,saveFile=save}){
   if(!host?.isConnected||current?.()!==true||!Array.isArray(catalog)||!catalog.length)throw Error('ADMIN_REQUIRED');
   const frame=node('div');host.append(frame);
   const root=frame.attachShadow({mode:'open'});
@@ -90,7 +92,7 @@ export function mountMoneyAdmin(host,{catalog,current,references=()=>({}),saveFi
   const count=node('p',null,{role:'status'}),cards=node('div'),pager=node('div',null,{class:'row spread'});
   let page=0,closed=false,costs=null,overrides={},chosen=new Set(),tiers=[],validTiers=true,revision=0;
   const active=()=>!closed&&frame.isConnected&&current()===true;
-  function dispose(){if(closed)return;closed=true;revision++;chosen.clear();overrides={};costs=null;frame.remove();}
+  function dispose(){if(closed)return;closed=true;revision++;chosen.clear();overrides={};costs=null;setTerms();preview.replaceChildren();root.replaceChildren();frame.remove();}
   function safe(fn){return (...args)=>{if(!active()){dispose();return;}try{return fn(...args);}catch(err){report.textContent=err.message;}};}
   const download=safe((...args)=>saveFile(...args));
   function values(){return Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]));}
@@ -122,6 +124,7 @@ export function mountMoneyAdmin(host,{catalog,current,references=()=>({}),saveFi
   }
   function render(){
     if(!active()){dispose();return;}
+    invalidate();
     const rows=catalog.map(p=>({p,v:costs?estimate(p,costs,overrides):null}));
     stats.replaceChildren();
     for(const [name,n] of [['Produtos tabelados',rows.length],['Com gerador no servidor',rows.filter(x=>x.p.delivery==='server').length],['Atingem a margem',costs?rows.filter(x=>x.v?.passes).length:'—'],['Selecionados',chosen.size]]){
@@ -148,6 +151,13 @@ export function mountMoneyAdmin(host,{catalog,current,references=()=>({}),saveFi
         }catch{}
       }
       card.append(heading,node('h3',p.title.charAt(0).toUpperCase()+p.title.slice(1)),node('p',p.description),tags);
+      if(!v&&(!inputs.taxBps.value.trim()||!inputs.refundBps.value.trim())){
+        try{
+          const limit=reserveBound(p,values(),mode.value==='rate',overrides);
+          if(limit!=null)card.append(node('small',limit<0?'A margem já fica abaixo do mínimo antes das reservas.':
+            'Limite estimado para a soma das duas reservas · '+brl(limit)+' por venda para manter a margem mínima. Nenhuma alíquota presumida.'));
+        }catch{}
+      }
       const details=node('details');details.append(node('summary','Custos do produto'));
       if(v&&v.netCents!==undefined){
         for(const [label,n] of [['Tarifa',brl(v.providerCents)],['Líquido',brl(v.netCents)],['Reserva tributária',brl(v.reserveTaxCents)],['Reserva de estorno',brl(v.reserveRefundCents)],['Custo variável',brl(v.variableCents)],['Comissão',brl(v.commissionCents)],['Fundo coletivo',micro(v.poolMicrocents)],['Margem após reservas',micro(v.contributionMicrocents)]]){
@@ -175,22 +185,153 @@ export function mountMoneyAdmin(host,{catalog,current,references=()=>({}),saveFi
     pager.replaceChildren(prev,node('span',(page+1)+' / '+pages),next);
     allOnPage.onclick=safe(()=>{for(const {p} of matches)chosen.add(p.key);revision++;render();});
   }
+  const preparation=node('details'),contact=node('div',null,{class:'grid'}),terms=node('div',null,{class:'terms'});
+  const versions=node('div',null,{class:'grid'}),parts={};
+  const sellerNote=node('p','',{role:'status'}),note=node('p','',{role:'status'}),preview=node('div');
+  preparation.append(node('summary','Preparar ofertas e condições de venda'),
+    node('p','Selecione os produtos no catálogo. Revise o texto que o comprador verá em cada compra avulsa. Descontos estudados à parte não entram na oferta.'),
+    node('h3','Vendedor e atendimento'));
+  const titles={seller:'Nome público do vendedor',support:'Contato de suporte',delivery:'Entrega e recuperação',privacy:'Privacidade e armazenamento',cancellation:'Cancelamento e reembolso',policyVersion:'Versão da política',termsVersion:'Versão dos termos'};
+  for(const [key,label] of Object.entries(titles)){
+    const attrs={maxlength:termLimits[key],autocomplete:'off'};
+    if(['delivery','privacy','cancellation'].includes(key)){
+      const wrap=node('label',label);
+      parts[key]=node('textarea',null,{name:key,rows:3,...attrs});wrap.append(parts[key]);terms.append(wrap);
+    }else parts[key]=field(key.endsWith('Version')?versions:contact,label,key,attrs);
+  }
+  const readTerms=()=>Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.value]));
+  function setTerms(data){
+    for(const [k,el] of Object.entries(parts))el.value=data?.[k]??'';
+    sellerNote.textContent='';
+  }
+  let shown=-1;
+  function invalidate(){
+    if(shown===revision)return;
+    preview.replaceChildren();note.textContent='';shown=revision;
+  }
+  function editTerms(){revision++;invalidate();}
+  for(const area of [contact,terms,versions])area.addEventListener('input',safe(editTerms));
+  if(loadSeller){
+    const useSeller=action('Usar cadastro do Clube',safe(async()=>{
+      if(parts.seller.value.trim()&&parts.support.value.trim()){
+        sellerNote.textContent='Os dois campos já estão preenchidos. Apague o que deseja substituir.';return;
+      }
+      const stamp=revision;useSeller.disabled=true;sellerNote.textContent='Consultando cadastro…';
+      try{
+        const data=await loadSeller();
+        if(!active()||stamp!==revision)return;
+        for(const k of ['seller','support'])if(!parts[k].value.trim())parts[k].value=data[k];
+        editTerms();sellerNote.textContent='Campos em branco preenchidos com o cadastro do Clube. Confira se valem para o Studio.';
+      }catch{
+        if(active()&&stamp===revision)sellerNote.textContent='Cadastro indisponível. Confira os campos manualmente.';
+      }finally{
+        if(active()){
+          useSeller.disabled=false;
+          if(sellerNote.textContent==='Consultando cadastro…')sellerNote.textContent='Dados alterados durante a consulta. Confira os campos.';
+        }
+      }
+    }));
+    preparation.append(useSeller,sellerNote);
+  }
+  const useDelivery=action('Usar instruções de entrega',safe(()=>{
+    if(parts.delivery.value.trim()){
+      note.textContent='O campo Entrega já tem conteúdo. Seu texto foi preservado.';return;
+    }
+    parts.delivery.value='Após a confirmação do pagamento e a liberação do acesso, abra Minhas criações na conta usada na compra. Gere o pacote, faça o download e guarde uma cópia.';
+    editTerms();parts.delivery.focus();
+  }));
+  const saveDraft=action('Salvar rascunho',safe(()=>{
+    try{
+      const draft=readStudioDraft({schema:'studio_preparo_v1',mode:mode.value,fields:values(),two:d2.value,five:d5.value,
+        reference:ref.value,overrides,selected:[...chosen],details:readTerms()},catalog);
+      download('tamao-rascunho.json',JSON.stringify(draft,null,2),'application/json');
+      note.textContent='Rascunho salvo neste aparelho. Use Importar plano para continuar.';
+    }catch{note.textContent='Confira os números e os textos do rascunho. Os valores podem ficar em branco.';}
+  }));
+  function currentPlan(){
+    return validatePlan({schema:'studio_prices_v1',costs,tiers,overrides,selected:[...chosen],reference:ref.value.trim()},catalog);
+  }
+  function displayReview({file,result},stamp){
+    if(!active()||stamp!==revision)return;
+    const {rows,analysis}=result.review;
+    const byKey=new Map(catalog.map(p=>[p.key,p]));
+    const lowest=analysis.reduce((a,b)=>a.contributionMicrocents<=b.contributionMicrocents?a:b);
+    preview.replaceChildren(node('hr'),node('h3',rows.length+(rows.length===1?' oferta':' ofertas')+' para conferência'),
+      node('p','Menor margem estimada por venda · '+micro(lowest.contributionMicrocents)+' · '+byKey.get(lowest.productKey).title),
+      node('small','SHA-256 da revisão · '+result.digest));
+    const select=picker(preview,'Conferir condições por produto',Object.fromEntries(rows.map(({offer:o})=>{
+      const p=byKey.get(o.productKey);return [p.key,kinds[p.kind]+' · '+p.title+' · '+brl(p.cents)];
+    })));
+    const body=node('pre',rows[0].text);
+    select.onchange=safe(()=>{body.textContent=rows[select.selectedIndex].text;});
+    preview.append(body,action('Baixar revisão',safe(()=>{
+      if(revision!==stamp)return;
+      download('tamao-revisao.json',JSON.stringify(file,null,2),'application/json');
+    }),'primary'));
+    note.textContent='Confira os termos e guarde o arquivo privado. Nenhuma venda foi ativada.';
+  }
+  const reviewButton=action('Revisar ofertas',safe(async()=>{
+    const stamp=revision,details=readTerms();
+    const missing=[];
+    if(!chosen.size)missing.push('seleção de produtos');
+    for(const [k,v] of Object.entries(values()))if(!v.trim())missing.push(inputs[k].parentElement.firstChild.textContent);
+    if(!ref.value.trim())missing.push('fonte e data dos custos');
+    for(const [k,v] of Object.entries(details))if(!v.trim())missing.push(titles[k]);
+    if(missing.length){note.textContent='Falta preencher ou conferir · '+missing.join(' · ');return;}
+    if(!costs){note.textContent=resultStatus.textContent;return;}
+    if(!validTiers){note.textContent='Revise os descontos ou deixe as duas faixas em branco.';return;}
+    reviewButton.disabled=true;note.textContent='Conferindo preços, margens e condições…';
+    try{
+      const checked=await createStudioReviewFile(currentPlan(),details,catalog);
+      displayReview(checked,stamp);
+    }catch(e){
+      if(!active()||stamp!==revision)return;
+      const [code,key]=e.message.split(' ');
+      const product=catalog.find(p=>p.key===key)?.title;
+      note.textContent=({
+        STUDIO_MARGIN_REQUIRED:'Margem mínima não atingida para '+product+'. Confira o custo ou retire o item da seleção.',
+        STUDIO_FULFILLMENT_UNSUPPORTED:'Entrega indisponível para '+product+'.',
+        STUDIO_TERMS_VERSION:'Use letras sem acentos, números, ponto, dois-pontos, hífen ou sublinhado nas versões.',
+        STUDIO_TERMS_INCOMPLETE:'Confira o nome (5 caracteres), o contato (6) e os três textos (12 cada, no mínimo).',
+        STUDIO_HASH_REQUIRED:'Abra o Admin em uma conexão HTTPS para conferir a revisão.'
+      })[code]||'Confira os textos, os custos e as faixas de desconto.';
+    }finally{if(active())reviewButton.disabled=false;}
+  }),'primary');
+  const controls=node('div',null,{class:'row'});controls.append(saveDraft,reviewButton);
+  preparation.append(contact,node('h3','Condições para o comprador'),
+    node('p','O preço, o prazo de recuperação e o modo de uso de cada pacote já entram no texto. Inclua apenas informações públicas.'),
+    useDelivery,terms,versions,node('small','O rascunho aceita campos em branco. Os arquivos incluem custos e contatos. Guarde-os em local privado.'),
+    controls,note,preview);
   const actions=node('div',null,{class:'row'}),planFile=node('input',null,{type:'file',accept:'.json,application/json','aria-label':'Arquivo do plano'});
   planFile.hidden=true;planFile.style.display='none';
   const allOnPage=action('Selecionar resultados',()=>{});
   actions.append(action('Baixar tabela CSV',safe(()=>download('tamao-precos.csv',reportCsv(catalog,costs,overrides),'text/csv;charset=utf-8')),'primary'),
     action('Salvar plano',safe(()=>{
       if(!costs||!validTiers){report.textContent='Verifique os custos e as faixas de desconto antes de salvar.';return;}
-      const plan=validatePlan({schema:'studio_prices_v1',costs,tiers,overrides,selected:[...chosen],reference:ref.value.trim()},catalog);
+      const plan=currentPlan();
       download('tamao-plano.json',JSON.stringify(plan,null,2),'application/json');
       report.textContent='Plano exportado para revisão. Os preços de venda continuam sob controle do servidor.';
     })),action('Importar plano',safe(()=>planFile.click())),planFile);
   planFile.onchange=async()=>{
-    const file=planFile.files[0],stamp=++revision;planFile.value='';
+    const file=planFile.files[0];planFile.value='';
     if(!file||!active())return;
+    const stamp=++revision;invalidate();
     try{
-      if(file.size>100000)throw Error();
-      const plan=validatePlan(JSON.parse(await file.text()),catalog);
+      if(file.size>200000)throw Error();
+      const raw=JSON.parse(await file.text());
+      if(!active()||revision!==stamp)return;
+      if(raw?.schema==='studio_preparo_v1'){
+        const draft=readStudioDraft(raw,catalog);
+        mode.value=draft.mode;unitLabels();
+        for(const [k,v] of Object.entries(draft.fields))inputs[k].value=v;
+        d2.value=draft.two;d5.value=draft.five;ref.value=draft.reference;
+        overrides=draft.overrides;chosen=new Set(draft.selected);page=0;
+        setTerms(draft.details);preparation.open=true;
+        sourceHint.textContent='Valores do rascunho. Verifique a origem e a data antes de revisar.';
+        recalc();report.textContent='Rascunho carregado. Campos em branco ainda precisam de revisão.';return;
+      }
+      const checked=raw?.schema==='studio_revisao_v1'?await readStudioReviewFile(raw,catalog):null;
+      const plan=validatePlan(checked?checked.file.plan:raw,catalog);
       if(!active()||revision!==stamp)return;
       if(plan.tiers.length!==2||plan.tiers[0].from!==2||plan.tiers[1].from!==5)throw Error();
       mode.value=plan.costs.percentage?'rate':'cash';unitLabels();
@@ -198,14 +339,17 @@ export function mountMoneyAdmin(host,{catalog,current,references=()=>({}),saveFi
       for(const [k,n] of Object.entries(plan.costs))if(inputs[k])inputs[k].value=inputValue(n);
       d2.value=inputValue(plan.tiers[0].bps);d5.value=inputValue(plan.tiers[1].bps);
       overrides=plan.overrides;chosen=new Set(plan.selected);ref.value=plan.reference;page=0;
-      recalc();report.textContent='Plano carregado. Revise os custos antes de usar.';
+      setTerms(checked?.file.details);recalc();
+      if(checked){
+        preparation.open=true;displayReview(checked,revision);report.textContent='Revisão conferida com o catálogo atual.';
+      }else report.textContent='Plano carregado. Revise os custos e preencha as condições de venda.';
     }catch{if(active()&&stamp===revision)report.textContent='Arquivo incompatível. Os dados atuais foram mantidos.';}
   };
   for(const el of [params,basket])el.addEventListener('input',recalc);
   for(const el of [query,group,view])el.addEventListener('input',safe(()=>{page=0;render();}));
   const selection=node('div',null,{class:'row'});
   selection.append(allOnPage,action('Limpar seleção',safe(()=>{chosen.clear();revision++;render();})));
-  root.append(node('style',styles),head,stats,params,basket,actions,report,node('small','A tabela inclui todos os itens. Salve o plano em arquivo antes de sair. Custos e seleção ficam somente nesta sessão.'),node('hr'),node('h3','Catálogo de preços'),filters,selection,count,cards,pager);
+  root.append(node('style',styles),head,stats,params,basket,preparation,actions,report,node('small','Importar plano também aceita rascunhos e revisões. Salve antes de sair. O painel não armazena seus dados.'),node('hr'),node('h3','Catálogo de preços'),filters,selection,count,cards,pager);
   useReferences();
   return Object.freeze({dispose,sync(){if(!active())dispose();}});
 }

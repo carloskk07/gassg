@@ -1,54 +1,17 @@
 // Internal offline compiler. No credential, hosted connection, change of flags or execution of SQL.
-import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {MONEY_PRODUCTS} from './studio-money-catalog-v1.mjs';
-import {estimate,validatePlan,kinds} from './studio-money-v1.mjs';
+import {compileStudioReview,readStudioReviewFile} from './studio-money-review-v1.mjs';
 import {createStudioSectorTermsResolver} from './studio-sector-terms-resolver-candidate-v1.mjs';
-const sha=s=>createHash('sha256').update(s,'utf8').digest('hex');
 const version=s=>typeof s==='string'&&/^[a-zA-Z0-9_.:-]{1,80}$/.test(s);
-function reviewedText(text,min,max){
-  if(typeof text!=='string'||text.trim().length<min||text.length>max||/[\u0000-\u0008\u000b-\u001f\u007f]/.test(text))throw Error('STUDIO_TERMS_INCOMPLETE');
-  return text.trim();
-}
-function offerUuid(data){
-  const hex=sha(data);
-  return [hex.slice(0,8),hex.slice(8,12),'8'+hex.slice(13,16),'a'+hex.slice(17,20),hex.slice(20,32)].join('-');
-}
-const amount=n=>'R$ '+Math.floor(n/100)+','+String(n%100).padStart(2,'0');
 export async function reviewStudioOfferBatch(raw,details){
-  const plan=validatePlan(raw,MONEY_PRODUCTS);
-  if(!plan.selected.length||!plan.reference.trim())throw Error('STUDIO_COST_EVIDENCE_REQUIRED');
-  if(!details||!version(details.policyVersion)||!version(details.termsVersion))throw Error('STUDIO_TERMS_VERSION');
-  const {policyVersion,termsVersion}=details;
-  const seller=reviewedText(details.seller,5,500);
-  const support=reviewedText(details.support,6,400);
-  const delivery=reviewedText(details.delivery,12,5000);
-  const privacy=reviewedText(details.privacy,12,5000);
-  const cancellation=reviewedText(details.cancellation,12,5000);
-  const rows=[],analysis=[];
-  for(const key of [...plan.selected].sort()){
-    const item=MONEY_PRODUCTS.find(p=>p.key===key);
-    if(!item||item.delivery!=='server')throw Error('STUDIO_FULFILLMENT_UNSUPPORTED '+key);
-    const economics=estimate(item,plan.costs,plan.overrides);
-    if(!economics.passes)throw Error('STUDIO_MARGIN_REQUIRED '+key);
-    const text=[kinds[item.kind]+' · '+item.title,item.description,
-      'Compra única por Pix no valor total de '+amount(item.cents)+'. Sem renovação automática.',
-      ...(item.kind==='extra'?['Ferramenta HTML para uso local em navegador com JavaScript. Extraia o ZIP e abra o arquivo. Os dados digitados na ferramenta ficam no aparelho. O arquivo baixado pode continuar em uso após o prazo de recuperação.']:[]),
-      'Uma geração do pacote por pedido. Recuperação do mesmo pacote durante '+item.durationDays+' dias após a liberação.',
-      'Vendedor\n'+seller,'Atendimento\n'+support,'Entrega\n'+delivery,
-      'Privacidade e armazenamento\n'+privacy,'Cancelamento e reembolso\n'+cancellation,
-      'Versão dos termos · '+termsVersion+' · Política · '+policyVersion].join('\n\n');
-    const offer={id:offerUuid([key,policyVersion,termsVersion,sha(text)].join('|')),productKey:key,policyVersion,termsVersion,
-      grossCents:item.cents,durationDays:item.durationDays,currency:'BRL'};
-    rows.push({offer,text,sha256:sha(text)});
-    analysis.push({productKey:key,...economics});
-  }
+  const result=await compileStudioReview(raw,details,MONEY_PRODUCTS);
+  const rows=result.review.rows;
   const resolve=createStudioSectorTermsResolver({approvals:rows});
-  for(const {offer,text} of rows)if((await resolve(termsVersion,offer))?.text!==text)throw Error('STUDIO_TERMS_MISMATCH');
-  const review={schema:'studio_review_v1',reference:plan.reference,costs:plan.costs,rows,analysis};
-  return {review,digest:sha(JSON.stringify(review)),salesEnabled:false};
+  for(const {offer,text} of rows)if((await resolve(offer.termsVersion,offer))?.text!==text)throw Error('STUDIO_TERMS_MISMATCH');
+  return result;
 }
 // A distinct review of the exact bytes is required before exporting installation material.
 // Template interpolations below are restricted to server registry keys, strict version
@@ -96,8 +59,12 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const [, ,planPath,detailsPath,out,digest]=process.argv;
   if(!planPath||!detailsPath||!out)throw Error('Informe plano.json, termos.json e uma pasta nova para revisão.');
   const parse=p=>JSON.parse(readFileSync(p,'utf8'));
-  const plan=parse(planPath),details=parse(detailsPath);
+  const file=planPath==='--revisao'?(await readStudioReviewFile(parse(detailsPath),MONEY_PRODUCTS)).file:null;
+  const plan=file?file.plan:parse(planPath),details=file?file.details:parse(detailsPath);
+  // The digest in the file is for integrity. Only an independently supplied
+  // digest may request the offline installation package.
   const result=await reviewStudioOfferBatch(plan,details);
+  if(file&&file.digest!==result.digest)throw Error('STUDIO_REVIEW_CHANGED');
   const batch=digest?await exportReviewedStudioBatch(plan,details,digest):null;
   mkdirSync(out,{recursive:false});
   const save=(name,s)=>writeFileSync(path.join(out,name),s,{flag:'wx',mode:0o600});
