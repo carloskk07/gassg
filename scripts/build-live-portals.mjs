@@ -270,6 +270,17 @@ function patchIndex(html,portal,sourceSha){
       patched=patched.replace(tag,'');
     }
   }
+  // Customer-only experiment: discover the critical classic scripts before
+  // the blocking stylesheet/runtime-config chain. Execution order is unchanged.
+  if(role==='customer'){
+    const hook='<link rel="stylesheet" href="./css/base.css" />';
+    if(patched.split(hook).length!==2)throw new Error('Missing customer startup preload hook');
+    const modules=['runtime-config','backend','customer'];
+    for(const name of modules){
+      if(!patched.includes('src="./js/'+name+'.js"'))throw new Error('Missing startup script '+name);
+    }
+    patched=patched.replace(hook,modules.map(name=>'<link rel="preload" as="script" href="./js/'+name+'.js" />').join('\n  ')+'\n  '+hook);
+  }
   // A single release identity for every script and stylesheet. This prevents
   // browser/CDN caches from mixing assets across successive deployments.
   // Only release bundles are rewritten; the source index remains convenient
