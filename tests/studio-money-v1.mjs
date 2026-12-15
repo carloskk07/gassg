@@ -277,7 +277,7 @@ const matcher=finderSource.match(/function findSectors\(term\)\{[\s\S]*?\n   \}/
 const normalizeSource=finderSource.match(/const fold=s=>[^\n]+/)[0];
 const indexSource=finderSource.match(/const sectors=Array\.from\(select\.options,[^\n]+/)[0];
 const stopSource=finderSource.match(/const ignore=new Set\([^\n]+/)[0];
-const options=MONEY_PRODUCTS.filter(p=>p.kind==='suite').map(p=>({value:p.sector,text:p.title}));
+const options=catalog.filter(p=>p.kind==='suite').map(p=>({value:p.sector,text:p.title}));
 const matchSectors=new Function('select',normalizeSource+'\n'+aliasSource+'\n'+indexSource+'\n'+stopSource+'\n'+matcher+'\nreturn findSectors')({options});
 for(const [query,sector] of [['barbeiro','barbearia'],['mecânico','oficina'],['técnico em prótese','laboratorio-protese'],['confeiteira','confeitaria']])assert.deepEqual(matchSectors(query).map(s=>s.option.value),[sector],query);
 assert.deepEqual(matchSectors('zzzzsemcorrespondencia'),[]);
