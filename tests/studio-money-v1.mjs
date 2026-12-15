@@ -472,4 +472,17 @@ console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas 
  assert.equal((await run(listing,{...pending,transaction_amount_refunded:1})).kind,'not_payable');
  assert.equal((await run(listing,{...pending,status:'approved',status_detail:'accredited',date_approved:'2026-12-15T10:03:00Z'})).kind,'payment_observed');
  assert.equal((await run(listing,{...pending,date_of_expiration:'2026-12-15T10:05:30Z'})).kind,'expired');
+ const {bindStudioBundlePaymentCandidate}=await import('../supabase/functions/_shared/studio-bundle-payment-binding-candidate-v1.mjs');
+ const approved={...pending,status:'approved',status_detail:'accredited',date_approved:'2026-12-15T10:03:00Z',payment_type_id:'bank_transfer',refunds:[],chargebacks:[],transaction_details:{total_paid_amount:5.8}};
+ let writes=0;
+ const bind=(p=approved,patch={})=>bindStudioBundlePaymentCandidate(owner,id,{...deps,fetchPayment:fetcher(listing,p),rpc:async(name,args)=>{
+  writes++;assert.equal(name,'studio_bundle_bind_payment_candidate_v1');assert.equal(args.p_reservation,id);assert.equal(args.p_owner,owner);assert.equal(args.p_payment,pid);assert.equal(args.p_gross,580);return {data:'bound'};
+ },...patch});
+ assert.equal((await bind(approved,{enabled:false})).kind,'disabled');
+ assert.equal((await bind(pending)).kind,'awaiting_payment');
+ for(const p of [{...approved,refunds:[{}]},{...approved,chargebacks:[{}]},{...approved,transaction_amount_refunded:0.01},{...approved,transaction_details:{total_paid_amount:1}},{...approved,collector_id:'999999'}])assert.notEqual((await bind(p)).kind,'bound');
+ assert.equal(writes,0);
+ const bound=await bind();assert.equal(bound.kind,'bound');assert.equal(bound.activationAuthorized,false);assert.equal(writes,1);
+ assert.equal((await bind(approved,{rpc:async()=>({data:'replayed'})})).kind,'replayed');
+
 }

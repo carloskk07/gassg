@@ -7,7 +7,7 @@ const digits=(x,n,m)=>((typeof x==='string'||Number.isSafeInteger(x))&&new RegEx
 const ms=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(x)?Date.parse(x):NaN;
 const state=kind=>Object.freeze({kind,chargeAllowed:false,activationAuthorized:false});
 const cents=x=>typeof x==='number'||typeof x==='string'&&/^\d+(?:\.\d{1,2})?$/.test(x)?moneyToCents(x):null;
-export async function recoverStudioBundlePixCandidate(owner,id,{enabled=false,loadContext,loadIdentity,getEnv,verifyAccount=verifyPlatformMercadoPagoReceiver,fetchPayment=mercadoPagoFetch,readJson=readMercadoPagoJson,now=Date.now}={}){
+export async function recoverStudioBundlePixCandidate(owner,id,{enabled=false,loadContext,loadIdentity,getEnv,verifyAccount=verifyPlatformMercadoPagoReceiver,fetchPayment=mercadoPagoFetch,readJson=readMercadoPagoJson,now=Date.now,observeAdverse}={}){
  if(enabled!==true)return state('disabled');
  if(!uuid(owner)||!uuid(id)||[loadContext,loadIdentity,getEnv,verifyAccount,fetchPayment,readJson,now].some(f=>typeof f!=='function'))return state('review');
  try{
@@ -38,7 +38,17 @@ export async function recoverStudioBundlePixCandidate(owner,id,{enabled=false,lo
    payment.external_reference!==c.reference||cents(payment.transaction_amount)!==c.grossCents||
    payment.currency_id!=='BRL'||payment.payment_method_id!=='pix'||payment.live_mode!==true||
    !Number.isFinite(observed)||!Number.isFinite(providerCreated)||providerCreated<claimed||providerCreated>observed)return state('review');
-  if(!(payment.transaction_amount_refunded===0||typeof payment.transaction_amount_refunded==='string'&&/^0(?:\.0{1,2})?$/.test(payment.transaction_amount_refunded)))return state('not_payable');
+  const zeroRefund=payment.transaction_amount_refunded===0||typeof payment.transaction_amount_refunded==='string'&&/^0(?:\.0{1,2})?$/.test(payment.transaction_amount_refunded);
+  const refundAmount=cents(payment.transaction_amount_refunded);
+  const dispute=['charged_back','in_mediation'].includes(payment.status)||Array.isArray(payment.chargebacks)&&payment.chargebacks.length>0;
+  const refund=payment.status==='refunded'||payment.status_detail==='partially_refunded'||refundAmount!==null&&refundAmount>0||Array.isArray(payment.refunds)&&payment.refunds.length>0;
+  const adverse=['cancelled','rejected'].includes(payment.status);
+  if(dispute||refund||adverse){
+   // Only a fully matched, already bound payment can cause a durable hold.
+   if(c.providerPaymentId===pid&&typeof observeAdverse==='function')await observeAdverse({p_reservation:id,p_owner:owner,p_payment:pid,p_reference:c.reference,p_seller:c.sellerId,p_gross:c.grossCents,p_reason:dispute?'dispute':refund?'refund':'provider_adverse',p_observed:new Date(observed).toISOString()});
+   return state('not_payable');
+  }
+  if(!zeroRefund)return state('not_payable');
   // Approved is not a release/net receipt; no entitlement or financial posting here.
   if(payment.status==='approved'&&payment.status_detail==='accredited'){
    const approved=ms(payment.date_approved);
