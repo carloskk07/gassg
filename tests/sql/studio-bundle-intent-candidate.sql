@@ -295,7 +295,7 @@ begin
   exception when check_violation then null;
   end;
   execute 'set local role service_role';
-  result:=public.network_member_benefit_statement_v1_1045('00000000-0000-4000-8000-000000000104','all',1,100);
+  result:=public.network_member_benefit_statement_v1_1045('00000000-0000-4000-8000-000000000104','rede',1,25);
   if result::text not like '%studio-bundle-direct:%' or result::text not like '%Studio Premium · compra agrupada · fundo coletivo%' then raise exception 'BUNDLE_BENEFITS_STATEMENT';end if;
   -- Restore the original current-paid fixture timestamps for the existing hold tests.
   execute 'reset role';
