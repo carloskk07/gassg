@@ -34,8 +34,9 @@ export function studioSectorPreviewEnabled(env=process.env){
  if(flag==='1'&&studioProPreviewEnabled(env))return true;
  throw Error('Studio sector preview requires TAMAO_STUDIO_PRO_PREVIEW=1 and explicit sector opt-in');
 }
-export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false,sectorPreviewEnabled=false,approvedPackages=null}={}){
+export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false,sectorPreviewEnabled=false,approvedPackages=null,bundlePreviewEnabled=false}={}){
  const store=approvedPackages===null?null:studioStoreIndex(approvedPackages);
+ if(bundlePreviewEnabled===true&&!store)throw Error('STUDIO_BUNDLE_PREVIEW_REQUIRES_STORE');
  if(store&&(proPreviewEnabled||sectorPreviewEnabled))throw Error('STUDIO_STORE_PREVIEW_CONFLICT');
  if(sectorPreviewEnabled===true&&proPreviewEnabled!==true)throw Error('Studio sector preview requires Pro assets');
  const dir=path.join(target,'js');
@@ -93,8 +94,10 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false,extraE
     fs.writeFileSync(path.join(dir,'studio-selection-v1.mjs'),'const options=new Map('+JSON.stringify(selections)+');\nexport const selectionFor=key=>options.get(key);\n','utf8');
     fs.copyFileSync(new URL('./studio-selection-v1.css',import.meta.url),path.join(dir,'studio-selection-v1.css'));
     fs.writeFileSync(landing,template.replace(slot,"const loadSelection=()=>import('./studio-selection-v1.mjs');"),'utf8');
-    const storefront="import {mountStudioMoneyStore} from './studio-money-store-v1.mjs';\n"+
-      'const index='+JSON.stringify(store)+';\nexport const mountStudioSectorPortal=(root,opts)=>mountStudioMoneyStore(root,{...opts,index,submitSupport:(payload,scope)=>publicRequestSubmit(payload,scope)});\n';
+    if(bundlePreviewEnabled===true)for(const name of ['studio-bundle-customer-candidate-v1.mjs','studio-bundle-panel-candidate-v1.mjs'])fs.copyFileSync(new URL('./'+name,import.meta.url),path.join(proDir,name));
+    const bundleImport=bundlePreviewEnabled===true?"import {mountStudioBundlePanel} from './studio-bundle-panel-candidate-v1.mjs';\n":'';
+    const storefront=bundleImport+"import {mountStudioMoneyStore} from './studio-money-store-v1.mjs';\n"+
+      'const index='+JSON.stringify(store)+';\nexport const mountStudioSectorPortal=(root,opts)=>mountStudioMoneyStore(root,{...opts,index,'+(bundlePreviewEnabled===true?'mountBundle:mountStudioBundlePanel,':'')+'submitSupport:(payload,scope)=>publicRequestSubmit(payload,scope)});\n';
     fs.writeFileSync(path.join(proDir,'studio-money-entry-v1.mjs'),storefront,'utf8');
     const customer=source.replace(anchor,'const sectorPreviewEnabled=true;')
       .replace('const storeEnabled=false;', 'const storeEnabled=true;')

@@ -249,6 +249,9 @@ try{
  const asset=fs.readFileSync(path.join(dir,'js','studio-pro','studio-money-entry-v1.mjs'),'utf8');
  assert.doesNotMatch(asset,/Exemplo|example\.invalid|approval_sha256|terms_body|evidenceReference/);
  assert.match(asset,/publicRequestSubmit/);
+ assert.doesNotMatch(asset,/mountStudioBundlePanel/);
+ assert.equal(fs.existsSync(path.join(dir,'js','studio-pro','studio-bundle-panel-candidate-v1.mjs')),false);
+ assert.throws(()=>writeStudioAccountAssets(dir,{bundlePreviewEnabled:true}),/PREVIEW_REQUIRES_STORE/);
  assert.ok(fs.existsSync(path.join(dir,'js','studio-pro','studio-order-help-v1.mjs')));
  const portal=fs.readFileSync(path.join(dir,'js','studio-account-portal-candidate.js'),'utf8');
  assert.match(portal,/studio-money-entry-v1/);
@@ -485,4 +488,59 @@ console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas 
  const bound=await bind();assert.equal(bound.kind,'bound');assert.equal(bound.activationAuthorized,false);assert.equal(writes,1);
  assert.equal((await bind(approved,{rpc:async()=>({data:'replayed'})})).kind,'replayed');
 
+}
+
+{
+ const {createStudioBundleCommerceHandler}=await import('../supabase/functions/_shared/studio-bundle-commerce-api-candidate-v1.mjs');
+ const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const owner=uid(801),id=uid(802),requestId=uid(803);
+ const keys=catalog.filter(p=>p.kind==='planner').slice(0,2).map(p=>p.key);
+ const terms='Condições comerciais sintéticas para teste isolado.';
+ const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(terms))),b=>b.toString(16).padStart(2,'0')).join('');
+ const presentations=new Map(keys.map((k,i)=>[k,{offer:{id:uid(i+1),productKey:k,policyVersion:'fixture',termsVersion:'fixture',grossCents:290,currency:'BRL',durationDays:30},terms:{version:'fixture',text:terms,sha256:sha}}]));
+ let stored=null,writes=0,auths=0,posts=0;
+ const options={enabled:true,authenticate:async token=>{auths++;return token==='fixture'?{id:owner,is_anonymous:false,email:'fixture@example.org',email_confirmed_at:'2026-01-01T00:00:00Z'}:null;},quota:async()=>{},commercialReady:async()=>true,readReady:async()=>false,
+ catalog:{loadApprovedPresentation:async k=>presentations.get(k)},ready:async()=>true,policy:{version:'fixture',costs,overrides:{},tiers:[]},
+ loadReservation:async args=>args.ownerId===owner&&args.reservationId===id?stored:null,
+ provider:{fetchImpl:async()=>{posts++;throw Error('UNEXPECTED');}},
+ rpc:async(name,args)=>{
+  assert.equal(args.p_owner,owner);writes++;
+  if(name==='studio_bundle_reserve_candidate_v1'){assert.equal(args.p_request,requestId);stored={id,ownerId:owner,snapshot:structuredClone(args.p_snapshot),createdAt:new Date().toISOString()};return {data:id};}
+  assert.equal(name,'studio_bundle_accept_candidate_v1');assert.equal(args.p_reservation,id);assert.deepEqual(args.p_snapshot,stored.snapshot);
+  return {data:{ownerId:owner,reservationId:id,accepted:true,acceptedAt:new Date().toISOString(),snapshot:stored.snapshot}};
+ }};
+ const send=async(handler,body,token='fixture',origin='https://tamao.com.br')=>{
+  const response=await handler(new Request('https://example.org/bundle',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)}));
+  return {status:response.status,data:await response.json()};
+ };
+ const handler=createStudioBundleCommerceHandler(options),body={action:'quote',productKeys:keys};
+ assert.equal((await send(createStudioBundleCommerceHandler({...options,enabled:false}),body)).status,503);assert.equal(auths,0);
+ assert.equal((await send(handler,body,'fixture','https://evil.example')).status,403);
+ assert.equal((await send(handler,body,'invalid')).status,401);
+ assert.equal((await send(handler,{...body,ownerId:uid(804)})).status,400);
+ assert.equal((await send(createStudioBundleCommerceHandler({...options,commercialReady:async()=>false}),body)).data.state,'disabled');
+ const q=(await send(handler,body)).data;assert.equal(q.state,'quoted');assert.equal(q.quote.total,580);assert.equal(q.terms.length,2);assert.equal(q.terms[0].text,terms);assert.equal(Object.hasOwn(q.quote,'provider'),false);assert.equal(Object.hasOwn(q.quote.lines[0],'contributionMicrocents'),false);assert.equal(writes,0);
+ const reservation=(await send(handler,{action:'reserve',requestId,productKeys:keys})).data;
+ assert.equal(reservation.state,'reserved');assert.equal(reservation.reservationId,id);assert.equal(reservation.quote.quoteSha256,q.quote.quoteSha256);assert.equal(writes,1);
+ const accept={action:'accept',reservationId:id,quoteSha256:q.quote.quoteSha256,accepted:true};
+ assert.equal((await send(handler,{...accept,quoteSha256:'0'.repeat(64)})).data.state,'review');assert.equal(writes,1);
+ assert.equal((await send(handler,accept)).data.state,'accepted');assert.equal(writes,2);
+ assert.equal((await send(handler,{action:'request',reservationId:id})).data.state,'disabled');assert.equal(posts,0);
+ assert.equal((await send(handler,{action:'download',reservationId:uid(805),productKey:keys[0]})).data.state,'unavailable');
+ assert.equal((await send(handler,{action:'deliver',reservationId:id,consent:false,inputs:[]})).status,400);
+ assert.equal(posts,0);
+
+ const noPrep=createStudioBundleCommerceHandler({...options,readReady:async()=>true,rpc:async(name,args)=>{assert.equal(name,'studio_bundle_prepared_status_candidate_v1');assert.equal(args.p_owner,owner);return {data:null};}});
+ assert.equal((await send(noPrep,{action:'request',reservationId:id})).data.state,'preparation_required');assert.equal(posts,0);
+ assert.equal((await send(noPrep,{action:'prepare',reservationId:id,inputs:[],consent:false})).status,400);
+ const historic={reservationId:id,createdAt:'2026-01-01T00:00:00.000000Z',grossCents:580,productKeys:keys,status:'awaiting_payment',products:[]};
+ const historyHandler=createStudioBundleCommerceHandler({...options,readReady:async()=>true,rpc:async(name,args)=>{
+  assert.equal(name,'studio_bundle_history_candidate_v1');assert.equal(args.p_owner,owner);
+  return {data:args.p_reservation===null||args.p_reservation===id?[historic]:[]};
+ }});
+ assert.deepEqual((await send(historyHandler,{action:'history',cursor:null})).data.orders,[historic]);
+ assert.equal((await send(historyHandler,{action:'resume',reservationId:id})).data.order.reservationId,id);
+ assert.equal((await send(historyHandler,{action:'resume',reservationId:uid(805)})).data.state,'unavailable');
+ assert.equal((await send(historyHandler,{action:'history',cursor:null,ownerId:uid(805)})).status,400);
+ console.log('STUDIO_BUNDLE_COMMERCE_BOUNDARY_OK: exact authenticated quote, scoped reservation, digest consent, closed issuance');
 }
