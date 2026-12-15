@@ -173,8 +173,13 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
     else if(keys.length){list.selectedIndex=-1;change();notice.textContent='O produto indicado não está disponível. Selecione outra opção.';}
     if(typeof mountBundle==='function'){
       const bundleHost=el('div');shell.insertBefore(bundleHost,historyBox);
-      bundle=mountBundle(bundleHost,{enabled:true,available:current,currentAccount:account,liveInvoke,index,confirmAction,copyText,save,
-       titleFor:key=>accepted.get(key)?.spec.title||STUDIO_SPECIALIZED_KITS.find(p=>p.id===accepted.get(key)?.spec.sector)?.title||key});
+      Promise.resolve().then(async()=>{
+        if(!current())return;
+        const r=await liveInvoke('studio-bundle-commerce',{action:'availability'},{sessionGuard:current});
+        if(!current()||r?.source!=='studio_bundle_commerce_v1'||r.state!=='availability'||r.readReady!==true||r.commercialReady!==true)return;
+        bundle=mountBundle(bundleHost,{enabled:true,available:current,currentAccount:account,liveInvoke,index,confirmAction,copyText,save,
+         titleFor:key=>accepted.get(key)?.spec.title||STUDIO_SPECIALIZED_KITS.find(p=>p.id===accepted.get(key)?.spec.sector)?.title||key});
+      }).catch(()=>{ /* individual checkout remains available */ });
     }
     orders=mountStudioSectorHistory(history,{enabled:true,showTerms:true,available:current,currentAccount:account,liveInvoke,save,loadQr,copyText,
       orderTools:(box,order,guard)=>mountOrderTools(box,{order,current:guard,submit:submitSupport})});

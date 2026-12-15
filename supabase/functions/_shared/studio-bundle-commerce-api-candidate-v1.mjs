@@ -55,6 +55,12 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
    const owner=u.id;
    await quota(owner);
    const b=await readJsonBody(req,{maxBytes:262144});
+   if(b?.action==='availability'){
+    if(!exact(b,['action']))return reply({error:'INVALID_REQUEST'},400);
+    const canRead=await readReady()===true;
+    const canBuy=canRead&&await commercialReady()===true;
+    return reply({source:'studio_bundle_commerce_v1',state:'availability',readReady:canRead,commercialReady:canBuy});
+   }
    if(b?.action==='quote'||b?.action==='reserve'){
     const isReserve=b.action==='reserve';
     if(!exact(b,isReserve?['action','requestId','productKeys']:['action','productKeys'])||isReserve&&!uuid(b.requestId)||!Array.isArray(b.productKeys))return reply({error:'INVALID_REQUEST'},400);
