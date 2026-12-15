@@ -17,7 +17,8 @@ export async function bindStudioBundlePaymentCandidate(owner,id,{enabled=false,r
     const raw=await readJson(response);
     if(/^\/v1\/payments\/[1-9][0-9]{4,29}$/.test(path))payment=structuredClone(raw);
     return {ok:true,raw};
-   },readJson:async r=>r.raw
+   },readJson:async r=>r.raw,
+   observeAdverse:async args=>{const out=await rpc('studio_bundle_hold_payment_candidate_v1',args);if(out?.error||out?.data!=='held')throw Error('BUNDLE_HOLD_UNAVAILABLE');}
   });
   if(result.kind!=='payment_observed')return state(result.kind==='payable'?'awaiting_payment':result.kind);
   if(!context||!payment||!Array.isArray(payment.refunds)||payment.refunds.length!==0||
