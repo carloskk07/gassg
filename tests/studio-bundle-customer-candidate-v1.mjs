@@ -13,6 +13,7 @@ const invoke=async(name,body,{sessionGuard})=>{assert.equal(name,'studio-bundle-
  case 'quote':return reply('quoted',{quote,terms});
  case 'reserve':return reply('reserved',{reservationId:id,quote,terms});
  case 'accept':assert.equal(body.quoteSha256,quote.quoteSha256);return reply('accepted',{reservationId:id,acceptedAt:'2026-01-01T00:00:00Z'});
+ case 'prepare':assert.equal(body.consent,true);return reply('prepared',{reservationId:id});
  case 'request':return reply('recover',{reservationId:id});
  case 'recover':return pending?await pending:reply('payment_confirmed',{reservationId:id});
  case 'deliver':return reply('delivered',{reservationId:id,products:keys.map(productKey=>({productKey,sha256:sha}))});
@@ -23,9 +24,9 @@ const c=createStudioBundleCustomer({enabled:true,index,currentAccount:()=>actor,
 assert.throws(()=>c.select([keys[0],keys[0]]),/INVALID_SELECTION/);
 c.select([...keys].reverse());await c.quote();assert.equal(c.getState().phase,'quoted');assert.throws(()=>c.reserve(),/CONFIRM_REQUIRED/);
 await c.reserve({confirmed:true});assert.throws(()=>c.select(keys),/RESERVATION_EXISTS/);assert.throws(()=>c.accept(),/CONFIRM_REQUIRED/);
-await c.accept({confirmed:true});assert.throws(()=>c.request(),/CONFIRM_REQUIRED/);await c.request({confirmed:true});assert.throws(()=>c.request({confirmed:true}),/INVALID_STATE/);
-await c.recover();assert.throws(()=>c.deliver([]),/CONSENT_REQUIRED/);await c.deliver(keys.map(productKey=>({productKey,input:{}})),{consent:true});assert.equal(c.getState().phase,'delivered');
-assert.equal((await c.download(keys[0]))[0].base64,'YWJj');assert.deepEqual(calls,['quote','reserve','accept','request','recover','deliver','download']);
+await c.accept({confirmed:true});assert.throws(()=>c.request({confirmed:true}),/INVALID_STATE/);assert.throws(()=>c.prepare([]),/CONSENT_REQUIRED/);await c.prepare(keys.map(productKey=>({productKey,input:{}})),{consent:true});assert.throws(()=>c.request(),/CONFIRM_REQUIRED/);await c.request({confirmed:true});assert.throws(()=>c.request({confirmed:true}),/INVALID_STATE/);
+await c.recover();await c.deliver();assert.equal(c.getState().phase,'delivered');
+assert.equal((await c.download(keys[0]))[0].base64,'YWJj');assert.deepEqual(calls,['quote','reserve','accept','prepare','request','recover','deliver','download']);
 let resolve;pending=new Promise(r=>{resolve=r;});const inFlight=c.recover();actor={...actor,sessionKey:'changed'};resolve(reply('payment_confirmed',{reservationId:id}));await assert.rejects(inFlight,/ACCOUNT_CHANGED/);assert.equal(c.getState().reservationId,null);assert.equal(c.getState().pix,null);
 c.dispose();assert.throws(()=>c.select(keys),/LOGIN_REQUIRED/);
 console.log('STUDIO_BUNDLE_CUSTOMER_OK: explicit confirmation, approved terms, one payment attempt, private recovery and session fencing');

@@ -7,12 +7,12 @@ import {acceptStudioBundleCandidate,studioBundleAcceptanceLoader} from './studio
 import {requestStudioBundlePixCandidate} from './studio-bundle-pix-issuance-candidate-v1.mjs';
 import {recoverStudioBundlePixCandidate} from './studio-bundle-pix-recovery-candidate-v1.mjs';
 import {bindStudioBundlePaymentCandidate} from './studio-bundle-payment-binding-candidate-v1.mjs';
-import {deliverStudioBundleCandidate,recoverStudioBundleProductCandidate} from '../../../scripts/studio-bundle-delivery-candidate-v1.mjs';
+import {prepareStudioBundleCandidate,deliverPreparedStudioBundleCandidate,recoverStudioBundleProductCandidate} from '../../../scripts/studio-bundle-delivery-candidate-v1.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const exact=(x,k)=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===k.length&&k.every(v=>Object.hasOwn(x,v));
 const origins=new Set(['https://tamao.com.br','https://www.tamao.com.br']);
-const known=new Set(['disabled','review','recover','expired','not_payable','payable','awaiting_payment','payment_confirmed','held','blocked','unavailable','conflict','consent_required','delivered','replayed','recovered']);
-const scopeNames=new Set(['studio_bundle_accept_candidate_v1','studio_bundle_acceptance_context_candidate_v1','studio_bundle_claim_pix_candidate_v1','studio_bundle_pix_context_candidate_v1','studio_bundle_bind_payment_candidate_v1','studio_bundle_hold_payment_candidate_v1','studio_bundle_delivery_candidate_commit_v1','studio_bundle_delivery_candidate_recover_v1']);
+const known=new Set(['disabled','review','recover','expired','not_payable','payable','awaiting_payment','payment_confirmed','held','blocked','unavailable','conflict','consent_required','preparation_required','prepared','delivered','replayed','recovered']);
+const scopeNames=new Set(['studio_bundle_accept_candidate_v1','studio_bundle_acceptance_context_candidate_v1','studio_bundle_claim_pix_candidate_v1','studio_bundle_pix_context_candidate_v1','studio_bundle_bind_payment_candidate_v1','studio_bundle_hold_payment_candidate_v1','studio_bundle_prepare_candidate_v1','studio_bundle_prepared_status_candidate_v1','studio_bundle_deliver_prepared_candidate_v1','studio_bundle_delivery_candidate_recover_v1']);
 const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),x=>x.toString(16).padStart(2,'0')).join('');
 const stable=x=>JSON.stringify(x,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 async function publicQuote(q){
@@ -114,11 +114,19 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
     const a=await acceptStudioBundleCandidate(owner,{reservationId,snapshot:stored.snapshot,accepted:true},{enabled:true,loadIdentity,rpc:call});
     return reply({source:'studio_bundle_commerce_v1',state:'accepted',reservationId,acceptedAt:a.acceptedAt});
    }
+   if(b.action==='prepare'){
+    if(!exact(b,['action','reservationId','inputs','consent'])||b.consent!==true||!Array.isArray(b.inputs))return reply({error:'INVALID_REQUEST'},400);
+    if(await commercialReady()!==true)return state('disabled');
+    const p=await prepareStudioBundleCandidate({enabled:true,ownerId:owner,reservationId,inputs:b.inputs,consent:true},deps);
+    return state(p.kind,{reservationId});
+   }
    if(b.action==='request'||b.action==='recover'){
     if(!exact(b,['action','reservationId']))return reply({error:'INVALID_REQUEST'},400);
     if(await readReady()!==true)return state('disabled');
     if(b.action==='request'){
      if(await commercialReady()!==true)return state('disabled');
+     const prepared=await call('studio_bundle_prepared_status_candidate_v1',{p_owner:owner,p_reservation:reservationId});
+     if(prepared?.error||typeof prepared?.data!=='string'||!/^[a-f0-9]{64}$/.test(prepared.data))return state('preparation_required');
      const issued=await requestStudioBundlePixCandidate(owner,reservationId,{...deps,enabled:true,readEnabled:true});
      if(issued.kind!=='recover')return state(issued.kind);
     }
@@ -134,12 +142,12 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
    }
    if(b.action==='deliver'||b.action==='download'){
     const deliver=b.action==='deliver';
-    if(!exact(b,deliver?['action','reservationId','inputs','consent']:['action','reservationId','productKey'])||deliver&&b.consent!==true||!deliver&&typeof b.productKey!=='string')return reply({error:'INVALID_REQUEST'},400);
+    if(!exact(b,deliver?['action','reservationId']:['action','reservationId','productKey'])||!deliver&&typeof b.productKey!=='string')return reply({error:'INVALID_REQUEST'},400);
     if(await readReady()!==true)return state('disabled');
-    const result=deliver?await deliverStudioBundleCandidate({enabled:true,ownerId:owner,reservationId,inputs:b.inputs,consent:true},deps):await recoverStudioBundleProductCandidate({enabled:true,ownerId:owner,reservationId,productKey:b.productKey},deps);
+    const result=deliver?await deliverPreparedStudioBundleCandidate({enabled:true,ownerId:owner,reservationId},deps):await recoverStudioBundleProductCandidate({enabled:true,ownerId:owner,reservationId,productKey:b.productKey},deps);
     // Do not serialize Blobs or private customer inputs. The client requests
     // each original product after durable commit; exact byte encoding is explicit.
-    if(deliver&&['delivered','replayed'].includes(result.kind))return state(result.kind,{reservationId,products:result.packages.map(p=>({productKey:p.productKey,sha256:p.sha256}))});
+    if(deliver&&['delivered','replayed'].includes(result.kind))return state(result.kind,{reservationId,products:result.products});
     if(!deliver&&result.kind==='recovered'){
      const p=result.package,files=[];
      for(const f of p.files){

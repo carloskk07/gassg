@@ -527,6 +527,9 @@ console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas 
  assert.equal((await send(handler,{action:'deliver',reservationId:id,consent:false,inputs:[]})).status,400);
  assert.equal(posts,0);
 
+ const noPrep=createStudioBundleCommerceHandler({...options,readReady:async()=>true,rpc:async(name,args)=>{assert.equal(name,'studio_bundle_prepared_status_candidate_v1');assert.equal(args.p_owner,owner);return {data:null};}});
+ assert.equal((await send(noPrep,{action:'request',reservationId:id})).data.state,'preparation_required');assert.equal(posts,0);
+ assert.equal((await send(noPrep,{action:'prepare',reservationId:id,inputs:[],consent:false})).status,400);
  const historic={reservationId:id,createdAt:'2026-01-01T00:00:00.000000Z',grossCents:580,productKeys:keys,status:'awaiting_payment',products:[]};
  const historyHandler=createStudioBundleCommerceHandler({...options,readReady:async()=>true,rpc:async(name,args)=>{
   assert.equal(name,'studio_bundle_history_candidate_v1');assert.equal(args.p_owner,owner);

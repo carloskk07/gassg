@@ -47,3 +47,32 @@ export async function recoverStudioBundleProductCandidate({enabled=false,ownerId
   return Object.freeze({...state('recovered'),package:await decodeStudioSectorRecovery(productKey,r.data.sha256,r.data.payload)});
  }catch{return state('review');}
 }
+
+export async function prepareStudioBundleCandidate({enabled=false,ownerId,reservationId,consent=false,inputs}={},deps={}){
+ if(enabled!==true)return state('disabled');
+ if(consent!==true)return state('consent_required');
+ if(!uuid(ownerId)||!uuid(reservationId)||typeof deps.rpc!=='function'||typeof deps.loadAcceptance!=='function'||typeof deps.loadIdentity!=='function')return state('review');
+ try{
+  const u=await deps.loadIdentity(ownerId);
+  if(u?.id!==ownerId||u.confirmed!==true||u.anonymous!==false)return state('blocked');
+  const a=await deps.loadAcceptance({ownerId,reservationId});
+  if(a?.ownerId!==ownerId||a.reservationId!==reservationId||a.accepted!==true)return state('blocked');
+  const p=await prepareStudioBundlePackages({enabled:true,reservationId,quote:a.snapshot,inputs});
+  const result=await deps.rpc('studio_bundle_prepare_candidate_v1',{p_reservation:reservationId,p_owner:ownerId,p_consent:true,p_index:p.index,p_sha:p.indexSha256,p_packages:p.packages});
+  if(result?.error)return state('review');
+  return state(['prepared','replayed'].includes(result.data)?'prepared':['disabled','blocked','conflict'].includes(result.data)?result.data:'review');
+ }catch{return state('review');}
+}
+export async function deliverPreparedStudioBundleCandidate({enabled=false,ownerId,reservationId}={},deps={}){
+ if(enabled!==true)return state('disabled');
+ if(!uuid(ownerId)||!uuid(reservationId)||typeof deps.rpc!=='function')return state('review');
+ try{
+  const evidence=await fresh(ownerId,reservationId,deps);
+  if(!evidence)return state('blocked');
+  const r=await deps.rpc('studio_bundle_deliver_prepared_candidate_v1',evidence),v=r?.data;
+  if(r?.error)return state('review');
+  if(!['delivered','replayed'].includes(v?.state))return state(['disabled','blocked','expired','unavailable','conflict'].includes(v?.state)?v.state:'review');
+  if(!Array.isArray(v.products)||v.products.length<2||v.products.length>20||v.products.some(p=>typeof p.productKey!=='string'||!/^[a-f0-9]{64}$/.test(p.sha256)))return state('review');
+  return Object.freeze({...state(v.state),products:Object.freeze(v.products.map(p=>Object.freeze({productKey:p.productKey,sha256:p.sha256})))});
+ }catch{return state('review');}
+}
