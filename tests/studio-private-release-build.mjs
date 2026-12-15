@@ -32,10 +32,13 @@ try{
     assert.doesNotMatch(home,/href="#studio"/);
     assert.ok(fs.existsSync(path.join(base,'ferramentas','index.html')),'Public catalog built even when private account is disabled');
     const catalog=fs.readFileSync(path.join(base,'ferramentas','index.html'),'utf8');
-    for(const id of ['ts-tool-search','premium','ts-personal']){
+    for(const id of ['ts-tool-search','premium','ts-personal','ts-gestao']){
      assert.ok(home.includes('href="/ferramentas/#'+id+'"'),'Home links to public catalog '+id);
      assert.ok(catalog.includes('id="'+id+'"'),'Public catalog anchor exists with private gate on/off: '+id);
     }
+    const business=catalog.match(/<nav class="ts-business-links"[^>]*>([\s\S]*?)<\/nav>/)?.[1]||'';
+    for(const href of ['/agenda/','/#merchants','/#advertise'])assert.ok(business.includes('href="'+href+'"'),'Studio business return path '+href);
+    assert.doesNotMatch(business,/\?pacote=|#studio|admin\.tamao/);
     assert.match(catalog,/<section class="ts-personal ts-section" id="ts-personal"[^>]* hidden>/);
     const personal=fs.readFileSync(path.join(base,'ferramentas','personal.js'),'utf8');
     new vm.Script(personal);
