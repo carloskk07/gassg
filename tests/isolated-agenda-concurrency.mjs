@@ -73,3 +73,40 @@ const atomicOwner=randomUUID(),atomicSlug='ci-atomic-'+randomUUID();
  assert.equal(sql(`select count(*) from public.agenda_hours where page_id='${id}' and owner_id='${atomicOwner}';`),'6');
  console.log('PASS: eight independent atomic onboarding sessions; one creation, seven safe replays, one service and six days.');
 }
+
+ // Global cap across unrelated establishments; alternate both public RPCs.
+ // Independent sessions use the guarded, disposable PostgreSQL CI stack.
+{
+ const buyer=randomUUID(),replayBuyer=randomUUID();
+ const places=Array.from({length:9},()=>({owner:randomUUID(),page:randomUUID(),service:randomUUID(),request:randomUUID()}));
+ const users=[buyer,replayBuyer,...places.map(x=>x.owner)];
+ const userRows=users.map(id=>"('"+id+"','00000000-0000-0000-0000-000000000000','authenticated','authenticated','"+id+"@example.org',now(),false,now(),now())").join(',');
+ const setup=places.map(x=>`set local "request.jwt.claim.sub"='${x.owner}';
+ insert into public.agenda_pages(id,owner_id,slug,title,about,city,published)
+ values('${x.page}','${x.owner}','ci-cap-${x.page}','Agenda limite CI','Fixture descartável','São Gabriel',true);
+ insert into public.agenda_services(id,page_id,owner_id,title,duration_min,price_cents)
+ values('${x.service}','${x.page}','${x.owner}','Corte CI',45,6000);
+ insert into public.agenda_hours(page_id,owner_id,weekday,opens_min,closes_min)
+ values('${x.page}','${x.owner}',extract(dow from ((now() at time zone 'America/Sao_Paulo')::date+2))::int,540,1080);`).join('\n');
+ sql(`begin; insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at) values ${userRows}; ${setup} commit;`);
+ const time=sql(`select starts_at from public.agenda_available_slots('${places[0].service}',(now() at time zone 'America/Sao_Paulo')::date+2) where label='10:00' limit 1;`);
+ assert.ok(time,'cap fixture has valid slot');
+ const req=(x,index,id,request,when)=>`begin;set local statement_timeout='15s';set local role authenticated;set local "request.jwt.claim.sub"='${id}';
+ select public.${index%2?'agenda_book_staff_slot':'agenda_book_slot'}('${x.service}','${when}'::timestamptz,'Cliente CI','+5555999999999','${request}'${index%2?',null':''})::text;commit;`;
+ const results=await Promise.allSettled(places.map((x,i)=>asyncSql(req(x,i,buyer,x.request,time))));
+ const accepted=results.filter(x=>x.status==='fulfilled');
+ assert.equal(accepted.length,8,'global cap is exactly 8 across different page locks');
+ assert.ok(accepted.every(x=>JSON.parse(x.value.stdout.trim()).status==='confirmed'));
+ const denied=results.filter(x=>x.status==='rejected');
+ assert.equal(denied.length,1);assert.match(String(denied[0].reason.stderr||denied[0].reason.message),/AGENDA_BOOKING_LIMIT/);
+ assert.equal(sql(`select count(*) from public.agenda_appointments where customer_id='${buyer}' and status='confirmed';`),'8');
+ // Same idempotency key simultaneously on different pages: recover the original.
+ const secondTime=sql(`select starts_at from public.agenda_available_slots('${places[0].service}',(now() at time zone 'America/Sao_Paulo')::date+2) where label='15:00' limit 1;`);
+ assert.ok(secondTime);
+ const shared=randomUUID();
+ const duplicates=await Promise.all(places.slice(0,2).map((x,i)=>asyncSql(req(x,i,replayBuyer,shared,secondTime))));
+ const returned=duplicates.map(x=>JSON.parse(x.stdout.trim()));
+ assert.ok(returned[0].id&&returned[0].id===returned[1].id);
+ assert.equal(sql(`select count(*) from public.agenda_appointments where customer_id='${replayBuyer}';`),'1');
+ console.log('AGENDA_GLOBAL_CAP_OK: nine sessions across nine establishments, eight bookings, one cap rejection, cross-page replay recovered, no live payments.');
+}

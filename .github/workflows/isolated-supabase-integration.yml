@@ -413,6 +413,9 @@ jobs:
         run: node tests/isolated-coupon-refund-review-claim-v1-865.mjs
       - name: V1.866 immutable financial triage and refunded coupon history on disposable PostgreSQL
         run: node tests/isolated-coupon-refund-triage-v1-866.mjs
+      - name: Install cross-establishment booking guard on disposable database only
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f scripts/agenda-global-booking-guard-v1.sql
       - name: Agenda concurrent contention and request replay (disposable only)
         env:
           TAMAO_DISPOSABLE_CONCURRENCY: '1'
