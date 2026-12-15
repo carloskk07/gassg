@@ -2034,6 +2034,24 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
       handler.includes("const orderId=b.orderId,ownerId=u.id")&&handler.includes("order.ownerId!==ownerId")&&
       handler.includes("studio_sector_package_recoverable_commit_candidate_v1")&&handler.includes("studio_sector_package_recover_candidate_v1"),
       'Studio sector commerce exige leitura limitada, quota prévia, titular autenticado e recuperação privada');
+  }else if(entry.name==='studio-bundle-commerce'){
+    const handler=read('supabase/functions/_shared/studio-bundle-commerce-api-candidate-v1.mjs');
+    assert.ok(source.includes('Deno.serve(createStudioBundleCommerceHandler({')&&source.includes('auth.auth.getUser(token)')&&
+      source.includes('enforceApiQuota(admin,{userId:owner,actionName:"studio-bundle-commerce-v1",limit:30,windowSeconds:60})')&&
+      source.includes('const releaseApproved=reviewedTerms.length===218&&releaseHash===studioReleaseDigest;')&&
+      source.includes('.eq("id",reservationId).eq("owner_id",ownerId)')&&
+      source.includes('const commercialReady=async()=>false')&&source.includes('STUDIO_BUNDLE_READ_ENABLED')&&
+      source.includes('verifyPlatformMercadoPagoReceiver(getEnv)')&&source.includes('opts.method!=="GET"')&&
+      source.includes('redirect:"error"')&&!source.includes('fetchImpl:'),
+      'Studio grouped: real Auth, owner-bound context, quota, pinned release, closed sales and read-only canonical receiver');
+    assert.ok(handler.includes('await readJsonBody(req,{maxBytes:262144})')&&
+      handler.indexOf('await quota(owner)')<handler.indexOf('await readJsonBody(req,{maxBytes:262144})')&&
+      handler.includes('u.is_anonymous!==false')&&handler.includes('email_confirmed_at')&&
+      handler.includes("'Cache-Control':'private, no-store'")&&handler.includes("'X-Robots-Tag':'noindex, nofollow'")&&
+      handler.includes("req.method!=='POST'")&&handler.includes("error:'ORIGIN_NOT_ALLOWED'")&&
+      handler.includes('args.p_owner!==owner')&&handler.includes('args.p_reservation!==reservationId')&&
+      !/\breq\.(?:json|text|arrayBuffer)\s*\(/.test(handler),
+      'Studio grouped: bounded body after Auth and quota, scoped RPCs, no public cache');
   }else if(entry.name==='studio-private'){
     // The Edge adapter delegates bounded parsing to a versioned shared handler.
     // Validate the actual imported module and its canonical source, not a comment
