@@ -16,7 +16,7 @@ const scopeNames=new Set(['studio_bundle_accept_candidate_v1','studio_bundle_acc
 const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),x=>x.toString(16).padStart(2,'0')).join('');
 const stable=x=>JSON.stringify(x,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 async function publicQuote(q){
- return {currency:q.currency,subtotal:q.subtotal,discount:q.discount,total:q.total,discountBps:q.discountBps,quoteSha256:await digest(stable(q)),
+ return {currency:q.currency,subtotal:q.subtotal,discount:q.discount,total:q.total,discountBps:q.discountBps,bundleTerms:q.bundleTerms,quoteSha256:await digest(stable(q)),
   lines:q.lines.map(l=>({productKey:l.key,offerId:l.offerId,listCents:l.listCents,discountCents:l.discountCents,grossCents:l.grossCents,durationDays:l.durationDays,termsVersion:l.termsVersion,approvalSha256:l.approvalSha256}))};
 }
 // Only display approved immutable terms that correspond to the exact quoted offer.
@@ -34,9 +34,9 @@ async function presentation(quote,catalog){
 }
 /** Candidate server adapter. Dependencies are injected; never accept credentials,
  * ownership, catalog prices or commercial flags from the request body.
- * @param {{enabled?:boolean, authenticate?:(token:string)=>Promise<any>, quota?:(owner:string)=>Promise<any>, commercialReady?:()=>Promise<boolean>, readReady?:()=>Promise<boolean>, rpc?:(name:string,args:Record<string,any>)=>Promise<any>, catalog?:any, ready?:(key:string)=>Promise<boolean>, policy?:any, loadReservation?:(args:{ownerId:string,reservationId:string})=>Promise<any>, provider?:any}} [options]
+ * @param {{enabled?:boolean, authenticate?:(token:string)=>Promise<any>, quota?:(owner:string)=>Promise<any>, commercialReady?:()=>Promise<boolean>, readReady?:()=>Promise<boolean>, rpc?:(name:string,args:Record<string,any>)=>Promise<any>, catalog?:any, ready?:(key:string)=>Promise<boolean>, policy?:any, loadPolicy?:()=>Promise<any>, loadReservation?:(args:{ownerId:string,reservationId:string})=>Promise<any>, provider?:any}} [options]
  */
-export function createStudioBundleCommerceHandler({enabled=false,authenticate,quota,commercialReady,readReady,rpc,catalog,ready,policy,loadReservation,provider}={}){
+export function createStudioBundleCommerceHandler({enabled=false,authenticate,quota,commercialReady,readReady,rpc,catalog,ready,policy,loadPolicy,loadReservation,provider}={}){
  return async req=>{
   const origin=req.headers.get('Origin'),allowed=!origin||origins.has(origin);
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','Vary':'Origin','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type'};
@@ -59,12 +59,14 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
     const isReserve=b.action==='reserve';
     if(!exact(b,isReserve?['action','requestId','productKeys']:['action','productKeys'])||isReserve&&!uuid(b.requestId)||!Array.isArray(b.productKeys))return reply({error:'INVALID_REQUEST'},400);
     if(await commercialReady()!==true)return state('disabled');
-    const quote=await inspectStudioBundle({productKeys:b.productKeys},{catalog,ready,policy});
+    const resolvedPolicy=typeof loadPolicy==='function'?await loadPolicy():policy;
+    if(!resolvedPolicy)return state('disabled');
+    const quote=await inspectStudioBundle({productKeys:b.productKeys},{catalog,ready,policy:resolvedPolicy});
     if(!quote.passes)return state('unavailable');
     const terms=await presentation(quote,catalog);
     if(!terms)return state('review');
     if(!isReserve)return reply({source:'studio_bundle_commerce_v1',state:'quoted',quote:await publicQuote(quote),terms});
-    const result=await reserveStudioBundle(owner,{requestId:b.requestId,productKeys:b.productKeys},{enabled:true,catalog,ready,policy,rpc:async(name,args)=>{
+    const result=await reserveStudioBundle(owner,{requestId:b.requestId,productKeys:b.productKeys},{enabled:true,catalog,ready,policy:resolvedPolicy,rpc:async(name,args)=>{
      if(name!=='studio_bundle_reserve_candidate_v1'||args.p_owner!==owner||args.p_request!==b.requestId)throw Error('BUNDLE_SCOPE');
      // Preserve exactly what was presented; configuration changes require a new quote.
      if(JSON.stringify(args.p_snapshot)!==JSON.stringify(quote))throw Error('BUNDLE_QUOTE_CHANGED');
@@ -129,7 +131,9 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
      if(await commercialReady()!==true)return state('disabled');
      const prepared=await call('studio_bundle_prepared_status_candidate_v1',{p_owner:owner,p_reservation:reservationId});
      if(prepared?.error||typeof prepared?.data!=='string'||!/^[a-f0-9]{64}$/.test(prepared.data))return state('preparation_required');
-     const issued=await requestStudioBundlePixCandidate(owner,reservationId,{...deps,enabled:true,readEnabled:true});
+     const resolvedPolicy=typeof loadPolicy==='function'?await loadPolicy():policy;
+     if(!resolvedPolicy)return state('disabled');
+     const issued=await requestStudioBundlePixCandidate(owner,reservationId,{...deps,policy:resolvedPolicy,enabled:true,readEnabled:true});
      if(issued.kind!=='recover')return state(issued.kind);
     }
     const payment=await recoverStudioBundlePixCandidate(owner,reservationId,{...deps,enabled:true});
