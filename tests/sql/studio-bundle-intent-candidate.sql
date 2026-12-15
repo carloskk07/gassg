@@ -16,6 +16,8 @@ begin
  or has_table_privilege('service_role','public.studio_bundle_pix_claim_candidate_v1','DELETE')
  or has_function_privilege('anon','public.studio_bundle_claim_pix_candidate_v1(uuid,uuid,text,jsonb)','EXECUTE')
  or has_function_privilege('authenticated','public.studio_bundle_claim_pix_candidate_v1(uuid,uuid,text,jsonb)','EXECUTE')
+ or has_function_privilege('anon','public.studio_bundle_pix_context_candidate_v1(uuid,uuid)','EXECUTE')
+ or has_function_privilege('authenticated','public.studio_bundle_pix_context_candidate_v1(uuid,uuid)','EXECUTE')
  then raise exception 'BUNDLE_PRIVILEGE_LEAK'; end if;
 end $$;
 set local role service_role;
@@ -67,6 +69,9 @@ begin
  if result->>'kind'<>'claimed' or (result->>'grossCents')::int<>580 or result->>'reference'<>'tamao-studio-bundle-'||replace(a::text,'-','') then raise exception 'BUNDLE_CLAIM_FAILED'; end if;
  if public.studio_bundle_claim_pix_candidate_v1(a,owner_a,'654321',q)->>'kind'<>'recover' then raise exception 'BUNDLE_CLAIM_DUPLICATE'; end if;
  if (select count(*) from public.studio_bundle_pix_claim_candidate_v1 where reservation_id=a and seller_id='123456' and gross_cents=580)<>1 then raise exception 'BUNDLE_CLAIM_MUTATED'; end if;
+ result:=public.studio_bundle_pix_context_candidate_v1(a,owner_a);
+ if result is null or result->>'ownerId'<>owner_a::text or result->>'sellerId'<>'123456' or (result->>'grossCents')::int<>580 or result->'providerPaymentId' is distinct from 'null'::jsonb then raise exception 'BUNDLE_CONTEXT_INVALID'; end if;
+ if public.studio_bundle_pix_context_candidate_v1(a,owner_b) is not null or public.studio_bundle_pix_context_candidate_v1(b,owner_b) is not null then raise exception 'BUNDLE_CONTEXT_LEAK'; end if;
  if (select count(*) from public.studio_bundle_intents_candidate_v1 where owner_id in(owner_a,owner_b) and studio_bundle_intents_candidate_v1.request_id=req_id)<>2 then raise exception 'BUNDLE_DUPLICATE'; end if;
 end $$;
 rollback;
