@@ -33,7 +33,9 @@ async function presentation(quote,catalog){
  return terms;
 }
 /** Candidate server adapter. Dependencies are injected; never accept credentials,
- * ownership, catalog prices or commercial flags from the request body. */
+ * ownership, catalog prices or commercial flags from the request body.
+ * @param {{enabled?:boolean, authenticate?:(token:string)=>Promise<any>, quota?:(owner:string)=>Promise<any>, commercialReady?:()=>Promise<boolean>, readReady?:()=>Promise<boolean>, rpc?:(name:string,args:Record<string,any>)=>Promise<any>, catalog?:any, ready?:(key:string)=>Promise<boolean>, policy?:any, loadReservation?:(args:{ownerId:string,reservationId:string})=>Promise<any>, provider?:any}} [options]
+ */
 export function createStudioBundleCommerceHandler({enabled=false,authenticate,quota,commercialReady,readReady,rpc,catalog,ready,policy,loadReservation,provider}={}){
  return async req=>{
   const origin=req.headers.get('Origin'),allowed=!origin||origins.has(origin);

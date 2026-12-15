@@ -1,0 +1,53 @@
+// Group checkout uses the SAME platform account and authenticated customer runtime.
+import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
+import {createClient} from "npm:@supabase/supabase-js@2.117.2";
+import {reviewedTerms,studioReleaseDigest} from "../_shared/studio-reviewed-terms-v1.mjs";
+import {enforceApiQuota} from "../_shared/domain.js";
+import {createStudioBundleCommerceHandler} from "../_shared/studio-bundle-commerce-api-candidate-v1.mjs";
+import {createStudioSectorCommercialAdapter} from "../_shared/studio-sector-commercial-adapter-candidate-v1.mjs";
+import {createStudioSectorApprovedCatalog} from "../_shared/studio-sector-approved-catalog-candidate-v1.mjs";
+import {verifyPlatformMercadoPagoReceiver,readMercadoPagoJson} from "../_shared/mercadopago.js";
+const url=Deno.env.get("SUPABASE_URL")||"";
+const keys=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}"),secrets=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}");
+const pub=keys.default||Deno.env.get("SUPABASE_ANON_KEY")||"",secret=secrets.default||Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+if(!url||!pub||!secret)throw Error("Studio configuration unavailable");
+const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
+const auth=createClient(url,pub,options),admin=createClient(url,secret,options);
+const releaseBytes=new TextEncoder().encode(JSON.stringify(reviewedTerms.map(({offer:o,sha256})=>[o.productKey,o.id,o.grossCents,sha256])));
+const releaseHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",releaseBytes)),b=>b.toString(16).padStart(2,"0")).join("");
+const releaseApproved=reviewedTerms.length===218&&releaseHash===studioReleaseDigest;
+const rpc=async(name:string,args:Record<string,unknown>)=>await admin.rpc(name,args);
+const adapter=createStudioSectorCommercialAdapter({readEnabled:releaseApproved,intentEnabled:false,rpc});
+const catalog=createStudioSectorApprovedCatalog({adapter,loadApproval:async(id:string)=>{
+ const {data,error}=await admin.from("studio_sector_offer_approval_candidate_v1").select("offer_id,product_key,policy_version,terms_version,price_cents,duration_days,approval_sha256,approved_at,revoked_at,terms_body").eq("offer_id",id).maybeSingle();
+ if(error)throw Error("STUDIO_APPROVAL_UNAVAILABLE");return data;
+}});
+const getEnv=(name:string)=>Deno.env.get(name);
+const verifyAccount=()=>verifyPlatformMercadoPagoReceiver(getEnv);
+const readReady=async()=>{
+ if(!releaseApproved||getEnv("STUDIO_BUNDLE_READ_ENABLED")!=="true")return false;
+ return true;
+};
+// Sales gate stays closed in this deployment until the existing Rede ledger
+// integration and backup recovery are verified. Never enable from a client flag.
+const commercialReady=async()=>false;
+const ready=async(_key:string)=>false;
+// No placeholder tax/fee policy, no guessed reserve rates, no POST transport.
+// A separate reviewed activation must supply the approved grouped price policy.
+const fetchPayment=async(path:string,opts:{method:string;accessToken:string})=>{
+ if(opts.method!=="GET"||!/^APP_USR-\S{20,}$/.test(opts.accessToken))throw Error("STUDIO_BUNDLE_PROVIDER_READ_ONLY");
+ if(!/^\/v1\/payments\/[0-9]{5,30}$/.test(path)&&!/^\/v1\/payments\/search\?external_reference=tamao-studio-bundle-[a-f0-9]{32}&limit=2&offset=0$/.test(path))throw Error("STUDIO_BUNDLE_PROVIDER_PATH");
+ return fetch("https://api.mercadopago.com"+path,{method:"GET",redirect:"error",headers:{Authorization:"Bearer "+opts.accessToken,Accept:"application/json"},signal:AbortSignal.timeout(8000)});
+};
+Deno.serve(createStudioBundleCommerceHandler({
+ enabled:releaseApproved,
+ authenticate:async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;},
+ quota:async(owner:string)=>{await enforceApiQuota(admin,{userId:owner,actionName:"studio-bundle-commerce-v1",limit:30,windowSeconds:60});},
+ rpc,catalog,ready,commercialReady,readReady,
+ loadReservation:async({ownerId,reservationId}:{ownerId:string;reservationId:string})=>{
+  const {data,error}=await admin.from("studio_bundle_intents_candidate_v1").select("id,owner_id,snapshot,created_at").eq("id",reservationId).eq("owner_id",ownerId).maybeSingle();
+  if(error)throw Error("STUDIO_BUNDLE_RESERVATION_UNAVAILABLE");
+  return data?{id:data.id,ownerId:data.owner_id,snapshot:data.snapshot,createdAt:data.created_at}:null;
+ },
+ provider:{getEnv,verifyAccount,fetchPayment,readJson:readMercadoPagoJson}
+}));

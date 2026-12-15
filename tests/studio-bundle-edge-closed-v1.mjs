@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const entry=fs.readFileSync(new URL('../supabase/functions/studio-bundle-commerce/index.ts',import.meta.url),'utf8');
+assert.match(entry,/auth\.auth\.getUser\(token\)/);
+assert.match(entry,/enforceApiQuota/);
+assert.match(entry,/\.eq\("id",reservationId\)\.eq\("owner_id",ownerId\)/);
+assert.match(entry,/const commercialReady=async\(\)=>false/);
+assert.match(entry,/STUDIO_BUNDLE_READ_ENABLED/);
+assert.match(entry,/verifyPlatformMercadoPagoReceiver\(getEnv\)/);
+assert.doesNotMatch(entry,/fetchImpl:|method:"POST"|requestStudioBundlePixCandidate\(/);
+console.log('STUDIO_BUNDLE_EDGE_CLOSED_OK: canonical authenticated runtime; no issuance transport');
