@@ -21,6 +21,7 @@ begin;
 \ir ../../scripts/studio-bundle-rede-bridge-candidate.sql
 \ir ../../scripts/studio-bundle-cron-bridge-v1.sql
 \ir ../../scripts/studio-bundle-fast-delivery-v2.sql
+\ir ../../scripts/studio-bundle-payment-webhook-v3.sql
 \endif
 do $$
 begin
@@ -334,6 +335,17 @@ begin
   result:=public.studio_bundle_delivery_claim_v2();
   if result->>'state' is distinct from 'claimed' or result->>'reservationId' is distinct from b::text then raise exception 'BUNDLE_FAST_WRONG_RESERVATION %',result;end if;
   if public.studio_bundle_delivery_claim_v2()->>'state' is distinct from 'idle' then raise exception 'BUNDLE_FAST_DUPLICATE';end if;
+  execute 'reset role';
+  if has_function_privilege('anon','public.studio_bundle_webhook_wake_v3(text,text,integer)','EXECUTE')
+  or has_function_privilege('authenticated','public.studio_bundle_webhook_claim_v3(uuid)','EXECUTE') then raise exception 'BUNDLE_WEBHOOK_ACL';end if;
+  update public.studio_bundle_pix_claim_candidate_v1 set reconcile_checked_at=clock_timestamp()-interval '2 minutes' where reservation_id=b;
+  execute 'set local role service_role';
+  if public.studio_bundle_webhook_wake_v3(ref_b,'999999',580) then raise exception 'BUNDLE_WEBHOOK_FOREIGN';end if;
+  if public.studio_bundle_webhook_claim_v3(a)->>'state' is distinct from 'idle' then raise exception 'BUNDLE_WEBHOOK_DELIVERED';end if;
+  result:=public.studio_bundle_webhook_claim_v3(b);
+  if result->>'reservationId' is distinct from b::text then raise exception 'BUNDLE_WEBHOOK_TARGET';end if;
+  if public.studio_bundle_webhook_claim_v3(b)->>'state' is distinct from 'idle' then raise exception 'BUNDLE_WEBHOOK_DUPLICATE';end if;
+
 
  end if;
  if public.studio_bundle_hold_payment_candidate_v1(a,owner_b,'123456789',ref_a,'123456',580,'refund',clock_timestamp())<>'review'

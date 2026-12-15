@@ -22,3 +22,7 @@ const flags={bound:false,delivered:false,netRecorded:false,realized:false,alloca
 const ownerId='00000000-0000-4000-8000-000000000101',reservationId='00000000-0000-4000-8000-000000000201';
 const ownerFailure=await runStudioBundleCron({getEnv,client:{rpc:async()=>({data:{state:'claimed',ownerId,reservationId,...flags}}),auth:{admin:{getUserById:async()=>{throw Error('temporary auth error');}}}}});
 assert.equal(ownerFailure.state,'review');assert.equal(ownerFailure.checked,1);
+
+const target='00000000-0000-4000-8000-000000000999';
+assert.equal((await runStudioBundleCron({getEnv,deliveryOnly:true,targetReservation:target,client:{rpc:async(name,args)=>{assert.equal(name,'studio_bundle_webhook_claim_v3');assert.deepEqual(args,{p_reservation:target});return {data:{state:'idle'}};}}})).state,'idle');
+assert.equal((await runStudioBundleCron({getEnv,deliveryOnly:false,targetReservation:target,client:{rpc:async()=>{throw Error('must not call');}}})).state,'review');

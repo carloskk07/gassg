@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {wakeStudioBundlePayment} from '../supabase/functions/_shared/studio-bundle-payment-webhook-v3.mjs';
+const ref='tamao-studio-bundle-'+'a'.repeat(32),pid='123456789';
+const payment={id:pid,external_reference:ref,collector_id:'123456',currency_id:'BRL',payment_method_id:'pix',live_mode:true,transaction_amount:5.8,status:'approved',status_detail:'accredited'};
+let calls=0;
+const options={paymentId:pid,getEnv:()=>undefined,verifyAccount:async()=>({kind:'verified',account:{verifiedPlatform:true,sellerId:'123456',token:'fixture'}}),providerGet:async(path,opts)=>{assert.equal(path,'/v1/payments/'+pid);assert.equal(opts.method,'GET');return {ok:true};},readJson:async()=>payment,rpc:async(name,args)=>{calls++;assert.equal(name,'studio_bundle_webhook_wake_v3');assert.deepEqual(args,{p_reference:ref,p_seller:'123456',p_gross:580});return {data:true};}};
+for(const patch of [{external_reference:'other'},{collector_id:'999999'},{currency_id:'USD'},{status:'pending'},{live_mode:false},{id:'123456788'},{payment_method_id:'credit_card'}])assert.equal(await wakeStudioBundlePayment({...options,readJson:async()=>({...payment,...patch})}),'ignored');
+assert.equal(calls,0);
+assert.equal(await wakeStudioBundlePayment(options),'queued');assert.equal(calls,1);
+assert.equal(await wakeStudioBundlePayment({...options,rpc:async()=>({data:false})}),'ignored');
+assert.equal(await wakeStudioBundlePayment({...options,providerGet:async()=>({ok:false,status:429})}),'retry');
+assert.equal(await wakeStudioBundlePayment({...options,paymentId:'bad'}),'ignored');
+console.log('STUDIO_BUNDLE_PAYMENT_WEBHOOK_OK');
