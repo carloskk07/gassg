@@ -393,3 +393,24 @@ console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas 
  }
  await assert.rejects(()=>inspectStudioBundle(req,{...deps,catalog:{loadApprovedPresentation:async()=>null}}),/BUNDLE_OFFER_UNAVAILABLE/);
 }
+
+{
+ const {reserveStudioBundle}=await import('../supabase/functions/_shared/studio-bundle-intent-candidate-v1.mjs');
+ const products=catalog.filter(p=>p.kind==='planner').slice(0,2);
+ const key=id=>'00000000-0000-4000-8000-'+String(id).padStart(12,'0');
+ const owner=key(101),request={requestId:key(102),productKeys:products.map(p=>p.key)};
+ const table=new Map(products.map((p,i)=>[p.key,{offer:{id:key(i+1),productKey:p.key,policyVersion:'fixture-policy',termsVersion:'fixture-terms',grossCents:p.cents,currency:'BRL',durationDays:30},terms:{version:'fixture-terms',sha256:'a'.repeat(64)}}]));
+ let calls=0;
+ const deps={enabled:true,catalog:{loadApprovedPresentation:async k=>table.get(k)},ready:async()=>true,policy:{version:'fixture',costs,overrides:{},tiers:[]},rpc:async(name,args)=>{
+  calls++;assert.equal(name,'studio_bundle_reserve_candidate_v1');assert.equal(args.p_owner,owner);assert.equal(args.p_request,request.requestId);
+  assert.equal(args.p_snapshot.total,580);assert.equal(args.p_snapshot.chargeAllowed,false);return {data:key(103)};
+ }};
+ await assert.rejects(()=>reserveStudioBundle(owner,request,{...deps,enabled:false}),/DISABLED/);
+ await assert.rejects(()=>reserveStudioBundle(owner,{...request,total:1},deps),/INVALID_REQUEST/);
+ await assert.rejects(()=>reserveStudioBundle(owner,request,{...deps,policy:{...deps.policy,costs:{...costs,fixed:1000}}}),/MARGIN_REJECTED/);
+ assert.equal(calls,0);
+ const result=await reserveStudioBundle(owner,request,deps);
+ assert.equal(result.reservationId,key(103));assert.equal(result.activationAuthorized,false);assert.equal(calls,1);
+ await assert.rejects(()=>reserveStudioBundle(owner,request,{...deps,rpc:async()=>({error:{message:'BUNDLE_REPLAY_CONFLICT'}})}),/REPLAY_CONFLICT/);
+ await assert.rejects(()=>reserveStudioBundle(owner,request,{...deps,rpc:async()=>({data:null})}),/UNAVAILABLE/);
+}
