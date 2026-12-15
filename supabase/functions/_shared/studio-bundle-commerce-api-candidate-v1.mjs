@@ -14,6 +14,11 @@ const origins=new Set(['https://tamao.com.br','https://www.tamao.com.br']);
 const known=new Set(['disabled','review','recover','expired','not_payable','payable','awaiting_payment','payment_confirmed','held','blocked','unavailable','conflict','consent_required','delivered','replayed','recovered']);
 const scopeNames=new Set(['studio_bundle_accept_candidate_v1','studio_bundle_acceptance_context_candidate_v1','studio_bundle_claim_pix_candidate_v1','studio_bundle_pix_context_candidate_v1','studio_bundle_bind_payment_candidate_v1','studio_bundle_hold_payment_candidate_v1','studio_bundle_delivery_candidate_commit_v1','studio_bundle_delivery_candidate_recover_v1']);
 const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),x=>x.toString(16).padStart(2,'0')).join('');
+const stable=x=>JSON.stringify(x,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+async function publicQuote(q){
+ return {currency:q.currency,subtotal:q.subtotal,discount:q.discount,total:q.total,discountBps:q.discountBps,quoteSha256:await digest(stable(q)),
+  lines:q.lines.map(l=>({productKey:l.key,offerId:l.offerId,listCents:l.listCents,discountCents:l.discountCents,grossCents:l.grossCents,durationDays:l.durationDays,termsVersion:l.termsVersion,approvalSha256:l.approvalSha256}))};
+}
 // Only display approved immutable terms that correspond to the exact quoted offer.
 async function presentation(quote,catalog){
  const terms=[];
@@ -56,14 +61,14 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
     if(!quote.passes)return state('unavailable');
     const terms=await presentation(quote,catalog);
     if(!terms)return state('review');
-    if(!isReserve)return reply({source:'studio_bundle_commerce_v1',state:'quoted',quote,terms});
+    if(!isReserve)return reply({source:'studio_bundle_commerce_v1',state:'quoted',quote:await publicQuote(quote),terms});
     const result=await reserveStudioBundle(owner,{requestId:b.requestId,productKeys:b.productKeys},{enabled:true,catalog,ready,policy,rpc:async(name,args)=>{
      if(name!=='studio_bundle_reserve_candidate_v1'||args.p_owner!==owner||args.p_request!==b.requestId)throw Error('BUNDLE_SCOPE');
      // Preserve exactly what was presented; configuration changes require a new quote.
      if(JSON.stringify(args.p_snapshot)!==JSON.stringify(quote))throw Error('BUNDLE_QUOTE_CHANGED');
      return rpc(name,args);
     }});
-    return reply({source:'studio_bundle_commerce_v1',state:'reserved',reservationId:result.reservationId,quote:result.quote,terms});
+    return reply({source:'studio_bundle_commerce_v1',state:'reserved',reservationId:result.reservationId,quote:await publicQuote(result.quote),terms});
    }
    if(!uuid(b?.reservationId))return reply({error:'INVALID_REQUEST'},400);
    const reservationId=b.reservationId;
@@ -87,9 +92,10 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
    };
    const deps={...provider,rpc:call,loadIdentity,loadReservation:load,loadAcceptance,loadContext,catalog,ready,policy};
    if(b.action==='accept'){
-    if(!exact(b,['action','reservationId','snapshot','accepted'])||b.accepted!==true)return reply({error:'INVALID_REQUEST'},400);
+    if(!exact(b,['action','reservationId','quoteSha256','accepted'])||b.accepted!==true||typeof b.quoteSha256!=='string'||!/^[a-f0-9]{64}$/.test(b.quoteSha256))return reply({error:'INVALID_REQUEST'},400);
     if(await commercialReady()!==true)return state('disabled');
-    const a=await acceptStudioBundleCandidate(owner,{reservationId,snapshot:b.snapshot,accepted:true},{enabled:true,loadIdentity,rpc:call});
+    if(await digest(stable(stored.snapshot))!==b.quoteSha256)return state('review');
+    const a=await acceptStudioBundleCandidate(owner,{reservationId,snapshot:stored.snapshot,accepted:true},{enabled:true,loadIdentity,rpc:call});
     return reply({source:'studio_bundle_commerce_v1',state:'accepted',reservationId,acceptedAt:a.acceptedAt});
    }
    if(b.action==='request'||b.action==='recover'){
