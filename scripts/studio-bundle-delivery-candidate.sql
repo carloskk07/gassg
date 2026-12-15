@@ -31,7 +31,7 @@ begin
  join public.studio_bundle_acceptance_candidate_v1 a on a.reservation_id=i.id and a.snapshot=i.snapshot
  join public.studio_bundle_payment_binding_candidate_v1 b on b.reservation_id=i.id
  where i.id=p_reservation and i.owner_id=p_owner and b.provider_payment_id=p_payment;
- if not found or p_observed<r.paid_at then return 'blocked';end if;
+ if not found or p_observed<r.paid_at or exists(select 1 from public.studio_bundle_payment_hold_candidate_v1 where reservation_id=p_reservation) then return 'blocked';end if;
  if clock_timestamp()>=r.paid_at+interval '30 days' then return 'expired';end if;
  if encode(sha256(convert_to(p_index,'UTF8')),'hex')<>p_sha then return 'conflict';end if;
  begin ix:=p_index::jsonb;exception when others then return 'review';end;
@@ -51,7 +51,7 @@ begin
   if encode(sha256(convert_to(item->'payload'->>'manifest','UTF8')),'hex')<>item->>'sha256' then return 'conflict';end if;
   begin m:=(item->'payload'->>'manifest')::jsonb;exception when others then return 'review';end;
   if m->>'schema' is distinct from 'studio_sector_server_package_v1' or m->>'version' is distinct from 'v1' or m->>'productKey' is distinct from item->>'productKey' or jsonb_typeof(m->'files') is distinct from 'array'
-  or jsonb_array_length(m->'files')<>case when item->>'productKey' like 'studio_suite_%' then 5 else 1 end
+  or jsonb_array_length(m->'files')<>(case when item->>'productKey' like 'studio_suite_%' then 5 else 1 end)
   or item->'fileCount' is distinct from to_jsonb(jsonb_array_length(m->'files')) or jsonb_array_length(item->'payload'->'files')<>jsonb_array_length(m->'files') then return 'review';end if;
   package_bytes:=0;
   for k in 0..jsonb_array_length(m->'files')-1 loop
@@ -89,6 +89,7 @@ returns jsonb language sql volatile security definer set search_path=pg_catalog 
  where d.reservation_id=p_reservation and i.owner_id=p_owner and b.provider_payment_id=p_payment and x->>'productKey'=p_product
  and p_observed>=b.paid_at and p_observed<=clock_timestamp() and p_observed>=clock_timestamp()-interval '2 minutes'
  and b.paid_at+interval '30 days'>clock_timestamp()
+ and not exists(select 1 from public.studio_bundle_payment_hold_candidate_v1 h where h.reservation_id=d.reservation_id)
  and exists(select 1 from public.studio_bundle_delivery_control_candidate_v1 where singleton and enabled);
 $$;
 revoke all on function public.studio_bundle_delivery_candidate_recover_v1(uuid,uuid,text,timestamptz,text) from public,anon,authenticated,service_role;
