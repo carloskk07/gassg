@@ -30,6 +30,8 @@ begin
  or r.snapshot->'chargeAllowed' is distinct from 'false'::jsonb
  or r.snapshot->'activationAuthorized' is distinct from 'false'::jsonb
  then raise exception 'BUNDLE_CLAIM_INVALID'; end if;
+ if not exists(select 1 from public.studio_bundle_acceptance_candidate_v1 where reservation_id=p_reservation and snapshot=r.snapshot)
+ then raise exception 'BUNDLE_ACCEPTANCE_REQUIRED'; end if;
  if exists(select 1 from public.studio_bundle_pix_claim_candidate_v1 where reservation_id=p_reservation)
  then return jsonb_build_object('kind','recover'); end if;
  expires:=r.created_at+interval '24 hours';
