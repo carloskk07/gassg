@@ -15,6 +15,8 @@ import {
   verifyMercadoPagoWebhook
 } from "../_shared/mercadopago.js";
 
+import {wakeStudioBundlePayment} from "../_shared/studio-bundle-payment-webhook-v3.mjs";
+
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")??"";
 const secretKeys=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}");
 const SECRET_KEY=secretKeys.default??Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"";
@@ -84,13 +86,18 @@ Deno.serve(async(req:Request)=>{
       ??body?.type
       ??""
     ).trim().toLowerCase();
-    if(!["order","orders"].includes(topic)){
+    if(!["order","orders","payment","payments"].includes(topic)){
       return json({ok:true,ignored:true,reason:"UNSUPPORTED_TOPIC"},202);
     }
 
     const admin=createClient(SUPABASE_URL,SECRET_KEY,{
       auth:{persistSession:false,autoRefreshToken:false}
     });
+
+    if(["payment","payments"].includes(topic)){
+      const state=await wakeStudioBundlePayment({paymentId:dataId,getEnv:(key:string)=>Deno.env.get(key),rpc:(name:string,args:Record<string,unknown>)=>admin.rpc(name,args)});
+      return state==="retry"?json({error:"STUDIO_PAYMENT_WEBHOOK_RETRY"},503):json({ok:true,queued:state==="queued"});
+    }
 
     // Provider-signed simulator proof. The reserved resource ID namespace can
     // never be treated as a financial Order. Signature verification already

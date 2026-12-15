@@ -402,7 +402,7 @@ Deno.serve(async req=>{
   // evidence of platform NET only; the canonical coupon funding path below
   // retains its own existing guards and cannot be bypassed by this projection.
   const platformInspect=req.headers.get('X-Tamao-Platform-Net-Inspect')==='true';
-  const bundleNet=(deliveryOnly=false)=>{
+  const bundleNet=(deliveryOnly=false,targetReservation:string='')=>{
    const deadline=Date.now()+20000;let requests=0;
    const read=async(path:string,verifiedToken:string)=>{
     const remaining=deadline-Date.now();
@@ -410,13 +410,16 @@ Deno.serve(async req=>{
     const response=await fetch('https://api.mercadopago.com'+path,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+verifiedToken,Accept:'application/json'},signal:AbortSignal.timeout(Math.min(8000,remaining))});
     if(!response.ok)throw Error('BUNDLE_NET_PROVIDER');return response;
    };
-   return runStudioBundleCronBatch({deadline,maxOrders:6,runOne:()=>runStudioBundleCron({deliveryOnly,inspect:platformInspect,getEnv:(key:string)=>Deno.env.get(key)??(key==='STUDIO_BUNDLE_CRON_ENABLED'?'true':undefined),client,read,
+   return runStudioBundleCronBatch({deadline,maxOrders:targetReservation?1:6,runOne:()=>runStudioBundleCron({deliveryOnly,targetReservation:targetReservation||undefined,inspect:platformInspect,getEnv:(key:string)=>Deno.env.get(key)??(key==='STUDIO_BUNDLE_CRON_ENABLED'?'true':undefined),client,read,
     getReports:(invoice:any,verifiedToken:string)=>discoverInvoiceReleaseReports(invoice,async(path:string)=>readMercadoPagoJson(await read(path,verifiedToken))),
     getCsv:async(name:string,verifiedToken:string)=>limitedCsv(await read('/v1/account/release_report/'+encodeURIComponent(name),verifiedToken))})});
   };
   // Fast lane is private, authenticated above, and never runs the legacy report jobs.
-  if(req.headers.get('X-Tamao-Studio-Delivery')==='true'&&!platformInspect)
-   return json({ok:true,bundleNet:await bundleNet(true)});
+  if(req.headers.get('X-Tamao-Studio-Delivery')==='true'&&!platformInspect){
+   const target=req.headers.get('X-Tamao-Studio-Reservation')??undefined;
+   if(target!==undefined&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(target))return json({ok:false},400);
+   return json({ok:true,bundleNet:await bundleNet(true,target??'')});
+  }
   let platformNet;
   try{
    platformNet=await reconcilePlatformReceipts({client,inspect:platformInspect,

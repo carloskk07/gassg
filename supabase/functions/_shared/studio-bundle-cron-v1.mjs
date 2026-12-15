@@ -6,16 +6,18 @@ import {reconcileStudioBundleNetCandidate} from './studio-bundle-reconcile-net-c
 import {verifyPlatformMercadoPagoReceiver,readMercadoPagoJson} from './mercadopago.js';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const result=(state,checked=0)=>({source:'studio_bundle_cron_v1',state,checked,newChargesCreated:0,moneyMoved:false,redemptionAuthorized:false});
-/** @param {{getEnv?:(key:string)=>string|undefined,client?:any,read?:(path:string,token:string)=>Promise<any>,getReports?:(query:any,token:string)=>Promise<any>,getCsv?:(name:string,token:string)=>Promise<string>,inspect?:boolean,deliveryOnly?:boolean,fetchImpl?:typeof fetch}} options */
-export async function runStudioBundleCron({getEnv,client,read,getReports,getCsv,inspect=false,deliveryOnly=false,fetchImpl}={}){
+/** @param {{getEnv?:(key:string)=>string|undefined,client?:any,read?:(path:string,token:string)=>Promise<any>,getReports?:(query:any,token:string)=>Promise<any>,getCsv?:(name:string,token:string)=>Promise<string>,inspect?:boolean,deliveryOnly?:boolean,targetReservation?:string,fetchImpl?:typeof fetch}} options */
+export async function runStudioBundleCron({getEnv,client,read,getReports,getCsv,inspect=false,deliveryOnly=false,targetReservation,fetchImpl}={}){
  if(inspect!==false||getEnv?.('STUDIO_BUNDLE_CRON_ENABLED')!=='true')return result('disabled');
  let checked=0;
  try{
-  const claim=await client.rpc(deliveryOnly?'studio_bundle_delivery_claim_v2':'studio_bundle_cron_claim_v1');
+  if(targetReservation!==undefined&&(!deliveryOnly||!uuid(targetReservation)))return result('review');
+  const claim=targetReservation!==undefined?await client.rpc('studio_bundle_webhook_claim_v3',{p_reservation:targetReservation}):await client.rpc(deliveryOnly?'studio_bundle_delivery_claim_v2':'studio_bundle_cron_claim_v1');
   if(claim.error)return result('review');
   const c=claim.data;
   if(['disabled','idle'].includes(c?.state))return result(c.state);
   if(c?.state!=='claimed'||!uuid(c.ownerId)||!uuid(c.reservationId)||['bound','delivered','netRecorded','realized','allocated','realize','allocate'].some(k=>typeof c[k]!=='boolean'))return result('review');
+  if(targetReservation!==undefined&&c.reservationId!==targetReservation)return result('review');
   checked=1;
   const ownerId=c.ownerId,reservationId=c.reservationId;
   const owner=await client.auth.admin.getUserById(ownerId),u=owner.data?.user;
