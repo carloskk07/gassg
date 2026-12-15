@@ -418,3 +418,40 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  }
  console.log('STUDIO_BUNDLE_NET_CANDIDATE_OK: canonical released proof, exact allocation, no financial posting');
 }
+
+{
+ const {reconcileStudioBundleNetCandidate}=await import('../supabase/functions/_shared/studio-bundle-reconcile-net-candidate-v1.mjs');
+ const reservationId='00000000-0000-4000-8000-000000000601',ownerId='00000000-0000-4000-8000-000000000602';
+ const pid='123456789',ref='tamao-studio-bundle-'+reservationId.replaceAll('-',''),fileName='tamao-bundle-release-test.csv';
+ const c={reservationId,ownerId,reference:ref,currency:'BRL',grossCents:580,sellerId:'98765432',providerPaymentId:pid,createdAt:'2026-11-13T09:58:00Z',claimedAt:'2026-11-13T09:59:00Z',expiresAt:'2026-11-14T09:58:00Z'};
+ const r={kind:'studio_bundle',resource_id:reservationId,owner_id:ownerId,gross_cents:580,provider_order_id:null,provider_payment_id:pid,external_reference:ref,paid_at:'2026-11-13T10:00:00Z',reversed:false,held:false};
+ const p={...payment,id:pid,external_reference:ref,date_created:'2026-11-13T09:59:30Z',transaction_amount:5.8,transaction_details:{net_received_amount:5.75,total_paid_amount:5.8}};
+ const csv=cols+'\n2026-11-13T10:00:05Z,123456789,'+ref+',release,payment,5.75,0.00,5.80,BRL';
+ const snapshot={passes:true,chargeAllowed:false,activationAuthorized:false,currency:'BRL',total:580,lines:['studio_planner_barbearia','studio_planner_comercio'].map(key=>({key,grossCents:290,listCents:290,discountCents:0,passes:true}))};
+ const data={context:c,receipt:r,snapshot,recordedEvidenceReference:null,recordedReportSha256:null};
+ let writes=0,proof=null,reads=0,holds=0,discoveries=0;
+ const deps={loadIdentity:async()=>({id:ownerId,confirmed:true,anonymous:false}),getEnv:()=>undefined,
+ verifyAccount:async()=>({kind:'verified',account:{verifiedPlatform:true,sellerId:c.sellerId,token:'APP_USR-'+'x'.repeat(24)}}),
+ now:()=>nowMs,readJson:async x=>x.data,fetchPayment:async(path,opts)=>{assert.equal(opts.method,'GET');reads++;return {ok:true,data:path.includes('/search?')?{paging:{total:1,offset:0},results:[{id:pid,external_reference:ref}]}:p};},
+ getReports:async()=>{discoveries++;return {complete:true,files:[fileName]};},getCsv:async name=>{assert.equal(name,fileName);return csv;},
+ rpc:async(name,args)=>{
+  assert.equal(args.p_owner,ownerId);assert.equal(args.p_reservation,reservationId);
+  if(name==='studio_bundle_finance_context_candidate_v1')return {data:copy(data)};
+  if(name==='studio_bundle_bind_payment_candidate_v1')return {data:'replayed'};
+  if(name==='studio_bundle_hold_payment_candidate_v1'){holds++;return {data:'held'};}
+  assert.equal(name,'studio_bundle_record_net_candidate_v1');writes++;proof=args;
+  assert.equal(args.p_net,575);assert.equal(args.p_gross,580);assert.deepEqual(args.p_lines.map(l=>l.netCents),[288,287]);
+  return {data:args.p_realize?'awaiting_completion':'recorded'};
+ }};
+ const req={enabled:true,ownerId,reservationId};
+ assert.equal((await reconcileStudioBundleNetCandidate({...req,enabled:false},deps)).kind,'disabled');
+ assert.equal((await reconcileStudioBundleNetCandidate({...req,realize:true},deps)).kind,'awaiting_release');assert.equal(writes,0);
+ assert.equal((await reconcileStudioBundleNetCandidate(req,{...deps,getReports:async()=>({complete:false})})).kind,'coverage_incomplete');
+ assert.equal((await reconcileStudioBundleNetCandidate(req,{...deps,getCsv:async()=>csv.replace('5.75','5.74')})).kind,'review');assert.equal(writes,0);
+ assert.equal((await reconcileStudioBundleNetCandidate(req,deps)).kind,'recorded');assert.equal(writes,1);assert.equal(proof.p_realize,false);
+ data.recordedEvidenceReference=proof.p_evidence;data.recordedReportSha256=proof.p_sha;
+ const oldDiscoveries=discoveries;
+ assert.equal((await reconcileStudioBundleNetCandidate({...req,realize:true},deps)).kind,'awaiting_completion');assert.equal(discoveries,oldDiscoveries);assert.equal(writes,2);
+ assert.equal((await reconcileStudioBundleNetCandidate(req,{...deps,fetchPayment:async path=>({ok:true,data:path.includes('/search?')?{paging:{total:1,offset:0},results:[{id:pid,external_reference:ref}]}:{...p,transaction_amount_refunded:0.01}})})).kind,'blocked');assert.equal(holds,1);assert.equal(writes,2);
+ console.log('STUDIO_BUNDLE_RECONCILE_NET_OK: exact report, fresh provider, bound payment, durable proof and realization gate');
+}
