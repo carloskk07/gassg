@@ -394,3 +394,27 @@ console.log('STUDIO_PREMIUM_NET_RECONCILIATION_OK: verified account, bound repor
  }
  console.log('STUDIO_PREMIUM_ADMIN_API_CANDIDATE_OK: auth, actor binding, no cache, strict totals, no PII or redemption');
  }
+
+{
+ const {studioBundleReleasedNetEvidence}=await import('../supabase/functions/_shared/platform-net-evidence.js');
+ const {inspectStudioBundleReleasedNet}=await import('../supabase/functions/_shared/studio-bundle-net-candidate-v1.mjs');
+ const id='00000000-0000-4000-8000-000000000601',owner='00000000-0000-4000-8000-000000000602',ref='tamao-studio-bundle-'+id.replaceAll('-',''),pid='123456789';
+ const c={reservationId:id,ownerId:owner,reference:ref,currency:'BRL',grossCents:580,sellerId:'98765432',providerPaymentId:pid,claimedAt:'2026-11-13T09:59:00Z'};
+ const r={kind:'studio_bundle',resource_id:id,owner_id:owner,gross_cents:580,provider_order_id:null,provider_payment_id:pid,external_reference:ref,paid_at:'2026-11-13T10:00:00Z',reversed:false};
+ const p={...payment,external_reference:ref,transaction_amount:5.8,transaction_details:{net_received_amount:5.75,total_paid_amount:5.8}};
+ const reports=[{fileName:'tamao-bundle-release-test.csv',csv:cols+'\n2026-11-13T10:00:05Z,123456789,'+ref+',release,payment,5.75,0.00,5.80,BRL'}];
+ const s={passes:true,chargeAllowed:false,activationAuthorized:false,currency:'BRL',total:580,lines:['studio_planner_barbearia','studio_planner_comercio'].map(key=>({key,grossCents:290,listCents:290,discountCents:0,passes:true}))};
+ const args={enabled:true,context:c,receipt:r,snapshot:s,account:{verifiedPlatform:true,sellerId:c.sellerId},payments:[p],reports,nowMs};
+ assert.equal(platformReleasedNetEvidence({receipt:r,sellerId:c.sellerId,payments:[p],reports,nowMs}).eligible,false);
+ assert.equal(studioBundleReleasedNetEvidence({receipt:r,sellerId:c.sellerId,payments:[p],reports,nowMs}).netCents,575);
+ const result=await inspectStudioBundleReleasedNet(args);
+ assert.equal(result.kind,'net_verified');assert.equal(result.netCents,575);assert.equal(result.actualProviderCents,5);
+ assert.deepEqual(result.lines.map(l=>l.netCents),[288,287]);assert.deepEqual(result.lines.map(l=>l.actualProviderCents),[2,3]);
+ assert.equal(result.moneyMoved,false);assert.equal(result.activationAuthorized,false);assert.match(result.reportSha256,/^[a-f0-9]{64}$/);
+ assert.deepEqual(await inspectStudioBundleReleasedNet({...args,snapshot:{...s,lines:[...s.lines].reverse()}}),result);
+ assert.equal((await inspectStudioBundleReleasedNet({...args,enabled:false})).kind,'disabled');
+ for(const patch of [{context:{...c,ownerId:id}},{receipt:{...r,reversed:true}},{receipt:{...r,provider_payment_id:'999999999'}},{receipt:{...r,paid_at:'2026-11-13T09:58:00Z'}},{account:{...args.account,verifiedPlatform:false}},{snapshot:{...s,total:1}},{snapshot:{...s,lines:[s.lines[0],s.lines[0]]}},{payments:[{...p,collector_id:1}]},{payments:[{...p,transaction_amount_refunded:0.01}]},{payments:[{...p,money_release_status:'pending'}]},{payments:[p,p]},{reports:[{...reports[0],csv:reports[0].csv.replace('5.75','5.74')}]},{reports:[{...reports[0],csv:reports[0].csv+'\n2026-11-14T10:00:05Z,123456789,'+ref+',refund,debit,0.00,1.00,1.00,BRL'}]}]){
+  const rejected=await inspectStudioBundleReleasedNet({...args,...patch});assert.equal(rejected.kind,'review',JSON.stringify(patch));assert.equal(rejected.moneyMoved,false);
+ }
+ console.log('STUDIO_BUNDLE_NET_CANDIDATE_OK: canonical released proof, exact allocation, no financial posting');
+}
