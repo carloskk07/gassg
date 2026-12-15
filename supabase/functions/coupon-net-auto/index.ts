@@ -7,7 +7,7 @@ import {couponReleasedNetEvidence,parseReleasedMoneyCsv}
 import {inspectReportSearch,discoverInvoiceReleaseReports} from "./report-search.js";
 import {reconcilePlatformReceipts} from "./platform-receipts.js";
 import {runStudioCronCandidate} from "../_shared/studio-premium-cron-adapter-candidate-v1.mjs";
-import {runStudioBundleCron} from "../_shared/studio-bundle-cron-v1.mjs";
+import {runStudioBundleCron,runStudioBundleCronBatch} from "../_shared/studio-bundle-cron-v1.mjs";
 
 // V1.931: machine-only read/compare/register; NOT a new payment or coupon engine.
 // Existing invoice row lock and sponsor/partner funding guards remain authoritative.
@@ -402,6 +402,21 @@ Deno.serve(async req=>{
   // evidence of platform NET only; the canonical coupon funding path below
   // retains its own existing guards and cannot be bypassed by this projection.
   const platformInspect=req.headers.get('X-Tamao-Platform-Net-Inspect')==='true';
+  const bundleNet=(deliveryOnly=false)=>{
+   const deadline=Date.now()+20000;let requests=0;
+   const read=async(path:string,verifiedToken:string)=>{
+    const remaining=deadline-Date.now();
+    if(++requests>36||remaining<=0||!/^\/v1\/(payments\/[1-9][0-9]{4,19}|payments\/search\?external_reference=tamao-studio-bundle-[a-f0-9]{32}&limit=2&offset=0|account\/release_report\/(search\?[^#]+|[A-Za-z0-9][A-Za-z0-9._-]{7,140}\.csv))$/.test(path))throw Error('BUNDLE_NET_BUDGET');
+    const response=await fetch('https://api.mercadopago.com'+path,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+verifiedToken,Accept:'application/json'},signal:AbortSignal.timeout(Math.min(8000,remaining))});
+    if(!response.ok)throw Error('BUNDLE_NET_PROVIDER');return response;
+   };
+   return runStudioBundleCronBatch({deadline,maxOrders:6,runOne:()=>runStudioBundleCron({deliveryOnly,inspect:platformInspect,getEnv:(key:string)=>Deno.env.get(key)??(key==='STUDIO_BUNDLE_CRON_ENABLED'?'true':undefined),client,read,
+    getReports:(invoice:any,verifiedToken:string)=>discoverInvoiceReleaseReports(invoice,async(path:string)=>readMercadoPagoJson(await read(path,verifiedToken))),
+    getCsv:async(name:string,verifiedToken:string)=>limitedCsv(await read('/v1/account/release_report/'+encodeURIComponent(name),verifiedToken))})});
+  };
+  // Fast lane is private, authenticated above, and never runs the legacy report jobs.
+  if(req.headers.get('X-Tamao-Studio-Delivery')==='true'&&!platformInspect)
+   return json({ok:true,bundleNet:await bundleNet(true)});
   let platformNet;
   try{
    platformNet=await reconcilePlatformReceipts({client,inspect:platformInspect,
@@ -456,18 +471,6 @@ Deno.serve(async req=>{
     getReports:(invoice:any,verifiedToken:string)=>discoverInvoiceReleaseReports(invoice,async(path:string)=>readMercadoPagoJson(await read(path,verifiedToken))),
     getCsv:async(name:string,verifiedToken:string)=>limitedCsv(await read('/v1/account/release_report/'+encodeURIComponent(name),verifiedToken))
    });
-  };
-  const bundleNet=()=>{
-   const deadline=Date.now()+20000;let requests=0;
-   const read=async(path:string,verifiedToken:string)=>{
-    const remaining=deadline-Date.now();
-    if(++requests>12||remaining<=0||!/^\/v1\/(payments\/[1-9][0-9]{4,19}|payments\/search\?external_reference=tamao-studio-bundle-[a-f0-9]{32}&limit=2&offset=0|account\/release_report\/(search\?[^#]+|[A-Za-z0-9][A-Za-z0-9._-]{7,140}\.csv))$/.test(path))throw Error('BUNDLE_NET_BUDGET');
-    const response=await fetch('https://api.mercadopago.com'+path,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+verifiedToken,Accept:'application/json'},signal:AbortSignal.timeout(Math.min(8000,remaining))});
-    if(!response.ok)throw Error('BUNDLE_NET_PROVIDER');return response;
-   };
-   return runStudioBundleCron({inspect:platformInspect,getEnv:(key:string)=>Deno.env.get(key)??(key==='STUDIO_BUNDLE_CRON_ENABLED'?'true':undefined),client,read,
-    getReports:(invoice:any,verifiedToken:string)=>discoverInvoiceReleaseReports(invoice,async(path:string)=>readMercadoPagoJson(await read(path,verifiedToken))),
-    getCsv:async(name:string,verifiedToken:string)=>limitedCsv(await read('/v1/account/release_report/'+encodeURIComponent(name),verifiedToken))});
   };
   const {data:invoices,error:pendingError}=await client.rpc(
    "clube_coupon_net_auto_pending_v1_931",{p_limit:MAX_INVOICES});
