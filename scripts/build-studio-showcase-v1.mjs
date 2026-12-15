@@ -57,6 +57,202 @@ function extra(p,live){
   '<a class="tp-again" href="#studio-premium">Rever o pacote ↑</a></div></div></aside>';
  return {intro:card+'<div id="usar-gratis" tabindex="-1"></div>',reminder};
 }
+// Curated by the task of the free tool, never by visitor data.
+const relatedSectors=Object.freeze({
+ "calcular-margem-lucro": [
+  "comercio",
+  "loja-online",
+  "restaurante"
+ ],
+ "calcular-preco-venda": [
+  "comercio",
+  "loja-online",
+  "artesanato"
+ ],
+ "calcular-ponto-equilibrio": [
+  "comercio",
+  "restaurante",
+  "freelancer"
+ ],
+ "calcular-desconto": [
+  "comercio",
+  "loja-online"
+ ],
+ "calcular-valor-hora": [
+  "freelancer",
+  "oficina",
+  "assistencia"
+ ],
+ "calcular-custo-por-quilometro": [
+  "entregas",
+  "transportadora",
+  "mudancas"
+ ],
+ "calcular-combustivel": [
+  "entregas",
+  "transportadora"
+ ],
+ "calcular-quantidade-revestimento": [
+  "reforma",
+  "pintor"
+ ],
+ "criar-proposta-comercial": [
+  "freelancer",
+  "marketing",
+  "reforma"
+ ],
+ "gerar-orcamento": [
+  "oficina",
+  "reforma",
+  "laboratorio-protese"
+ ],
+ "gerar-recibo": [
+  "freelancer",
+  "limpeza",
+  "oficina"
+ ],
+ "gerar-codigo-de-barras": [
+  "comercio",
+  "papelaria",
+  "loja-online"
+ ],
+ "criar-etiquetas": [
+  "personalizados",
+  "artesanato",
+  "comercio"
+ ],
+ "criar-post": [
+  "produtor-conteudo",
+  "marketing",
+  "comercio"
+ ],
+ "criar-panfleto": [
+  "grafica",
+  "marketing",
+  "comercio"
+ ],
+ "criar-logotipo": [
+  "marketing",
+  "freelancer",
+  "personalizados"
+ ],
+ "criar-anuncio": [
+  "marketing",
+  "loja-online",
+  "comercio"
+ ],
+ "planejar-conteudo": [
+  "produtor-conteudo",
+  "marketing"
+ ],
+ "criar-vitrine": [
+  "comercio",
+  "loja-online",
+  "artesanato"
+ ],
+ "criar-catalogo": [
+  "comercio",
+  "loja-online",
+  "personalizados"
+ ],
+ "criar-cardapio": [
+  "restaurante",
+  "pizzaria",
+  "lancheria"
+ ],
+ "criar-portfolio": [
+  "fotografia",
+  "freelancer",
+  "artesanato"
+ ],
+ "criar-pagina-evento": [
+  "eventos",
+  "fotografia"
+ ],
+ "organizar-agenda": [
+  "barbearia",
+  "salao-beleza",
+  "manicure"
+ ],
+ "gerenciar-clientes": [
+  "barbearia",
+  "assistencia",
+  "freelancer"
+ ],
+ "controlar-estoque": [
+  "comercio",
+  "loja-online",
+  "papelaria"
+ ],
+ "registrar-vendas": [
+  "comercio",
+  "feirante",
+  "loja-online"
+ ],
+ "gerenciar-despesas": [
+  "comercio",
+  "restaurante",
+  "oficina"
+ ],
+ "emitir-ordem-servico": [
+  "laboratorio-protese",
+  "oficina",
+  "reparos-celular"
+ ],
+ "gerenciar-entregas": [
+  "entregas",
+  "transportadora",
+  "mudancas"
+ ],
+ "controlar-fidelidade": [
+  "barbearia",
+  "comercio",
+  "restaurante"
+ ],
+ "organizar-evento": [
+  "eventos",
+  "fotografia"
+ ],
+ "ajustar-receita": [
+  "confeitaria",
+  "padaria",
+  "restaurante"
+ ],
+ "editar-fotografia": [
+  "fotografia",
+  "produtor-conteudo"
+ ],
+ "criar-convite": [
+  "eventos",
+  "personalizados"
+ ],
+ "criar-certificado": [
+  "educacao",
+  "eventos"
+ ],
+ "gerar-descricao-comercial": [
+  "loja-online",
+  "comercio",
+  "marketing"
+ ],
+ "criar-legenda": [
+  "produtor-conteudo",
+  "marketing"
+ ]
+});
+const sectorSuites=new Map(MONEY_PRODUCTS.filter(p=>p.kind==='suite').map(p=>[p.sector,p]));
+const toolSlugs=new Set(MONEY_PRODUCTS.filter(p=>p.kind==='extra').map(p=>p.slug));
+for(const [slug,sectors] of Object.entries(relatedSectors)){
+ if(!toolSlugs.has(slug)||sectors.length<1||sectors.length>3||new Set(sectors).size!==sectors.length||sectors.some(s=>!sectorSuites.has(s)))throw Error('STUDIO_CONTEXTUAL_KIT '+slug);
+}
+function contextualKits(slug){
+ const sectors=relatedSectors[slug];
+ if(!sectors)return '';
+ return '<aside class="tp-contextual" aria-labelledby="tp-contextual-title"><h2 id="tp-contextual-title">Trabalha com esta ferramenta?</h2><p>Compare planejadores e suítes para sua atividade. A ferramenta gratuita continua disponível.</p><nav aria-label="Kits profissionais relacionados">'+sectors.map(sector=>{
+  const p=sectorSuites.get(sector);
+  return '<a href="/ferramentas/#premium-'+sector+'">'+esc(p.title)+' <span aria-hidden="true">→</span></a>';
+ }).join('')+'</nav></aside>';
+}
 function profession(p,live){
  return '<article class="tp-plan"><h3>'+names[p.kind]+' <span>'+money(p.cents)+'</span></h3>'+
   '<p>'+esc(p.description)+'</p>'+action(p,live)+'<small>'+terms(live)+'</small></article>';
@@ -116,7 +312,7 @@ export function writeStudioShowcase(target,approvals){
   const {intro,reminder}=extra(p,live);
   const related=/<(?:section|aside|div) [^>]*aria-labelledby="ts-next-title"/;
   if(!related.test(original))throw Error('STUDIO_SHOWCASE_END '+p.slug);
-  pages.push([dest,decorate(original,intro).replace(related,m=>reminder+m)]);
+  pages.push([dest,decorate(original,intro).replace(related,m=>reminder+contextualKits(p.slug)+m)]);
   tools.set(p.slug,p);
  }
  const hub=fs.readFileSync(file,'utf8').replace(/<a class="ts-card" href="\/ferramentas\/([a-z0-9-]+)\/">[\s\S]*?<\/a>/g,(card,slug)=>{
