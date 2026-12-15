@@ -44,9 +44,9 @@ begin
  then raise exception 'BUNDLE_PRIVILEGE_LEAK'; end if;
 end $$;
 set local role service_role;
-do $ begin
+do $$ begin
  if public.studio_bundle_delivery_candidate_commit_v1('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000102','123456789',clock_timestamp(),true,'{}',repeat('a',64),'[]'::jsonb)<>'disabled' then raise exception 'BUNDLE_DELIVERY_DEFAULT_OPEN';end if;
-end $;
+end $$;
 reset role;
 update public.studio_bundle_delivery_control_candidate_v1 set enabled=true where singleton;
 set local role service_role;
