@@ -5,6 +5,7 @@ begin;
 \ir ../../scripts/studio-bundle-acceptance-candidate.sql
 \ir ../../scripts/studio-bundle-pix-claim-candidate.sql
 \ir ../../scripts/studio-bundle-payment-binding-candidate.sql
+\ir ../../scripts/studio-bundle-delivery-candidate.sql
 do $$
 begin
  if has_table_privilege('anon','public.studio_bundle_intents_candidate_v1','SELECT')
@@ -30,18 +31,30 @@ begin
  or has_table_privilege('service_role','public.studio_bundle_payment_binding_candidate_v1','DELETE')
  or has_function_privilege('anon','public.studio_bundle_bind_payment_candidate_v1(uuid,uuid,text,text,text,integer,timestamptz,timestamptz)','EXECUTE')
  or has_function_privilege('authenticated','public.studio_bundle_receipt_context_candidate_v1(uuid,uuid)','EXECUTE')
+ or has_table_privilege('authenticated','public.studio_bundle_delivery_candidate_v1','SELECT')
+ or has_table_privilege('service_role','public.studio_bundle_delivery_candidate_v1','INSERT')
+ or has_table_privilege('service_role','public.studio_bundle_delivery_candidate_v1','UPDATE')
+ or has_table_privilege('service_role','public.studio_bundle_delivery_control_candidate_v1','UPDATE')
+ or has_function_privilege('anon','public.studio_bundle_delivery_candidate_commit_v1(uuid,uuid,text,timestamptz,boolean,text,text,jsonb)','EXECUTE')
+ or has_function_privilege('authenticated','public.studio_bundle_delivery_candidate_recover_v1(uuid,uuid,text,timestamptz,text)','EXECUTE')
  then raise exception 'BUNDLE_PRIVILEGE_LEAK'; end if;
 end $$;
+set local role service_role;
+do $ begin
+ if public.studio_bundle_delivery_candidate_commit_v1('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000102','123456789',clock_timestamp(),true,'{}',repeat('a',64),'[]'::jsonb)<>'disabled' then raise exception 'BUNDLE_DELIVERY_DEFAULT_OPEN';end if;
+end $;
+reset role;
+update public.studio_bundle_delivery_control_candidate_v1 set enabled=true where singleton;
 set local role service_role;
 do $$
 declare
  owner_a uuid:='00000000-0000-4000-8000-000000000101';
  owner_b uuid:='00000000-0000-4000-8000-000000000102';
  req_id uuid:='00000000-0000-4000-8000-000000000103';
- a uuid; b uuid; result jsonb; paid timestamptz; ref_a text; ref_b text;
+ a uuid; b uuid; result jsonb; paid timestamptz; ref_a text; ref_b text; packages jsonb; ix text; sha text; item jsonb; manifest text; ln jsonb;
  q jsonb:=jsonb_build_object('currency','BRL','chargeAllowed',false,'activationAuthorized',false,'passes',true,'subtotal',580,'total',580,'discount',0,'provider',6,'lines',jsonb_build_array(
- jsonb_build_object('key','studio_planner_barbearia','listCents',290,'grossCents',290,'discountCents',0,'providerCents',3,'passes',true,'approvalSha256',repeat('a',64)),
- jsonb_build_object('key','studio_planner_comercio','listCents',290,'grossCents',290,'discountCents',0,'providerCents',3,'passes',true,'approvalSha256',repeat('b',64))));
+ jsonb_build_object('key','studio_planner_barbearia','offerId','00000000-0000-4000-8000-000000000201','durationDays',30,'listCents',290,'grossCents',290,'discountCents',0,'providerCents',3,'passes',true,'approvalSha256',repeat('a',64)),
+ jsonb_build_object('key','studio_planner_comercio','offerId','00000000-0000-4000-8000-000000000202','durationDays',30,'listCents',290,'grossCents',290,'discountCents',0,'providerCents',3,'passes',true,'approvalSha256',repeat('b',64))));
 begin
  a:=public.studio_bundle_reserve_candidate_v1(owner_a,req_id,q);
  if a is null or a is distinct from public.studio_bundle_reserve_candidate_v1(owner_a,req_id,q) then raise exception 'BUNDLE_REPLAY_FAILED'; end if;
@@ -127,6 +140,32 @@ begin
  result:=public.studio_bundle_receipt_context_candidate_v1(a,owner_a);
  if result->>'provider_payment_id' is distinct from '123456789' or result->'observation_only' is distinct from 'true'::jsonb or result ? 'reversed' or public.studio_bundle_receipt_context_candidate_v1(a,owner_b) is not null then raise exception 'BUNDLE_RECEIPT_INVALID';end if;
  if public.studio_bundle_pix_context_candidate_v1(a,owner_a)->>'providerPaymentId' is distinct from '123456789' then raise exception 'BUNDLE_CONTEXT_BINDING_FAILED';end if;
+ -- Synthetic bytes only: verify atomic persistence and exact recovery.
+ packages:='[]'::jsonb;
+ for ln in select x from jsonb_array_elements(q->'lines') x loop
+  manifest:=jsonb_build_object('schema','studio_sector_server_package_v1','productKey',ln->>'key','version','v1','files',jsonb_build_array(jsonb_build_object('name','fixture.zip','audience','operations','mime','application/zip','bytes',3,'sha256',encode(sha256(convert_to('abc','UTF8')),'hex'))))::text;
+  item:=jsonb_build_object('productKey',ln->'key','offerId',ln->'offerId','approvalSha256',ln->'approvalSha256','grossCents',ln->'grossCents','sha256',encode(sha256(convert_to(manifest,'UTF8')),'hex'),'fileCount',1,'bytes',3,'payload',jsonb_build_object('manifest',manifest,'files',jsonb_build_array('YWJj')));
+  packages:=packages||jsonb_build_array(item);
+ end loop;
+ ix:=jsonb_build_object('schema','studio_bundle_package_index_v1','reservationId',a,'totalCents',580,'packages',(select jsonb_agg(x-'payload' order by ord) from jsonb_array_elements(packages) with ordinality e(x,ord)))::text;
+ sha:=encode(sha256(convert_to(ix,'UTF8')),'hex');
+ if public.studio_bundle_delivery_candidate_commit_v1(a,owner_a,'123456789',clock_timestamp(),false,ix,sha,packages)<>'review'
+ or public.studio_bundle_delivery_candidate_commit_v1(a,owner_b,'123456789',clock_timestamp(),true,ix,sha,packages)<>'blocked'
+ or public.studio_bundle_delivery_candidate_commit_v1(b,owner_b,'123456789',clock_timestamp(),true,ix,sha,packages)<>'blocked'
+ or public.studio_bundle_delivery_candidate_commit_v1(a,owner_a,'123456789',clock_timestamp(),true,ix,sha,packages-1)<>'review'
+ or public.studio_bundle_delivery_candidate_commit_v1(a,owner_a,'123456789',clock_timestamp(),true,ix,sha,jsonb_set(packages,'{1,payload,files,0}','"AAAA"'::jsonb))<>'conflict'
+ then raise exception 'BUNDLE_DELIVERY_UNSAFE';end if;
+ if public.studio_bundle_delivery_candidate_recover_v1(a,owner_a,'123456789',clock_timestamp(),'studio_planner_barbearia') is not null then raise exception 'BUNDLE_PARTIAL_DELIVERY';end if;
+ if public.studio_bundle_delivery_candidate_commit_v1(a,owner_a,'123456789',clock_timestamp(),true,ix,sha,packages)<>'delivered'
+ then raise exception 'BUNDLE_DELIVERY_FAILED';end if;
+ if public.studio_bundle_delivery_candidate_commit_v1(a,owner_a,'123456789',clock_timestamp(),true,ix,sha,packages)<>'replayed'
+ then raise exception 'BUNDLE_DELIVERY_REPLAY_FAILED';end if;
+ result:=public.studio_bundle_delivery_candidate_recover_v1(a,owner_a,'123456789',clock_timestamp(),'studio_planner_barbearia');
+ if result->'payload' is distinct from packages->0->'payload' or result->>'sha256' is distinct from packages->0->>'sha256'
+ or public.studio_bundle_delivery_candidate_recover_v1(a,owner_b,'123456789',clock_timestamp(),'studio_planner_barbearia') is not null
+ or public.studio_bundle_delivery_candidate_recover_v1(a,owner_a,'999999999',clock_timestamp(),'studio_planner_barbearia') is not null
+ or public.studio_bundle_delivery_candidate_recover_v1(a,owner_a,'123456789',clock_timestamp()-interval '3 minutes','studio_planner_barbearia') is not null
+ then raise exception 'BUNDLE_RECOVERY_INVALID';end if;
  if (select count(*) from public.studio_bundle_intents_candidate_v1 where owner_id in(owner_a,owner_b) and studio_bundle_intents_candidate_v1.request_id=req_id)<>2 then raise exception 'BUNDLE_DUPLICATE'; end if;
 end $$;
 rollback;
