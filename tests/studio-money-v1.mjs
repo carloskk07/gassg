@@ -439,3 +439,37 @@ console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas 
  assert.equal((await prepareStudioBundlePixClaim(owner,id,{...deps,rpc:async()=>({error:{message:'BUNDLE_QUOTE_CHANGED'}})})).kind,'review');
  assert.equal((await prepareStudioBundlePixClaim(owner,id,{...deps,rpc:async()=>({data:{kind:'claimed',reference:'wrong',grossCents:1}})})).kind,'review');
 }
+
+
+// Read-only grouped Pix recovery: fixture provider, no network or financial writes.
+{
+ const {recoverStudioBundlePixCandidate}=await import('../supabase/functions/_shared/studio-bundle-pix-recovery-candidate-v1.mjs');
+ const owner='00000000-0000-4000-8000-000000000301',id='00000000-0000-4000-8000-000000000302';
+ const reference='tamao-studio-bundle-'+id.replaceAll('-',''),pid='123456789';
+ const context={ownerId:owner,reservationId:id,reference,currency:'BRL',grossCents:580,sellerId:'123456',providerPaymentId:null,
+  createdAt:'2026-12-15T10:00:00Z',claimedAt:'2026-12-15T10:01:00Z',expiresAt:'2026-12-16T10:00:00Z'};
+ const tag=(k,v)=>k+String(v.length).padStart(2,'0')+v;
+ const raw=tag('00','01')+tag('01','12')+tag('26',tag('00','br.gov.bcb.pix')+tag('25','example.invalid/fixture'))+tag('53','986')+tag('54','5.80')+tag('58','BR')+'6304';
+ let crc=0xffff;
+ for(const ch of raw){crc^=ch.charCodeAt(0)<<8;for(let i=0;i<8;i++)crc=((crc<<1)^((crc&0x8000)?0x1021:0))&0xffff;}
+ const qr=raw+crc.toString(16).toUpperCase().padStart(4,'0');
+ const listing={paging:{total:1,offset:0},results:[{id:pid,external_reference:reference}]};
+ const pending={id:pid,collector_id:'123456',external_reference:reference,transaction_amount:5.8,currency_id:'BRL',payment_method_id:'pix',live_mode:true,date_created:'2026-12-15T10:02:00Z',date_of_expiration:'2026-12-16T10:00:00Z',transaction_amount_refunded:0,status:'pending',status_detail:'pending_waiting_transfer',point_of_interaction:{transaction_data:{qr_code:qr}}};
+ let calls=[];
+ const deps={enabled:true,loadContext:async()=>context,loadIdentity:async()=>({id:owner,confirmed:true,anonymous:false}),getEnv:()=>undefined,
+  verifyAccount:async()=>({kind:'verified',account:{verifiedPlatform:true,sellerId:'123456',token:'APP_USR-'+'x'.repeat(24)}}),
+  now:()=>Date.parse('2026-12-15T10:05:00Z'),readJson:async r=>r.data};
+ const fetcher=(list,payment)=>async(path,opts)=>{assert.equal(opts.method,'GET');calls.push(path);return {ok:true,data:path.startsWith('/v1/payments/search?')?list:payment};};
+ const run=(list=listing,payment=pending,patch={})=>recoverStudioBundlePixCandidate(owner,id,{...deps,fetchPayment:fetcher(list,payment),...patch});
+ assert.equal((await run(listing,pending,{enabled:false})).kind,'disabled');
+ assert.equal((await run(listing,pending,{loadContext:async()=>({...context,ownerId:id})})).kind,'review');
+ assert.equal((await run(listing,pending,{verifyAccount:async()=>({kind:'review'})})).kind,'review');
+ assert.equal(calls.length,0);
+ const ok=await run();assert.equal(ok.kind,'payable');assert.equal(ok.copyPaste,qr);assert.equal(ok.grossCents,580);assert.equal(ok.chargeAllowed,false);assert.equal(calls.length,2);
+ assert.equal((await run({paging:{total:0,offset:0},results:[]})).kind,'recover');
+ assert.equal((await run({paging:{total:2,offset:0},results:[...listing.results,...listing.results]})).kind,'review');
+ for(const patch of [{collector_id:'999999'},{transaction_amount:1},{external_reference:'other'},{live_mode:false},{payment_method_id:'credit_card'},{date_created:'2026-12-15T09:59:00Z'},{point_of_interaction:{transaction_data:{qr_code:qr+'0'}}}])assert.equal((await run(listing,{...pending,...patch})).kind,'review');
+ assert.equal((await run(listing,{...pending,transaction_amount_refunded:1})).kind,'not_payable');
+ assert.equal((await run(listing,{...pending,status:'approved',status_detail:'accredited',date_approved:'2026-12-15T10:03:00Z'})).kind,'payment_observed');
+ assert.equal((await run(listing,{...pending,date_of_expiration:'2026-12-15T10:05:30Z'})).kind,'expired');
+}
