@@ -32,10 +32,15 @@ try{
     assert.doesNotMatch(home,/href="#studio"/);
     assert.ok(fs.existsSync(path.join(base,'ferramentas','index.html')),'Public catalog built even when private account is disabled');
     const catalog=fs.readFileSync(path.join(base,'ferramentas','index.html'),'utf8');
-    for(const id of ['ts-tool-search','premium']){
+    for(const id of ['ts-tool-search','premium','ts-personal']){
      assert.ok(home.includes('href="/ferramentas/#'+id+'"'),'Home links to public catalog '+id);
      assert.ok(catalog.includes('id="'+id+'"'),'Public catalog anchor exists with private gate on/off: '+id);
     }
+    assert.match(catalog,/<section class="ts-personal ts-section" id="ts-personal"[^>]* hidden>/);
+    const personal=fs.readFileSync(path.join(base,'ferramentas','personal.js'),'utf8');
+    new vm.Script(personal);
+    assert.match(personal,/render\(\);panel\.hidden=false;[\s\S]*?if\(location\.hash==='#ts-personal'\)panel\.scrollIntoView/);
+    assert.match(personal,/toggle\.addEventListener\('click',\(\)=>\{enabled=true;save\(\)/);
    }
    for(const name of modules)assert.equal(fs.existsSync(path.join(base,'js',name)),expected,role+' '+name);
    for(const name of extraModules)assert.equal(fs.existsSync(path.join(base,'js',name)),false,role+' closed extra UI '+name);
