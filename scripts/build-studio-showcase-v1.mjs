@@ -86,6 +86,7 @@ function directory(products,released){
   '<div id="tp-selected" class="tp-selected"><p id="tp-benefit"></p><div class="tp-links">'+
   '<a id="tp-pay" class="tp-go tp-next" rel="nofollow noopener noreferrer" target="_blank" referrerpolicy="no-referrer" hidden></a>'+
   '<a id="tp-view" class="tp-link">Ver extra →</a></div></div></div>'+
+  '<div id="tp-profession-search" class="tp-profession-search" hidden><label for="tp-profession-query">Encontre sua profissão</label><input type="search" id="tp-profession-query" placeholder="Ex.: barbeiro, mecânico, confeiteira" autocomplete="off" maxlength="100" aria-controls="tp-profession-results"><p id="tp-profession-status" role="status" aria-live="polite"></p><div id="tp-profession-results" class="tp-profession-results"></div></div>'+
   '<label for="tp-sector">Qual é a sua atividade?</label>'+
   '<select id="tp-sector">'+options.join('')+'</select><div aria-live="polite">'+rows.join('')+'</div></div></details>'+
   '<script defer src="/ferramentas/pacotes-v2.js"></script>';
