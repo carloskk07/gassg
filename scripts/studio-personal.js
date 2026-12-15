@@ -104,5 +104,8 @@ window.addEventListener('storage',event=>{
 });
 window.addEventListener('pageshow',event=>{if(event.persisted&&!volatile)synchronize();});
 render();panel.hidden=false;
+// The optional panel is initially hidden. A direct link may be resolved
+// before it is revealed, so restore only this explicit fragment's position.
+if(location.hash==='#ts-personal')panel.scrollIntoView({block:'start',behavior:'instant'});
 if(enabled&&volatile)say('Personalização temporária.');
 })();
