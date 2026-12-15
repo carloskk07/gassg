@@ -62,7 +62,7 @@ Deno.serve(createStudioBundleCommerceHandler({
  provider:{getEnv,verifyAccount,fetchPayment,readJson:readMercadoPagoJson,fetchImpl:async(input:string,init:RequestInit)=>{
   if(input!=="https://api.mercadopago.com/v1/payments"||init.method!=="POST"||init.redirect!=="error"||!await commercialReady())throw Error("STUDIO_BUNDLE_ISSUANCE_DISABLED");
   const h=new Headers(init.headers),account=await verifyAccount();
-  if(account.kind!=="verified"||h.get("Authorization")!=="Bearer "+account.account.token||!/^studio-bundle-v1-[a-f0-9-]{36}$/.test(h.get("X-Idempotency-Key")||""))throw Error("STUDIO_BUNDLE_ISSUANCE_ACCOUNT");
+  if(account.kind!=="verified"||!("token" in account.account)||typeof account.account.token!=="string"||h.get("Authorization")!=="Bearer "+account.account.token||!/^studio-bundle-v1-[a-f0-9-]{36}$/.test(h.get("X-Idempotency-Key")||""))throw Error("STUDIO_BUNDLE_ISSUANCE_ACCOUNT");
   const body=JSON.parse(String(init.body||""));
   if(body.payment_method_id!=="pix"||!/^tamao-studio-bundle-[a-f0-9]{32}$/.test(body.external_reference)||typeof body.transaction_amount!=="number"||body.transaction_amount<=0||body.transaction_amount>118||body.external_reference!=="tamao-studio-bundle-"+String(h.get("X-Idempotency-Key")).slice(17).replaceAll("-",""))throw Error("STUDIO_BUNDLE_ISSUANCE_BODY");
   return fetch(input,init);
