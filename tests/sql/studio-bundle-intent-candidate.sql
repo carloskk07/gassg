@@ -19,6 +19,7 @@ begin;
 \ir ../../scripts/studio-premium-direct-recurring-candidate.sql
 \ir ../../scripts/studio-premium-member-statement-candidate.sql
 \ir ../../scripts/studio-bundle-rede-bridge-candidate.sql
+\ir ../../scripts/studio-bundle-cron-bridge-v1.sql
 \endif
 do $$
 begin
@@ -258,6 +259,11 @@ begin
   update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true,net_enabled=true,realization_enabled=true,pool_enabled=true,pool_terms_reference='fixture-collective-terms',pool_effective_after=clock_timestamp()-interval '40 days',pool_terms_approved_at=clock_timestamp()-interval '41 days',pool_maturity_days=7;
   update public.studio_premium_direct_policy_candidate_v1 set enabled=true,inviter_bps=200,effective_after=clock_timestamp()-interval '40 days',terms_approved_at=clock_timestamp()-interval '41 days',terms_reference='fixture-direct-terms',maturity_days=7;
   update public.studio_bundle_finance_control_candidate_v1 set benefits_enabled=true;
+  if has_function_privilege('anon','public.studio_bundle_cron_claim_v1()','EXECUTE')
+  or has_function_privilege('authenticated','public.studio_bundle_operational_ready_v1()','EXECUTE')
+  or has_table_privilege('service_role','public.studio_bundle_pix_claim_candidate_v1','UPDATE')
+  then raise exception 'BUNDLE_CRON_ACL';end if;
+
   execute 'set local role service_role';
   if public.studio_bundle_allocate_benefits_candidate_v1(a,owner_a,'123456789',clock_timestamp(),575,repeat('a',64),evidence)->>'state' is distinct from 'awaiting_realization' then raise exception 'BUNDLE_BENEFITS_PREMATURE';end if;
   -- Simulate elapsed recovery period ONLY in the rollback-only test database.
@@ -303,6 +309,21 @@ begin
   execute 'set local role service_role';
  end if;
 
+ if to_regprocedure('public.studio_bundle_cron_claim_v1()') is not null then
+  -- Two reservations have immutable claims (one paid, one unbound).
+  -- Either UUID may be first; both must be leased exactly once.
+  result:=public.studio_bundle_cron_claim_v1();
+  if result->>'state' is distinct from 'claimed' or result->>'reservationId' not in (a::text,b::text)
+  or (result->>'allocated')::boolean is distinct from (result->>'reservationId'=a::text) then raise exception 'BUNDLE_CRON_CLAIM %',result;end if;
+  if result->>'reservationId'=a::text then
+   result:=public.studio_bundle_cron_claim_v1();
+   if result->>'reservationId' is distinct from b::text or result->>'bound' is distinct from 'false' then raise exception 'BUNDLE_CRON_SECOND';end if;
+  else
+   result:=public.studio_bundle_cron_claim_v1();
+   if result->>'reservationId' is distinct from a::text or result->>'allocated' is distinct from 'true' then raise exception 'BUNDLE_CRON_SECOND';end if;
+  end if;
+  if public.studio_bundle_cron_claim_v1()->>'state' is distinct from 'idle' then raise exception 'BUNDLE_CRON_REPEAT';end if;
+ end if;
  if public.studio_bundle_hold_payment_candidate_v1(a,owner_b,'123456789',ref_a,'123456',580,'refund',clock_timestamp())<>'review'
  or public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'999999999',ref_a,'123456',580,'refund',clock_timestamp())<>'review'
  or public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'123456789',ref_a,'123456',580,'refund',clock_timestamp()-interval '3 minutes')<>'review'

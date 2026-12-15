@@ -1241,6 +1241,8 @@ jobs:
         run: node tests/studio-sector-price-review-candidate-v1.mjs
       - name: Studio price catalog, commercial review and authenticated order checks
         run: node tests/studio-money-v1.mjs
+      - name: Studio grouped cron — bounded existing machine authorization
+        run: node tests/studio-bundle-cron-v1.mjs
       - name: Studio grouped Edge — authenticated runtime and closed issuance
         run: node tests/studio-bundle-edge-closed-v1.mjs
       - name: Studio grouped portal — closed composition and private UI boundaries
