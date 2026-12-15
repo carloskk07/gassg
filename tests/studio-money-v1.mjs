@@ -196,6 +196,7 @@ try{
    assert.equal(card.includes('studio_interesse='+p.key+'#contact"'),!active.has(p.key),p.key);
    assert.equal(contacts.includes('"'+p.key+'"'),!active.has(p.key),p.key);
    assert.doesNotMatch(card,/example\.invalid|<script|\.fetch\(|<form|sessionKey|localStorage|approval_sha256|terms_body/);
+   if(p.kind==='suite')assert.ok(card.includes('id="tp-profession-query"')&&card.includes('id="tp-profession-results"'));
    if(p.kind==='extra'){
     assert.equal(card.match(/class="tp-go"/g).length,1);
     assert.ok(card.indexOf('class="tp-go"')<card.indexOf('<details id="tp-preview"'));
@@ -269,6 +270,19 @@ for(const {offer:o,sha256} of batch.manifest){
  assert.equal((await call({...req,termsAccepted:false})).status>=400,true);
  assert.equal((await (await call(req)).json()).orderId,order);
 }
+// Exercise the same local matcher used by the two catalog searches, without a browser or purchase.
+const finderSource=fs.readFileSync(new URL('../scripts/studio-showcase-sectors-v1.js',import.meta.url),'utf8');
+const aliasSource=finderSource.match(/const jobs=\{[\s\S]*?\n   \};/)[0];
+const matcher=finderSource.match(/function findSectors\(term\)\{[\s\S]*?\n   \}/)[0];
+const normalizeSource=finderSource.match(/const fold=s=>[^\n]+/)[0];
+const indexSource=finderSource.match(/const sectors=Array\.from\(select\.options,[^\n]+/)[0];
+const stopSource=finderSource.match(/const ignore=new Set\([^\n]+/)[0];
+const options=MONEY_PRODUCTS.filter(p=>p.kind==='suite').map(p=>({value:p.sector,text:p.title}));
+const matchSectors=new Function('select',normalizeSource+'\n'+aliasSource+'\n'+indexSource+'\n'+stopSource+'\n'+matcher+'\nreturn findSectors')({options});
+for(const [query,sector] of [['barbeiro','barbearia'],['mecânico','oficina'],['técnico em prótese','laboratorio-protese'],['confeiteira','confeitaria']])assert.deepEqual(matchSectors(query).map(s=>s.option.value),[sector],query);
+assert.deepEqual(matchSectors('zzzzsemcorrespondencia'),[]);
+assert.deepEqual(matchSectors('quero'),[]);
+assert.match(finderSource,/button\.type='button';[\s\S]*?select\.value=option\.value;choose\(\)/);
 assert.equal(intents,218);revoked=true;
 const original=batch.manifest[0],proof={order_id:order,product_key:original.offer.productKey,
  terms_body:original.text,approval_sha256:original.sha256,price_cents:original.offer.grossCents,duration_days:30,registered_at:'2026-12-01T00:00:00Z'};
