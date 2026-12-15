@@ -168,3 +168,12 @@ main .ts-breadcrumb{justify-content:flex-start}
 .tp-profession-results{display:flex;flex-wrap:wrap;gap:8px}
 .tp-profession-choice{min-height:44px;max-width:100%;padding:8px 11px;background:white;color:#0d6b4b;border:1px solid #88a398;border-radius:9px;cursor:pointer;font:700 .9rem system-ui;overflow-wrap:anywhere;text-align:left}
 .tp-profession-search :is(input,button):focus-visible{outline:3px solid #b78019;outline-offset:2px}
+
+/* Contextual paths remain secondary to the free tool and its own extra. */
+.tp-contextual{margin:16px 0 24px;padding:16px 18px;background:#f6faf7;border:1px solid #d6e1d9;border-radius:14px;color:#123b30;min-width:0}
+.tp-contextual h2{font-size:1.1rem;margin:0 0 6px;color:#123b30}
+.tp-contextual p{font-size:.9rem;margin:0 0 10px;color:#365c46}
+.tp-contextual nav{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0;max-width:none}
+.tp-contextual a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:7px 12px;border:1px solid #88a398;border-radius:9px;color:#0d6b4b;background:white;font-size:.9rem;font-weight:700;text-decoration:none;box-sizing:border-box;max-width:100%;overflow-wrap:anywhere}
+.tp-contextual a:hover{text-decoration:underline}.tp-contextual a:focus-visible{outline:3px solid #b78019;outline-offset:2px}
+@media print{.tp-contextual{display:none}}
