@@ -24,7 +24,7 @@ alter table public.studio_bundle_payment_hold_candidate_v1 enable row level secu
 revoke all on public.studio_bundle_payment_hold_candidate_v1 from public,anon,authenticated,service_role;
 grant select,insert on public.studio_bundle_payment_hold_candidate_v1 to service_role;
 create function public.studio_bundle_hold_payment_candidate_v1(p_reservation uuid,p_owner uuid,p_payment text,p_reference text,p_seller text,p_gross integer,p_reason text,p_observed timestamptz)
-returns text language plpgsql security invoker set search_path='' as $
+returns text language plpgsql security invoker set search_path='' as $$
 begin
  if p_reservation is null or p_owner is null or p_payment is null or p_reason is null or p_reason not in ('refund','dispute','provider_adverse')
  or p_observed is null or p_observed>clock_timestamp() or p_observed<clock_timestamp()-interval '2 minutes' then return 'review';end if;
@@ -35,7 +35,7 @@ begin
  where r.id=p_reservation and r.owner_id=p_owner and b.provider_payment_id=p_payment and c.reference=p_reference and c.seller_id=p_seller and c.gross_cents=p_gross and p_observed>=b.paid_at) then return 'review';end if;
  insert into public.studio_bundle_payment_hold_candidate_v1(reservation_id,reason,observed_at) values(p_reservation,p_reason,p_observed) on conflict(reservation_id) do nothing;
  return 'held';
-end $;
+end $$;
 revoke all on function public.studio_bundle_hold_payment_candidate_v1(uuid,uuid,text,text,text,integer,text,timestamptz) from public,anon,authenticated,service_role;
 grant execute on function public.studio_bundle_hold_payment_candidate_v1(uuid,uuid,text,text,text,integer,text,timestamptz) to service_role;
 create function public.studio_bundle_bind_payment_candidate_v1(p_reservation uuid,p_owner uuid,p_payment text,p_reference text,p_seller text,p_gross integer,p_paid timestamptz,p_observed timestamptz)
