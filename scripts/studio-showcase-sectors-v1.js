@@ -6,6 +6,50 @@
  const extra=document.getElementById('tp-extra'),view=document.getElementById('tp-view');
  const pay=document.getElementById('tp-pay'),benefit=document.getElementById('tp-benefit');
  const input=document.getElementById('ts-tool-search'),match=document.getElementById('tp-match');
+ const basketPanel=document.getElementById('tp-shopping-list'),basketItems=document.getElementById('tp-list-items'),basketTotal=document.getElementById('tp-list-total'),basketClear=document.getElementById('tp-list-clear'),basketExtra=document.getElementById('tp-list-extra');
+ const basket=new Map();
+ const money=cents=>(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ function validListItem(key,title,cents){
+  return /^studio_(?:micro|planner|suite)_[a-z0-9_]+$/.test(key||'')&&typeof title==='string'&&title.length>0&&title.length<=180&&Number.isInteger(cents)&&[190,290,390,490,590].includes(cents);
+ }
+ function renderBasket(){
+  if(!basketPanel||!basketItems||!basketTotal||!basketClear)return;
+  basketItems.replaceChildren();
+  let total=0;
+  for(const [key,{title,cents}] of basket){
+   total+=cents;
+   const row=document.createElement('li'),name=document.createElement('span'),go=document.createElement('a'),remove=document.createElement('button');
+   name.textContent=title+' · '+money(cents);
+   go.href='/?pacote='+key+'#studio';go.target='_blank';go.rel='nofollow noopener noreferrer';go.referrerPolicy='no-referrer';go.textContent='Ver condições ↗';
+   remove.type='button';remove.textContent='Remover';remove.setAttribute('aria-label','Remover '+title);
+   remove.onclick=()=>{basket.delete(key);renderBasket();basketClear.focus();};
+   row.append(name,go,remove);basketItems.append(row);
+  }
+  basketTotal.textContent=basket.size?basket.size+' produto(s) · Soma dos preços individuais: '+money(total):'Nenhum produto selecionado.';
+  basketClear.disabled=!basket.size;
+ }
+ function addListItem(key,title,cents){
+  if(!validListItem(key,title,cents)||basket.has(key))return;
+  basket.set(key,{title,cents});renderBasket();
+ }
+ if(basketPanel&&basketItems&&basketTotal&&basketClear){
+  const buttons=Array.from(panel.querySelectorAll('[data-list-key]'));
+  const approvedExtra=Array.from(extra?.options||[]).some(o=>o.dataset.product);
+  if(buttons.length||approvedExtra){
+   basketPanel.hidden=false;renderBasket();
+   basketClear.onclick=()=>{basket.clear();renderBasket();};
+   for(const button of buttons){
+    const {listKey,listTitle,listCents}=button.dataset;
+    const cents=Number(listCents);
+    if(!validListItem(listKey,listTitle,cents))continue;
+    button.hidden=false;button.onclick=()=>addListItem(listKey,listTitle,cents);
+   }
+   if(basketExtra)basketExtra.onclick=()=>{
+    const option=extra?.selectedOptions[0];
+    if(option?.dataset.product==='studio_micro_'+option.value.replaceAll('-','_'))addListItem(option.dataset.product,'Extra · '+option.dataset.name,Number(option.dataset.cents));
+   };
+  }
+ }
  const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  function link(button,option){
   const {product,name,price}=option.dataset;
@@ -23,6 +67,7 @@
   view.href='/ferramentas/'+option.value+'/#studio-premium';
   benefit.textContent=option.dataset.benefit;
   link(pay,option);
+  if(basketExtra)basketExtra.hidden=!basketPanel||basketPanel.hidden||pay.hidden;
  }
  function choose(){
   for(const row of rows)row.hidden=row.dataset.sector!==select.value;
