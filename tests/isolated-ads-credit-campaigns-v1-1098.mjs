@@ -70,6 +70,23 @@ BEGIN
  OR msg->'slot'->>'campaignId'<>campaign::text
  THEN RAISE EXCEPTION 'ADS_PREPAID_NOT_ISSUED';END IF;
  challenge_id:=(msg->'slot'->>'challenge')::uuid;
+ -- Malformed claims never reach wallet or receipt writes.
+ IF public.ads_credit_confirm_v1_1098(challenge_id,null,1600,75,null)->>'reason'<>'invalid_claim'
+ OR public.ads_credit_confirm_v1_1098(challenge_id,repeat('a',64),null,75,null)->>'reason'<>'invalid_claim'
+ OR public.ads_credit_confirm_v1_1098(challenge_id,repeat('a',64),1600,null,null)->>'reason'<>'invalid_claim'
+ THEN RAISE EXCEPTION 'ADS_NULL_CLAIM_NOT_REJECTED';END IF;
+ IF public.ads_credit_issue_v1_1098('São Gabriel',null,repeat('e',64),null)->'slot'<>'null'::jsonb
+ OR public.ads_credit_issue_v1_1098('São Gabriel','RS',null,null)->'slot'<>'null'::jsonb
+ THEN RAISE EXCEPTION 'ADS_NULL_ISSUANCE_NOT_REJECTED';END IF;
+ INSERT INTO public.ads_credit_challenges_v1_1098(campaign_id,viewer_hash)
+ SELECT campaign,repeat('e',64) FROM generate_series(1,39);
+ IF public.ads_credit_issue_v1_1098('São Gabriel','RS',repeat('e',64),null)->'slot'='null'::jsonb
+ OR public.ads_credit_issue_v1_1098('São Gabriel','RS',repeat('e',64),null)->'slot'<>'null'::jsonb
+ THEN RAISE EXCEPTION 'ADS_HOURLY_CAP_FAILED';END IF;
+ IF (SELECT count(*) FROM public.ads_credit_challenges_v1_1098 WHERE viewer_hash=repeat('e',64))<>40
+ OR (SELECT balance_cents FROM public.ads_credit_wallets_v1_1097 WHERE owner_user_id=actor)<>10
+ THEN RAISE EXCEPTION 'ADS_ISSUANCE_MUTATED_BALANCE_OR_CAP';END IF;
+
  UPDATE public.ads_credit_challenges_v1_1098
  SET issued_at=clock_timestamp()-interval '2 seconds'
  WHERE token=challenge_id;
