@@ -31,3 +31,39 @@ for(let i=0;i<MONEY_PRODUCTS.length;i+=10){
 }
 assert.equal(seen.size,218);
 console.log('STUDIO_BUNDLE_PACKAGES_CANDIDATE_OK: 218 products, exact original files, all-or-nothing preparation, no grants');
+
+
+// Compose the actual generator and fresh canonical provider verification.
+// All provider responses and database RPCs are synthetic; no HTTP is sent.
+{
+ const {deliverStudioBundleCandidate,recoverStudioBundleProductCandidate}=await import('../scripts/studio-bundle-delivery-candidate-v1.mjs');
+ const owner=uid(1001),id=reservationId,ref='tamao-studio-bundle-'+id.replaceAll('-',''),pid='123456789';
+ const total=f.quote.total;
+ const context={reservationId:id,ownerId:owner,reference:ref,currency:'BRL',grossCents:total,sellerId:'123456',providerPaymentId:pid,createdAt:'2026-12-15T10:00:00Z',claimedAt:'2026-12-15T10:01:00Z',expiresAt:'2026-12-16T10:00:00Z'};
+ const payment={id:pid,collector_id:'123456',external_reference:ref,transaction_amount:total/100,currency_id:'BRL',payment_method_id:'pix',payment_type_id:'bank_transfer',live_mode:true,date_created:'2026-12-15T10:02:00Z',date_approved:'2026-12-15T10:03:00Z',status:'approved',status_detail:'accredited',transaction_amount_refunded:0,refunds:[],chargebacks:[],transaction_details:{total_paid_amount:total/100}};
+ const listing={paging:{total:1,offset:0},results:[{id:pid,external_reference:ref}]};
+ let saved=null,commits=0,binds=0,reads=0;
+ const deps={loadAcceptance:async()=>({ownerId:owner,reservationId:id,accepted:true,snapshot:f.quote}),loadIdentity:async()=>({id:owner,confirmed:true,anonymous:false}),loadContext:async()=>context,getEnv:()=>undefined,verifyAccount:async()=>({kind:'verified',account:{verifiedPlatform:true,sellerId:'123456',token:'APP_USR-'+'x'.repeat(24)}}),now:()=>Date.parse('2026-12-15T10:05:00Z'),readJson:async r=>r.data,
+ fetchPayment:async(path,opts)=>{assert.equal(opts.method,'GET');return {ok:true,data:path.includes('/search?')?listing:payment};},
+ rpc:async(name,args)=>{
+  if(name==='studio_bundle_bind_payment_candidate_v1'){binds++;assert.equal(args.p_payment,pid);return {data:'replayed'};}
+  assert.equal(args.p_reservation,id);assert.equal(args.p_owner,owner);assert.equal(args.p_payment,pid);
+  if(name==='studio_bundle_delivery_candidate_commit_v1'){commits++;assert.equal(args.p_consent,true);saved=structuredClone(args.p_packages);return {data:'delivered'};}
+  if(name==='studio_bundle_delivery_candidate_recover_v1'){reads++;const p=saved?.find(x=>x.productKey===args.p_product);return {data:p?{sha256:p.sha256,payload:p.payload}:null};}
+  throw Error('UNEXPECTED');
+ }};
+ const req={enabled:true,consent:true,ownerId:owner,reservationId:id,inputs:f.inputs};
+ assert.equal((await deliverStudioBundleCandidate({...req,consent:false},deps)).kind,'consent_required');
+ assert.equal((await deliverStudioBundleCandidate({...req,enabled:false},deps)).kind,'disabled');
+ assert.equal((await deliverStudioBundleCandidate({...req,ownerId:id},deps)).kind,'blocked');
+ assert.equal((await deliverStudioBundleCandidate(req,{...deps,fetchPayment:async(path)=>({ok:true,data:path.includes('/search?')?listing:{...payment,transaction_amount_refunded:0.01}})})).kind,'blocked');
+ assert.equal(commits,0);
+ const delivered=await deliverStudioBundleCandidate(req,deps);
+ assert.equal(delivered.kind,'delivered');assert.equal(delivered.packages.length,3);assert.equal(commits,1);assert.equal(delivered.moneyMoved,false);
+ const recovered=await recoverStudioBundleProductCandidate({...req,productKey:selected[0].key},deps);
+ assert.equal(recovered.kind,'recovered');assert.equal(recovered.package.sha256,saved.find(x=>x.productKey===selected[0].key).sha256);assert.equal(reads,1);
+ assert.equal((await recoverStudioBundleProductCandidate({...req,productKey:selected[0].key},{...deps,fetchPayment:async(path)=>({ok:true,data:path.includes('/search?')?listing:{...payment,status:'charged_back'}})})).kind,'blocked');assert.equal(reads,1);
+ const uncertain=await deliverStudioBundleCandidate(req,{...deps,rpc:async(name,args)=>name==='studio_bundle_delivery_candidate_commit_v1'?{error:{message:'uncertain'}}:deps.rpc(name,args)});
+ assert.equal(uncertain.kind,'review');assert.ok(!Object.hasOwn(uncertain,'packages'));
+}
+console.log('STUDIO_BUNDLE_DELIVERY_CANDIDATE_OK: atomic commit contract, exact recovery, fresh paid proof, no real charges');
