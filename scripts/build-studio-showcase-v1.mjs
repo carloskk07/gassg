@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {MONEY_PRODUCTS} from './studio-money-catalog-v1.mjs';
+import {STUDIO_SPECIALIZED_KITS} from './studio-specialized-kits-candidate-v1.mjs';
 import {studioStoreIndex} from './build-studio-store-index-v1.mjs';
 import {previewFor} from './studio-showcase-preview-v1.mjs';
 
@@ -253,9 +254,18 @@ function contextualKits(slug){
   return '<a href="/ferramentas/#premium-'+sector+'">'+esc(p.title)+' <span aria-hidden="true">→</span></a>';
  }).join('')+'</nav></aside>';
 }
+const professionProfiles=new Map(STUDIO_SPECIALIZED_KITS.map(p=>[p.id,p]));
 function profession(p,live){
+ const profile=professionProfiles.get(p.sector);
+ if(!profile||profile.title!==p.title)throw Error('STUDIO_PROFESSION_PROFILE');
+ const deliverables=p.kind==='planner'?
+  ['Planejamento em HTML','Planilha CSV','Manifesto de integridade']:
+  ['Kit de divulgação (ZIP)','Kit para o cliente (ZIP)','Kit de controle interno (ZIP)','Kit de operações (ZIP)','Guia HTML'];
+ const list=items=>'<ul>'+items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>';
  return '<article class="tp-plan"><h3>'+names[p.kind]+' <span>'+money(p.cents)+'</span></h3>'+
-  '<p>'+esc(p.description)+'</p>'+action(p,live)+'<small>'+terms(live)+'</small></article>';
+  '<p>'+esc(p.description)+'</p><div class="tp-package-content"><p><strong>Você recebe</strong></p>'+list(deliverables)+
+  '<p><strong>Planejamento: '+esc(profile.task)+'</strong></p><p>Indicadores calculados:</p>'+list(profile.outputs)+'</div>'+
+  action(p,live)+'<small>'+terms(live)+'</small></article>';
 }
 function directory(products,released){
  const suites=products.filter(p=>p.kind==='suite').sort((a,b)=>a.title.localeCompare(b.title,'pt-BR'));
