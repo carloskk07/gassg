@@ -7,10 +7,10 @@ const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const file=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{7,140}[.]csv$/.test(x);
 const hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const state=kind=>Object.freeze({kind,moneyMoved:false,activationAuthorized:false});
-export async function reconcileStudioBundleNetCandidate({enabled=false,realize=false,ownerId,reservationId}={},deps={}){
+export async function reconcileStudioBundleNetCandidate({enabled=false,realize=false,allocate=false,ownerId,reservationId}={},deps={}){
  if(enabled!==true)return state('disabled');
  const {rpc,loadIdentity,getEnv,getReports,getCsv,verifyAccount=verifyPlatformMercadoPagoReceiver,fetchPayment=mercadoPagoFetch,readJson=readMercadoPagoJson,now=Date.now}=deps;
- if(!uuid(ownerId)||!uuid(reservationId)||typeof realize!=='boolean'||[rpc,loadIdentity,getEnv,getReports,getCsv,verifyAccount,fetchPayment,readJson,now].some(f=>typeof f!=='function'))return state('review');
+ if(!uuid(ownerId)||!uuid(reservationId)||typeof realize!=='boolean'||typeof allocate!=='boolean'||allocate&&!realize||[rpc,loadIdentity,getEnv,getReports,getCsv,verifyAccount,fetchPayment,readJson,now].some(f=>typeof f!=='function'))return state('review');
  try{
   const id=await loadIdentity(ownerId);
   if(id?.id!==ownerId||id.confirmed!==true||id.anonymous!==false)return state('unavailable');
@@ -68,6 +68,11 @@ export async function reconcileStudioBundleNetCandidate({enabled=false,realize=f
   if(proof.providerPaymentId!==c.providerPaymentId||proof.reservationId!==reservationId)return state('review');
   const result=await rpc('studio_bundle_record_net_candidate_v1',{p_reservation:reservationId,p_owner:ownerId,p_payment:c.providerPaymentId,p_seller:c.sellerId,p_reference:c.reference,p_gross:proof.grossCents,p_net:proof.netCents,p_release:proof.releaseDate,p_observed:observed,p_sha:proof.reportSha256,p_evidence:proof.evidenceReference,p_lines:proof.lines,p_realize:realize});
   if(result?.error||!['recorded','replayed','realized','disabled','blocked','review','awaiting_delivery','awaiting_completion','awaiting_release'].includes(result?.data))return state('review');
+  if(allocate&&['realized','replayed'].includes(result.data)){
+   const benefit=await rpc('studio_bundle_allocate_benefits_candidate_v1',{p_reservation:reservationId,p_owner:ownerId,p_payment:c.providerPaymentId,p_observed:observed,p_net:proof.netCents,p_sha:proof.reportSha256,p_evidence:proof.evidenceReference});
+   if(benefit?.error||!['pending','replayed','disabled','blocked','review','unavailable','policy_paused','outside_policy','awaiting_close','awaiting_realization'].includes(benefit?.data?.state))return state('review');
+   return Object.freeze({...state(result.data),benefits:benefit.data.state});
+  }
   return state(result.data);
  }catch{return state('review');}
 }
