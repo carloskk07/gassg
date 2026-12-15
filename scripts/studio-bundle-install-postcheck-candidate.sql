@@ -8,7 +8,7 @@ declare t text; reader text; p regprocedure; has_rows boolean;
  'studio_bundle_payment_hold_candidate_v1','studio_bundle_delivery_control_candidate_v1',
  'studio_bundle_delivery_candidate_v1','studio_bundle_finance_control_candidate_v1',
  'studio_bundle_net_proof_candidate_v1','studio_bundle_realization_candidate_v1',
- 'studio_bundle_attribution_candidate_v1'];
+ 'studio_bundle_attribution_candidate_v1','studio_bundle_prepared_candidate_v1'];
 begin
  foreach t in array tables loop
   if not exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname=t and c.relkind='r' and c.relrowsecurity)

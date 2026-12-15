@@ -262,3 +262,103 @@ $wrapper$;
 revoke all on function public.studio_bundle_history_candidate_v1(uuid,uuid,timestamptz,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.studio_bundle_history_candidate_v1(uuid,uuid,timestamptz,uuid) to service_role;
 create index studio_bundle_history_owner_candidate_idx on public.studio_bundle_intents_candidate_v1(owner_id,created_at desc,id desc);
+
+
+-- Store exact original files before payment; trusted server checks canonical
+-- generator and decoder before calling. Never return the staged bytes publicly.
+create table public.studio_bundle_prepared_candidate_v1(
+ reservation_id uuid primary key references public.studio_bundle_acceptance_candidate_v1(reservation_id) on delete restrict,
+ index_text text not null check(octet_length(index_text)<=65536),
+ index_sha256 text not null check(index_sha256 ~ '^[a-f0-9]{64}$'),
+ packages jsonb not null check(jsonb_typeof(packages)='array' and octet_length(packages::text)<=12000000),
+ prepared_at timestamptz not null default clock_timestamp()
+);
+alter table public.studio_bundle_prepared_candidate_v1 enable row level security;
+revoke all on public.studio_bundle_prepared_candidate_v1 from public,anon,authenticated,service_role;
+create function studio_bundle_finance_private_candidate_v1.prepare(p_reservation uuid,p_owner uuid,p_consent boolean,p_index text,p_sha text,p_packages jsonb)
+returns text language plpgsql security definer set search_path=pg_catalog as $prep$
+declare q jsonb; ix jsonb; old record; n integer;
+begin
+ if p_reservation is null or p_owner is null or p_consent is distinct from true or p_index is null or octet_length(p_index)>65536
+ or p_sha is null or p_sha !~ '^[a-f0-9]{64}$' or p_packages is null or jsonb_typeof(p_packages)<>'array'
+ or octet_length(p_packages::text)>12000000 then return 'review';end if;
+ perform 1 from public.studio_bundle_delivery_control_candidate_v1 where singleton and enabled for share;
+ if not found then return 'disabled';end if;
+ perform pg_advisory_xact_lock(hashtextextended('studio-bundle:'||p_reservation::text,0));
+ select i.snapshot into q from public.studio_bundle_intents_candidate_v1 i
+ join public.studio_bundle_acceptance_candidate_v1 a on a.reservation_id=i.id and a.snapshot=i.snapshot
+ where i.id=p_reservation and i.owner_id=p_owner and i.created_at+interval '24 hours'>clock_timestamp()+interval '31 minutes';
+ if not found or exists(select 1 from public.studio_bundle_pix_claim_candidate_v1 where reservation_id=p_reservation) then return 'blocked';end if;
+ if encode(sha256(convert_to(p_index,'UTF8')),'hex')<>p_sha then return 'conflict';end if;
+ begin ix:=p_index::jsonb;exception when others then return 'review';end;
+ n:=jsonb_array_length(p_packages);
+ if n not between 2 and 20 or n<>jsonb_array_length(q->'lines')
+ or ix->>'schema' is distinct from 'studio_bundle_package_index_v1'
+ or ix->>'reservationId' is distinct from p_reservation::text or ix->'totalCents' is distinct from q->'total'
+ or ix->'packages' is distinct from (select jsonb_agg(x-'payload' order by ord) from jsonb_array_elements(p_packages) with ordinality e(x,ord))
+ or (select count(distinct x->>'productKey') from jsonb_array_elements(p_packages) x)<>n
+ or exists(select 1 from jsonb_array_elements(p_packages) x where not exists(
+ select 1 from jsonb_array_elements(q->'lines') l where l->>'key'=x->>'productKey' and l->'offerId'=x->'offerId'
+ and l->'grossCents'=x->'grossCents' and l->'approvalSha256'=x->'approvalSha256'))
+ then return 'review';end if;
+ select * into old from public.studio_bundle_prepared_candidate_v1 where reservation_id=p_reservation;
+ if found then
+  if old.index_sha256=p_sha and old.index_text=p_index and old.packages=p_packages then return 'replayed';end if;
+  return 'conflict';
+ end if;
+ insert into public.studio_bundle_prepared_candidate_v1(reservation_id,index_text,index_sha256,packages)
+ values(p_reservation,p_index,p_sha,p_packages);
+ return 'prepared';
+end $prep$;
+revoke all on function studio_bundle_finance_private_candidate_v1.prepare(uuid,uuid,boolean,text,text,jsonb) from public,anon,authenticated,service_role;
+grant execute on function studio_bundle_finance_private_candidate_v1.prepare(uuid,uuid,boolean,text,text,jsonb) to service_role;
+create function public.studio_bundle_prepare_candidate_v1(p_reservation uuid,p_owner uuid,p_consent boolean,p_index text,p_sha text,p_packages jsonb)
+returns text language sql security invoker set search_path=pg_catalog as $wrapper$
+ select studio_bundle_finance_private_candidate_v1.prepare(p_reservation,p_owner,p_consent,p_index,p_sha,p_packages)
+$wrapper$;
+revoke all on function public.studio_bundle_prepare_candidate_v1(uuid,uuid,boolean,text,text,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.studio_bundle_prepare_candidate_v1(uuid,uuid,boolean,text,text,jsonb) to service_role;
+create function studio_bundle_finance_private_candidate_v1.prepared_status(p_reservation uuid,p_owner uuid)
+returns text language sql stable security definer set search_path=pg_catalog as $status$
+ select p.index_sha256 from public.studio_bundle_prepared_candidate_v1 p
+ join public.studio_bundle_intents_candidate_v1 i on i.id=p.reservation_id
+ where i.id=p_reservation and i.owner_id=p_owner
+ and not exists(select 1 from public.studio_bundle_payment_hold_candidate_v1 h where h.reservation_id=i.id)
+$status$;
+revoke all on function studio_bundle_finance_private_candidate_v1.prepared_status(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function studio_bundle_finance_private_candidate_v1.prepared_status(uuid,uuid) to service_role;
+create function public.studio_bundle_prepared_status_candidate_v1(p_reservation uuid,p_owner uuid)
+returns text language sql stable security invoker set search_path=pg_catalog as $wrapper$
+ select studio_bundle_finance_private_candidate_v1.prepared_status(p_reservation,p_owner)
+$wrapper$;
+revoke all on function public.studio_bundle_prepared_status_candidate_v1(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.studio_bundle_prepared_status_candidate_v1(uuid,uuid) to service_role;
+-- Atomic move into delivery; no fresh input from the customer after payment.
+create function studio_bundle_finance_private_candidate_v1.deliver_prepared(p_reservation uuid,p_owner uuid,p_payment text,p_observed timestamptz)
+returns jsonb language plpgsql security definer set search_path=pg_catalog as $deliver$
+declare p record; outcome text; items jsonb;
+begin
+ perform 1 from public.studio_bundle_delivery_control_candidate_v1 where singleton and enabled for share;
+ if not found then return jsonb_build_object('state','disabled');end if;
+ perform pg_advisory_xact_lock(hashtextextended('studio-bundle:'||p_reservation::text,0));
+ if not exists(select 1 from public.studio_bundle_intents_candidate_v1 i where i.id=p_reservation and i.owner_id=p_owner) then return jsonb_build_object('state','blocked');end if;
+ select index_text,index_sha256,packages into p from public.studio_bundle_prepared_candidate_v1 where reservation_id=p_reservation;
+ if not found then
+  select index_text,index_sha256,packages into p from public.studio_bundle_delivery_candidate_v1 where reservation_id=p_reservation;
+  if not found then return jsonb_build_object('state','unavailable');end if;
+ end if;
+ outcome:=public.studio_bundle_delivery_candidate_commit_v1(p_reservation,p_owner,p_payment,p_observed,true,p.index_text,p.index_sha256,p.packages);
+ if outcome not in ('delivered','replayed') then return jsonb_build_object('state',outcome);end if;
+ delete from public.studio_bundle_prepared_candidate_v1 where reservation_id=p_reservation;
+ select jsonb_agg(jsonb_build_object('productKey',x->>'productKey','sha256',x->>'sha256') order by (x->>'productKey') collate "C") into items
+ from jsonb_array_elements((p.index_text::jsonb)->'packages') x;
+ return jsonb_build_object('state',outcome,'products',items);
+end $deliver$;
+revoke all on function studio_bundle_finance_private_candidate_v1.deliver_prepared(uuid,uuid,text,timestamptz) from public,anon,authenticated,service_role;
+grant execute on function studio_bundle_finance_private_candidate_v1.deliver_prepared(uuid,uuid,text,timestamptz) to service_role;
+create function public.studio_bundle_deliver_prepared_candidate_v1(p_reservation uuid,p_owner uuid,p_payment text,p_observed timestamptz)
+returns jsonb language sql security invoker set search_path=pg_catalog as $wrapper$
+ select studio_bundle_finance_private_candidate_v1.deliver_prepared(p_reservation,p_owner,p_payment,p_observed)
+$wrapper$;
+revoke all on function public.studio_bundle_deliver_prepared_candidate_v1(uuid,uuid,text,timestamptz) from public,anon,authenticated,service_role;
+grant execute on function public.studio_bundle_deliver_prepared_candidate_v1(uuid,uuid,text,timestamptz) to service_role;
