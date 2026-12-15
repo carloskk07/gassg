@@ -25,6 +25,8 @@ export function createStudioBundleCustomer({enabled=false,currentAccount,liveInv
  async function checkQuote(r){
   const q=r.quote,t=r.terms;
   if(q?.currency!=='BRL'||!hex(q.quoteSha256)||!int(q.subtotal)||!int(q.discount)||!int(q.total)||q.total<1||q.total>11800||q.subtotal-q.discount!==q.total||!Array.isArray(q.lines)||!same(q.lines.map(x=>x.productKey),selection)||!Array.isArray(t)||t.length!==selection.length)throw fault('QUOTE_INVALID');
+  const bt=q.bundleTerms;
+  if(bt?.version!=='studio-bundle-20261215-v1'||typeof bt.text!=='string'||!bt.text.trim()||bt.text.length>4000||!hex(bt.sha256)||await digest(bt.text)!==bt.sha256)throw fault('QUOTE_INVALID');
   let total=0,subtotal=0,discount=0;
   for(const l of q.lines){
    const a=approved.get(l.productKey),proof=t.find(x=>x.productKey===l.productKey);

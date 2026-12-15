@@ -544,3 +544,27 @@ console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas 
  assert.equal((await send(historyHandler,{action:'history',cursor:null,ownerId:uid(805)})).status,400);
  console.log('STUDIO_BUNDLE_COMMERCE_BOUNDARY_OK: exact authenticated quote, scoped reservation, digest consent, closed issuance');
 }
+
+{
+ const {buildStudioBundlePolicy,studioBundleTerms}=await import('../supabase/functions/_shared/studio-bundle-commercial-policy-v1.mjs');
+ const source={policy_key:'default',active:true,policy_version:1,variable_cost_bps:75,minimum_contribution_bps:250,direct_referral_bps:200};
+ const p=buildStudioBundlePolicy(source);
+ assert.equal(p.costs.inviterBps,200);assert.equal(p.costs.percentage,true);
+ assert.equal(buildStudioBundlePolicy({...source,active:false}),null);
+ assert.equal(buildStudioBundlePolicy({...source,direct_referral_bps:300}),null);
+ assert.equal(buildStudioBundlePolicy({...source,variable_cost_bps:-1}),null);
+ // Every individual product at each valid count; conservative fee is charged
+ // to a single product here, stricter than spreading over a whole bundle.
+ for(const item of catalog){
+  const single=quoteBundle(catalog,[item.key],p.costs,{},[]);
+  assert.equal(single.passes,true,item.key);
+ }
+ const ordered=[...catalog].sort((a,b)=>a.cents-b.cents||a.key.localeCompare(b.key));
+ for(let n=2;n<=20;n++)for(const list of [ordered.slice(0,n),ordered.slice(-n)]){
+  const quote=quoteBundle(catalog,list.map(x=>x.key),p.costs,p.overrides,p.tiers);
+  assert.equal(quote.passes,true);assert.equal(quote.lines.reduce((sum,x)=>sum+x.grossCents,0),quote.total);
+ }
+ const terms=await studioBundleTerms();
+ assert.match(terms.sha256,/^[a-f0-9]{64}$/);assert.match(terms.text,/valor efetivo de cada item/);
+ console.log('STUDIO_BUNDLE_COMMERCIAL_POLICY_OK: 218 products, progressive discounts, conservative provisions and exact grouped terms');
+}

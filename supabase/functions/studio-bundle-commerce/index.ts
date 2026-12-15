@@ -2,6 +2,7 @@
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
 import {reviewedTerms,studioReleaseDigest} from "../_shared/studio-reviewed-terms-v1.mjs";
+import {buildStudioBundlePolicy} from '../_shared/studio-bundle-commercial-policy-v1.mjs';
 import {enforceApiQuota} from "../_shared/domain.js";
 import {createStudioBundleCommerceHandler} from "../_shared/studio-bundle-commerce-api-candidate-v1.mjs";
 import {createStudioSectorCommercialAdapter} from "../_shared/studio-sector-commercial-adapter-candidate-v1.mjs";
@@ -31,7 +32,14 @@ const readReady=async()=>{
 // Sales gate stays closed in this deployment until the existing Rede ledger
 // integration and backup recovery are verified. Never enable from a client flag.
 const commercialReady=async()=>false;
-const ready=async(_key:string)=>false;
+const loadPolicy=async()=>{
+ const {data,error}=await admin.from("reward_policy").select("policy_key,active,policy_version,variable_cost_bps,minimum_contribution_bps,direct_referral_bps").eq("policy_key","default").eq("active",true).maybeSingle();
+ return error?null:buildStudioBundlePolicy(data);
+};
+const ready=async(product:string)=>{
+ const eligible=await rpc("studio_sector_finance_product_candidate_v1",{p_product:product});
+ return !eligible.error&&eligible.data===true;
+};
 // No placeholder tax/fee policy, no guessed reserve rates, no POST transport.
 // A separate reviewed activation must supply the approved grouped price policy.
 const fetchPayment=async(path:string,opts:{method:string;accessToken:string})=>{
@@ -43,11 +51,13 @@ Deno.serve(createStudioBundleCommerceHandler({
  enabled:releaseApproved,
  authenticate:async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;},
  quota:async(owner:string)=>{await enforceApiQuota(admin,{userId:owner,actionName:"studio-bundle-commerce-v1",limit:30,windowSeconds:60});},
- rpc,catalog,ready,commercialReady,readReady,
+ rpc,catalog,ready,commercialReady,readReady,loadPolicy,
  loadReservation:async({ownerId,reservationId}:{ownerId:string;reservationId:string})=>{
   const {data,error}=await admin.from("studio_bundle_intents_candidate_v1").select("id,owner_id,snapshot,created_at").eq("id",reservationId).eq("owner_id",ownerId).maybeSingle();
   if(error)throw Error("STUDIO_BUNDLE_RESERVATION_UNAVAILABLE");
   return data?{id:data.id,ownerId:data.owner_id,snapshot:data.snapshot,createdAt:data.created_at}:null;
  },
- provider:{getEnv,verifyAccount,fetchPayment,readJson:readMercadoPagoJson}
+ provider:{getEnv,verifyAccount,fetchPayment,readJson:readMercadoPagoJson,readPayment:async(path:string,opts:{method:string;accessToken:string})=>{
+  const response=await fetchPayment(path,opts);return response.ok?await readMercadoPagoJson(response):null;
+ }}
 }));

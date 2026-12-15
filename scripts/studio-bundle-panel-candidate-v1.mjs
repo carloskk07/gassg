@@ -52,6 +52,7 @@ export function mountStudioBundlePanel(root,{enabled=false,available,currentAcco
    const summary=el('section',null,'bk-panel');summary.append(el('h3',money(s.quote.total)));
    if(s.quote.discount>0)summary.append(el('p','Economia: '+money(s.quote.discount)+' sobre os preços individuais.'));
    for(const line of s.quote.lines||[])summary.append(el('p',titleFor(line.productKey)+' · '+money(line.grossCents)));
+   if(s.quote.bundleTerms){const detail=el('details'),body=el('p',s.quote.bundleTerms.text);detail.open=true;body.style.whiteSpace='pre-wrap';detail.append(el('summary','Condições da compra agrupada'),body);summary.append(detail);}
    for(const term of s.terms||[]){const detail=el('details'),heading=el('summary','Condições de '+titleFor(term.productKey)),body=el('p',term.text);body.style.whiteSpace='pre-wrap';detail.append(heading,body);summary.append(detail);}
    content.append(summary);
   }

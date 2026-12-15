@@ -1,6 +1,7 @@
 // Server-side candidate only: no route, RPC write, order, charge or entitlement.
 // Use a trusted server policy and the canonical approved-catalog adapter.
 // This is a bounded economic review, not a binding quote or authorization.
+import {studioBundleTerms} from './studio-bundle-commercial-policy-v1.mjs';
 import {quoteBundle} from '../../../scripts/studio-money-v1.mjs';
 import {studioSectorDeliverySpec} from './studio-sector-delivery-registry-candidate-v1.mjs';
 
@@ -37,5 +38,5 @@ export async function inspectStudioBundle(request,{catalog,ready,policy}={}){
  // request fields. Even a passing study never enables money movement.
  const q=quoteBundle(products,keys,trusted.costs,trusted.overrides,trusted.tiers);
  const lines=q.lines.map(line=>Object.freeze({...line,...proofs.get(line.key)}));
- return Object.freeze({...q,lines:Object.freeze(lines),policyVersion:trusted.version,currency:'BRL',chargeAllowed:false,activationAuthorized:false});
+ return Object.freeze({...q,lines:Object.freeze(lines),policyVersion:trusted.version,bundleTerms:await studioBundleTerms(),currency:'BRL',chargeAllowed:false,activationAuthorized:false});
 }

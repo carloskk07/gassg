@@ -3,7 +3,8 @@ import {createStudioBundleCustomer} from '../scripts/studio-bundle-customer-cand
 const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const keys=['studio_planner_barbearia','studio_planner_comercio'],text='Termos de teste isolado.',sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');
 const index=keys.map((key,i)=>({key,id:uid(i+1),cents:290,days:30,digest:sha})),id=uid(12);
-const quote={currency:'BRL',subtotal:580,discount:0,total:580,discountBps:0,quoteSha256:'a'.repeat(64),lines:index.map(p=>({productKey:p.key,offerId:p.id,listCents:290,discountCents:0,grossCents:290,durationDays:30,termsVersion:'fixture',approvalSha256:sha}))};
+const {studioBundleTerms}=await import('../supabase/functions/_shared/studio-bundle-commercial-policy-v1.mjs');
+const quote={bundleTerms:await studioBundleTerms(),currency:'BRL',subtotal:580,discount:0,total:580,discountBps:0,quoteSha256:'a'.repeat(64),lines:index.map(p=>({productKey:p.key,offerId:p.id,listCents:290,discountCents:0,grossCents:290,durationDays:30,termsVersion:'fixture',approvalSha256:sha}))};
 const terms=keys.map(productKey=>({productKey,version:'fixture',sha256:sha,text}));
 let actor={id:uid(20),verified:true,sessionKey:'fixture'},calls=[],pending=null;
 const reply=(state,extra={})=>({source:'studio_bundle_commerce_v1',state,...extra});
