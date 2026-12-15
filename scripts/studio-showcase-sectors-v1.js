@@ -71,6 +71,11 @@
    };
    const sectors=Array.from(select.options,o=>({option:o,words:fold(o.text+' '+(jobs[o.value]||'')).split(' ').filter(w=>w!=='pro')}));
    const ignore=new Set('de do da dos das para pra por pro meu minha como com um uma o a e sou quero trabalho em na no kit kits pacote pacotes suite planejador premium'.split(' '));
+   function findSectors(term){
+    const words=fold(term).replace(/\btecnico (?=em protese)/,'').split(' ').filter(w=>w&&!ignore.has(w));
+    return words.some(w=>w.length>=3)?
+     sectors.filter(s=>words.every(w=>s.words.some(v=>v===w||w.length>=4&&v.startsWith(w)))):[];
+   }
    const make=(tag,cls,text)=>{
     const node=document.createElement(tag);node.className=cls;node.textContent=text;return node;
    };
@@ -85,9 +90,7 @@
     if(term.length<2)return;
     const hits=document.querySelectorAll('.ts-card:not([hidden])');
     const links=make('div','tp-links','');
-    const words=term.replace(/\btecnico (?=em protese)/,'').split(' ').filter(w=>!ignore.has(w));
-    const found=words.some(w=>w.length>=3)?
-     sectors.filter(s=>words.every(w=>s.words.some(v=>v===w||w.length>=4&&v.startsWith(w)))):[];
+    const found=findSectors(term);
     if(hits.length===1&&found.length!==1){
      const slug=hits[0].getAttribute('href')?.split('/')[2],option=options.get(slug);
      if(!option)return;
@@ -113,6 +116,26 @@
     };
     links.append(compare);
     show(option.text,Array.from(row.querySelectorAll('h3'),h=>h.textContent).join(' · '),links);
+   }
+   const finder=document.getElementById('tp-profession-search'),query=document.getElementById('tp-profession-query'),results=document.getElementById('tp-profession-results'),status=document.getElementById('tp-profession-status');
+   if(finder&&query&&results&&status){
+    const search=()=>{
+     results.replaceChildren();
+     if(!query.value.trim()){status.textContent='Digite sua atividade ou escolha na lista abaixo.';return;}
+     const found=findSectors(query.value);
+     status.textContent=found.length?found.length+' atividade(s) encontrada(s). Escolha para comparar.':'Nenhuma atividade correspondente. Tente outro termo ou use a lista abaixo.';
+     for(const {option} of found){
+      const button=make('button','tp-profession-choice',option.text);
+      button.type='button';
+      button.addEventListener('click',()=>{
+       select.value=option.value;choose();select.focus({preventScroll:true});select.scrollIntoView({block:'start'});
+      });
+      results.append(button);
+     }
+    };
+    query.addEventListener('input',search);
+    query.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();query.value='';search();}});
+    finder.hidden=false;search();
    }
    const refresh=()=>requestAnimationFrame(()=>suggest(false));
    input.addEventListener('input',()=>requestAnimationFrame(()=>suggest(true)));
