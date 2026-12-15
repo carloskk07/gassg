@@ -217,6 +217,10 @@ try{
     assert.ok(page.includes('class="ts-trust"'));
    }
   }
+  assert.ok(hub.includes('id="tp-shopping-list"')&&hub.includes('id="tp-list-total"'));
+  const listKeys=[...hub.matchAll(/data-list-key="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(listKeys.sort(),catalog.filter(p=>p.kind!=='extra'&&active.has(p.key)).map(p=>p.key).sort());
+  assert.ok(hub.includes('Cada compra tem seu próprio Pix e confirmação.'));
   const sectors=[...hub.matchAll(/<div class="tp-pair" data-sector="([a-z0-9-]+)">([\s\S]*?)<\/article><\/div>/g)];
   assert.equal(sectors.length,50);
   const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -306,6 +310,12 @@ for(const [query,sector] of [['barbeiro','barbearia'],['mecânico','oficina'],['
 assert.deepEqual(matchSectors('zzzzsemcorrespondencia'),[]);
 assert.deepEqual(matchSectors('quero'),[]);
 assert.match(finderSource,/button\.type='button';[\s\S]*?select\.value=option\.value;choose\(\)/);
+const listSource=finderSource.match(/function validListItem\(key,title,cents\)\{[\s\S]*?\n \}/)[0];
+const validList=new Function(listSource+';return validListItem')();
+assert.equal(validList('studio_suite_barbearia','Suíte · Barbearia Pro',590),true);
+for(const args of [['studio_suite_barbearia','',590],['https://example.invalid','X',590],['studio_suite_barbearia','X',1],['studio_suite_barbearia','X',590.5]])assert.equal(validList(...args),false);
+assert.match(finderSource,/basket\.has\(key\)/);
+assert.match(finderSource,/Soma dos preços individuais/);
 assert.equal(intents,218);revoked=true;
 const original=batch.manifest[0],proof={order_id:order,product_key:original.offer.productKey,
  terms_body:original.text,approval_sha256:original.sha256,price_cents:original.offer.grossCents,duration_days:30,registered_at:'2026-12-01T00:00:00Z'};
