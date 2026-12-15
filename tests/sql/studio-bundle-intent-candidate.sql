@@ -2,6 +2,7 @@
 -- Disposable CI: both schema and fixture rows are rolled back.
 begin;
 \ir ../../scripts/studio-bundle-intent-candidate.sql
+\ir ../../scripts/studio-bundle-acceptance-candidate.sql
 \ir ../../scripts/studio-bundle-pix-claim-candidate.sql
 do $$
 begin
@@ -18,6 +19,11 @@ begin
  or has_function_privilege('authenticated','public.studio_bundle_claim_pix_candidate_v1(uuid,uuid,text,jsonb)','EXECUTE')
  or has_function_privilege('anon','public.studio_bundle_pix_context_candidate_v1(uuid,uuid)','EXECUTE')
  or has_function_privilege('authenticated','public.studio_bundle_pix_context_candidate_v1(uuid,uuid)','EXECUTE')
+ or has_table_privilege('authenticated','public.studio_bundle_acceptance_candidate_v1','SELECT')
+ or has_table_privilege('service_role','public.studio_bundle_acceptance_candidate_v1','UPDATE')
+ or has_table_privilege('service_role','public.studio_bundle_acceptance_candidate_v1','DELETE')
+ or has_function_privilege('anon','public.studio_bundle_accept_candidate_v1(uuid,uuid,jsonb,boolean)','EXECUTE')
+ or has_function_privilege('authenticated','public.studio_bundle_acceptance_context_candidate_v1(uuid,uuid)','EXECUTE')
  then raise exception 'BUNDLE_PRIVILEGE_LEAK'; end if;
 end $$;
 set local role service_role;
@@ -65,6 +71,34 @@ begin
  exception when raise_exception then
   if sqlerrm<>'BUNDLE_QUOTE_CHANGED' then raise; end if;
  end;
+ begin
+  perform public.studio_bundle_claim_pix_candidate_v1(a,owner_a,'123456',q);
+  raise exception 'EXPECTED_ACCEPTANCE_REQUIRED';
+ exception when raise_exception then
+  if sqlerrm<>'BUNDLE_ACCEPTANCE_REQUIRED' then raise; end if;
+ end;
+ if public.studio_bundle_acceptance_context_candidate_v1(a,owner_a) is not null then raise exception 'BUNDLE_ACCEPTANCE_PREMATURE'; end if;
+ begin
+  perform public.studio_bundle_accept_candidate_v1(a,owner_a,q,false);
+  raise exception 'EXPECTED_ACCEPTANCE_DENIAL';
+ exception when raise_exception then
+  if sqlerrm<>'BUNDLE_ACCEPTANCE_INVALID' then raise; end if;
+ end;
+ begin
+  perform public.studio_bundle_accept_candidate_v1(a,owner_b,q,true);
+  raise exception 'EXPECTED_OWNER_DENIAL';
+ exception when raise_exception then
+  if sqlerrm<>'BUNDLE_ACCEPTANCE_UNAVAILABLE' then raise; end if;
+ end;
+ begin
+  perform public.studio_bundle_accept_candidate_v1(a,owner_a,q||'{"total":1}'::jsonb,true);
+  raise exception 'EXPECTED_QUOTE_DENIAL';
+ exception when raise_exception then
+  if sqlerrm<>'BUNDLE_QUOTE_CHANGED' then raise; end if;
+ end;
+ result:=public.studio_bundle_accept_candidate_v1(a,owner_a,q,true);
+ if result->'accepted' is distinct from 'true'::jsonb or result->'snapshot' is distinct from q or result is distinct from public.studio_bundle_accept_candidate_v1(a,owner_a,q,true) or result is distinct from public.studio_bundle_acceptance_context_candidate_v1(a,owner_a) then raise exception 'BUNDLE_ACCEPTANCE_INVALID'; end if;
+ if public.studio_bundle_acceptance_context_candidate_v1(a,owner_b) is not null then raise exception 'BUNDLE_ACCEPTANCE_LEAK'; end if;
  result:=public.studio_bundle_claim_pix_candidate_v1(a,owner_a,'123456',q);
  if result->>'kind'<>'claimed' or (result->>'grossCents')::int<>580 or result->>'reference'<>'tamao-studio-bundle-'||replace(a::text,'-','') then raise exception 'BUNDLE_CLAIM_FAILED'; end if;
  if public.studio_bundle_claim_pix_candidate_v1(a,owner_a,'654321',q)->>'kind'<>'recover' then raise exception 'BUNDLE_CLAIM_DUPLICATE'; end if;
