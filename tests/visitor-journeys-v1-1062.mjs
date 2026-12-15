@@ -56,6 +56,7 @@ for(const [href,label] of [
   ['/ferramentas/criar-post/','Criar post'],
   ['/ferramentas/#ts-tool-search','Buscar ferramenta'],
   ['/ferramentas/#premium','Extras e kits'],
+  ['/ferramentas/#ts-personal','Favoritos e recentes'],
   ['#mobility','Moto e carro'],
   ['#rides','Caronas']
 ]){
@@ -63,6 +64,7 @@ for(const [href,label] of [
   assert.ok(shortcuts.includes(label),label);
 }
 assert.equal((shortcuts.match(/<nav /g)||[]).length,3);
+assert.match(shortcuts,/<span>Seu Studio:<\/span>/);
 assert.doesNotMatch(shortcuts,/<form|<input|\?pacote=|href="#studio"/i);
 assert.match(shortcuts,/class="tamao-home-shortcut-search" href="\/ferramentas\/#ts-tool-search"/);
 assert.match(page,/\.tamao-home-shortcut-row a\{[^}]*min-height:44px/);
