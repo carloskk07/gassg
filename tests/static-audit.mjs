@@ -2040,10 +2040,13 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
       source.includes('enforceApiQuota(admin,{userId:owner,actionName:"studio-bundle-commerce-v1",limit:30,windowSeconds:60})')&&
       source.includes('const releaseApproved=reviewedTerms.length===218&&releaseHash===studioReleaseDigest;')&&
       source.includes('.eq("id",reservationId).eq("owner_id",ownerId)')&&
-      source.includes('const commercialReady=async()=>false')&&source.includes('STUDIO_BUNDLE_READ_ENABLED')&&
+      source.includes('studio_bundle_operational_ready_v1')&&source.includes('STUDIO_BUNDLE_READ_ENABLED')&&
+      source.includes('STUDIO_BUNDLE_SALES_ENABLED')&&source.includes('STUDIO_BUNDLE_CRON_ENABLED')&&
       source.includes('verifyPlatformMercadoPagoReceiver(getEnv)')&&source.includes('opts.method!=="GET"')&&
-      source.includes('redirect:"error"')&&!source.includes('fetchImpl:'),
-      'Studio grouped: real Auth, owner-bound context, quota, pinned release, closed sales and read-only canonical receiver');
+      source.includes('input!=="https://api.mercadopago.com/v1/payments"')&&source.includes('!await commercialReady()')&&
+      source.includes('h.get("Authorization")!=="Bearer "+account.account.token')&&source.includes('X-Idempotency-Key')&&
+      source.includes('redirect:"error"'),
+      'Studio grouped: real Auth, owner-bound context, quota, pinned release, DB gate and exact canonical receiver');
     assert.ok(handler.includes('await readJsonBody(req,{maxBytes:262144})')&&
       handler.indexOf('await quota(owner)')<handler.indexOf('await readJsonBody(req,{maxBytes:262144})')&&
       handler.includes('u.is_anonymous!==false')&&handler.includes('email_confirmed_at')&&

@@ -25,13 +25,15 @@ const catalog=createStudioSectorApprovedCatalog({adapter,loadApproval:async(id:s
 }});
 const getEnv=(name:string)=>Deno.env.get(name);
 const verifyAccount=()=>verifyPlatformMercadoPagoReceiver(getEnv);
-const readReady=async()=>{
- if(!releaseApproved||getEnv("STUDIO_BUNDLE_READ_ENABLED")!=="true")return false;
- return true;
+// Reads stay available for historical orders when new sales are paused.
+const readReady=async()=>releaseApproved&&getEnv("STUDIO_BUNDLE_READ_ENABLED")!=="false";
+const commercialReady=async()=>{
+ if(!await readReady()||getEnv("STUDIO_BUNDLE_SALES_ENABLED")==="false"||getEnv("STUDIO_BUNDLE_CRON_ENABLED")==="false")return false;
+ const state=await rpc("studio_bundle_operational_ready_v1",{});
+ if(state.error||state.data!==true)return false;
+ const receiver=await verifyAccount();
+ return receiver.kind==="verified";
 };
-// Sales gate stays closed in this deployment until the existing Rede ledger
-// integration and backup recovery are verified. Never enable from a client flag.
-const commercialReady=async()=>false;
 const loadPolicy=async()=>{
  const {data,error}=await admin.from("reward_policy").select("policy_key,active,policy_version,variable_cost_bps,minimum_contribution_bps,direct_referral_bps").eq("policy_key","default").eq("active",true).maybeSingle();
  return error?null:buildStudioBundlePolicy(data);
@@ -40,8 +42,8 @@ const ready=async(product:string)=>{
  const eligible=await rpc("studio_sector_finance_product_candidate_v1",{p_product:product});
  return !eligible.error&&eligible.data===true;
 };
-// No placeholder tax/fee policy, no guessed reserve rates, no POST transport.
-// A separate reviewed activation must supply the approved grouped price policy.
+// Strict provider GET adapter. The only POST transport is injected below and
+// rechecks the central account and the operational gate immediately before use.
 const fetchPayment=async(path:string,opts:{method:string;accessToken:string})=>{
  if(opts.method!=="GET"||!/^APP_USR-\S{20,}$/.test(opts.accessToken))throw Error("STUDIO_BUNDLE_PROVIDER_READ_ONLY");
  if(!/^\/v1\/payments\/[0-9]{5,30}$/.test(path)&&!/^\/v1\/payments\/search\?external_reference=tamao-studio-bundle-[a-f0-9]{32}&limit=2&offset=0$/.test(path))throw Error("STUDIO_BUNDLE_PROVIDER_PATH");
@@ -57,7 +59,14 @@ Deno.serve(createStudioBundleCommerceHandler({
   if(error)throw Error("STUDIO_BUNDLE_RESERVATION_UNAVAILABLE");
   return data?{id:data.id,ownerId:data.owner_id,snapshot:data.snapshot,createdAt:data.created_at}:null;
  },
- provider:{getEnv,verifyAccount,fetchPayment,readJson:readMercadoPagoJson,readPayment:async(path:string,opts:{method:string;accessToken:string})=>{
+ provider:{getEnv,verifyAccount,fetchPayment,readJson:readMercadoPagoJson,fetchImpl:async(input:string,init:RequestInit)=>{
+  if(input!=="https://api.mercadopago.com/v1/payments"||init.method!=="POST"||init.redirect!=="error"||!await commercialReady())throw Error("STUDIO_BUNDLE_ISSUANCE_DISABLED");
+  const h=new Headers(init.headers),account=await verifyAccount();
+  if(account.kind!=="verified"||!("token" in account.account)||typeof account.account.token!=="string"||h.get("Authorization")!=="Bearer "+account.account.token||!/^studio-bundle-v1-[a-f0-9-]{36}$/.test(h.get("X-Idempotency-Key")||""))throw Error("STUDIO_BUNDLE_ISSUANCE_ACCOUNT");
+  const body=JSON.parse(String(init.body||""));
+  if(body.payment_method_id!=="pix"||!/^tamao-studio-bundle-[a-f0-9]{32}$/.test(body.external_reference)||typeof body.transaction_amount!=="number"||body.transaction_amount<=0||body.transaction_amount>118||body.external_reference!=="tamao-studio-bundle-"+String(h.get("X-Idempotency-Key")).slice(17).replaceAll("-",""))throw Error("STUDIO_BUNDLE_ISSUANCE_BODY");
+  return fetch(input,init);
+ },readPayment:async(path:string,opts:{method:string;accessToken:string})=>{
   const response=await fetchPayment(path,opts);return response.ok?await readMercadoPagoJson(response):null;
  }}
 }));

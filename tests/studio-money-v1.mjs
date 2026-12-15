@@ -514,7 +514,12 @@ console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas 
   return {status:response.status,data:await response.json()};
  };
  const handler=createStudioBundleCommerceHandler(options),body={action:'quote',productKeys:keys};
- assert.equal((await send(createStudioBundleCommerceHandler({...options,enabled:false}),body)).status,503);assert.equal(auths,0);
+ const available=(await send(createStudioBundleCommerceHandler({...options,readReady:async()=>true}),{action:'availability'})).data;
+ assert.deepEqual(available,{source:'studio_bundle_commerce_v1',state:'availability',readReady:true,commercialReady:true});
+ assert.equal((await send(handler,{action:'availability'})).data.commercialReady,false);
+ assert.equal((await send(handler,{action:'availability',ownerId:owner})).status,400);
+ const authsBeforeDisabled=auths;
+ assert.equal((await send(createStudioBundleCommerceHandler({...options,enabled:false}),body)).status,503);assert.equal(auths,authsBeforeDisabled);
  assert.equal((await send(handler,body,'fixture','https://evil.example')).status,403);
  assert.equal((await send(handler,body,'invalid')).status,401);
  assert.equal((await send(handler,{...body,ownerId:uid(804)})).status,400);

@@ -700,7 +700,7 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       const account=studioPrivateEnabled(env);
       const approvedPackages=account?releasedStudioTerms(env):null;
       writeStudioShowcase(target,approvedPackages);
-      if(account)writeStudioAccountAssets(target,{approvedPackages,publicationEnabled:studioPublicEnabled(env),extraEnabled:studioExtraUiEnabled(env),proPreviewEnabled:studioProPreviewEnabled(env),sectorPreviewEnabled:studioSectorPreviewEnabled(env)});
+      if(account)writeStudioAccountAssets(target,{approvedPackages,publicationEnabled:studioPublicEnabled(env),extraEnabled:studioExtraUiEnabled(env),proPreviewEnabled:studioProPreviewEnabled(env),sectorPreviewEnabled:studioSectorPreviewEnabled(env),bundlePreviewEnabled:approvedPackages!==null&&env.TAMAO_STUDIO_BUNDLE_UI!=='0'});
     }
     // Admin-only moderation assets are never shipped in customer/merchant or
     // default-disabled builds. Lazy import uses the existing Admin session.
