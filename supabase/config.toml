@@ -175,3 +175,7 @@ verify_jwt = false
 
 [functions.studio-sector-commerce]
 verify_jwt = false
+
+# Grouped Studio: bearer checked by Auth.getUser; independent commercial gate.
+[functions.studio-bundle-commerce]
+verify_jwt = false
