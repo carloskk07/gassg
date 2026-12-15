@@ -445,6 +445,17 @@ jobs:
       - name: Studio grouped reservation — immutable snapshot and replay isolation (rollback)
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-bundle-intent-candidate.sql
+      - name: Generate and verify closed Studio grouped installation
+        env:
+          TAMAO_DISPOSABLE_BUNDLE_PACKAGE: '1'
+        run: bash scripts/generate-studio-bundle-closed-install.sh
+      - name: Archive closed Studio grouped installation candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-bundle-closed-install-candidate
+          path: test-results/studio-bundle-closed/
+          if-no-files-found: error
+          retention-days: 5
       - name: Generate closed Studio sector installation package over historical releases
         env:
           TAMAO_DISPOSABLE_SECTOR_PACKAGE: '1'
