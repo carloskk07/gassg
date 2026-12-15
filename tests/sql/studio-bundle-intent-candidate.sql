@@ -1,5 +1,7 @@
--- Run only against a disposable database after applying the candidate SQL.
+\set ON_ERROR_STOP on
+-- Disposable CI: both schema and fixture rows are rolled back.
 begin;
+\ir ../../scripts/studio-bundle-intent-candidate.sql
 do $$
 begin
  if has_table_privilege('anon','public.studio_bundle_intents_candidate_v1','SELECT')
