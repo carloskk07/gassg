@@ -2,8 +2,8 @@
 -- Disposable CI: both schema and fixture rows are rolled back.
 begin;
 \ir ../../scripts/studio-bundle-intent-candidate.sql
-\ir ../../scripts/studio-bundle-pix-claim-candidate.sql
 \ir ../../scripts/studio-bundle-acceptance-candidate.sql
+\ir ../../scripts/studio-bundle-pix-claim-candidate.sql
 do $$
 begin
  if has_table_privilege('anon','public.studio_bundle_intents_candidate_v1','SELECT')
@@ -70,6 +70,12 @@ begin
   raise exception 'EXPECTED_QUOTE_DENIAL';
  exception when raise_exception then
   if sqlerrm<>'BUNDLE_QUOTE_CHANGED' then raise; end if;
+ end;
+ begin
+  perform public.studio_bundle_claim_pix_candidate_v1(a,owner_a,'123456',q);
+  raise exception 'EXPECTED_ACCEPTANCE_REQUIRED';
+ exception when raise_exception then
+  if sqlerrm<>'BUNDLE_ACCEPTANCE_REQUIRED' then raise; end if;
  end;
  if public.studio_bundle_acceptance_context_candidate_v1(a,owner_a) is not null then raise exception 'BUNDLE_ACCEPTANCE_PREMATURE'; end if;
  begin
