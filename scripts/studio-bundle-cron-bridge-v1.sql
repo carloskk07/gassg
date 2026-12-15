@@ -37,13 +37,14 @@ revoke all on function public.studio_bundle_cron_claim_v1() from public,anon,aut
 grant execute on function public.studio_bundle_cron_claim_v1() to service_role;
 -- Only expose the boolean control state, never customer data or credentials.
 create function public.studio_bundle_operational_ready_v1()
-returns boolean language sql stable security definer set search_path=pg_catalog as $ready$
- select exists(select 1 from public.studio_bundle_finance_control_candidate_v1 where singleton and net_enabled and realization_enabled and benefits_enabled)
+returns boolean language plpgsql stable security definer set search_path=pg_catalog as $ready$
+begin
+ return exists(select 1 from public.studio_bundle_finance_control_candidate_v1 where singleton and net_enabled and realization_enabled and benefits_enabled)
  and exists(select 1 from public.studio_bundle_delivery_control_candidate_v1 where singleton and enabled)
  and exists(select 1 from public.studio_premium_controls_candidate_v1 where singleton and checkout_enabled and delivery_enabled and net_enabled and realization_enabled and pool_enabled and pool_maturity_days=7)
  and exists(select 1 from public.studio_premium_direct_policy_candidate_v1 where singleton and enabled and inviter_bps=200 and maturity_days=7)
- and exists(select 1 from public.studio_sector_intent_control_candidate_v1 where singleton and enabled and checkout_ready and delivery_ready and recovery_ready)
-$ready$;
+ and exists(select 1 from public.studio_sector_intent_control_candidate_v1 where singleton and enabled and checkout_ready and delivery_ready and recovery_ready);
+end $ready$;
 revoke all on function public.studio_bundle_operational_ready_v1() from public,anon,authenticated,service_role;
 grant execute on function public.studio_bundle_operational_ready_v1() to service_role;
 do $acl$

@@ -310,8 +310,18 @@ begin
  end if;
 
  if to_regprocedure('public.studio_bundle_cron_claim_v1()') is not null then
+  -- Two reservations have immutable claims (one paid, one unbound).
+  -- Either UUID may be first; both must be leased exactly once.
   result:=public.studio_bundle_cron_claim_v1();
-  if result->>'state' is distinct from 'claimed' or result->>'reservationId' is distinct from a::text or result->>'allocated' is distinct from 'true' then raise exception 'BUNDLE_CRON_CLAIM %',result;end if;
+  if result->>'state' is distinct from 'claimed' or result->>'reservationId' not in (a::text,b::text)
+  or (result->>'allocated')::boolean is distinct from (result->>'reservationId'=a::text) then raise exception 'BUNDLE_CRON_CLAIM %',result;end if;
+  if result->>'reservationId'=a::text then
+   result:=public.studio_bundle_cron_claim_v1();
+   if result->>'reservationId' is distinct from b::text or result->>'bound' is distinct from 'false' then raise exception 'BUNDLE_CRON_SECOND';end if;
+  else
+   result:=public.studio_bundle_cron_claim_v1();
+   if result->>'reservationId' is distinct from a::text or result->>'allocated' is distinct from 'true' then raise exception 'BUNDLE_CRON_SECOND';end if;
+  end if;
   if public.studio_bundle_cron_claim_v1()->>'state' is distinct from 'idle' then raise exception 'BUNDLE_CRON_REPEAT';end if;
  end if;
  if public.studio_bundle_hold_payment_candidate_v1(a,owner_b,'123456789',ref_a,'123456',580,'refund',clock_timestamp())<>'review'

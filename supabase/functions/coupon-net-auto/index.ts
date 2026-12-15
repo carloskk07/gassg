@@ -465,7 +465,7 @@ Deno.serve(async req=>{
     const response=await fetch('https://api.mercadopago.com'+path,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+verifiedToken,Accept:'application/json'},signal:AbortSignal.timeout(Math.min(8000,remaining))});
     if(!response.ok)throw Error('BUNDLE_NET_PROVIDER');return response;
    };
-   return runStudioBundleCron({inspect:platformInspect,getEnv:(key:string)=>Deno.env.get(key),client,read,
+   return runStudioBundleCron({inspect:platformInspect,getEnv:(key:string)=>Deno.env.get(key)??(key==='STUDIO_BUNDLE_CRON_ENABLED'?'true':undefined),client,read,
     getReports:(invoice:any,verifiedToken:string)=>discoverInvoiceReleaseReports(invoice,async(path:string)=>readMercadoPagoJson(await read(path,verifiedToken))),
     getCsv:async(name:string,verifiedToken:string)=>limitedCsv(await read('/v1/account/release_report/'+encodeURIComponent(name),verifiedToken))});
   };
