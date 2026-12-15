@@ -13,3 +13,54 @@ sql("BEGIN;\nDO $test$\nDECLARE\n actor uuid;campaign uuid;v_token uuid;replayed
 assert.equal(sql('select count(*) from public.ads_institutional_campaigns_v1_916'),'0');
 assert.equal(sql('select count(*) from public.ads_institutional_signals_v1_916'),'0');
 console.log('V1.916 PASS: superadmin-only institutional Ads, no paid ledgers, view limits, pause/resume, no payment, rollback.');
+
+
+// Independent PostgreSQL connections: force contention at the final hourly
+// slot. Use the exact existing migration and incremental patch in a fresh DB.
+{
+ const {execFile}=await import('node:child_process');
+ const {promisify}=await import('node:util');
+ const {randomUUID}=await import('node:crypto');
+ const {fileURLToPath}=await import('node:url');
+ const db='ads_institutional_ci_'+randomUUID().replaceAll('-','');
+ const env={...process.env,PGPASSWORD:'postgres',PGOPTIONS:'-c statement_timeout=15000 -c lock_timeout=10000'};
+ const params=(database=db)=>['--host=127.0.0.1','--port=54322','--username=postgres','--dbname='+database,'--no-psqlrc','-v','ON_ERROR_STOP=1','-qAt'];
+ const run=(q,database=db)=>execFileSync('psql',[...params(database),'-c',q],{env,encoding:'utf8',timeout:20000}).trim();
+ const execAsync=promisify(execFile);
+ const owner=randomUUID(),campaign=randomUUID(),h='a'.repeat(64),other='b'.repeat(64);
+ let created=false;
+ try{
+  run('create database '+db,'postgres');created=true;
+  run('create schema auth; create table auth.users(id uuid primary key); create table public.platform_admins(user_id uuid,active boolean,admin_role text);');
+  for(const path of ['../supabase/migrations/20261109190000_ads_institutional_owner_v1_916.sql','../scripts/ads-institutional-issuance-concurrency-v1.sql']){
+   execFileSync('psql',[...params(),'-f',fileURLToPath(new URL(path,import.meta.url))],{env,timeout:20000,stdio:'pipe'});
+  }
+  run("insert into auth.users values('"+owner+"'); insert into public.ads_institutional_campaigns_v1_916(id,request_id,created_by,template_key,title,description,destination_url,duration_days,view_limit,status,run_started_at,run_ends_at) values('"+campaign+"',gen_random_uuid(),'"+owner+"','home','Disposable campaign','Disposable institution campaign fixture','https://tamao.com.br/',7,100,'active',now()-interval '1 day',now()+interval '1 day'); insert into public.ads_institutional_challenges_v1_916(campaign_id,viewer_hash) select '"+campaign+"','"+h+"' from generate_series(1,59);");
+  assert.equal(run("select has_function_privilege('anon','public.ads_institutional_issue_v1_916(text,text,text)','EXECUTE') or has_function_privilege('authenticated','public.ads_institutional_issue_v1_916(text,text,text)','EXECUTE')"),'f');
+  const invoke=hash=>"select public.ads_institutional_issue_v1_916('São Gabriel','RS','"+hash+"')";
+  const nullState=JSON.parse(run("set role service_role; select public.ads_institutional_issue_v1_916('São Gabriel',null,'"+h+"')"));
+  assert.equal(nullState.slot,null);
+  const nullHash=JSON.parse(run("set role service_role; select public.ads_institutional_issue_v1_916('São Gabriel','RS',null)"));
+  assert.equal(nullHash.slot,null);
+  // One holder explicitly keeps its transaction open. Start competing
+  // independent connections while the holder retains the per-viewer lock.
+  const holder=execAsync('psql',[...params(),'-c','begin; set local role service_role; '+invoke(h)+'; select pg_sleep(2); commit;'],{env:{...env,PGAPPNAME:'ads_issue_holder'},encoding:'utf8',timeout:20000});
+  let observed=false;
+  for(let i=0;i<50;i++){
+   if(run("select count(*) from pg_stat_activity where application_name='ads_issue_holder' and wait_event='PgSleep'")==='1'){observed=true;break;}
+   await new Promise(r=>setTimeout(r,40));
+  }
+  assert.ok(observed,'Expected holder to retain the transaction lock');
+  const retries=Array.from({length:7},()=>execAsync('psql',[...params(),'-c','set role service_role; '+invoke(h)],{env,encoding:'utf8',timeout:20000}));
+  // The unrelated viewer must complete even while the holder is sleeping.
+  const independent=await execAsync('psql',[...params(),'-c','set role service_role; '+invoke(other)],{env,encoding:'utf8',timeout:20000});
+  assert.ok(JSON.parse(independent.stdout.trim()).slot?.challenge);
+  const outcomes=await Promise.all(retries);
+  assert.ok(outcomes.every(x=>JSON.parse(x.stdout.trim()).slot===null));
+  const first=await holder;assert.ok(JSON.parse(first.stdout.trim()).slot?.challenge);
+  assert.equal(run("select count(*) from public.ads_institutional_challenges_v1_916 where viewer_hash='"+h+"'"),'60');
+  assert.equal(run("select count(*) from public.ads_institutional_challenges_v1_916 where viewer_hash='"+other+"'"),'1');
+  assert.equal(run('select count(*) from public.ads_institutional_signals_v1_916'),'0');
+  console.log('ADS_INSTITUTIONAL_CONCURRENCY_OK: 8 independent requests for final hourly slot, one issued, seven blocked, distinct viewer independent, no billable signals.');
+ }finally{if(created)run('drop database '+db+' with (force)','postgres');}
+}
