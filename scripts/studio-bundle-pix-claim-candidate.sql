@@ -44,3 +44,16 @@ begin
 end $$;
 revoke all on function public.studio_bundle_claim_pix_candidate_v1(uuid,uuid,text,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.studio_bundle_claim_pix_candidate_v1(uuid,uuid,text,jsonb) to service_role;
+
+-- Owner-bound service-only read, no raw snapshot or credentials returned.
+create function public.studio_bundle_pix_context_candidate_v1(p_reservation uuid,p_owner uuid)
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object('reservationId',r.id,'ownerId',r.owner_id,'reference',c.reference,
+ 'currency','BRL','grossCents',c.gross_cents,'sellerId',c.seller_id,
+ 'createdAt',r.created_at,'claimedAt',c.claimed_at,'expiresAt',c.expires_at,'providerPaymentId',null)
+ from public.studio_bundle_intents_candidate_v1 r
+ join public.studio_bundle_pix_claim_candidate_v1 c on c.reservation_id=r.id
+ where r.id=p_reservation and r.owner_id=p_owner;
+$$;
+revoke all on function public.studio_bundle_pix_context_candidate_v1(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.studio_bundle_pix_context_candidate_v1(uuid,uuid) to service_role;
