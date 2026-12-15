@@ -37,6 +37,10 @@ begin
  or has_table_privilege('service_role','public.studio_bundle_delivery_control_candidate_v1','UPDATE')
  or has_function_privilege('anon','public.studio_bundle_delivery_candidate_commit_v1(uuid,uuid,text,timestamptz,boolean,text,text,jsonb)','EXECUTE')
  or has_function_privilege('authenticated','public.studio_bundle_delivery_candidate_recover_v1(uuid,uuid,text,timestamptz,text)','EXECUTE')
+ or has_table_privilege('authenticated','public.studio_bundle_payment_hold_candidate_v1','SELECT')
+ or has_table_privilege('service_role','public.studio_bundle_payment_hold_candidate_v1','UPDATE')
+ or has_table_privilege('service_role','public.studio_bundle_payment_hold_candidate_v1','DELETE')
+ or has_function_privilege('anon','public.studio_bundle_hold_payment_candidate_v1(uuid,uuid,text,text,text,integer,text,timestamptz)','EXECUTE')
  then raise exception 'BUNDLE_PRIVILEGE_LEAK'; end if;
 end $$;
 set local role service_role;
@@ -166,6 +170,19 @@ begin
  or public.studio_bundle_delivery_candidate_recover_v1(a,owner_a,'999999999',clock_timestamp(),'studio_planner_barbearia') is not null
  or public.studio_bundle_delivery_candidate_recover_v1(a,owner_a,'123456789',clock_timestamp()-interval '3 minutes','studio_planner_barbearia') is not null
  then raise exception 'BUNDLE_RECOVERY_INVALID';end if;
+ if public.studio_bundle_hold_payment_candidate_v1(a,owner_b,'123456789',ref_a,'123456',580,'refund',clock_timestamp())<>'review'
+ or public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'999999999',ref_a,'123456',580,'refund',clock_timestamp())<>'review'
+ or public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'123456789',ref_a,'123456',580,'refund',clock_timestamp()-interval '3 minutes')<>'review'
+ then raise exception 'BUNDLE_HOLD_UNSAFE';end if;
+ if public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'123456789',ref_a,'123456',580,'refund',clock_timestamp())<>'held'
+ or public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'123456789',ref_a,'123456',580,'dispute',clock_timestamp())<>'held'
+ then raise exception 'BUNDLE_HOLD_FAILED';end if;
+ if public.studio_bundle_bind_payment_candidate_v1(a,owner_a,'123456789',ref_a,'123456',580,paid,clock_timestamp())<>'held'
+ or public.studio_bundle_delivery_candidate_commit_v1(a,owner_a,'123456789',clock_timestamp(),true,ix,sha,packages)<>'blocked'
+ or public.studio_bundle_delivery_candidate_recover_v1(a,owner_a,'123456789',clock_timestamp(),'studio_planner_barbearia') is not null
+ or public.studio_bundle_receipt_context_candidate_v1(a,owner_a)->'held' is distinct from 'true'::jsonb
+ or (select count(*) from public.studio_bundle_payment_hold_candidate_v1 where reservation_id=a and reason='refund')<>1
+ then raise exception 'BUNDLE_HOLD_BYPASS';end if;
  if (select count(*) from public.studio_bundle_intents_candidate_v1 where owner_id in(owner_a,owner_b) and studio_bundle_intents_candidate_v1.request_id=req_id)<>2 then raise exception 'BUNDLE_DUPLICATE'; end if;
 end $$;
 rollback;
