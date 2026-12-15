@@ -15,7 +15,7 @@ const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=f
 const inactive=Object.freeze({mounted:false,refresh(){},hasUnsaved:()=>false,dispose(){}});
 const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 export function mountStudioMoneyStore(root,{enabled=false,available,currentAccount,liveInvoke,submitSupport,confirmDiscard=()=>false,
- confirmAction=message=>confirm(message),index=[],loadQr,copyText,save}={}){
+ confirmAction=message=>confirm(message),index=[],loadQr,copyText,save,mountBundle}={}){
   const initial=identity(currentAccount?.());
   if(enabled!==true||!root?.isConnected||!initial||available?.()!==true||typeof liveInvoke!=='function'||!Array.isArray(index)||!index.length||index.length>100+STUDIO_OFFLINE_PACKAGES.length)return inactive;
   const accepted=new Map();
@@ -52,7 +52,7 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
       el('p',price+' · Pix único · Sem assinatura','bk-price'));
     shell.classList.add('bk-direct');picker.hidden=true;switcher.hidden=false;
   }
-  let closed=false,dirty=false,epoch=0,editorHandle=null,purchase=null,orders=null,selected=null,frozen=null;
+  let closed=false,dirty=false,epoch=0,editorHandle=null,purchase=null,orders=null,selected=null,frozen=null,bundle=null;
   const current=()=>!closed&&root.isConnected&&shell.isConnected&&available()===true&&identity(currentAccount())===initial;
   const account=()=>current()?currentAccount():null;
   const busy=()=>purchase?.hasUnsaved()===true;
@@ -85,7 +85,7 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
     epoch++;purchase?.dispose();purchase=null;frozen=null;pay.replaceChildren();editor.inert=false;
   }
   function dispose(){
-    if(closed)return;closed=true;clearPurchase();editorHandle?.dispose();orders?.dispose();shell.remove();
+    if(closed)return;closed=true;clearPurchase();editorHandle?.dispose();orders?.dispose();bundle?.dispose();shell.remove();
   }
   const unavailable=()=>{throw Error('STUDIO_ORDER_UNAVAILABLE');};
   async function review(kind,input,lease){
@@ -104,7 +104,17 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
       clearPurchase();notice.textContent=offline?'Selecione outro produto.':'Edição liberada. Confira os dados novamente antes de comprar.';
     });
     const info=el('p',offline?'O pedido identifica a ferramenta. Os dados que você digitar ao usá-la ficam no aparelho. Você pode recuperar o mesmo arquivo por 30 dias após a liberação.':'A compra usa a versão que você conferiu. Os dados de criação só serão enviados quando você autorizar a geração privada.');
-    pay.append(info,back,host);editor.inert=true;
+    pay.append(info,back);
+    if(bundle?.mounted){
+      const add=button('Adicionar material à compra agrupada',()=>{
+        if(!active()||busy())return;
+        const title=row.spec.title||STUDIO_SPECIALIZED_KITS.find(p=>p.id===row.spec.sector)?.title||row.key;
+        if(bundle.add(snapshot,title)){clearPurchase();notice.textContent='Material adicionado à compra agrupada.';}
+        else notice.textContent='Conclua a lista agrupada atual antes de adicionar outro material.';
+      });
+      pay.append(add);
+    }
+    pay.append(host);editor.inert=true;
     const invoke=async(name,body,options)=>{
       const guard=()=>active()&&options?.sessionGuard?.()===true;
       if(!guard()||name!=='studio-sector-commerce')return unavailable();
@@ -161,10 +171,15 @@ export function mountStudioMoneyStore(root,{enabled=false,available,currentAccou
     const keys=new URLSearchParams(globalThis.location?.search||'').getAll('pacote');
     if(keys.length===1&&accepted.has(keys[0])){list.value=keys[0];change();spotlight(currentPrice());}
     else if(keys.length){list.selectedIndex=-1;change();notice.textContent='O produto indicado não está disponível. Selecione outra opção.';}
+    if(typeof mountBundle==='function'){
+      const bundleHost=el('div');shell.insertBefore(bundleHost,historyBox);
+      bundle=mountBundle(bundleHost,{enabled:true,available:current,currentAccount:account,liveInvoke,index,confirmAction,copyText,save,
+       titleFor:key=>accepted.get(key)?.spec.title||STUDIO_SPECIALIZED_KITS.find(p=>p.id===accepted.get(key)?.spec.sector)?.title||key});
+    }
     orders=mountStudioSectorHistory(history,{enabled:true,showTerms:true,available:current,currentAccount:account,liveInvoke,save,loadQr,copyText,
       orderTools:(box,order,guard)=>mountOrderTools(box,{order,current:guard,submit:submitSupport})});
     if(!orders.mounted||!current())throw Error();
   }catch{dispose();return inactive;}
-  return Object.freeze({mounted:true,dispose,refresh(){if(!current()){dispose();return;}orders.refresh();purchase?.refresh();},
-    hasUnsaved:()=>current()&&(dirty||busy()||orders.hasUnsaved())});
+  return Object.freeze({mounted:true,dispose,refresh(){if(!current()){dispose();return;}orders.refresh();purchase?.refresh();bundle?.refresh();},
+    hasUnsaved:()=>current()&&(dirty||busy()||orders.hasUnsaved()||bundle?.hasUnsaved())});
 }

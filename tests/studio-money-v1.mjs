@@ -249,6 +249,9 @@ try{
  const asset=fs.readFileSync(path.join(dir,'js','studio-pro','studio-money-entry-v1.mjs'),'utf8');
  assert.doesNotMatch(asset,/Exemplo|example\.invalid|approval_sha256|terms_body|evidenceReference/);
  assert.match(asset,/publicRequestSubmit/);
+ assert.doesNotMatch(asset,/mountStudioBundlePanel/);
+ assert.equal(fs.existsSync(path.join(dir,'js','studio-pro','studio-bundle-panel-candidate-v1.mjs')),false);
+ assert.throws(()=>writeStudioAccountAssets(dir,{bundlePreviewEnabled:true}),/PREVIEW_REQUIRES_STORE/);
  assert.ok(fs.existsSync(path.join(dir,'js','studio-pro','studio-order-help-v1.mjs')));
  const portal=fs.readFileSync(path.join(dir,'js','studio-account-portal-candidate.js'),'utf8');
  assert.match(portal,/studio-money-entry-v1/);
