@@ -341,6 +341,11 @@ begin
   update public.studio_bundle_pix_claim_candidate_v1 set reconcile_checked_at=clock_timestamp()-interval '2 minutes' where reservation_id=b;
   execute 'set local role service_role';
   if public.studio_bundle_webhook_wake_v3(ref_b,'999999',580) then raise exception 'BUNDLE_WEBHOOK_FOREIGN';end if;
+  if public.studio_bundle_webhook_wake_v3(ref_b,'123456',581) then raise exception 'BUNDLE_WEBHOOK_AMOUNT';end if;
+  -- This rollback fixture lacks the individual commercial control table. A
+  -- matching claim must not enqueue when the coordinated release is incomplete.
+  if to_regclass('public.studio_sector_intent_control_candidate_v1') is null and public.studio_bundle_webhook_wake_v3(ref_b,'123456',580) then raise exception 'BUNDLE_WEBHOOK_PARTIAL_RELEASE';end if;
+  if exists(select 1 from public.studio_bundle_pix_claim_candidate_v1 where reservation_id=b and webhook_enqueued_at is not null) then raise exception 'BUNDLE_WEBHOOK_UNEXPECTED_QUEUE';end if;
   if public.studio_bundle_webhook_claim_v3(a)->>'state' is distinct from 'idle' then raise exception 'BUNDLE_WEBHOOK_DELIVERED';end if;
   result:=public.studio_bundle_webhook_claim_v3(b);
   if result->>'reservationId' is distinct from b::text then raise exception 'BUNDLE_WEBHOOK_TARGET';end if;

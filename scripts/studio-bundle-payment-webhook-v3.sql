@@ -44,8 +44,6 @@ begin
  if p_reference is null or p_reference !~ '^tamao-studio-bundle-[a-f0-9]{32}$'
  or p_seller is null or p_seller !~ '^[1-9][0-9]{3,19}$'
  or p_gross is null or p_gross not between 1 and 11800
- or not public.studio_bundle_operational_ready_v1()
- or not exists(select 1 from public.clube_coupon_net_auto_config_v1_931 where id=true and enabled)
  then return false;end if;
  select c.reservation_id into chosen
  from public.studio_bundle_pix_claim_candidate_v1 c
@@ -57,6 +55,12 @@ begin
  and (c.webhook_enqueued_at is null or c.webhook_enqueued_at<=stamp-interval '1 minute')
  for update of c skip locked;
  if not found then return false;end if;
+ -- Unknown/foreign references never reach operational or credential lookups.
+ -- Partial installations are closed, not exceptions or implicit authorization.
+ if to_regclass('public.studio_sector_intent_control_candidate_v1') is null then return false;end if;
+ if not public.studio_bundle_operational_ready_v1()
+ or not exists(select 1 from public.clube_coupon_net_auto_config_v1_931 where id=true and enabled)
+ then return false;end if;
  select decrypted_secret into v_token from vault.decrypted_secrets where name='tamao_coupon_net_auto_cron_token_v1_931';
  if v_token is null or v_token !~ '^[0-9a-f]{64}$' then raise exception 'STUDIO_WEBHOOK_SECRET_UNAVAILABLE';end if;
  update public.studio_bundle_pix_claim_candidate_v1 set webhook_enqueued_at=stamp where reservation_id=chosen;
