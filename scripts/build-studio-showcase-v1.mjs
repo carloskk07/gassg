@@ -265,7 +265,7 @@ function profession(p,live){
  return '<article class="tp-plan"><h3>'+names[p.kind]+' <span>'+money(p.cents)+'</span></h3>'+
   '<p>'+esc(p.description)+'</p><div class="tp-package-content"><p><strong>Você recebe</strong></p>'+list(deliverables)+
   '<p><strong>Planejamento: '+esc(profile.task)+'</strong></p><p>Indicadores calculados:</p>'+list(profile.outputs)+'</div>'+
-  action(p,live)+'<small>'+terms(live)+'</small></article>';
+  action(p,live)+'<small>'+terms(live)+'</small>'+(live?'<button type="button" class="tp-list-add" data-list-key="'+p.key+'" data-list-title="'+esc(names[p.kind]+' · '+p.title)+'" data-list-cents="'+p.cents+'" hidden>Adicionar à lista</button>':'')+'</article>';
 }
 function directory(products,released){
  const suites=products.filter(p=>p.kind==='suite').sort((a,b)=>a.title.localeCompare(b.title,'pt-BR'));
@@ -274,7 +274,7 @@ function directory(products,released){
  const options=[],rows=[];
  const extraOptions=extras.slice().sort((a,b)=>a.title.localeCompare(b.title,'pt-BR')).map(p=>
   '<option value="'+p.slug+'" data-benefit="'+esc(previewFor(p.slug).benefit)+'" data-name="'+esc(p.title)+'"'+
-  (released.has(p.key)?' data-product="'+p.key+'"':'')+' data-price="'+money(p.cents)+'">'+esc(p.title)+' · '+money(p.cents)+'</option>').join('');
+  (released.has(p.key)?' data-product="'+p.key+'"':'')+' data-price="'+money(p.cents)+'" data-cents="'+p.cents+'">'+esc(p.title)+' · '+money(p.cents)+'</option>').join('');
  for(const suite of suites){
   const plan=plans.get(suite.sector);
   if(!plan||plan.title!==suite.title||!plans.delete(suite.sector))throw Error('STUDIO_SECTOR_MISMATCH');
@@ -287,11 +287,11 @@ function directory(products,released){
  const from=money(Math.min(...extras.map(p=>p.cents)));
  const note=extras.length+' extras a partir de '+from+' nas ferramentas gratuitas. Planejadores por '+money(products.find(p=>p.kind==='planner').cents)+' e suítes por '+money(suites[0].cents)+'.';
  return '<div id="tp-match" class="tp-box tp-match" aria-live="polite" hidden></div><details id="premium" class="tp-box tp-directory">'+summary('Escolha um extra ou um kit para o seu negócio',note,'<b>'+suites.length+' áreas</b>','Ver ofertas')+
-  '<div class="tp-directory-body"><div class="tp-pick" hidden><label for="tp-extra">Escolha um extra para sua ferramenta</label>'+
+  '<div class="tp-directory-body"><section class="tp-shopping-list" id="tp-shopping-list" aria-labelledby="tp-list-title" hidden><h2 id="tp-list-title">Minha lista de compras</h2><p>Escolha os produtos que quer comparar. Cada compra tem seu próprio Pix e confirmação. Nenhum pedido é criado nesta lista.</p><ul id="tp-list-items"></ul><p id="tp-list-total" role="status" aria-live="polite"></p><button type="button" id="tp-list-clear" class="tp-list-add">Limpar lista</button></section><div class="tp-pick" hidden><label for="tp-extra">Escolha um extra para sua ferramenta</label>'+
   '<div><select id="tp-extra">'+extraOptions+'</select></div>'+
   '<div id="tp-selected" class="tp-selected"><p id="tp-benefit"></p><div class="tp-links">'+
   '<a id="tp-pay" class="tp-go tp-next" rel="nofollow noopener noreferrer" target="_blank" referrerpolicy="no-referrer" hidden></a>'+
-  '<a id="tp-view" class="tp-link">Ver extra →</a></div></div></div>'+
+  '<a id="tp-view" class="tp-link">Ver extra →</a><button type="button" class="tp-list-add" id="tp-list-extra" hidden>Adicionar extra à lista</button></div></div></div>'+
   '<div id="tp-profession-search" class="tp-profession-search" hidden><label for="tp-profession-query">Encontre sua profissão</label><input type="search" id="tp-profession-query" placeholder="Ex.: barbeiro, mecânico, confeiteira" autocomplete="off" maxlength="100" aria-controls="tp-profession-results"><p id="tp-profession-status" role="status" aria-live="polite"></p><div id="tp-profession-results" class="tp-profession-results"></div></div>'+
   '<label for="tp-sector">Qual é a sua atividade?</label>'+
   '<select id="tp-sector">'+options.join('')+'</select><div aria-live="polite">'+rows.join('')+'</div></div></details>'+
