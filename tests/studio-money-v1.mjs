@@ -14,6 +14,7 @@ import {writeStudioAccountAssets} from '../scripts/build-studio-account-assets.m
 import path from 'node:path';
 import os from 'node:os';
 import {MONEY_PRODUCTS as catalog} from '../scripts/studio-money-catalog-v1.mjs';
+import {STUDIO_SPECIALIZED_KITS} from '../scripts/studio-specialized-kits-candidate-v1.mjs';
 import {financeReference,estimate,quoteBundle,reportCsv,costsFromFields,validatePlan,toHundredths} from '../scripts/studio-money-v1.mjs';
 import {reviewStudioOfferBatch,exportReviewedStudioBatch} from '../scripts/studio-money-release-v1.mjs';
 import {writeStudioMoneyAssets} from '../scripts/build-studio-money-v1.mjs';
@@ -215,6 +216,16 @@ try{
     assert.ok(page.indexOf(card)<page.indexOf('id="ts-next-title"')&&card.includes('<li>'));
     assert.ok(page.includes('class="ts-trust"'));
    }
+  }
+  const sectors=[...hub.matchAll(/<div class="tp-pair" data-sector="([a-z0-9-]+)">([\s\S]*?)<\/article><\/div>/g)];
+  assert.equal(sectors.length,50);
+  const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  for(const [,sector,body] of sectors){
+   const profile=STUDIO_SPECIALIZED_KITS.find(p=>p.id===sector);
+   assert.ok(profile,sector);
+   assert.equal((body.match(/class="tp-package-content"/g)||[]).length,2,sector);
+   for(const label of ['Planejamento em HTML','Planilha CSV','Manifesto de integridade','Kit de divulgação (ZIP)','Kit para o cliente (ZIP)','Kit de controle interno (ZIP)','Kit de operações (ZIP)','Guia HTML',profile.task,...profile.outputs])assert.ok(body.includes(escapeText(label)),sector+' '+label);
+   assert.equal((body.match(/class="tp-go"/g)||[]).length,2,sector);
   }
   const contextualPages=catalog.filter(p=>p.kind==='extra').map(p=>({slug:p.slug,html:fs.readFileSync(path.join(target,'ferramentas',p.slug,'index.html'),'utf8')})).map(p=>({...p,block:p.html.match(/<aside class="tp-contextual"[\s\S]*?<\/aside>/)?.[0]})).filter(p=>p.block);
   assert.equal(contextualPages.length,38);
