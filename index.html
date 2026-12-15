@@ -67,11 +67,11 @@ details.tamao-network-clarity summary:focus-visible{outline:3px solid #b98121;ou
 .tamao-quick-path{box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:flex-start;min-width:0;min-height:108px;padding:13px 15px;border:1px solid #d5e7dc;border-radius:17px;background:#fff;text-align:left;text-decoration:none;color:#183f2e;box-shadow:0 4px 14px #18432e0a;cursor:pointer;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
 .tamao-quick-path:hover{transform:translateY(-2px);border-color:#70b58b;box-shadow:0 9px 22px #15483118}
 .tamao-quick-path-primary{background:#eaf6ed;border-color:#a7d1b5}
-.tamao-quick-path-icon{display:grid;place-items:center;width:39px;height:39px;margin-bottom:12px;border-radius:12px;background:#eaf5ee;font-size:21px}
-.tamao-quick-path-primary .tamao-quick-path-icon{background:#d6eddf}
+.tamao-quick-path-icon{display:grid;place-items:center;width:39px;height:39px;margin-bottom:12px;border-radius:12px;background:#eaf5ee;color:#0d6b4b}.tamao-quick-path-icon svg{width:22px;height:22px;display:block}
+.tamao-quick-path-primary .tamao-quick-path-icon{background:#0d6b4b;color:#fff}
 .tamao-quick-path strong{font-size:15px;line-height:1.28;letter-spacing:-.015em;padding-right:13px}
 .tamao-quick-path small{margin-top:5px;padding-right:10px;color:#53715d;font-size:12px;line-height:1.45}
-.tamao-quick-path-arrow{position:absolute;right:14px;top:18px;color:#08774d;font-weight:900}
+.tamao-quick-path-arrow{position:absolute;right:14px;top:18px;color:#08774d;font-weight:900;line-height:1}
 .tamao-quick-paths-more{display:flex;flex-wrap:wrap;align-items:center;gap:9px 15px;margin-top:16px;color:#4d6959;font-size:12px}
 .tamao-quick-paths-more a{color:#086b49;font-weight:800;text-decoration:underline;text-underline-offset:3px}
 .tamao-home-shortcuts{display:grid;gap:10px;margin-top:14px;padding-top:13px;border-top:1px solid #d5e5db}
@@ -82,7 +82,7 @@ details.tamao-network-clarity summary:focus-visible{outline:3px solid #b98121;ou
 .tamao-home-shortcut-row a:focus-visible{outline:3px solid #b58020;outline-offset:3px}
 .tamao-quick-path:focus-visible,.tamao-quick-paths-more a:focus-visible{outline:3px solid #b58020;outline-offset:3px}
 @media(max-width:900px){.tamao-quick-paths-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:520px){.tamao-quick-paths{padding:16px 13px;border-radius:18px}.tamao-quick-paths-grid{gap:8px}.tamao-quick-path{min-height:112px;padding:12px}.tamao-quick-path strong{font-size:13px}.tamao-quick-path small{font-size:11px}.tamao-quick-path-icon{width:33px;height:33px;font-size:18px;margin-bottom:10px}.tamao-quick-path-arrow{right:11px;top:13px}}
+@media(max-width:520px){.tamao-quick-paths{padding:16px 13px;border-radius:18px}.tamao-quick-paths-grid{gap:8px}.tamao-quick-path{min-height:112px;padding:12px}.tamao-quick-path strong{font-size:14px}.tamao-quick-path small{font-size:12px}.tamao-quick-path-icon{width:33px;height:33px;margin-bottom:8px}.tamao-quick-path-icon svg{width:19px;height:19px}.tamao-quick-path-arrow{right:11px;top:13px}}
 @media(prefers-reduced-motion:reduce){.tamao-quick-path{transition:none}.tamao-quick-path:hover{transform:none}}
 
 </style>
@@ -192,37 +192,37 @@ details.tamao-network-clarity summary:focus-visible{outline:3px solid #b98121;ou
       </div></div>
       <div class="tamao-quick-paths-grid">
         <button type="button" class="tamao-quick-path tamao-quick-path-primary" onclick="homeDiscoverFocus()">
-          <span class="tamao-quick-path-icon" aria-hidden="true">🛒</span>
+          <span class="tamao-quick-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="M2 3h3l3.2 11.2a2 2 0 0 0 1.9 1.4h8.2a2 2 0 0 0 1.9-1.4L23 7H7.2L6 3H2z"/><circle cx="10" cy="20" r="1.8"/><circle cx="19" cy="20" r="1.8"/></svg></span>
           <strong>Comprar produtos</strong>
           <small>Gás, água e essenciais para seu CEP</small>
           <span class="tamao-quick-path-arrow" aria-hidden="true">→</span>
         </button>
         <a class="tamao-quick-path" href="/agenda/">
-          <span class="tamao-quick-path-icon" aria-hidden="true">📅</span>
+          <span class="tamao-quick-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path fill-rule="evenodd" d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1ZM4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9H4Z"/><path d="M7 12h3v3H7zM14 12h3v3h-3zM7 16h3v2H7z"/></svg></span>
           <strong>Agendar horário</strong>
           <small>Veja a agenda de profissionais</small>
           <span class="tamao-quick-path-arrow" aria-hidden="true">→</span>
         </a>
         <a class="tamao-quick-path" href="#professionals">
-          <span class="tamao-quick-path-icon" aria-hidden="true">🔎</span>
+          <span class="tamao-quick-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path fill-rule="evenodd" d="M10 2a8 8 0 1 0 4.9 14.3l5 5a1.5 1.5 0 0 0 2.1-2.1l-5-5A8 8 0 0 0 10 2Zm0 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z"/></svg></span>
           <strong>Encontrar profissionais</strong>
           <small>Conheça serviços disponíveis na região</small>
           <span class="tamao-quick-path-arrow" aria-hidden="true">→</span>
         </a>
         <a class="tamao-quick-path" href="#club">
-          <span class="tamao-quick-path-icon" aria-hidden="true">🎁</span>
+          <span class="tamao-quick-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="M3 12h8v10H5a2 2 0 0 1-2-2zm10 0h8v8a2 2 0 0 1-2 2h-6zM2 7h9v3H2zm11 0h9v3h-9z"/><path fill-rule="evenodd" d="M12 4.2C8-2 2 1 4.8 5.3 6 7 9 7 12 7s6 0 7.2-1.7C22 1 16-2 12 4.2ZM10.3 5H8c-2.8 0-2.3-3.8.2-2.3.9.6 1.5 1.5 2.1 2.3Zm3.4 0H16c2.8 0 2.3-3.8-.2-2.3-.9.6-1.5 1.5-2.1 2.3Z"/></svg></span>
           <strong>Ver meus benefícios</strong>
           <small>Clube, cupons e cashback da conta</small>
           <span class="tamao-quick-path-arrow" aria-hidden="true">→</span>
         </a>
         <a class="tamao-quick-path tamao-quick-path-primary" href="/ferramentas/">
-          <span class="tamao-quick-path-icon" aria-hidden="true">✦</span>
+          <span class="tamao-quick-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="m12 2 2.8 6.8L22 12l-7.2 3.2L12 22l-2.8-6.8L2 12l7.2-3.2L12 2Z"/><path d="m20 1 .9 2.1L23 4l-2.1.9L20 7l-.9-2.1L17 4l2.1-.9L20 1Z"/></svg></span>
           <strong>TAMÃO Studio</strong>
           <small>Ferramentas gratuitas para criar e trabalhar</small>
           <span class="tamao-quick-path-arrow" aria-hidden="true">→</span>
         </a>
         <a class="tamao-quick-path" href="#earn">
-          <span class="tamao-quick-path-icon" aria-hidden="true">🤝</span>
+          <span class="tamao-quick-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="M5 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm14 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM12 16a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/><path d="M8 5h8v2H8zM5.3 9l1.8-1 4.4 8-1.8 1zM16.9 8l1.8 1-4.4 8-1.8-1z"/></svg></span>
           <strong>Quero indicar</strong>
           <small>Conheça as regras e oportunidades da Rede</small>
           <span class="tamao-quick-path-arrow" aria-hidden="true">→</span>
