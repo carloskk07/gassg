@@ -352,3 +352,44 @@ try{
  }
 }finally{fs.rmSync(target,{recursive:true,force:true});}
 console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas no handler autenticado, recusa de alterações, sem emissão real.');
+
+
+// Bundle candidate uses canonical offer proof and a trusted policy. No route
+// or money movement is enabled by these fixture-only tests.
+{
+ const {inspectStudioBundle,STUDIO_BUNDLE_MAX_LINES}=await import('../supabase/functions/_shared/studio-bundle-quote-candidate-v1.mjs');
+ const entries=catalog.filter(p=>p.kind==='planner').slice(0,STUDIO_BUNDLE_MAX_LINES+1);
+ const selection=entries.slice(0,3).map(p=>p.key);
+ const table=new Map(entries.map((p,i)=>[p.key,{offer:{id:'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),productKey:p.key,policyVersion:'fixture-policy',termsVersion:'fixture-terms',grossCents:p.cents,currency:'BRL',durationDays:30},terms:{version:'fixture-terms',sha256:'a'.repeat(64)}}]));
+ let calls=0;
+ const deps={catalog:{loadApprovedPresentation:async key=>{calls++;return table.get(key);}},ready:async()=>true,policy:{version:'fixture-bundle',costs,overrides:{},tiers:[{from:2,bps:250},{from:3,bps:500}]}};
+ const req={productKeys:selection};
+ const q=await inspectStudioBundle(req,deps);
+ assert.equal(q.subtotal,870);
+ assert.equal(q.discount,43);
+ assert.equal(q.total,827);
+ assert.equal(q.lines.reduce((n,l)=>n+l.grossCents,0),q.total);
+ assert.equal(q.lines.reduce((n,l)=>n+l.providerCents,0),q.provider);
+ assert.equal(q.lines.reduce((n,l)=>n+l.discountCents,0),q.discount);
+ assert.equal(q.chargeAllowed,false);
+ assert.equal(q.activationAuthorized,false);
+ assert.ok(q.lines.every(l=>l.approvalSha256==='a'.repeat(64)&&l.durationDays===30));
+ assert.deepEqual(q,await inspectStudioBundle({productKeys:[...selection].reverse()},deps));
+ assert.ok(Object.isFrozen(q)&&Object.isFrozen(q.lines)&&q.lines.every(Object.isFrozen));
+ const noDiscount=await inspectStudioBundle(req,{...deps,policy:{...deps.policy,tiers:[]}});
+ assert.equal(noDiscount.total,noDiscount.subtotal);
+ const blocked=await inspectStudioBundle(req,{...deps,policy:{...deps.policy,costs:{...costs,fixed:1000}}});
+ assert.equal(blocked.passes,false);
+ assert.equal(blocked.chargeAllowed,false);
+ const before=calls;
+ for(const bad of [{productKeys:[selection[0]]},{productKeys:[selection[0],selection[0]]},{productKeys:entries.map(p=>p.key)},{productKeys:[selection[0],'unknown']},{...req,grossCents:1},{...req,discountBps:9900}]){
+  await assert.rejects(()=>inspectStudioBundle(bad,deps),/BUNDLE_INVALID_SELECTION/);
+ }
+ assert.equal(calls,before);
+ await assert.rejects(()=>inspectStudioBundle(req,{...deps,policy:null}),/BUNDLE_POLICY_UNAVAILABLE/);
+ await assert.rejects(()=>inspectStudioBundle(req,{...deps,ready:async()=>false}),/BUNDLE_OFFER_UNAVAILABLE/);
+ for(const patch of [{grossCents:1},{currency:'USD'},{durationDays:1},{productKey:'other'},{termsVersion:'changed'}]){
+  await assert.rejects(()=>inspectStudioBundle(req,{...deps,catalog:{loadApprovedPresentation:async key=>{const p=table.get(key);return {...p,offer:{...p.offer,...patch}};}}}),/BUNDLE_OFFER_UNAVAILABLE/);
+ }
+ await assert.rejects(()=>inspectStudioBundle(req,{...deps,catalog:{loadApprovedPresentation:async()=>null}}),/BUNDLE_OFFER_UNAVAILABLE/);
+}
