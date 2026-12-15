@@ -57,6 +57,7 @@ for(const [href,label] of [
   ['/ferramentas/#ts-tool-search','Buscar ferramenta'],
   ['/ferramentas/#premium','Extras e kits'],
   ['/ferramentas/#ts-personal','Favoritos e recentes'],
+  ['/ferramentas/#ts-gestao','Ferramentas de gestão'],
   ['#mobility','Moto e carro'],
   ['#rides','Caronas']
 ]){
