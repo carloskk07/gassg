@@ -7,6 +7,19 @@ begin;
 \ir ../../scripts/studio-bundle-payment-binding-candidate.sql
 \ir ../../scripts/studio-bundle-delivery-candidate.sql
 \ir ../../scripts/studio-bundle-settlement-candidate.sql
+\if :{?BUNDLE_BENEFITS}
+\ir ../../scripts/studio-premium-ledger-candidate.sql
+\ir ../../scripts/studio-premium-guarded-intent-candidate.sql
+\ir ../../scripts/studio-premium-receipt-bridge-candidate.sql
+\ir ../../scripts/studio-extra-projects-candidate.sql
+\ir ../../scripts/studio-premium-net-candidate.sql
+\ir ../../scripts/studio-premium-realization-candidate.sql
+\ir ../../scripts/studio-premium-network-source-candidate.sql
+\ir ../../scripts/studio-premium-network-pool-candidate.sql
+\ir ../../scripts/studio-premium-direct-recurring-candidate.sql
+\ir ../../scripts/studio-premium-member-statement-candidate.sql
+\ir ../../scripts/studio-bundle-rede-bridge-candidate.sql
+\endif
 do $$
 begin
  if has_table_privilege('anon','public.studio_bundle_intents_candidate_v1','SELECT')
@@ -236,6 +249,59 @@ begin
  or result->'receipt'->'reversed' is distinct from 'false'::jsonb or public.studio_bundle_finance_context_candidate_v1(a,owner_b) is not null
  then raise exception 'BUNDLE_FINANCE_CONTEXT_FAILED';end if;
  if public.studio_bundle_network_source_candidate_v1(a) is not null then raise exception 'BUNDLE_NETWORK_PREMATURE';end if;
+ if to_regprocedure('public.studio_bundle_allocate_benefits_candidate_v1(uuid,uuid,text,timestamptz,integer,text,text)') is not null then
+  if public.studio_bundle_allocate_benefits_candidate_v1(a,owner_a,'123456789',clock_timestamp(),575,repeat('a',64),evidence)->>'state' is distinct from 'disabled' then raise exception 'BUNDLE_BENEFITS_DEFAULT_OPEN';end if;
+  execute 'reset role';
+  if has_function_privilege('anon','public.studio_bundle_allocate_benefits_candidate_v1(uuid,uuid,text,timestamptz,integer,text,text)','EXECUTE')
+  or has_function_privilege('authenticated','public.studio_bundle_allocate_benefits_candidate_v1(uuid,uuid,text,timestamptz,integer,text,text)','EXECUTE')
+  or has_table_privilege('service_role','public.studio_bundle_realization_candidate_v1','UPDATE') then raise exception 'BUNDLE_BENEFITS_ACL';end if;
+  update public.studio_premium_controls_candidate_v1 set checkout_enabled=true,delivery_enabled=true,net_enabled=true,realization_enabled=true,pool_enabled=true,pool_terms_reference='fixture-collective-terms',pool_effective_after=clock_timestamp()-interval '40 days',pool_terms_approved_at=clock_timestamp()-interval '41 days',pool_maturity_days=7;
+  update public.studio_premium_direct_policy_candidate_v1 set enabled=true,inviter_bps=200,effective_after=clock_timestamp()-interval '40 days',terms_approved_at=clock_timestamp()-interval '41 days',terms_reference='fixture-direct-terms',maturity_days=7;
+  update public.studio_bundle_finance_control_candidate_v1 set benefits_enabled=true;
+  execute 'set local role service_role';
+  if public.studio_bundle_allocate_benefits_candidate_v1(a,owner_a,'123456789',clock_timestamp(),575,repeat('a',64),evidence)->>'state' is distinct from 'awaiting_realization' then raise exception 'BUNDLE_BENEFITS_PREMATURE';end if;
+  -- Simulate elapsed recovery period ONLY in the rollback-only test database.
+  execute 'reset role';
+  update public.studio_bundle_intents_candidate_v1 set created_at=clock_timestamp()-interval '34 days' where id=a;
+  update public.studio_bundle_payment_binding_candidate_v1 set paid_at=clock_timestamp()-interval '33 days' where reservation_id=a;
+  update public.studio_bundle_delivery_candidate_v1 set delivered_at=clock_timestamp()-interval '32 days' where reservation_id=a;
+  update public.studio_bundle_net_proof_candidate_v1 set release_at=clock_timestamp()-interval '31 days',recorded_at=clock_timestamp()-interval '30 days' where reservation_id=a;
+  insert into public.studio_bundle_realization_candidate_v1(reservation_id,realized_net_cents,service_completed_at,realized_at)
+  select a,575,greatest(b.paid_at+interval '30 days',d.delivered_at),clock_timestamp()-interval '2 days'
+  from public.studio_bundle_payment_binding_candidate_v1 b join public.studio_bundle_delivery_candidate_v1 d using(reservation_id) where b.reservation_id=a;
+  -- No assumption about other members on the test baseline.
+  delete from public.network_member_visits_v1_1030;
+  insert into public.network_member_visits_v1_1030(user_id,last_visit_at)
+  values('00000000-0000-4000-8000-000000000104',((clock_timestamp()-interval '2 days') at time zone 'America/Sao_Paulo')::date::timestamp at time zone 'America/Sao_Paulo'+interval '12 hours'),
+        (owner_b,((clock_timestamp()-interval '2 days') at time zone 'America/Sao_Paulo')::date::timestamp at time zone 'America/Sao_Paulo'+interval '12 hours');
+  execute 'set local role service_role';
+  if public.studio_bundle_allocate_benefits_candidate_v1(a,owner_b,'123456789',clock_timestamp(),575,repeat('a',64),evidence)->>'state' is distinct from 'unavailable'
+  or public.studio_bundle_allocate_benefits_candidate_v1(a,owner_a,'123456789',clock_timestamp()-interval '3 minutes',575,repeat('a',64),evidence)->>'state' is distinct from 'review'
+  or public.studio_bundle_allocate_benefits_candidate_v1(a,owner_a,'123456789',clock_timestamp(),574,repeat('a',64),evidence)->>'state' is distinct from 'review'
+  then raise exception 'BUNDLE_BENEFITS_UNSAFE';end if;
+  result:=public.studio_bundle_allocate_benefits_candidate_v1(a,owner_a,'123456789',clock_timestamp(),575,repeat('a',64),evidence);
+  if result->>'state' is distinct from 'pending' or result->>'directCents' is distinct from '11'
+  or result->>'awards' is distinct from '2' then raise exception 'BUNDLE_BENEFITS_ALLOCATION %',result;end if;
+  if public.studio_bundle_allocate_benefits_candidate_v1(a,owner_a,'123456789',clock_timestamp(),575,repeat('a',64),evidence)->>'state' is distinct from 'replayed' then raise exception 'BUNDLE_BENEFITS_REPLAY';end if;
+  execute 'reset role';
+  if (select pool_microcents from public.network_fee_package_sources_v1_1030 where kind='studio_bundle' and source_id=a) is distinct from 57500000::bigint
+  or (select sum(equal_microcents+inviter_microcents) from public.network_fee_package_awards_v1_1030 where kind='studio_bundle' and source_id=a) is distinct from 57500000::numeric
+  or (select benefit_snapshot->>'directCents' from public.studio_bundle_realization_candidate_v1 where reservation_id=a) is distinct from '11'
+  then raise exception 'BUNDLE_BENEFITS_CONSERVATION';end if;
+  begin
+   update public.network_fee_package_sources_v1_1030 set state='eligible',matured_at=clock_timestamp() where kind='studio_bundle' and source_id=a;
+   raise exception 'BUNDLE_REDEMPTION_ALLOWED';
+  exception when check_violation then null;
+  end;
+  execute 'set local role service_role';
+  result:=public.network_member_benefit_statement_v1_1045('00000000-0000-4000-8000-000000000104','all',1,100);
+  if result::text not like '%studio-bundle-direct:%' or result::text not like '%Studio Premium · compra agrupada · fundo coletivo%' then raise exception 'BUNDLE_BENEFITS_STATEMENT';end if;
+  -- Restore the original current-paid fixture timestamps for the existing hold tests.
+  execute 'reset role';
+  update public.studio_bundle_payment_binding_candidate_v1 set paid_at=paid where reservation_id=a;
+  execute 'set local role service_role';
+ end if;
+
  if public.studio_bundle_hold_payment_candidate_v1(a,owner_b,'123456789',ref_a,'123456',580,'refund',clock_timestamp())<>'review'
  or public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'999999999',ref_a,'123456',580,'refund',clock_timestamp())<>'review'
  or public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'123456789',ref_a,'123456',580,'refund',clock_timestamp()-interval '3 minutes')<>'review'
@@ -249,6 +315,14 @@ begin
  or public.studio_bundle_receipt_context_candidate_v1(a,owner_a)->'held' is distinct from 'true'::jsonb
  or (select count(*) from public.studio_bundle_payment_hold_candidate_v1 where reservation_id=a and reason='refund')<>1
  then raise exception 'BUNDLE_HOLD_BYPASS';end if;
+ if to_regprocedure('public.studio_bundle_allocate_benefits_candidate_v1(uuid,uuid,text,timestamptz,integer,text,text)') is not null then
+  execute 'reset role';
+  if (select state from public.network_fee_package_sources_v1_1030 where kind='studio_bundle' and source_id=a) is distinct from 'reversed'
+  or (select benefits_reversed_at from public.studio_bundle_realization_candidate_v1 where reservation_id=a) is null
+  then raise exception 'BUNDLE_BENEFITS_REVERSAL';end if;
+  execute 'set local role service_role';
+ end if;
+
  result:=public.studio_bundle_history_candidate_v1(owner_a,a,null,null);
  if result->0->>'status' is distinct from 'held' or result->0->'products' is distinct from '[]'::jsonb then raise exception 'BUNDLE_HISTORY_HOLD';end if;
  if public.studio_bundle_record_net_candidate_v1(a,owner_a,'123456789','123456',ref_a,580,575,release_time,clock_timestamp(),repeat('a',64),evidence,allocation,true)<>'blocked'
