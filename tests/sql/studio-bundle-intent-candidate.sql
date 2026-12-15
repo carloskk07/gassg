@@ -271,9 +271,10 @@ begin
   from public.studio_bundle_payment_binding_candidate_v1 b join public.studio_bundle_delivery_candidate_v1 d using(reservation_id) where b.reservation_id=a;
   -- No assumption about other members on the test baseline.
   delete from public.network_member_visits_v1_1030;
-  insert into public.network_member_visits_v1_1030(user_id,last_visit_at)
-  values('00000000-0000-4000-8000-000000000104',((clock_timestamp()-interval '2 days') at time zone 'America/Sao_Paulo')::date::timestamp at time zone 'America/Sao_Paulo'+interval '12 hours'),
-        (owner_b,((clock_timestamp()-interval '2 days') at time zone 'America/Sao_Paulo')::date::timestamp at time zone 'America/Sao_Paulo'+interval '12 hours');
+  insert into public.network_member_visits_v1_1030(user_id,visit_hour,last_visit_at,portal)
+  select uid,date_trunc('hour',visit_at),visit_at,'customer'
+  from (select ((clock_timestamp()-interval '2 days') at time zone 'America/Sao_Paulo')::date::timestamp at time zone 'America/Sao_Paulo'+interval '12 hours' as visit_at) t
+  cross join unnest(array['00000000-0000-4000-8000-000000000104'::uuid,owner_b]) uid;
   execute 'set local role service_role';
   if public.studio_bundle_allocate_benefits_candidate_v1(a,owner_b,'123456789',clock_timestamp(),575,repeat('a',64),evidence)->>'state' is distinct from 'unavailable'
   or public.studio_bundle_allocate_benefits_candidate_v1(a,owner_a,'123456789',clock_timestamp()-interval '3 minutes',575,repeat('a',64),evidence)->>'state' is distinct from 'review'
