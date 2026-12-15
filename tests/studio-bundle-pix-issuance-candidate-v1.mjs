@@ -50,3 +50,22 @@ for(const listing of [{paging:{total:1,offset:0},results:[{id:1}]},{paging:{tota
  assert.equal((await requestStudioBundlePixCandidate(owner,id,deps)).kind,'recover');assert.equal(attempts,1);
 }
 console.log('STUDIO_BUNDLE_ISSUANCE_CANDIDATE_OK — synthetic transport only');
+
+{
+ const {acceptStudioBundleCandidate,studioBundleAcceptanceLoader}=await import('../supabase/functions/_shared/studio-bundle-acceptance-candidate-v1.mjs');
+ let writes=0;
+ const deps={enabled:true,loadIdentity:async()=>identity,rpc:async(name,args)=>{
+  if(name==='studio_bundle_acceptance_context_candidate_v1'){assert.deepEqual(args,{p_owner:owner,p_reservation:id});return {data:consent};}
+  writes++;assert.equal(name,'studio_bundle_accept_candidate_v1');assert.deepEqual(args,{p_reservation:id,p_owner:owner,p_snapshot:snapshot,p_accepted:true});return {data:consent};
+ }};
+ const request={reservationId:id,snapshot,accepted:true};
+ await assert.rejects(()=>acceptStudioBundleCandidate(owner,request,{...deps,enabled:false}),/DISABLED/);
+ await assert.rejects(()=>acceptStudioBundleCandidate(owner,{...request,accepted:false},deps),/INVALID/);
+ await assert.rejects(()=>acceptStudioBundleCandidate(owner,{...request,ownerId:id},deps),/INVALID/);
+ await assert.rejects(()=>acceptStudioBundleCandidate(owner,request,{...deps,loadIdentity:async()=>({...identity,confirmed:false})}),/IDENTITY/);
+ assert.equal(writes,0);
+ const result=await acceptStudioBundleCandidate(owner,request,deps);
+ assert.equal(result.accepted,true);assert.equal(result.chargeAllowed,false);assert.equal(writes,1);
+ assert.deepEqual(await studioBundleAcceptanceLoader(deps.rpc)({ownerId:owner,reservationId:id}),consent);
+ await assert.rejects(()=>acceptStudioBundleCandidate(owner,request,{...deps,rpc:async()=>({data:{...consent,snapshot:{...snapshot,total:1}}})}),/UNAVAILABLE/);
+}
