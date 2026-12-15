@@ -131,3 +131,90 @@ returns jsonb language sql stable security invoker set search_path=pg_catalog as
 $wrapper$;
 revoke all on function public.studio_bundle_finance_context_candidate_v1(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.studio_bundle_finance_context_candidate_v1(uuid,uuid) to service_role;
+
+-- Freeze the existing Rede attribution at the first reservation. No
+-- retroactive commission, no second referral system, no awards or payouts.
+create table public.studio_bundle_attribution_candidate_v1(
+ reservation_id uuid primary key references public.studio_bundle_intents_candidate_v1(id) on delete restrict,
+ buyer_id uuid not null,
+ inviter_id uuid references auth.users(id) on delete restrict,
+ state text not null check(state in ('bound','unattributed','conflict','ineligible')),
+ captured_at timestamptz not null default clock_timestamp(),
+ check((state='bound')=(inviter_id is not null)),
+ check(inviter_id is null or inviter_id<>buyer_id)
+);
+alter table public.studio_bundle_attribution_candidate_v1 enable row level security;
+revoke all on public.studio_bundle_attribution_candidate_v1 from public,anon,authenticated,service_role;
+grant select on public.studio_bundle_attribution_candidate_v1 to service_role;
+create function studio_bundle_finance_private_candidate_v1.capture_attribution()
+returns trigger language plpgsql security definer set search_path=pg_catalog as $capture$
+declare r uuid; b uuid; v_inviter uuid; v_state text; v_now timestamptz:=clock_timestamp();
+begin
+ if not exists(select 1 from auth.users u where u.id=new.owner_id and not u.is_anonymous and u.deleted_at is null and u.email_confirmed_at is not null
+ and (u.banned_until is null or u.banned_until<=v_now))
+ or exists(select 1 from public.platform_admins a where a.user_id=new.owner_id and a.active) then
+  v_state:='ineligible';
+ else
+  select (select referrer_user_id from public.referrals where referred_user_id=new.owner_id and created_at<=least(new.created_at,v_now)),
+         (select inviter_user_id from public.network_module_invite_bindings_v1_1041 where referred_user_id=new.owner_id and bound_at<=least(new.created_at,v_now)) into r,b;
+  v_inviter:=coalesce(r,b);
+  if r is not null and b is not null and r<>b then v_state:='conflict';v_inviter:=null;
+  elsif v_inviter is null then v_state:='unattributed';
+  elsif v_inviter=new.owner_id or not exists(select 1 from auth.users u where u.id=v_inviter and not u.is_anonymous and u.deleted_at is null
+   and (u.email_confirmed_at is not null or u.phone_confirmed_at is not null)
+   and (u.banned_until is null or u.banned_until<=v_now))
+   or exists(select 1 from public.platform_admins a where a.user_id=v_inviter and a.active) then v_state:='ineligible';v_inviter:=null;
+  else v_state:='bound';end if;
+ end if;
+ insert into public.studio_bundle_attribution_candidate_v1(reservation_id,buyer_id,inviter_id,state,captured_at)
+ values(new.id,new.owner_id,v_inviter,v_state,v_now);
+ return new;
+end $capture$;
+revoke all on function studio_bundle_finance_private_candidate_v1.capture_attribution() from public,anon,authenticated,service_role;
+create trigger studio_bundle_capture_attribution_candidate
+ after insert on public.studio_bundle_intents_candidate_v1 for each row
+ execute function studio_bundle_finance_private_candidate_v1.capture_attribution();
+-- One candidate origin for the existing Rede per realized payment. The
+-- 10% collective calculation is on the whole net, not one award per item.
+-- Actual allocation must use the existing ledger and prospective policies.
+create function studio_bundle_finance_private_candidate_v1.network_source(p_reservation uuid)
+returns jsonb language sql stable security definer set search_path=pg_catalog as $source$
+ with source as (
+ select i.id,i.owner_id,i.created_at,n.gross_cents,n.net_cents,n.evidence_reference,n.provider_payment_id,
+ z.realized_at,z.service_completed_at,
+ ((z.realized_at at time zone 'America/Sao_Paulo')::date+1)::timestamp at time zone 'America/Sao_Paulo' as closed_at,
+ case when a.state='bound' then a.inviter_id end as inviter
+ from public.studio_bundle_intents_candidate_v1 i
+ join public.studio_bundle_acceptance_candidate_v1 ac on ac.reservation_id=i.id and ac.snapshot=i.snapshot
+ join public.studio_bundle_payment_binding_candidate_v1 b on b.reservation_id=i.id
+ join public.studio_bundle_delivery_candidate_v1 d on d.reservation_id=i.id
+ join public.studio_bundle_net_proof_candidate_v1 n on n.reservation_id=i.id and n.provider_payment_id=b.provider_payment_id
+ join public.studio_bundle_realization_candidate_v1 z on z.reservation_id=i.id and z.realized_net_cents=n.net_cents
+ join auth.users u on u.id=i.owner_id and not u.is_anonymous and u.deleted_at is null and u.email_confirmed_at is not null
+ left join public.studio_bundle_attribution_candidate_v1 a on a.reservation_id=i.id and a.buyer_id=i.owner_id
+ where i.id=p_reservation and z.service_completed_at=greatest(b.paid_at+interval '30 days',d.delivered_at)
+ and z.service_completed_at<=z.realized_at and z.realized_at<=clock_timestamp()
+ and n.gross_cents=(i.snapshot->>'total')::integer
+ and (u.banned_until is null or u.banned_until<=clock_timestamp())
+ and not exists(select 1 from public.platform_admins p where p.user_id=i.owner_id and p.active)
+ and not exists(select 1 from public.studio_bundle_payment_hold_candidate_v1 h where h.reservation_id=i.id)
+ and exists(select 1 from public.studio_bundle_finance_control_candidate_v1 c where c.singleton and c.net_enabled and c.realization_enabled)
+ )
+ select jsonb_build_object('source','studio_bundle_network_candidate_v1','reservationId',s.id,'buyerId',s.owner_id,
+ 'grossCents',s.gross_cents,'realizedNetCents',s.net_cents,'providerPaymentId',s.provider_payment_id,
+ 'poolBps',1000,'poolMicrocents',s.net_cents::bigint*100000,'earnedAt',s.realized_at,'closedAt',s.closed_at,
+ 'windowClosed',s.closed_at<=clock_timestamp(),'receiptReference',s.evidence_reference,
+ 'inviterId',case when s.inviter<>s.owner_id and exists(select 1 from auth.users i where i.id=s.inviter and not i.is_anonymous and i.deleted_at is null
+ and (i.email_confirmed_at is not null or i.phone_confirmed_at is not null) and (i.banned_until is null or i.banned_until<=clock_timestamp())
+ and not exists(select 1 from public.platform_admins p where p.user_id=i.id and p.active)) then s.inviter end,
+ 'readOnly',true,'moneyMoved',false,'directCommissionAuthorized',false,'allocationAuthorized',false)
+ from source s
+$source$;
+revoke all on function studio_bundle_finance_private_candidate_v1.network_source(uuid) from public,anon,authenticated,service_role;
+grant execute on function studio_bundle_finance_private_candidate_v1.network_source(uuid) to service_role;
+create function public.studio_bundle_network_source_candidate_v1(p_reservation uuid)
+returns jsonb language sql stable security invoker set search_path=pg_catalog as $wrapper$
+ select studio_bundle_finance_private_candidate_v1.network_source(p_reservation)
+$wrapper$;
+revoke all on function public.studio_bundle_network_source_candidate_v1(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.studio_bundle_network_source_candidate_v1(uuid) to service_role;
