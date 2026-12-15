@@ -32,6 +32,9 @@ begin
  then raise exception 'BUNDLE_CLAIM_INVALID'; end if;
  if not exists(select 1 from public.studio_bundle_acceptance_candidate_v1 where reservation_id=p_reservation and snapshot=r.snapshot)
  then raise exception 'BUNDLE_ACCEPTANCE_REQUIRED'; end if;
+ -- Serialize all issuance attempts for one reservation before reading the claim.
+ -- Same transaction lock as binding, preparation, delivery and holds.
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('studio-bundle:'||p_reservation::text,0));
  if exists(select 1 from public.studio_bundle_pix_claim_candidate_v1 where reservation_id=p_reservation)
  then return jsonb_build_object('kind','recover'); end if;
  expires:=r.created_at+interval '24 hours';

@@ -72,7 +72,7 @@ async function fixture(n){
  const pkg=await prepareStudioBundlePackages({enabled:true,reservationId:id,quote,inputs});
  assert.equal(await call('studio_bundle_prepare_candidate_v1',{...ownerArgs(f),p_consent:true,p_index:pkg.index,p_sha:pkg.indexSha256,p_packages:pkg.packages}),'prepared');
  const issue=()=>call('studio_bundle_claim_pix_candidate_v1',{...ownerArgs(f),p_seller:seller,p_snapshot:quote});
- const claims=await Promise.all([issue(),issue()]);assert.deepEqual(claims.map(x=>x.kind).sort(),['claimed','recover']);
+ const claims=await Promise.all(Array.from({length:4},issue));assert.deepEqual(claims.map(x=>x.kind).sort(),['claimed','recover','recover','recover']);
  const ctx=await call('studio_bundle_pix_context_candidate_v1',ownerArgs(f));
  await new Promise(r=>setTimeout(r,10));
  const paid=new Date().toISOString();
@@ -106,6 +106,7 @@ try{
  assert.equal(run('select public.studio_bundle_operational_ready_v1()'),'t');
  const fs=[];for(let n=1;n<=8;n++)fs.push(await fixture(n));
  assert.equal(run('select count(*) from public.studio_bundle_pix_claim_candidate_v1'),'8');
+ assert.equal(run('select count(distinct idempotency_key) from public.studio_bundle_pix_claim_candidate_v1'),'8');
  // Simultaneous duplicate notifications; only one targeted request persists.
  const notified=await Promise.all([wake(fs[0].pid),wake(fs[0].pid)]);
  assert.deepEqual(notified.sort(),['ignored','queued']);
