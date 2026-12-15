@@ -1203,6 +1203,8 @@ jobs:
         run: node tests/studio-sector-server-delivery-candidate-v1.mjs
       - name: Studio durable package recovery — exact original bytes and consent
         run: node tests/studio-sector-package-recovery-candidate-v1.mjs
+      - name: Studio grouped original package preparation — 218 products, no delivery
+        run: node tests/studio-bundle-package-preparation-candidate-v1.mjs
       - name: Studio authenticated commercial boundary — catalog, order and closed checkout
         run: node tests/studio-sector-commerce-api-candidate-v1.mjs
       - name: Generate exact closed Studio sector Edge dependency bundle
