@@ -70,6 +70,22 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
     }});
     return reply({source:'studio_bundle_commerce_v1',state:'reserved',reservationId:result.reservationId,quote:await publicQuote(result.quote),terms});
    }
+   if(b?.action==='history'||b?.action==='resume'){
+    const resume=b.action==='resume';
+    if(!exact(b,resume?['action','reservationId']:['action','cursor'])||resume&&!uuid(b.reservationId))return reply({error:'INVALID_REQUEST'},400);
+    const cursor=resume?null:b.cursor;
+    if(cursor!==null&&(!exact(cursor,['createdAt','id'])||!uuid(cursor.id)||typeof cursor.createdAt!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(cursor.createdAt)||!Number.isFinite(Date.parse(cursor.createdAt))))return reply({error:'INVALID_REQUEST'},400);
+    if(await readReady()!==true)return state('disabled');
+    const r=await rpc('studio_bundle_history_candidate_v1',{p_owner:owner,p_reservation:resume?b.reservationId:null,p_before:cursor?.createdAt??null,p_before_id:cursor?.id??null});
+    if(r?.error||!Array.isArray(r?.data)||r.data.length>(resume?1:11))return state('review');
+    const rows=r.data;
+    if(resume){
+     if(rows.length!==1||rows[0].reservationId!==b.reservationId)return state('unavailable');
+     return reply({source:'studio_bundle_commerce_v1',state:'resumed',order:rows[0]});
+    }
+    const orders=rows.slice(0,10),last=orders.at(-1);
+    return reply({source:'studio_bundle_commerce_v1',state:'history',orders,cursor:rows.length>10?{id:last.reservationId,createdAt:last.createdAt}:null});
+   }
    if(!uuid(b?.reservationId))return reply({error:'INVALID_REQUEST'},400);
    const reservationId=b.reservationId;
    const call=async(name,args)=>{

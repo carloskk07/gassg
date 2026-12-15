@@ -8,6 +8,8 @@ const terms=keys.map(productKey=>({productKey,version:'fixture',sha256:sha,text}
 let actor={id:uid(20),verified:true,sessionKey:'fixture'},calls=[],pending=null;
 const reply=(state,extra={})=>({source:'studio_bundle_commerce_v1',state,...extra});
 const invoke=async(name,body,{sessionGuard})=>{assert.equal(name,'studio-bundle-commerce');assert.equal(sessionGuard(),true);calls.push(body.action);switch(body.action){
+ case 'history':return reply('history',{orders:[{reservationId:id,createdAt:'2026-01-01T00:00:00.000000Z',grossCents:580,productKeys:keys,status:'delivered',products:keys.map(productKey=>({productKey,sha256:sha}))}],cursor:null});
+ case 'resume':return reply('resumed',{order:{reservationId:id,grossCents:580,productKeys:keys,status:'delivered',products:keys.map(productKey=>({productKey,sha256:sha}))}});
  case 'quote':return reply('quoted',{quote,terms});
  case 'reserve':return reply('reserved',{reservationId:id,quote,terms});
  case 'accept':assert.equal(body.quoteSha256,quote.quoteSha256);return reply('accepted',{reservationId:id,acceptedAt:'2026-01-01T00:00:00Z'});
@@ -27,3 +29,10 @@ assert.equal((await c.download(keys[0]))[0].base64,'YWJj');assert.deepEqual(call
 let resolve;pending=new Promise(r=>{resolve=r;});const inFlight=c.recover();actor={...actor,sessionKey:'changed'};resolve(reply('payment_confirmed',{reservationId:id}));await assert.rejects(inFlight,/ACCOUNT_CHANGED/);assert.equal(c.getState().reservationId,null);assert.equal(c.getState().pix,null);
 c.dispose();assert.throws(()=>c.select(keys),/LOGIN_REQUIRED/);
 console.log('STUDIO_BUNDLE_CUSTOMER_OK: explicit confirmation, approved terms, one payment attempt, private recovery and session fencing');
+
+const resumed=createStudioBundleCustomer({enabled:true,index:[],currentAccount:()=>actor,liveInvoke:invoke});
+const page=await resumed.history();assert.equal(page.orders[0].reservationId,id);
+await resumed.resume(id);assert.equal(resumed.getState().phase,'delivered');
+assert.throws(()=>resumed.request({confirmed:true}),/INVALID_STATE/);
+assert.equal((await resumed.download(keys[0]))[0].base64,'YWJj');resumed.dispose();
+console.log('STUDIO_BUNDLE_HISTORY_RESUME_OK: original purchase recoverable across sessions without a new charge');

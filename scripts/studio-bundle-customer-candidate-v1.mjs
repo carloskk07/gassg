@@ -65,6 +65,23 @@ export function createStudioBundleCustomer({enabled=false,currentAccount,liveInv
  }
  return Object.freeze({
   select,getState(){sync();return snapshot();},
+  history(cursor=null){return run({action:'history',cursor},r=>{
+   if(r.state!=='history'||!Array.isArray(r.orders)||r.orders.length>10||r.orders.some(x=>!uuid(x.reservationId)||!Number.isFinite(Date.parse(x.createdAt))||!int(x.grossCents)||x.grossCents<1||!Array.isArray(x.productKeys)||x.productKeys.length<2||x.productKeys.length>20||x.productKeys.some(k=>!key(k))))throw fault('UNAVAILABLE');
+   return structuredClone({orders:r.orders,cursor:r.cursor});
+  });},
+  resume(id){sync();if(!uuid(id)||reservationId||busy)throw fault('INVALID_STATE');
+   return run({action:'resume',reservationId:id},r=>{
+    const o=r.order;
+    if(r.state!=='resumed'||o?.reservationId!==id||!int(o.grossCents)||o.grossCents<1||o.grossCents>11800||!Array.isArray(o.productKeys)||o.productKeys.length<2||o.productKeys.length>20||new Set(o.productKeys).size!==o.productKeys.length||o.productKeys.some(k=>!key(k))||!Array.isArray(o.products)||!['reserved','accepted','awaiting_payment','observed','delivered','held','expired'].includes(o.status))throw fault('UNAVAILABLE');
+    if(o.status==='delivered'&&(!same(o.products.map(x=>x.productKey).sort(),[...o.productKeys].sort())||o.products.some(x=>!hex(x.sha256))))throw fault('UNAVAILABLE');
+    if(o.status!=='delivered'&&o.products.length)throw fault('UNAVAILABLE');
+    reservationId=id;selection=[...o.productKeys].sort();quote={total:o.grossCents,currency:'BRL'};terms=[];
+    // Historical DB state is not a fresh payment confirmation. Never issue
+    // a new charge from a resumed reservation. Downloads still recheck Pix.
+    attempted=true;pix=null;products=structuredClone(o.products);
+    phase=o.status==='delivered'?'delivered':o.status==='held'?'held':o.status==='expired'?'expired':'recover';
+   });},
+
   quote(){requireState(['selected','quoted']);return run({action:'quote',productKeys:selection},async(r,current)=>{if(r.state!=='quoted'){acceptState(r);return;}const checked=await checkQuote(r);if(!current())throw fault('ACCOUNT_CHANGED');({quote,terms}=checked);phase='quoted';});},
   reserve({confirmed=false}={}){requireState(['quoted']);if(confirmed!==true)throw fault('CONFIRM_REQUIRED');const id=requestId();if(!uuid(id))throw fault('INVALID_REQUEST');const expected=quote.quoteSha256;return run({action:'reserve',requestId:id,productKeys:selection},async(r,current)=>{if(r.state!=='reserved'){acceptState(r);return;}if(!uuid(r.reservationId))throw fault('UNAVAILABLE');const checked=await checkQuote(r);if(!current())throw fault('ACCOUNT_CHANGED');reservationId=r.reservationId;({quote,terms}=checked);phase=quote.quoteSha256===expected?'reserved':'quote_changed';});},
   accept({confirmed=false}={}){requireState(['reserved','quote_changed']);if(confirmed!==true)throw fault('CONFIRM_REQUIRED');return run({action:'accept',reservationId,quoteSha256:quote.quoteSha256,accepted:true},r=>{if(r.state!=='accepted'){acceptState(r);return;}if(r.reservationId!==reservationId||!Number.isFinite(Date.parse(r.acceptedAt)))throw fault('UNAVAILABLE');phase='accepted';});},

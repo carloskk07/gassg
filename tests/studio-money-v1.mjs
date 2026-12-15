@@ -526,5 +526,15 @@ console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas 
  assert.equal((await send(handler,{action:'download',reservationId:uid(805),productKey:keys[0]})).data.state,'unavailable');
  assert.equal((await send(handler,{action:'deliver',reservationId:id,consent:false,inputs:[]})).status,400);
  assert.equal(posts,0);
+
+ const historic={reservationId:id,createdAt:'2026-01-01T00:00:00.000000Z',grossCents:580,productKeys:keys,status:'awaiting_payment',products:[]};
+ const historyHandler=createStudioBundleCommerceHandler({...options,readReady:async()=>true,rpc:async(name,args)=>{
+  assert.equal(name,'studio_bundle_history_candidate_v1');assert.equal(args.p_owner,owner);
+  return {data:args.p_reservation===null||args.p_reservation===id?[historic]:[]};
+ }});
+ assert.deepEqual((await send(historyHandler,{action:'history',cursor:null})).data.orders,[historic]);
+ assert.equal((await send(historyHandler,{action:'resume',reservationId:id})).data.order.reservationId,id);
+ assert.equal((await send(historyHandler,{action:'resume',reservationId:uid(805)})).data.state,'unavailable');
+ assert.equal((await send(historyHandler,{action:'history',cursor:null,ownerId:uid(805)})).status,400);
  console.log('STUDIO_BUNDLE_COMMERCE_BOUNDARY_OK: exact authenticated quote, scoped reservation, digest consent, closed issuance');
 }

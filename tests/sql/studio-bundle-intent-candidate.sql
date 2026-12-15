@@ -51,6 +51,8 @@ begin
  or has_table_privilege('service_role','public.studio_bundle_attribution_candidate_v1','INSERT')
  or has_table_privilege('service_role','public.studio_bundle_attribution_candidate_v1','UPDATE')
  or has_function_privilege('anon','public.studio_bundle_network_source_candidate_v1(uuid)','EXECUTE')
+ or has_function_privilege('anon','public.studio_bundle_history_candidate_v1(uuid,uuid,timestamptz,uuid)','EXECUTE')
+ or has_function_privilege('authenticated','public.studio_bundle_history_candidate_v1(uuid,uuid,timestamptz,uuid)','EXECUTE')
  then raise exception 'BUNDLE_PRIVILEGE_LEAK'; end if;
 end $$;
 set local role service_role;
@@ -190,6 +192,13 @@ begin
  or public.studio_bundle_delivery_candidate_recover_v1(a,owner_a,'999999999',clock_timestamp(),'studio_planner_barbearia') is not null
  or public.studio_bundle_delivery_candidate_recover_v1(a,owner_a,'123456789',clock_timestamp()-interval '3 minutes','studio_planner_barbearia') is not null
  then raise exception 'BUNDLE_RECOVERY_INVALID';end if;
+ result:=public.studio_bundle_history_candidate_v1(owner_a,a,null,null);
+ if jsonb_array_length(result)<>1 or result->0->>'status' is distinct from 'delivered'
+ or result->0->>'reservationId' is distinct from a::text or result->0->'grossCents' is distinct from '580'::jsonb
+ or jsonb_array_length(result->0->'products')<>2 or result::text like '%payload%' or result::text like '%providerPaymentId%'
+ or public.studio_bundle_history_candidate_v1(owner_b,a,null,null) is distinct from '[]'::jsonb
+ or public.studio_bundle_history_candidate_v1(owner_a,null,(result->0->>'createdAt')::timestamptz,a) is distinct from '[]'::jsonb
+ then raise exception 'BUNDLE_HISTORY_SCOPE';end if;
  -- Exact released-net fixture; never allocate using forecasted provider fee.
  allocation:=jsonb_build_array(
  jsonb_build_object('key','studio_planner_barbearia','grossCents',290,'netCents',288,'actualProviderCents',2),
@@ -222,6 +231,8 @@ begin
  or public.studio_bundle_receipt_context_candidate_v1(a,owner_a)->'held' is distinct from 'true'::jsonb
  or (select count(*) from public.studio_bundle_payment_hold_candidate_v1 where reservation_id=a and reason='refund')<>1
  then raise exception 'BUNDLE_HOLD_BYPASS';end if;
+ result:=public.studio_bundle_history_candidate_v1(owner_a,a,null,null);
+ if result->0->>'status' is distinct from 'held' or result->0->'products' is distinct from '[]'::jsonb then raise exception 'BUNDLE_HISTORY_HOLD';end if;
  if public.studio_bundle_record_net_candidate_v1(a,owner_a,'123456789','123456',ref_a,580,575,release_time,clock_timestamp(),repeat('a',64),evidence,allocation,true)<>'blocked'
  or public.studio_bundle_finance_context_candidate_v1(a,owner_a) is not null then raise exception 'BUNDLE_FINANCE_HOLD_BYPASS';end if;
  if (select count(*) from public.studio_bundle_intents_candidate_v1 where owner_id in(owner_a,owner_b) and studio_bundle_intents_candidate_v1.request_id=req_id)<>2 then raise exception 'BUNDLE_DUPLICATE'; end if;

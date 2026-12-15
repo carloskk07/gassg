@@ -218,3 +218,47 @@ returns jsonb language sql stable security invoker set search_path=pg_catalog as
 $wrapper$;
 revoke all on function public.studio_bundle_network_source_candidate_v1(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.studio_bundle_network_source_candidate_v1(uuid) to service_role;
+
+
+-- Authenticated server read boundary. Do not select payloads, provider IDs,
+-- private quotes, input fields, attribution or financial costs.
+create function studio_bundle_finance_private_candidate_v1.history(p_owner uuid,p_reservation uuid,p_before timestamptz,p_before_id uuid)
+returns jsonb language sql stable security definer set search_path=pg_catalog as $history$
+ with rows as (
+  select i.id,i.created_at,(i.snapshot->>'total')::integer as gross_cents,
+   (select jsonb_agg(x->>'key' order by (x->>'key') collate "C") from jsonb_array_elements(i.snapshot->'lines') x) as keys,
+   case when h.reservation_id is not null then 'held'
+    when d.reservation_id is not null and b.paid_at+interval '30 days'<=clock_timestamp() then 'expired'
+    when d.reservation_id is not null then 'delivered'
+    when b.reservation_id is not null and b.paid_at+interval '30 days'<=clock_timestamp() then 'expired'
+    when b.reservation_id is not null then 'observed'
+    when c.reservation_id is not null then 'awaiting_payment'
+    when i.created_at+interval '24 hours'<=clock_timestamp() then 'expired'
+    when a.reservation_id is not null then 'accepted'
+    else 'reserved' end as status,
+   case when h.reservation_id is null and d.reservation_id is not null and b.paid_at+interval '30 days'>clock_timestamp()
+   then (select jsonb_agg(jsonb_build_object('productKey',x->>'productKey','sha256',x->>'sha256') order by (x->>'productKey') collate "C") from jsonb_array_elements((d.index_text::jsonb)->'packages') x)
+   else '[]'::jsonb end as products
+  from public.studio_bundle_intents_candidate_v1 i
+  left join public.studio_bundle_acceptance_candidate_v1 a on a.reservation_id=i.id and a.snapshot=i.snapshot
+  left join public.studio_bundle_pix_claim_candidate_v1 c on c.reservation_id=i.id
+  left join public.studio_bundle_payment_binding_candidate_v1 b on b.reservation_id=i.id
+  left join public.studio_bundle_payment_hold_candidate_v1 h on h.reservation_id=i.id
+  left join public.studio_bundle_delivery_candidate_v1 d on d.reservation_id=i.id
+  where p_owner is not null and i.owner_id=p_owner
+  and (p_reservation is null or i.id=p_reservation)
+  and ((p_before is null and p_before_id is null) or (p_before is not null and p_before_id is not null and (i.created_at,i.id)<(p_before,p_before_id)))
+  order by i.created_at desc,i.id desc limit 11
+ )
+ select coalesce(jsonb_agg(jsonb_build_object('reservationId',id,'createdAt',to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+ 'grossCents',gross_cents,'productKeys',keys,'status',status,'products',products) order by created_at desc,id desc),'[]'::jsonb) from rows
+$history$;
+revoke all on function studio_bundle_finance_private_candidate_v1.history(uuid,uuid,timestamptz,uuid) from public,anon,authenticated,service_role;
+grant execute on function studio_bundle_finance_private_candidate_v1.history(uuid,uuid,timestamptz,uuid) to service_role;
+create function public.studio_bundle_history_candidate_v1(p_owner uuid,p_reservation uuid,p_before timestamptz,p_before_id uuid)
+returns jsonb language sql stable security invoker set search_path=pg_catalog as $wrapper$
+ select studio_bundle_finance_private_candidate_v1.history(p_owner,p_reservation,p_before,p_before_id)
+$wrapper$;
+revoke all on function public.studio_bundle_history_candidate_v1(uuid,uuid,timestamptz,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.studio_bundle_history_candidate_v1(uuid,uuid,timestamptz,uuid) to service_role;
+create index studio_bundle_history_owner_candidate_idx on public.studio_bundle_intents_candidate_v1(owner_id,created_at desc,id desc);
