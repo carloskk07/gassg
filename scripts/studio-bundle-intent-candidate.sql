@@ -1,6 +1,5 @@
 -- Candidate only. Apply in a disposable PostgreSQL database, not production.
 -- A quote reservation is not an order, receipt, grant, or payment authorization.
-begin;
 create table public.studio_bundle_intents_candidate_v1(
  id uuid primary key default gen_random_uuid(),
  owner_id uuid not null,
@@ -57,4 +56,3 @@ end;
 $$;
 revoke all on function public.studio_bundle_reserve_candidate_v1(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.studio_bundle_reserve_candidate_v1(uuid,uuid,jsonb) to service_role;
-commit;
