@@ -9,12 +9,14 @@ const result=(state,checked=0)=>({source:'studio_bundle_cron_v1',state,checked,n
 /** @param {{getEnv?:(key:string)=>string|undefined,client?:any,read?:(path:string,token:string)=>Promise<any>,getReports?:(query:any,token:string)=>Promise<any>,getCsv?:(name:string,token:string)=>Promise<string>,inspect?:boolean,deliveryOnly?:boolean,fetchImpl?:typeof fetch}} options */
 export async function runStudioBundleCron({getEnv,client,read,getReports,getCsv,inspect=false,deliveryOnly=false,fetchImpl}={}){
  if(inspect!==false||getEnv?.('STUDIO_BUNDLE_CRON_ENABLED')!=='true')return result('disabled');
+ let checked=0;
  try{
   const claim=await client.rpc(deliveryOnly?'studio_bundle_delivery_claim_v2':'studio_bundle_cron_claim_v1');
   if(claim.error)return result('review');
   const c=claim.data;
   if(['disabled','idle'].includes(c?.state))return result(c.state);
   if(c?.state!=='claimed'||!uuid(c.ownerId)||!uuid(c.reservationId)||['bound','delivered','netRecorded','realized','allocated','realize','allocate'].some(k=>typeof c[k]!=='boolean'))return result('review');
+  checked=1;
   const ownerId=c.ownerId,reservationId=c.reservationId;
   const owner=await client.auth.admin.getUserById(ownerId),u=owner.data?.user;
   if(owner.error||u?.id!==ownerId||u.is_anonymous!==false||!Number.isFinite(Date.parse(u.email_confirmed_at??''))||Date.parse(u.email_confirmed_at)>Date.now()||typeof u.email!=='string')return result('review',1);
@@ -44,7 +46,7 @@ export async function runStudioBundleCron({getEnv,client,read,getReports,getCsv,
   }
   const out=await reconcileStudioBundleNetCandidate({enabled:true,ownerId,reservationId,realize:c.netRecorded&&c.realize,allocate:c.netRecorded&&c.realize&&c.allocate},deps);
   return {...result(out.kind,1),benefits:out.benefits??null};
- }catch{return result('review');}
+ }catch{return result('review',checked);}
 }
 
 /** Bounded two-worker batch; every reservation is leased atomically by SQL.

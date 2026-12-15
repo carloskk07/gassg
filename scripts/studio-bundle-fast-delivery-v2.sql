@@ -1,5 +1,6 @@
 -- Fast delivery lane. Install before server V4; schedule only after verification.
 -- Same payment proofs, owner scopes, and atomic row leases as the original worker.
+-- Expired unbound claims retain the original 15-minute late-payment recovery lane.
 create or replace function public.studio_bundle_delivery_claim_v2()
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $claim$
 declare chosen record; stamp timestamptz:=clock_timestamp();
@@ -20,7 +21,7 @@ begin
  left join public.studio_bundle_net_proof_candidate_v1 n on n.reservation_id=c.reservation_id
  left join public.studio_bundle_realization_candidate_v1 z on z.reservation_id=c.reservation_id
  where f.singleton and f.net_enabled and h.reservation_id is null
- and (b.reservation_id is not null or c.expires_at+interval '7 days'>stamp)
+ and (b.reservation_id is not null or c.expires_at>stamp)
  and d.reservation_id is null
  and (c.reconcile_checked_at is null or c.reconcile_checked_at<=stamp-interval '1 minute')
  order by c.reconcile_checked_at nulls first,c.reservation_id
@@ -46,7 +47,7 @@ begin
  left join public.studio_bundle_payment_hold_candidate_v1 h using(reservation_id)
  left join public.studio_bundle_payment_binding_candidate_v1 b using(reservation_id)
  where d.reservation_id is null and h.reservation_id is null
- and (b.reservation_id is not null or c.expires_at+interval '7 days'>clock_timestamp())
+ and (b.reservation_id is not null or c.expires_at>clock_timestamp())
  and (c.reconcile_checked_at is null or c.reconcile_checked_at<=clock_timestamp()-interval '1 minute'))
  then return false;end if;
  select decrypted_secret into v_token from vault.decrypted_secrets where name='tamao_coupon_net_auto_cron_token_v1_931';

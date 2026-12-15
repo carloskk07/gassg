@@ -17,3 +17,8 @@ assert.equal(batch.checked,5);assert.equal(batch.states.delivered,4);assert.equa
 let limited=0;const capped=await runStudioBundleCronBatch({maxOrders:3,runOne:async()=>{limited++;return {state:'delivered',checked:1};}});assert.equal(limited,3);assert.equal(capped.checked,3);
 assert.equal((await runStudioBundleCronBatch({deadline:Date.now()-1,runOne:async()=>{throw Error('unexpected');}})).attempts,0);
 console.log('STUDIO_BUNDLE_FAST_BATCH_OK');
+
+const flags={bound:false,delivered:false,netRecorded:false,realized:false,allocated:false,realize:false,allocate:false};
+const ownerId='00000000-0000-4000-8000-000000000101',reservationId='00000000-0000-4000-8000-000000000201';
+const ownerFailure=await runStudioBundleCron({getEnv,client:{rpc:async()=>({data:{state:'claimed',ownerId,reservationId,...flags}}),auth:{admin:{getUserById:async()=>{throw Error('temporary auth error');}}}}});
+assert.equal(ownerFailure.state,'review');assert.equal(ownerFailure.checked,1);
