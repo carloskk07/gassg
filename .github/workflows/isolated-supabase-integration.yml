@@ -323,6 +323,9 @@ jobs:
         run: node tests/isolated-commercial-activation-evidence.mjs
       - name: V1.882 platform LIVE with zero revendas, physical checkout off (disposable)
         run: node tests/isolated-platform-live-v1-882.mjs
+      - name: Install hardened Ads issuance and claim guards on disposable database only
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f scripts/ads-commercial-issuance-guards-v1.sql
       - name: V1.884 independent no-charge ads campaign and viewability on disposable database
         run: node tests/isolated-ads-independent-delivery-v1-884.mjs
       - name: V1.885 independent Ads reversible pause and irreversible end (disposable)
