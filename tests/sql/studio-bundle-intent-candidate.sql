@@ -20,6 +20,7 @@ begin;
 \ir ../../scripts/studio-premium-member-statement-candidate.sql
 \ir ../../scripts/studio-bundle-rede-bridge-candidate.sql
 \ir ../../scripts/studio-bundle-cron-bridge-v1.sql
+\ir ../../scripts/studio-bundle-fast-delivery-v2.sql
 \endif
 do $$
 begin
@@ -323,6 +324,17 @@ begin
    if result->>'reservationId' is distinct from a::text or result->>'allocated' is distinct from 'true' then raise exception 'BUNDLE_CRON_SECOND';end if;
   end if;
   if public.studio_bundle_cron_claim_v1()->>'state' is distinct from 'idle' then raise exception 'BUNDLE_CRON_REPEAT';end if;
+  -- Fast lane retries only undelivered, and never leases the same fresh claim.
+  execute 'reset role';
+  if has_function_privilege('anon','public.studio_bundle_delivery_claim_v2()','EXECUTE')
+  or has_function_privilege('authenticated','public.studio_bundle_delivery_claim_v2()','EXECUTE')
+  or has_function_privilege('service_role','public.studio_bundle_delivery_tick_v2()','EXECUTE') then raise exception 'BUNDLE_FAST_ACL';end if;
+  update public.studio_bundle_pix_claim_candidate_v1 set reconcile_checked_at=clock_timestamp()-interval '2 minutes' where reservation_id in (a,b);
+  execute 'set local role service_role';
+  result:=public.studio_bundle_delivery_claim_v2();
+  if result->>'state' is distinct from 'claimed' or result->>'reservationId' is distinct from b::text then raise exception 'BUNDLE_FAST_WRONG_RESERVATION %',result;end if;
+  if public.studio_bundle_delivery_claim_v2()->>'state' is distinct from 'idle' then raise exception 'BUNDLE_FAST_DUPLICATE';end if;
+
  end if;
  if public.studio_bundle_hold_payment_candidate_v1(a,owner_b,'123456789',ref_a,'123456',580,'refund',clock_timestamp())<>'review'
  or public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'999999999',ref_a,'123456',580,'refund',clock_timestamp())<>'review'
