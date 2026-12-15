@@ -445,6 +445,9 @@ jobs:
       - name: Studio grouped reservation — immutable snapshot and replay isolation (rollback)
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-bundle-intent-candidate.sql
+      - name: Studio grouped Rede bridge — 10% shared, 2% direct, one origin and atomic hold (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -v BUNDLE_BENEFITS=1 -f tests/sql/studio-bundle-intent-candidate.sql
       - name: Generate and verify closed Studio grouped installation
         env:
           TAMAO_DISPOSABLE_BUNDLE_PACKAGE: '1'
