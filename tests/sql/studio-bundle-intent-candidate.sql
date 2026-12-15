@@ -47,6 +47,10 @@ begin
  or has_table_privilege('service_role','public.studio_bundle_realization_candidate_v1','UPDATE')
  or has_function_privilege('anon','public.studio_bundle_record_net_candidate_v1(uuid,uuid,text,text,text,integer,integer,timestamptz,timestamptz,text,text,jsonb,boolean)','EXECUTE')
  or has_function_privilege('authenticated','public.studio_bundle_finance_context_candidate_v1(uuid,uuid)','EXECUTE')
+ or has_table_privilege('authenticated','public.studio_bundle_attribution_candidate_v1','SELECT')
+ or has_table_privilege('service_role','public.studio_bundle_attribution_candidate_v1','INSERT')
+ or has_table_privilege('service_role','public.studio_bundle_attribution_candidate_v1','UPDATE')
+ or has_function_privilege('anon','public.studio_bundle_network_source_candidate_v1(uuid)','EXECUTE')
  then raise exception 'BUNDLE_PRIVILEGE_LEAK'; end if;
 end $$;
 set local role service_role;
@@ -56,8 +60,14 @@ end $$;
 reset role;
 update public.studio_bundle_delivery_control_candidate_v1 set enabled=true where singleton;
 update public.studio_bundle_finance_control_candidate_v1 set net_enabled=true,realization_enabled=true where singleton;
+-- Only disposable fixtures create synthetic auth identities.
+insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,is_anonymous,created_at,updated_at)
+select uid,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',uid||'@example.org',now(),false,now(),now()
+from unnest(array['00000000-0000-4000-8000-000000000101'::uuid,'00000000-0000-4000-8000-000000000102'::uuid,'00000000-0000-4000-8000-000000000104'::uuid]) uid;
+insert into public.network_module_invite_bindings_v1_1041(referred_user_id,inviter_user_id,inviter_kind,referral_code,bound_at)
+values('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000104','customer','BUNDLEFIXTURE123',clock_timestamp()-interval '1 day');
 set local role service_role;
-do $$
+do $
 declare
  owner_a uuid:='00000000-0000-4000-8000-000000000101';
  owner_b uuid:='00000000-0000-4000-8000-000000000102';
@@ -71,6 +81,9 @@ begin
  if a is null or a is distinct from public.studio_bundle_reserve_candidate_v1(owner_a,req_id,q) then raise exception 'BUNDLE_REPLAY_FAILED'; end if;
  b:=public.studio_bundle_reserve_candidate_v1(owner_b,req_id,q);
  if a=b or b is null then raise exception 'BUNDLE_OWNER_ISOLATION_FAILED'; end if;
+ if not exists(select 1 from public.studio_bundle_attribution_candidate_v1 where reservation_id=a and buyer_id=owner_a and state='bound' and inviter_id='00000000-0000-4000-8000-000000000104')
+ or not exists(select 1 from public.studio_bundle_attribution_candidate_v1 where reservation_id=b and buyer_id=owner_b and state='unattributed' and inviter_id is null)
+ or public.studio_bundle_network_source_candidate_v1(a) is not null then raise exception 'BUNDLE_ATTRIBUTION_INVALID';end if;
  begin
   perform public.studio_bundle_reserve_candidate_v1(owner_a,req_id,q||'{"policyVersion":"changed"}'::jsonb);
   raise exception 'EXPECTED_CONFLICT';
@@ -195,6 +208,7 @@ begin
  if result->>'recordedEvidenceReference' is distinct from evidence or result->>'recordedReportSha256' is distinct from repeat('a',64)
  or result->'receipt'->'reversed' is distinct from 'false'::jsonb or public.studio_bundle_finance_context_candidate_v1(a,owner_b) is not null
  then raise exception 'BUNDLE_FINANCE_CONTEXT_FAILED';end if;
+ if public.studio_bundle_network_source_candidate_v1(a) is not null then raise exception 'BUNDLE_NETWORK_PREMATURE';end if;
  if public.studio_bundle_hold_payment_candidate_v1(a,owner_b,'123456789',ref_a,'123456',580,'refund',clock_timestamp())<>'review'
  or public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'999999999',ref_a,'123456',580,'refund',clock_timestamp())<>'review'
  or public.studio_bundle_hold_payment_candidate_v1(a,owner_a,'123456789',ref_a,'123456',580,'refund',clock_timestamp()-interval '3 minutes')<>'review'
