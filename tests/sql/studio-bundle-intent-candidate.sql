@@ -67,7 +67,7 @@ from unnest(array['00000000-0000-4000-8000-000000000101'::uuid,'00000000-0000-40
 insert into public.network_module_invite_bindings_v1_1041(referred_user_id,inviter_user_id,inviter_kind,referral_code,bound_at)
 values('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000104','customer','BUNDLEFIXTURE123',clock_timestamp()-interval '1 day');
 set local role service_role;
-do $
+do $$
 declare
  owner_a uuid:='00000000-0000-4000-8000-000000000101';
  owner_b uuid:='00000000-0000-4000-8000-000000000102';
