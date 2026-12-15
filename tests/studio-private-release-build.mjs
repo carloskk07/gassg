@@ -31,6 +31,11 @@ try{
     assert.ok(home.includes('href="/ferramentas/"'),'Public Studio catalog accessible independently of private account gate');
     assert.doesNotMatch(home,/href="#studio"/);
     assert.ok(fs.existsSync(path.join(base,'ferramentas','index.html')),'Public catalog built even when private account is disabled');
+    const catalog=fs.readFileSync(path.join(base,'ferramentas','index.html'),'utf8');
+    for(const id of ['ts-tool-search','premium']){
+     assert.ok(home.includes('href="/ferramentas/#'+id+'"'),'Home links to public catalog '+id);
+     assert.ok(catalog.includes('id="'+id+'"'),'Public catalog anchor exists with private gate on/off: '+id);
+    }
    }
    for(const name of modules)assert.equal(fs.existsSync(path.join(base,'js',name)),expected,role+' '+name);
    for(const name of extraModules)assert.equal(fs.existsSync(path.join(base,'js',name)),false,role+' closed extra UI '+name);
