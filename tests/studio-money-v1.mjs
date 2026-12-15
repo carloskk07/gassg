@@ -414,3 +414,28 @@ console.log('STUDIO_MONEY_OK · 218 preços, 218 tamanhos de cesta, 218 ofertas 
  await assert.rejects(()=>reserveStudioBundle(owner,request,{...deps,rpc:async()=>({error:{message:'BUNDLE_REPLAY_CONFLICT'}})}),/REPLAY_CONFLICT/);
  await assert.rejects(()=>reserveStudioBundle(owner,request,{...deps,rpc:async()=>({data:null})}),/UNAVAILABLE/);
 }
+
+
+// Candidate claim: central account and confirmed owner, no provider POST.
+{
+ const {prepareStudioBundlePixClaim}=await import('../supabase/functions/_shared/studio-bundle-pix-claim-candidate-v1.mjs');
+ const items=catalog.filter(p=>p.kind==='planner').slice(0,2);
+ const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const owner=uid(201),id=uid(202);
+ const table=new Map(items.map((p,i)=>[p.key,{offer:{id:uid(i+1),productKey:p.key,policyVersion:'fixture-policy',termsVersion:'fixture-terms',grossCents:p.cents,currency:'BRL',durationDays:30},terms:{version:'fixture-terms',sha256:'a'.repeat(64)}}]));
+ let calls=0;
+ const deps={enabled:true,loadReservation:async()=>({id,ownerId:owner,snapshot:{lines:items.map(p=>({key:p.key}))}}),
+  loadIdentity:async()=>({id:owner,confirmed:true,anonymous:false}),
+  verifyAccount:async()=>({kind:'verified',account:{verifiedPlatform:true,sellerId:'123456'}}),
+  catalog:{loadApprovedPresentation:async k=>table.get(k)},ready:async()=>true,policy:{version:'fixture',costs,overrides:{},tiers:[]},
+  rpc:async(name,args)=>{calls++;assert.equal(name,'studio_bundle_claim_pix_candidate_v1');assert.equal(args.p_owner,owner);assert.equal(args.p_reservation,id);assert.equal(args.p_seller,'123456');assert.equal(args.p_snapshot.total,580);return {data:{kind:'claimed',reference:'tamao-studio-bundle-'+id.replaceAll('-',''),grossCents:580,expiresAt:'2027-01-01T00:00:00.000Z'}};}
+ };
+ for(const patch of [{enabled:false},{loadIdentity:async()=>({id:owner,confirmed:false})},{verifyAccount:async()=>({kind:'verified',account:{verifiedPlatform:false,sellerId:'123456'}})},{loadReservation:async()=>({id,ownerId:uid(999)})}])assert.equal((await prepareStudioBundlePixClaim(owner,id,{...deps,...patch})).chargeAllowed,false);
+ assert.equal(calls,0);
+ const r=await prepareStudioBundlePixClaim(owner,id,deps);
+ assert.equal(r.kind,'claimed');assert.equal(r.grossCents,580);assert.equal(r.chargeAllowed,false);assert.equal(calls,1);
+ assert.equal((await prepareStudioBundlePixClaim(owner,id,{...deps,rpc:async()=>({data:{kind:'recover'}})})).kind,'recover');
+ assert.equal((await prepareStudioBundlePixClaim(owner,id,{...deps,rpc:async()=>({data:{kind:'expired'}})})).kind,'expired');
+ assert.equal((await prepareStudioBundlePixClaim(owner,id,{...deps,rpc:async()=>({error:{message:'BUNDLE_QUOTE_CHANGED'}})})).kind,'review');
+ assert.equal((await prepareStudioBundlePixClaim(owner,id,{...deps,rpc:async()=>({data:{kind:'claimed',reference:'wrong',grossCents:1}})})).kind,'review');
+}
