@@ -23,6 +23,12 @@ for(const [link,label] of [
 assert.match(html,/onclick="homeDiscoverFocus\(\)"/);
 assert.equal((html.match(/class="tamao-quick-path(?: tamao-quick-path-primary)?"/g)||[]).length,6,
   'Seis caminhos diretos e compactos, incluindo Studio e Rede');
+const icons=[...html.matchAll(/<span class="tamao-quick-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false">([\s\S]*?)<\/svg><\/span>/g)];
+assert.equal(icons.length,6,'Six inline icons, no emoji or external font dependency');
+assert.equal(new Set(icons.map(m=>m[1])).size,6,'Each journey has its own silhouette');
+assert.ok(icons.every(m=>/<path /.test(m[1])));
+assert.match(page,/\.tamao-quick-path-icon svg\{width:22px;height:22px/);
+assert.match(page,/\.tamao-quick-path strong\{font-size:14px\}\.tamao-quick-path small\{font-size:12px\}/);
 assert.doesNotMatch(html,/admin\.tamao\.com\.br|https:\/\/.*github\.io|simula[cç][aã]o|pagamento garantido/i);
 const live=customer.slice(customer.indexOf('if(!testDemo&&!internalPilot)return shell('),
   customer.indexOf('const heroVisualCodes=',customer.indexOf('if(!testDemo&&!internalPilot)return shell(')));
