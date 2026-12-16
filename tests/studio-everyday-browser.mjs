@@ -43,16 +43,20 @@ export async function exerciseEverydayTool() {
     node.value=value;
     node.dispatchEvent(new Event('input',{bubbles:true}));
   }
+  const empty=document.querySelector('.sc-empty-preview');
+  check(empty?.getBoundingClientRect().height>0&&out.hidden,'área de resultado inicial visível');
   check(form.checkValidity(),'campos inválidos');
   form.requestSubmit();
   for (let i=0;i<200 && out.hidden && status.dataset.error!=='true';i++) {
     await new Promise(done=>setTimeout(done,20));
   }
   check(!out.hidden,'resultado não apareceu');
+  check(empty.getBoundingClientRect().height===0,'área inicial substituída pelo resultado');
   for (const value of [...expected,'Copiar resultado','Baixar TXT','Imprimir']) {
     check(out.textContent.includes(value),'faltou '+value);
   }
   check(document.documentElement.scrollWidth<=innerWidth+1,'resultado com rolagem horizontal');
   form.elements.namedItem(Object.keys(fields)[0]).dispatchEvent(new Event('input',{bubbles:true}));
   check(out.hidden && !document.querySelector('#sc-result').childElementCount,'resultado desatualizado');
+  check(empty.getBoundingClientRect().height>0,'área de resultado retorna ao editar');
 }

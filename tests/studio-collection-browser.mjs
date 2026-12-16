@@ -64,7 +64,7 @@ async function exerciseTool() {
   if(id===79||id===50)set(get('period'),'2024-02');
   if(id>=14&&id<=20){
     attach(get('photos'),[await imageFile('foto.png'),...([17,20].includes(id)?[await imageFile('segunda.png')]:[])]);
-    if(id===14)await wait(()=>!root.querySelector('canvas').hidden,'amostra da cor');
+    await wait(()=>!root.querySelector('canvas').hidden,'prévia da imagem original');
     if(id===15)set(get('brightness'),'50');
   }
   if(id>=27&&id<=29){
@@ -81,7 +81,7 @@ async function exerciseTool() {
   if(id===15){const pixel=out.querySelector('canvas').getContext('2d').getImageData(15,12,1,1).data;check(pixel[0]>=96&&pixel[0]<=104,'brilho calculado');}
   if(id===17)check(out.querySelector('canvas').width===876,'largura da colagem');
   if(id===19)check(out.querySelector('canvas').width===100,'ampliação');
-  if(id===20)check(out.textContent.includes('2 arquivo(s)')&&out.textContent.includes('ZIP'),'exportação em lote');
+  if(id===20)check(out.textContent.includes('2 arquivo(s)')&&out.textContent.includes('ZIP')&&out.querySelector('canvas')?.height===360,'prévia e exportação em lote');
   if(id===27)check(out.textContent.includes('Economia:'),'comparação do PDF');
   if(id===28||id===29)check(out.textContent.includes((id===28?'4':'2')+' página(s)'),'páginas do PDF');
   if(id===30)check(out.querySelector('article p')&&out.textContent.includes('Baixar documento'),'documento editado');
