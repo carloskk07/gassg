@@ -239,6 +239,163 @@ const relatedSectors=Object.freeze({
  "criar-legenda": [
   "produtor-conteudo",
   "marketing"
+ ],
+ "gerar-qr-code": [
+  "comercio",
+  "restaurante",
+  "eventos"
+ ],
+ "criar-cartao-digital": [
+  "freelancer",
+  "fotografia",
+  "barbearia"
+ ],
+ "criar-pagina": [
+  "freelancer",
+  "loja-online",
+  "marketing"
+ ],
+ "gerar-link-whatsapp": [
+  "comercio",
+  "barbearia",
+  "entregas"
+ ],
+ "gerar-marca-dagua": [
+  "fotografia",
+  "produtor-conteudo",
+  "loja-online"
+ ],
+ "redimensionar-imagem": [
+  "grafica",
+  "fotografia",
+  "loja-online"
+ ],
+ "remover-fundo": [
+  "loja-online",
+  "personalizados",
+  "fotografia"
+ ],
+ "criar-colagem": [
+  "fotografia",
+  "eventos",
+  "produtor-conteudo"
+ ],
+ "editar-imagens-em-lote": [
+  "fotografia",
+  "loja-online",
+  "grafica"
+ ],
+ "criar-cartao-de-visita": [
+  "grafica",
+  "freelancer",
+  "assistencia"
+ ],
+ "criar-banner": [
+  "marketing",
+  "grafica",
+  "eventos"
+ ],
+ "criar-link-na-bio": [
+  "produtor-conteudo",
+  "marketing",
+  "freelancer"
+ ],
+ "criar-pagina-comercial": [
+  "comercio",
+  "loja-online",
+  "freelancer"
+ ],
+ "criar-pagina-recomendacoes": [
+  "produtor-conteudo",
+  "marketing"
+ ],
+ "controlar-receitas": [
+  "freelancer",
+  "comercio",
+  "feirante"
+ ],
+ "criar-pesquisa-satisfacao": [
+  "restaurante",
+  "barbearia",
+  "hotelaria"
+ ],
+ "controlar-contas": [
+  "comercio",
+  "freelancer"
+ ],
+ "registrar-despesas-veiculo": [
+  "entregas",
+  "transportadora",
+  "estacionamento"
+ ],
+ "assistente-atendimento": [
+  "comercio",
+  "assistencia",
+  "loja-online"
+ ],
+ "gerar-imagem": [
+  "marketing",
+  "produtor-conteudo",
+  "personalizados"
+ ],
+ "baixar-artes-digitais": [
+  "grafica",
+  "personalizados",
+  "marketing"
+ ],
+ "baixar-planilhas": [
+  "comercio",
+  "freelancer"
+ ],
+ "materiais-educativos": [
+  "educacao"
+ ],
+ "servicos-remotos": [
+  "freelancer",
+  "assistencia"
+ ],
+ "trabalhos-pontuais": [
+  "freelancer",
+  "eventos"
+ ],
+ "ratear-desconto": [
+  "comercio",
+  "loja-online"
+ ],
+ "calcular-prazo": [
+  "reforma",
+  "marcenaria",
+  "personalizados"
+ ],
+ "somar-horas": [
+  "freelancer",
+  "oficina",
+  "reforma"
+ ],
+ "criar-contato-vcf": [
+  "freelancer",
+  "comercio",
+  "eventos"
+ ],
+ "criar-evento-ics": [
+  "eventos",
+  "barbearia",
+  "educacao"
+ ],
+ "extrair-paleta": [
+  "grafica",
+  "marketing",
+  "personalizados"
+ ],
+ "verificar-contraste": [
+  "grafica",
+  "marketing",
+  "produtor-conteudo"
+ ],
+ "gerar-link-utm": [
+  "marketing",
+  "loja-online",
+  "produtor-conteudo"
  ]
 });
 const sectorSuites=new Map(MONEY_PRODUCTS.filter(p=>p.kind==='suite').map(p=>[p.sector,p]));
