@@ -99,6 +99,15 @@ async function exerciseTool() {
   if(id>=81&&id<=90&&![87,89].includes(id)){const v=out.querySelector('textarea')?.value;check(v?.length>=12,'texto editável');if(id===82)check(v.includes('Com certeza'),'correção e explicação');}
   if(id===87)check(out.textContent.includes('Buenos días'),'tradução ES');
   if(id===89)check(out.querySelector('canvas').width===1080,'ilustração gerada');
+  if(id===15){
+    attach(get('photos'),[new File(['not an image'],'invalida.png',{type:'image/png'})]);
+    await wait(()=>document.querySelector('#sc-status').dataset.error==='true','arquivo inválido com erro legível');
+    check(out.hidden&&root.querySelector('canvas').hidden,'resultado e imagem inválidos não permanecem na tela');
+    attach(get('photos'),[await imageFile('recuperada.png')]);
+    await wait(()=>!root.querySelector('canvas').hidden,'recuperação após arquivo inválido');
+    check(document.querySelector('#sc-status').dataset.error==='false','erro anterior removido');
+    f.requestSubmit();await wait(()=>!out.hidden,'edição volta a funcionar');
+  }
 }
 export async function testCollection({origin,navigate,evaluate,viewport}){
   for(const width of [360,1280]){
