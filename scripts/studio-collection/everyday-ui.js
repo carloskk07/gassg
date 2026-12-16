@@ -3,15 +3,18 @@ import { el, form, field, button, output, toolbar, resetOutput, message, saveTex
 export const id = Number(document.body.dataset.studioId);
 const slug = document.body.dataset.studioSlug;
 
-export function workspace(caption, run) {
-  let revision = 0;
-  const { f, fields } = form(async data => {
+export function workspace(caption, run, {example=null}={}) {
+  let revision = 0,timer;
+  async function render(data, automatic=false) {
+    clearTimeout(timer);
     const current = ++revision;
     resetOutput();
-    const report = await run(data);
+    let report;
+    try{report=await run(data);}catch(error){if(current===revision)message(error.message||'Confira os valores e tente novamente.',true);return;}
     if (current !== revision) return;
     const { title, lines, file, preview = [], note = '' } = report;
     const summary = el('div', null, {class:'sc-report'});
+    if(example)summary.classList.add('sc-math-report');
     summary.append(el('h3', title));
     for (const line of lines) summary.append(el('p', line, {class:'sc-text'}));
     const text = [title, ...lines, note].filter(Boolean).join('\n');
@@ -39,15 +42,30 @@ export function workspace(caption, run) {
       }
     }), button('Baixar TXT', () => saveText(text,slug+'.txt')), button('Imprimir', printResult));
     output(...preview, summary, ...(note ? [el('small',note)] : []), actions);
-    message('Resultado pronto.');
-  }, caption);
+    message(automatic?'Resultado atualizado.':'Resultado pronto.');
+  }
+  const { f, fields }=form(data=>render(data),caption);
   function invalidate() {
+    clearTimeout(timer);
     revision++;
     resetOutput();
     message('');
   }
-  f.addEventListener('input',invalidate);
-  f.addEventListener('change',invalidate);
+  function schedule(){
+    invalidate();
+    if(example&&f.checkValidity())timer=setTimeout(()=>{if(f.isConnected)render(Object.fromEntries(new FormData(f)),true);},200);
+  }
+  f.addEventListener('input',schedule);
+  f.addEventListener('change',schedule);
+  if(example){
+    const bar=el('div',null,{class:'sc-preview-mode'});
+    const load=button('Experimentar exemplo',()=>{
+      for(const [key,value] of Object.entries(example)){const node=f.elements.namedItem(key);if(node)node.value=String(value);}
+      schedule();
+    });
+    load.dataset.mathExample='true';
+    bar.append(el('p','Cálculo automático · altere os valores'),load);f.prepend(bar);
+  }
   f.append(button('Limpar', () => {
     f.reset();
     invalidate();

@@ -1,8 +1,29 @@
-import { cents, money } from './ui.js';
+import { cents, money, el } from './ui.js';
 import { id, workspace, quantityLabel, decimal, formatNumber, listLines } from './everyday-ui.js';
 
 const brl = {inputmode:'decimal',placeholder:'0,00',hint:'Use vírgula para os centavos.'};
 const numeric = {inputmode:'decimal',placeholder:'0,00'};
+const examples={
+ 101:{bill:'100,00',people:3,fee:'0'},
+ 102:{priceA:'9,00',amountA:'500',unitA:'g',priceB:'16,00',amountB:'1',unitB:'kg'},
+ 103:{oldCount:4,newCount:6,ingredients:'250 g de farinha\n1/2 xícara de leite'},
+ 104:{mode:'Inversa',a:2,b:12,c:3},
+ 105:{income:'3000,00',costs:'300,00',hours:100,minutes:0},
+ 106:{fixed:'500,00',price:'35,00',cost:'15,00'},
+ 107:{prices:'10,00\n10,00\n10,00',discount:'1,00'}
+};
+const calculator=(caption,run)=>workspace(caption,run,{example:examples[id]});
+function comparison(title,rows){
+  const group=el('section',null,{class:'sc-math-comparison','aria-label':title});
+  group.append(el('h4',title));
+  const max=Math.max(1,...rows.map(row=>row.value));
+  for(const {label,value,display} of rows){
+    const line=el('div',null,{class:'sc-math-row'});
+    line.append(el('span',label),el('strong',display),el('progress',null,{max,value,'aria-label':label+' · '+display}));
+    group.append(line);
+  }
+  return [group];
+}
 
 function splitBill(data) {
   const amount = cents(data.bill);
@@ -20,7 +41,7 @@ function splitBill(data) {
     : count.toLocaleString('pt-BR')+' pessoas pagam '+money(value)+' cada.';
   if (extra) lines.push(shareText(extra,share+1));
   lines.push(shareText(people-extra,share));
-  return {title:'Total de '+money(total),lines};
+  return {title:'Total de '+money(total),lines,preview:comparison('Composição da conta',[{label:'Consumo',value:amount,display:money(amount)},{label:'Serviço',value:service,display:money(service)}])};
 }
 
 function comparePackages(data) {
@@ -41,7 +62,7 @@ function comparePackages(data) {
   const price = p => (p.perUnit/100).toLocaleString('pt-BR',{
     style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:12
   });
-  return {title,lines:['A · '+price(a)+' por '+a.basis,'B · '+price(b)+' por '+b.basis],note:'A comparação considera a quantidade total de cada pacote.'};
+  return {title,lines:['A · '+price(a)+' por '+a.basis,'B · '+price(b)+' por '+b.basis],preview:comparison('Preço por '+a.basis,[{label:'Embalagem A',value:a.perUnit,display:price(a)},{label:'Embalagem B',value:b.perUnit,display:price(b)}]),note:'A comparação considera a quantidade total de cada pacote.'};
 }
 
 function portions(data) {
@@ -86,7 +107,7 @@ function breakEven(data) {
   const units = Math.ceil(fixed/margin);
   const gross = BigInt(price)*BigInt(units);
   if (gross>BigInt(Number.MAX_SAFE_INTEGER)) throw Error('O faturamento excede o limite de cálculo. Reduza os valores.');
-  return {title:quantityLabel(units,'unidade')+' para cobrir os custos',lines:[
+  return {title:quantityLabel(units,'unidade')+' para cobrir os custos',preview:comparison('Composição do preço unitário',[{label:'Custo variável',value:cost,display:money(cost)},{label:'Contribuição',value:margin,display:money(margin)}]),lines:[
     'Contribuição por venda · '+money(margin),
     'Faturamento estimado · '+money(Number(gross)),
     'Resultado após cobrir os custos informados · '+money(units*margin-fixed)
@@ -107,17 +128,17 @@ function apportion(data) {
   for (let i=0;i<left;i++) ranked[i].share++;
   const lines = parts.map(({index,share})=>'Item '+(index+1)+' · '+money(values[index])+' − '+money(share)+' = '+money(values[index]-share));
   lines.push('Desconto total · '+money(discount));
-  return {title:'Total final de '+money(total-discount),lines,note:'Os centavos restantes vão aos itens com as maiores frações de desconto.'};
+  return {title:'Total final de '+money(total-discount),lines,preview:comparison('Total antes e depois',[{label:'Antes do desconto',value:total,display:money(total)},{label:'Depois do desconto',value:total-discount,display:money(total-discount)}]),note:'Os centavos restantes vão aos itens com as maiores frações de desconto.'};
 }
 
 if (id===101) {
-  const add = workspace('Dividir conta',splitBill);
+  const add = calculator('Dividir conta',splitBill);
   add('bill','Conta antes do serviço (R$)','text',brl);
   add('people','Número de pessoas','number',{value:2,min:1,max:10000,step:1});
   add('fee','Serviço (%)','text',{...numeric,value:'0'});
 }
 if (id===102) {
-  const add = workspace('Comparar preços',comparePackages);
+  const add = calculator('Comparar preços',comparePackages);
   for (const key of ['A','B']) {
     add('price'+key,'Preço da embalagem '+key+' (R$)','text',brl);
     add('amount'+key,'Quantidade total em '+key,'text',numeric);
@@ -125,33 +146,33 @@ if (id===102) {
   }
 }
 if (id===103) {
-  const add = workspace('Ajustar porções',portions);
+  const add = calculator('Ajustar porções',portions);
   add('oldCount','Porções da receita original','number',{value:4,min:1,max:10000});
   add('newCount','Porções desejadas','number',{value:6,min:1,max:10000});
   add('ingredients','Ingredientes','textarea',{maxlength:5000,rows:6,placeholder:'250 g de farinha\n1/2 xícara de leite',hint:'Use uma linha por ingrediente, começando pela quantidade. Aceita frações como 1/2.'});
 }
 if (id===104) {
-  const add = workspace('Calcular proporção',ratio);
+  const add = calculator('Calcular proporção',ratio);
   add('mode','Relação entre as grandezas',['Direta','Inversa'],{hint:'Direta se ambas aumentam juntas. Inversa se uma aumenta quando a outra diminui.'});
   add('a','A · Quantidade de referência','text',numeric);
   add('b','B · Valor que corresponde a A','text',numeric);
   add('c','C · Nova quantidade','text',numeric);
 }
 if (id===105) {
-  const add = workspace('Estimar valor da hora',hourly);
+  const add = calculator('Estimar valor da hora',hourly);
   add('income','Remuneração mensal desejada (R$)','text',brl);
   add('costs','Outros custos mensais (R$)','text',{...brl,value:'0,00'});
   add('hours','Horas mensais para atender clientes','number',{min:0,max:744});
   add('minutes','Minutos adicionais','number',{min:0,max:59,value:0});
 }
 if (id===106) {
-  const add = workspace('Calcular ponto de equilíbrio',breakEven);
+  const add = calculator('Calcular ponto de equilíbrio',breakEven);
   add('fixed','Custos fixos no período (R$)','text',brl);
   add('price','Preço por unidade (R$)','text',brl);
   add('cost','Custo variável por unidade (R$)','text',brl);
 }
 if (id===107) {
-  const add = workspace('Distribuir desconto',apportion);
+  const add = calculator('Distribuir desconto',apportion);
   add('prices','Preços dos itens em reais','textarea',{rows:6,maxlength:4000,placeholder:'20,00\n39,90\n45,50',hint:'Um valor por linha. Use vírgula nos centavos.'});
   add('discount','Desconto do pedido (R$)','text',brl);
 }
