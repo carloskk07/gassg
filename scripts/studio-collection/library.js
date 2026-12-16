@@ -54,7 +54,7 @@ function choose(type,item){
  if(type===92)preview.append(el('p','Abra o HTML em um editor de documentos para editar e guardar sua versão.'));
  output(el('h3',name),el('p',desc),preview,el('small',terms),button('Baixar '+product.ext.toUpperCase(),async()=>{const filename=name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'-')+'.'+product.ext;if(type===94)download(await workbook(item),filename);else saveText(product.content,filename,product.mime);},true));message('Material selecionado.');
 }
-const groups=id===91?Object.keys(types).map(Number):[id],filter=field(controls,'find','Buscar material','search',{placeholder:'Procure pelo nome ou pela finalidade'}),list=el('div');controls.append(list);
+const groups=id===91?Object.keys(types).map(Number).filter(n=>n!==93):[id],filter=field(controls,'find','Buscar material','search',{placeholder:'Procure pelo nome ou pela finalidade'}),list=el('div');controls.append(list);
 function render(){list.replaceChildren();const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();let count=0;
  for(const type of groups){const [group,format,items]=types[type];const matches=items.filter(i=>norm(i.slice(0,2).join(' ')).includes(norm(filter.value)));if(!matches.length)continue;list.append(el('h3',group));for(const item of matches){const card=el('article');card.append(el('strong',item[0]),el('p',item[1]),button('Ver '+item[0],()=>choose(type,item)));list.append(card);count++;}}
  if(!count)list.append(el('p','Nenhum material corresponde à busca.'));
