@@ -81,16 +81,16 @@ function validateSet(items){
   return set;
 }
 function persist(){
-  if(!saved)return;
-  try{localStorage.setItem(key,JSON.stringify({version:1,tool:id,rows}));}catch{saved=local.checked=false;message('Os dados continuam na tela. Baixe uma cópia porque o navegador não conseguiu guardar.',true);}
+  if(!saved)return true;
+  try{localStorage.setItem(key,JSON.stringify({version:1,tool:id,rows}));return true;}catch{saved=local.checked=false;message('Os dados continuam na tela. Baixe uma cópia porque o navegador não conseguiu guardar.',true);return false;}
 }
-function resetForm(){editing=null;f.reset();submit.textContent='Adicionar registro';cancelButton.hidden=true;}
-function setRows(next){rows=validateSet(next);revision++;resetForm();render();persist();}
-function addRow(data){const next=rows.slice();if(editing===null)next.push(data);else next[editing]=data;setRows(next);const hiddenByFilter=(period?.value&&!data.date.startsWith(period.value))||(search.value.trim()&&!Object.values(data).some(v=>fold(v).includes(fold(search.value))));message(hiddenByFilter?'Registro salvo, mas está fora dos filtros atuais. Use Limpar filtros para encontrá-lo.':'Registro atualizado.');}
+function resetForm(){editing=null;f.reset();if(nodes.date)nodes.date.value=today();if(nodes.amount&&[67,77,78].includes(id))nodes.amount.value='0,00';submit.textContent='Adicionar registro';cancelButton.hidden=true;}
+function setRows(next){rows=validateSet(next);revision++;resetForm();render();return persist();}
+function addRow(data){const next=rows.slice();if(editing===null)next.push(data);else next[editing]=data;if(!setRows(next))return;const hiddenByFilter=(period?.value&&!data.date.startsWith(period.value))||(search.value.trim()&&!Object.values(data).some(v=>fold(v).includes(fold(search.value))));message(hiddenByFilter?'Registro salvo, mas está fora dos filtros atuais. Use Limpar filtros para encontrá-lo.':'Registro atualizado.');}
 function decode(data){if(!data||data.version!==1||data.tool!==id)throw Error('Escolha uma cópia gerada por esta ferramenta.');return validateSet(data.rows);}
 try{const previous=localStorage.getItem(key);if(previous){rows=decode(JSON.parse(previous));local.checked=saved=true;}}catch{message('Não foi possível abrir a cópia local. Você pode importar seu arquivo JSON.',true);}
 local.addEventListener('change',()=>{saved=local.checked;if(saved)persist();else try{localStorage.removeItem(key);}catch{message('Não foi possível remover a cópia local.',true);}});
-picker.addEventListener('change',async()=>{const before=revision;try{const next=decode(await readJson(picker.files[0],4));if(before!==revision)throw Error('Os registros mudaram durante a leitura. Abra o arquivo novamente.');if(rows.length&&!confirm('Substituir os registros desta tela pelos do arquivo?'))return;setRows(next);message('Cópia aberta.');}catch(e){message(e.message,true);}finally{picker.value='';}});
+picker.addEventListener('change',async()=>{const before=revision;try{const next=decode(await readJson(picker.files[0],4));if(before!==revision)throw Error('Os registros mudaram durante a leitura. Abra o arquivo novamente.');if(rows.length&&!confirm('Substituir os registros desta tela pelos do arquivo?'))return;if(setRows(next))message('Cópia aberta.');}catch(e){message(e.message,true);}finally{picker.value='';}});
 function totals(entries){
   if(id===63){const map=new Map();for(const r of entries){const k=fold(r.subject),v=map.get(k)||{name:r.subject,n:0};v.n+=Number(r.quantity)*(r.category==='Saída'?-1:1);map.set(k,v);}return [...map.values()].map(v=>v.name+': '+v.n+' un.').join(' · ');}
   if(!nodes.amount)return '';
