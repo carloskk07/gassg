@@ -59,7 +59,9 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  await evaluate("(()=>{const n=document.querySelector('[name=interval]');n.value='2,1,2';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
  await poll(()=>evaluate("document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length===3"),'valid interval restores preflight');
  await submit();await ready();
- const rotatedPdf=await PDFDocument.load(await getDownload('Baixar PDF',n=>n.endsWith('.pdf')));
+ // The first extraction used the same canonical filename; Chromium may overwrite it.
+ fs.rmSync(path.join(downloads,'paginas-extraidas.pdf'),{force:true});
+ const rotatedPdf=await PDFDocument.load(await getDownload('Baixar PDF',n=>n==='paginas-extraidas.pdf'));
  assert.deepEqual(rotatedPdf.getPages().map(p=>[p.getWidth(),p.getHeight(),p.getRotation().angle]),[[150,250,90],[100,200,0],[150,250,90]]);
  console.log('STUDIO_PDF_PREFLIGHT_OK: three tools, real page order and dimensions, repeated rotated pages, invalid range and recovery');
  // Verify the image-to-PDF preview against the actual downloaded document.
