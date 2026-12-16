@@ -6,7 +6,7 @@ const origin='https://tamao.com.br';
 const required=['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda'].map(s=>origin+'/'+(s?s+'/':''));
 const agenda=origin+'/agenda/';
 const samples=['','agenda/','ferramentas/','ferramentas/criar-cartao-de-visita/','ferramentas/criar-cartao-digital/','ferramentas/criar-pagina/','ferramentas/redimensionar-imagem/','ferramentas/calcular-consumo-energia-eletrica/','profissionais/'];
-function directives(value){return String(value||'').toLowerCase().split(/[\s,;]+/);}
+function directives(value){return String(value||'').toLowerCase().split(/[\s,;:]+/);}
 function verifyPage(html,url,headers){
  assert.ok(!directives(headers.get('x-robots-tag')).some(x=>['noindex','none','nofollow'].includes(x)),'SEO_HTTP_ROBOTS_HEADER '+url);
  assert.match(headers.get('content-type')||'',/text\/html/i,'SEO_HTTP_CONTENT_TYPE '+url);
@@ -16,6 +16,8 @@ function verifyPage(html,url,headers){
  const robots=[...head.matchAll(/<meta\s+name="robots"\s+content="([^"]+)"\s*\/?\s*>/gi)].map(m=>m[1]);
  assert.equal(robots.length,1,'SEO_HTTP_ROBOTS '+url);
  assert.ok(!directives(robots[0]).some(x=>x==='noindex'||x==='none'||x==='nofollow'),'SEO_HTTP_ROBOTS '+url);
+ const botMeta=[...head.matchAll(/<meta\s+name="(?:googlebot|googlebot-news)"\s+content="([^"]+)"\s*\/?\s*>/gi)].map(m=>m[1]);
+ assert.ok(botMeta.every(value=>!directives(value).some(x=>['noindex','none','nofollow'].includes(x))),'SEO_HTTP_BOT_META '+url);
  assert.match(head,/<title>[^<]+<\/title>/i);
  assert.match(head,/<meta\s+name="description"\s+content="[^"]+"/i);
 }
@@ -56,11 +58,12 @@ export async function verifyOfficialSeoSelfTest(){
   }
   let content=html(fault==='canonical'?origin+'/wrong/':url);
   if(fault==='meta')content=content.replace('index,follow','noindex,nofollow');
-  return new Response(content,{status:fault==='status'?404:200,headers:{'content-type':'text/html',...(fault==='header'?{'x-robots-tag':'noindex,follow'}:fault==='header-none'?{'x-robots-tag':'none'}:fault==='header-bot'?{'x-robots-tag':'googlebot: nofollow'}:{})}});
+  if(fault==='bot-meta')content=content.replace('</head>','<meta name="googlebot" content="noindex"></head>');
+  return new Response(content,{status:fault==='status'?404:200,headers:{'content-type':'text/html',...(fault==='header'?{'x-robots-tag':'noindex,follow'}:fault==='header-none'?{'x-robots-tag':'none'}:fault==='header-bot'?{'x-robots-tag':'googlebot: nofollow'}:fault==='header-bot-compact'?{'x-robots-tag':'Googlebot:NOINDEX'}:{})}});
  };
  await verifyOfficialSeo(fake,{synthetic:true});
- for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','status']){
+ for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status']){
   fault=f;await assert.rejects(verifyOfficialSeo(fake,{synthetic:true}),assert.AssertionError);
  }
- console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 11 failure cases; no external requests');
+ console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 13 failure cases; no external requests');
 }

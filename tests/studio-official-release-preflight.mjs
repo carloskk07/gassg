@@ -53,6 +53,8 @@ async function verifyRetryContract(){
 if(process.argv.includes('--self-test')){
  await verifyRetryContract();
  await verifyOfficialSeoSelfTest();
+ const source=readFileSync(new URL(import.meta.url),'utf8');
+ assert.ok(source.includes("if(process.env.TAMAO_REQUIRE_OFFICIAL_SEO==='1'||process.env.TAMAO_REQUIRE_STUDIO_PUBLIC_ROUTE==='1')await verifyOfficialSeo(request);"));
 }else{
 const backend=readFileSync(new URL('../js/backend.js',import.meta.url),'utf8');
 const key=backend.match(/publishableKey:'(sb_publishable_[A-Za-z0-9_-]+)'/)[1];
@@ -92,6 +94,7 @@ if(process.env.TAMAO_REQUIRE_STUDIO_PUBLIC_ROUTE==='1'&&studioPublicEnabled()){
   assert.ok(absent.status===404||!((await absent.text()).includes('export function createStudioModerationController')),origin+' leaked Admin module');
  }
  console.log('STUDIO_OFFICIAL_ROUTE_OK: canonical 404, no-store, noindex, owner/Admin assets and role isolation');
- await verifyOfficialSeo(request);
 }
+// Search discovery is independent of whether user-created pages are enabled.
+if(process.env.TAMAO_REQUIRE_OFFICIAL_SEO==='1'||process.env.TAMAO_REQUIRE_STUDIO_PUBLIC_ROUTE==='1')await verifyOfficialSeo(request);
 }
