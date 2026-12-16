@@ -321,7 +321,10 @@ try{
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:950,deviceScaleFactor:1,mobile:false});
   await navigate(origin+'/ferramentas/'+slug+'/');
   await until(()=>evaluate("Boolean(document.getElementById('ts-document-model'))"),'Document model unavailable '+slug);
+  assert.ok(await evaluate("document.querySelector('.ts-document-empty').getBoundingClientRect().height>0 && document.querySelector('.print-sheet').hidden"),slug+' initial preview area');
   await evaluate("document.getElementById('load-example').click()");
+  await until(()=>evaluate("!document.querySelector('.print-sheet').hidden"),'Automatic document example preview '+slug);
+  assert.equal(await evaluate("document.querySelector('.ts-document-empty').hidden"),true,slug+' initial preview replaced');
   await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
   assert.equal(await evaluate("document.querySelector('.print-sheet').hidden"),false,slug+' document generation');
   const original=await evaluate("document.querySelector('.print-sheet').textContent");
@@ -351,6 +354,7 @@ try{
   assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),slug+' document overflow');
   await evaluate("(()=>{const i=document.querySelector('#tool-workspace form input');i.value+=' editado';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
   assert.equal(await evaluate("document.querySelector('.print-sheet').hidden"),true,slug+' stale preview');
+  await until(()=>evaluate("!document.querySelector('.print-sheet').hidden && document.querySelector('.print-sheet').textContent.includes('editado')"),'Updated automatic document preview '+slug);
  }
  assert.equal(pdfCount,15);
  await testCollection({origin,navigate,evaluate,viewport:width=>send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600})});
