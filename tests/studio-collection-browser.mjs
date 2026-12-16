@@ -52,6 +52,16 @@ async function exerciseTool() {
       check(out.querySelector('canvas').toDataURL()!==pixels,'acabamento altera a arte real');
     }
   }
+  if([52,53,54,55,56,57,58,60].includes(id)){
+    root.querySelector('.sc-presence-example button').click();
+    await wait(()=>!out.hidden&&out.querySelector('.studio-page-cards'),'exemplo em cartões');
+    check(out.querySelectorAll('.studio-page-cards article').length===2,'dois itens reais');
+    set(get('layout'),'list');f.requestSubmit();
+    await wait(()=>!out.hidden&&out.querySelector('.studio-page-list'),'layout editorial');
+    check(out.querySelectorAll('.studio-page-list article').length===2,'layout preserva itens');
+    check(out.textContent.includes('Baixar página HTML'),'exportação disponível');
+    return;
+  }
   if([81,82,83,84,85,86,88,90].includes(id)){
     check(root.querySelector('.sc-writing-example button'),'exemplo de escrita disponível');
     root.querySelector('.sc-writing-example button').click();
