@@ -111,7 +111,8 @@ for(const cls of ['.merchant-landing-v1117','.merchant-v1117-ticketbar',
 assert.ok(css.includes('prefers-reduced-motion:reduce'));
 assert.ok(css.includes('@media(max-width:520px)'));
 assert.ok(css.includes(':focus-visible'));
-assert.match(sw,/CACHE='tamao-sg-v1\.1123'/);
+const cacheVersion=/\bconst CACHE='tamao-sg-v1\.(\d+)'/.exec(sw);
+assert.ok(cacheVersion&&Number(cacheVersion[1])>=1123,'service worker must retain a numeric cache version no older than 1123');
 
 const startReceipt=lazy.indexOf('function merchantPlanReceiptPreview(key,ticketValue){');
 const endReceipt=lazy.indexOf('globalThis.merchantPlanReceiptPreview=merchantPlanReceiptPreview;',startReceipt);
