@@ -353,6 +353,27 @@ try{
   assert.equal(await evaluate("document.querySelector('.print-sheet').hidden"),true,slug+' stale preview');
  }
  assert.equal(pdfCount,15);
+ for(const width of [360,1280]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
+  for(const [slug,prefix,expected] of [
+   ['calcular-churrasco','barbecue','4,2 kg'],['calcular-combustivel','fuel','125,00'],['calcular-consumo-energia-eletrica','energy','85,50'],['calcular-consumo-gas','gas','26 dias'],['calcular-custo-por-quilometro','kmcost','0,80'],['calcular-desconto','discount','102,00'],['calcular-margem-lucro','margin','20%'],['calcular-preco-venda','price','100,00'],['calcular-quantidade-revestimento','materials','44 unidades'],['converter-unidades','unit','1.500 m']
+  ]){
+   await navigate(origin+'/ferramentas/'+slug+'/');
+   await until(()=>evaluate("!!document.querySelector('.ts-calc-workspace')"),'Calculator mounted '+slug);
+   assert.ok(await evaluate("document.querySelector('.ts-calc-empty').getBoundingClientRect().height>0"),slug+' initial result panel');
+   await evaluate("document.getElementById('load-example').click()");
+   const resultId=JSON.stringify(prefix+'-result');
+   await until(()=>evaluate("document.getElementById("+resultId+").value.includes("+JSON.stringify(expected)+")"),'Live calculation '+slug);
+   assert.ok(await evaluate("document.querySelector('.ts-calc-empty').hidden && document.querySelector('.ts-calc-result .tool-message').textContent.length>0"),slug+' explanation');
+   assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),slug+' result overflow');
+   await evaluate("(()=>{const n=document.querySelector('.ts-calc-fields input');n.value='invalid';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+   assert.equal(await evaluate("document.getElementById("+resultId+").value"),'',slug+' stale value cleared');
+   await until(()=>evaluate("document.querySelector('.ts-calc-result .tool-message').dataset.error==='true'"),'Invalid input reported '+slug);
+   await evaluate("document.getElementById('load-example').click()");
+   await until(()=>evaluate("document.getElementById("+resultId+").value.includes("+JSON.stringify(expected)+")"),'Calculator recovered '+slug);
+  }
+ }
+ console.log('STUDIO_CALCULATOR_WORKSPACE_OK: ten live calculators, verified values, invalid input and recovery at two widths');
  await testCollection({origin,navigate,evaluate,viewport:width=>send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600})});
  await testCollectionFiles({origin,navigate,evaluate,downloads});
  console.log('STUDIO_DOCUMENT_MODELS_PDF_OK: five tools, three visual models, 15 real Chromium PDFs; content invariant, print isolation, edit invalidation');
