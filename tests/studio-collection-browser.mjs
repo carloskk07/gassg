@@ -52,6 +52,23 @@ async function exerciseTool() {
       check(out.querySelector('canvas').toDataURL()!==pixels,'acabamento altera a arte real');
     }
   }
+  if([81,82,83,84,85,86,88,90].includes(id)){
+    check(root.querySelector('.sc-writing-example button'),'exemplo de escrita disponível');
+    root.querySelector('.sc-writing-example button').click();
+    await wait(()=>!out.hidden&&out.querySelector('textarea'),'exemplo produz resultado');
+    const edited=out.querySelector('textarea');
+    check(edited.value.length>12&&out.querySelector('.sc-writing-stats').textContent.includes('palavras'),'texto editável e contagem');
+    if(id===82){
+      check(edited.value.includes('Com certeza')&&!edited.value.includes('Sugestões aplicadas'),'sugestões separadas do texto');
+      check(out.querySelector('.sc-writing-report li'),'motivo da correção');
+      set(get('text'),'Bom dia. O orçamento está pronto.');
+      f.requestSubmit();await wait(()=>!out.hidden,'texto sem correções');
+      check(out.querySelector('textarea').value==='Bom dia. O orçamento está pronto.','texto original preservado');
+    }
+    const result=out.querySelector('textarea');result.value='Texto editado';result.dispatchEvent(new Event('input',{bubbles:true}));
+    check(out.querySelector('.sc-writing-stats').textContent.startsWith('2 palavras'),'contagem do texto editado');
+    return;
+  }
   for(const node of f.querySelectorAll('input, textarea, select')){
     if(node.type==='file'||node.type==='color'||node.type==='hidden')continue;
     const name=node.name;
