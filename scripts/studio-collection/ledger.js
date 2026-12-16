@@ -127,7 +127,7 @@ function downloadConsulta(entries){
  // Prefix dangerous spreadsheet text; numeric values are generated from validated inputs.
  const quote=value=>'"'+String(value).replace(/"/g,'""')+'"';
  const textCell=value=>quote(/^[\s\u0000-\u001f]*[=+\-@]/u.test(value)?"'"+value:value);
- const currency=value=>(value/100).toFixed(2).replace('.',',');
+ const currency=value=>String(Math.floor(value/100))+','+String(value%100).padStart(2,'0');
  const headers=schema.map(([,label])=>quote(label));
  if(id===64)headers.push(quote('Total da venda (R$)'));
  const lines=entries.map(r=>{
