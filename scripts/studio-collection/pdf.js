@@ -94,7 +94,7 @@ function appendPlan(plan,doc,ix,source){
 }
 async function processPdf(data){
   if(selectionError)throw Error('Corrija a seleção de documentos ou use Limpar documentos antes de continuar.');
-  clearTimeout(previewTimer);previewRevision++;
+  clearTimeout(previewTimer);previewRevision++;preflight.hidden=true;preflight.replaceChildren();resetOutput();
   const rev=generation,files=queue.slice();if(!files.length||(merge&&files.length<2))throw Error(merge?'Adicione pelo menos dois PDFs.':'Selecione um PDF.');
   const lib=window.PDFLib;if(!lib)throw Error('O leitor de PDF não carregou. Atualize a página.');
   const docs=[],pagePlan=[];
