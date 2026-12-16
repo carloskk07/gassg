@@ -304,9 +304,16 @@ const handler=createStudioSectorCommerceHandler({enabled:true,authenticate:async
 const call=async body=>handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer fixture','content-type':'application/json'},body:JSON.stringify(body)}));
 for(const {offer:o,sha256} of batch.manifest){
  const c=await (await call({action:'catalog',productKey:o.productKey})).json();
- assert.deepEqual(c.offer,o);assert.equal(c.terms.sha256,sha256);assert.equal(c.intentAvailable,true);
+ 
  const req={action:'intent',productKey:o.productKey,offerId:o.id,policyVersion:o.policyVersion,termsVersion:o.termsVersion,requestId:crypto.randomUUID(),termsAccepted:true,grossCents:o.grossCents,durationDays:o.durationDays,approvalSha256:sha256};
- assert.equal((await call({...req,grossCents:1})).status,409);
+ if(studioProductOnQualityHold(o.productKey)){
+   assert.equal(c.offer,null);assert.equal(c.terms,null);assert.equal(c.intentAvailable,false);
+   const before=intents;
+   assert.equal((await call(req)).status,503);assert.equal(intents,before);
+   continue;
+  }
+  assert.deepEqual(c.offer,o);assert.equal(c.terms.sha256,sha256);assert.equal(c.intentAvailable,true);
+  assert.equal((await call({...req,grossCents:1})).status,409);
  assert.equal((await call({...req,approvalSha256:'0'.repeat(64)})).status,409);
  assert.equal((await call({...req,termsAccepted:false})).status>=400,true);
  assert.equal((await (await call(req)).json()).orderId,order);
@@ -340,7 +347,7 @@ assert.match(finderSource,/basket\.set\(key,approvedList\.get\(key\)\)/);
 assert.match(finderSource,/basket\.clear\(\);saveComparison\(\)/);
 assert.doesNotMatch(finderSource,/localStorage|\bfetch\s*\(|sendBeacon/);
 assert.match(finderSource,/Soma dos preços individuais/);
-assert.equal(intents,218);revoked=true;
+assert.equal(intents,207);revoked=true;
 const original=batch.manifest[0],proof={order_id:order,product_key:original.offer.productKey,
  terms_body:original.text,approval_sha256:original.sha256,price_cents:original.offer.grossCents,duration_days:30,registered_at:'2026-12-01T00:00:00Z'};
 const requestTerms=async(body,rows)=>{
