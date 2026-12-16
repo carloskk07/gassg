@@ -30,6 +30,17 @@ async function exerciseTool() {
     return;
   }
   const f=root.querySelector('form');
+  const empty=document.querySelector('.sc-empty-preview');
+  check(empty&&!empty.hidden&&empty.getBoundingClientRect().height>0&&out.hidden,'área de prévia inicial visível');
+  if(id>=41&&id<=49){
+    check(root.querySelector('.sc-preview-mode'),'modo de prévia automática');
+    root.querySelector('.sc-preview-mode button').click();
+    await wait(()=>!out.hidden&&out.querySelector('canvas'),'prévia do exemplo sem enviar formulário');
+    const sample=out.querySelector('canvas');
+    const title=get('title');title.value=id===46?'AB':'Novo título de teste';title.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(()=>!out.hidden&&out.querySelector('canvas')!==sample,'prévia atualizada sem clique');
+    check(empty.getBoundingClientRect().height===0,'área vazia substituída pelo resultado');
+  }
   for(const node of f.querySelectorAll('input, textarea, select')){
     if(node.type==='file'||node.type==='color'||node.type==='hidden')continue;
     const name=node.name;
@@ -53,7 +64,7 @@ async function exerciseTool() {
   if(id===79||id===50)set(get('period'),'2024-02');
   if(id>=14&&id<=20){
     attach(get('photos'),[await imageFile('foto.png'),...([17,20].includes(id)?[await imageFile('segunda.png')]:[])]);
-    if(id===14)await wait(()=>!root.querySelector('canvas').hidden,'amostra da cor');
+    await wait(()=>!root.querySelector('canvas').hidden,'prévia da imagem original');
     if(id===15)set(get('brightness'),'50');
   }
   if(id>=27&&id<=29){
@@ -63,13 +74,14 @@ async function exerciseTool() {
   }
   check(f.checkValidity(),'formulário preenchido inválido: '+[...f.elements].filter(n=>n.validity&&!n.validity.valid).map(n=>n.name));
   f.requestSubmit();await wait(()=>!out.hidden,'resultado não apareceu');
+  check(empty.getBoundingClientRect().height===0,'área vazia some após gerar');
   if(id===3){check(out.textContent.includes('4006381333931'),'dígito EAN');const c=out.querySelector('canvas'),ctx=c.getContext('2d');check(c.width===476&&ctx.getImageData(3,30,1,1).data[0]===255&&ctx.getImageData(48,30,1,1).data[0]===0,'margem e barras');}
   if(id===9){check(out.textContent.includes('Encontro')&&out.querySelectorAll('td b').length===29,'fevereiro bissexto');}
   if(id===14){const ctx=out.querySelector('canvas').getContext('2d');check(ctx.getImageData(1,1,1,1).data[3]===0&&ctx.getImageData(15,12,1,1).data[3]===255,'remoção seletiva');}
   if(id===15){const pixel=out.querySelector('canvas').getContext('2d').getImageData(15,12,1,1).data;check(pixel[0]>=96&&pixel[0]<=104,'brilho calculado');}
   if(id===17)check(out.querySelector('canvas').width===876,'largura da colagem');
   if(id===19)check(out.querySelector('canvas').width===100,'ampliação');
-  if(id===20)check(out.textContent.includes('2 arquivo(s)')&&out.textContent.includes('ZIP'),'exportação em lote');
+  if(id===20)check(out.textContent.includes('2 arquivo(s)')&&out.textContent.includes('ZIP')&&out.querySelector('canvas')?.height===360,'prévia e exportação em lote');
   if(id===27)check(out.textContent.includes('Economia:'),'comparação do PDF');
   if(id===28||id===29)check(out.textContent.includes((id===28?'4':'2')+' página(s)'),'páginas do PDF');
   if(id===30)check(out.querySelector('article p')&&out.textContent.includes('Baixar documento'),'documento editado');
@@ -87,6 +99,15 @@ async function exerciseTool() {
   if(id>=81&&id<=90&&![87,89].includes(id)){const v=out.querySelector('textarea')?.value;check(v?.length>=12,'texto editável');if(id===82)check(v.includes('Com certeza'),'correção e explicação');}
   if(id===87)check(out.textContent.includes('Buenos días'),'tradução ES');
   if(id===89)check(out.querySelector('canvas').width===1080,'ilustração gerada');
+  if(id===15){
+    attach(get('photos'),[new File(['not an image'],'invalida.png',{type:'image/png'})]);
+    await wait(()=>document.querySelector('#sc-status').dataset.error==='true','arquivo inválido com erro legível');
+    check(out.hidden&&root.querySelector('canvas').hidden,'resultado e imagem inválidos não permanecem na tela');
+    attach(get('photos'),[await imageFile('recuperada.png')]);
+    await wait(()=>!root.querySelector('canvas').hidden,'recuperação após arquivo inválido');
+    check(document.querySelector('#sc-status').dataset.error==='false','erro anterior removido');
+    f.requestSubmit();await wait(()=>!out.hidden,'edição volta a funcionar');
+  }
 }
 export async function testCollection({origin,navigate,evaluate,viewport}){
   for(const width of [360,1280]){
