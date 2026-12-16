@@ -29,9 +29,14 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  const ready=()=>poll(()=>evaluate("!document.querySelector('#sc-output').hidden"),'resultado esperado');
  for(const [slug,expected] of [['unir-pdfs',[220,230,120,130]],['separar-pdf',[130,120]],['comprimir-pdf',[120,130]]]){
   await navigate(url(slug));
-  await evaluate("(async()=>{const bag=new DataTransfer();for(const w of "+JSON.stringify(slug==='unir-pdfs'?[120,220]:[120])+"){const d=await PDFLib.PDFDocument.create();d.addPage([w,200]);d.addPage([w+10,200]);bag.items.add(new File([await d.save({useObjectStreams:false})],w+'.pdf',{type:'application/pdf'}));}const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const interval=document.querySelector('[name=interval]');if(interval)interval.value='2,1';const up=document.querySelector('ol li button');if(up)up.click();})()");
+  await evaluate("(async()=>{const bag=new DataTransfer();for(const w of "+JSON.stringify(slug==='unir-pdfs'?[120,220]:[120])+"){const d=await PDFLib.PDFDocument.create();d.addPage([w,200]);d.addPage([w+10,200]);bag.items.add(new File([await d.save({useObjectStreams:false})],w+'.pdf',{type:'application/pdf'}));}const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const interval=document.querySelector('[name=interval]');if(interval){interval.value='2,1';interval.dispatchEvent(new Event('input',{bubbles:true}));}const up=document.querySelector('ol li button');if(up)up.click();})()");
+  await poll(()=>evaluate("document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length>0"),slug+' preflight before generation');
+  const predicted=await evaluate("Array.from(document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li'),n=>({source:Number(n.dataset.sourcePage),dimension:n.querySelector('small').textContent}))");
+  assert.deepEqual(predicted.map(n=>Number(n.dimension.split(' × ')[0])),expected,slug+' previsão da ordem');
+  assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true,'no download before generation');
   await submit();await ready();
-  const map=await evaluate("Array.from(document.querySelectorAll('.sc-pdf-pages li'),n=>({source:Number(n.dataset.sourcePage),dimension:n.querySelector('small').textContent}))");
+  const map=await evaluate("Array.from(document.querySelectorAll('#sc-output .sc-pdf-pages li'),n=>({source:Number(n.dataset.sourcePage),dimension:n.querySelector('small').textContent}))");
+  assert.deepEqual(map,predicted,slug+' previsão igual ao mapa final');
   assert.deepEqual(map.map(n=>Number(n.dimension.split(' × ')[0])),expected,slug+' mapa do resultado');
   assert.deepEqual(map.map(n=>n.source),slug==='unir-pdfs'?[1,2,1,2]:slug==='separar-pdf'?[2,1]:[1,2],slug+' ordem do mapa');
   const doc=await PDFDocument.load(await getDownload('Baixar PDF',n=>n.endsWith('.pdf')));assert.deepEqual(doc.getPages().map(p=>p.getWidth()),expected,slug);
@@ -43,6 +48,22 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
     await submit();await ready();assert.equal(await evaluate("document.querySelector('.sc-pdf-pages li small').textContent"),'240 × 300 pt','valid PDF restores operation');
   }
  }
+ // Repeated extraction, rotated page and stale/invalid interval handling.
+ await navigate(url('separar-pdf'));
+ await evaluate("(async()=>{const doc=await PDFLib.PDFDocument.create();doc.addPage([100,200]);const rotated=doc.addPage([150,250]);rotated.setRotation(PDFLib.degrees(90));const bag=new DataTransfer();bag.items.add(new File([await doc.save()],'rotacao.pdf',{type:'application/pdf'}));const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const n=document.querySelector('[name=interval]');n.value='2,1,2';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ await poll(()=>evaluate("document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length===3"),'rotated repeated preflight');
+ assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li small'),n=>n.textContent)"),['250 × 150 pt','100 × 200 pt','250 × 150 pt']);
+ await evaluate("(()=>{const n=document.querySelector('[name=interval]');n.value='9';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ await poll(()=>evaluate("!!document.querySelector('.sc-pdf-preflight [role=alert]')"),'invalid interval identified before generation');
+ assert.equal(await evaluate("document.querySelector('#sc-output').hidden&&document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length===0"),true);
+ await evaluate("(()=>{const n=document.querySelector('[name=interval]');n.value='2,1,2';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ await poll(()=>evaluate("document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length===3"),'valid interval restores preflight');
+ await submit();await ready();
+ // The first extraction used the same canonical filename; Chromium may overwrite it.
+ fs.rmSync(path.join(downloads,'paginas-extraidas.pdf'),{force:true});
+ const rotatedPdf=await PDFDocument.load(await getDownload('Baixar PDF',n=>n==='paginas-extraidas.pdf'));
+ assert.deepEqual(rotatedPdf.getPages().map(p=>[p.getWidth(),p.getHeight(),p.getRotation().angle]),[[150,250,90],[100,200,0],[150,250,90]]);
+ console.log('STUDIO_PDF_PREFLIGHT_OK: three tools, real page order and dimensions, repeated rotated pages, invalid range and recovery');
  // Verify the image-to-PDF preview against the actual downloaded document.
  await navigate(url('converter-imagens-para-pdf'));
  const attachImages=()=>evaluate("(async()=>{const bag=new DataTransfer();for(const [w,h,color] of [[80,40,'#d00000'],[40,80,'#0000d0']]){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,w,h);bag.items.add(new File([await new Promise(ok=>c.toBlob(ok))],w+'.png',{type:'image/png'}));}const p=document.getElementById('pdf-files');p.files=bag.files;p.dispatchEvent(new Event('input',{bubbles:true}));})()");
