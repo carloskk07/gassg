@@ -30,7 +30,18 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  for(const [slug,expected] of [['unir-pdfs',[220,230,120,130]],['separar-pdf',[130,120]],['comprimir-pdf',[120,130]]]){
   await navigate(url(slug));
   await evaluate("(async()=>{const bag=new DataTransfer();for(const w of "+JSON.stringify(slug==='unir-pdfs'?[120,220]:[120])+"){const d=await PDFLib.PDFDocument.create();d.addPage([w,200]);d.addPage([w+10,200]);bag.items.add(new File([await d.save({useObjectStreams:false})],w+'.pdf',{type:'application/pdf'}));}const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const interval=document.querySelector('[name=interval]');if(interval)interval.value='2,1';const up=document.querySelector('ol li button');if(up)up.click();})()");
-  await submit();await ready();const doc=await PDFDocument.load(await getDownload('Baixar PDF',n=>n.endsWith('.pdf')));assert.deepEqual(doc.getPages().map(p=>p.getWidth()),expected,slug);
+  await submit();await ready();
+  const map=await evaluate("Array.from(document.querySelectorAll('.sc-pdf-pages li'),n=>({source:Number(n.dataset.sourcePage),dimension:n.querySelector('small').textContent}))");
+  assert.deepEqual(map.map(n=>Number(n.dimension.split(' × ')[0])),expected,slug+' mapa do resultado');
+  assert.deepEqual(map.map(n=>n.source),slug==='unir-pdfs'?[1,2,1,2]:slug==='separar-pdf'?[2,1]:[1,2],slug+' ordem do mapa');
+  const doc=await PDFDocument.load(await getDownload('Baixar PDF',n=>n.endsWith('.pdf')));assert.deepEqual(doc.getPages().map(p=>p.getWidth()),expected,slug);
+  if(slug==='comprimir-pdf'){
+    await evaluate("(()=>{const bag=new DataTransfer();bag.items.add(new File(['invalid'],'errado.txt',{type:'text/plain'}));const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));})()");
+    await submit();assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true,'old PDF cannot be reused after invalid selection');
+    assert.equal(await evaluate("document.querySelector('#sc-status').dataset.error"),'true');
+    await evaluate("(async()=>{const d=await PDFLib.PDFDocument.create();d.addPage([240,300]);const bag=new DataTransfer();bag.items.add(new File([await d.save()],'recuperado.pdf',{type:'application/pdf'}));const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));})()");
+    await submit();await ready();assert.equal(await evaluate("document.querySelector('.sc-pdf-pages li small').textContent"),'240 × 300 pt','valid PDF restores operation');
+  }
  }
  await navigate(url('baixar-planilhas'));await evaluate("document.querySelector('#sc-controls article button').click()");
  const sheet=entries(await getDownload('Baixar XLSX',n=>n.endsWith('.xlsx')));assert.equal(sheet.size,5);
