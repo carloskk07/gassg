@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {validatePublicSitemap} from '../scripts/validate-public-sitemap.mjs';
-import {applyOfficialHomeSearch} from '../scripts/official-home-search-v1.mjs';
+import {applyOfficialHomeSearch,OFFICIAL_CUSTOMER_TITLE,hasExactPortalTitle} from '../scripts/official-home-search-v1.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -94,6 +94,15 @@ try{
  assert.deepEqual(identity,{'@context':'https://schema.org','@type':'WebSite',name:'TAMÃO',alternateName:['Tamao','tamao.com.br'],url:'https://tamao.com.br/'});
  assert.match(home,/<title>TAMÃO \| Compras locais, serviços e ferramentas gratuitas<\/title>/);
  assert.match(home,/<h1>Compras, serviços e ferramentas do TAMÃO<\/h1>/);
+ assert.ok(hasExactPortalTitle(home,OFFICIAL_CUSTOMER_TITLE));
+ const oldTitle='TAMÃO — Pediu? Tá na mão.';
+ assert.equal(hasExactPortalTitle(home,oldTitle),false);
+ assert.equal(hasExactPortalTitle(home.replace('<title>'+OFFICIAL_CUSTOMER_TITLE+'</title>','<title>'+oldTitle+'</title>'),OFFICIAL_CUSTOMER_TITLE),false);
+ assert.equal(hasExactPortalTitle(home.replace('</head>','<title>'+OFFICIAL_CUSTOMER_TITLE+'</title></head>'),OFFICIAL_CUSTOMER_TITLE),false);
+ assert.equal(hasExactPortalTitle('<html><head><title>Errado</title></head><body>'+OFFICIAL_CUSTOMER_TITLE+'</body></html>',OFFICIAL_CUSTOMER_TITLE),false);
+ for(const title of ['TAMÃO Revenda — Operação','TAMÃO Admin — Controle'])assert.ok(hasExactPortalTitle('<html><head><title>'+title+'</title></head></html>',title));
+ const remoteGate=read('tests/remote-admin-readiness.mjs');
+ assert.ok(remoteGate.includes('title:OFFICIAL_CUSTOMER_TITLE')&&remoteGate.includes('hasExactPortalTitle(html,cfg.title)'));
  const fallback=home.match(/<noscript>([\s\S]*?)<\/noscript>/)[1];
  for(const route of ['como-funciona','profissionais','agenda','ferramentas','para-revendas','indicacoes'])assert.ok(fallback.includes('href="/'+route+'/"'));
  assert.match(home,/Carregando preços, serviços e vantagens disponíveis/);
