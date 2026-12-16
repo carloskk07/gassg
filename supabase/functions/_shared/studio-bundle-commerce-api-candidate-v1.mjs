@@ -1,6 +1,7 @@
 // Candidate HTTP composition. Not mounted. Explicit server-only commercial
 // gate required; no activation from browser flags or from an approved catalogue.
 import {readJsonBody} from './domain.js';
+import {studioProductOnQualityHold} from './studio-quality-hold-v1.mjs';
 import {inspectStudioBundle} from './studio-bundle-quote-candidate-v1.mjs';
 import {reserveStudioBundle} from './studio-bundle-intent-candidate-v1.mjs';
 import {acceptStudioBundleCandidate,studioBundleAcceptanceLoader} from './studio-bundle-acceptance-candidate-v1.mjs';
@@ -64,6 +65,7 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
    if(b?.action==='quote'||b?.action==='reserve'){
     const isReserve=b.action==='reserve';
     if(!exact(b,isReserve?['action','requestId','productKeys']:['action','productKeys'])||isReserve&&!uuid(b.requestId)||!Array.isArray(b.productKeys))return reply({error:'INVALID_REQUEST'},400);
+    if(b.productKeys.some(studioProductOnQualityHold))return state('unavailable');
     if(await commercialReady()!==true)return state('disabled');
     const resolvedPolicy=typeof loadPolicy==='function'?await loadPolicy():policy;
     if(!resolvedPolicy)return state('disabled');
@@ -109,6 +111,10 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
    };
    const stored=await load({ownerId:owner,reservationId});
    if(!stored)return state('unavailable');
+   // Use the persisted owner-scoped snapshot, never client-supplied line items.
+   // Previously issued payments remain recoverable; new sale steps are closed.
+   const snapshotLines=stored.snapshot?.lines;
+   const saleHeld=!Array.isArray(snapshotLines)||snapshotLines.length<2||snapshotLines.some(line=>typeof line?.key!=='string'||studioProductOnQualityHold(line.key));
    const loadIdentity=async id=>id===owner?{id:owner,confirmed:true,anonymous:false,email:u.email}:null;
    const loadAcceptance=studioBundleAcceptanceLoader(call);
    const loadContext=async args=>{
@@ -119,14 +125,14 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
    const deps={...provider,rpc:call,loadIdentity,loadReservation:load,loadAcceptance,loadContext,catalog,ready,policy};
    if(b.action==='accept'){
     if(!exact(b,['action','reservationId','quoteSha256','accepted'])||b.accepted!==true||typeof b.quoteSha256!=='string'||!/^[a-f0-9]{64}$/.test(b.quoteSha256))return reply({error:'INVALID_REQUEST'},400);
-    if(await commercialReady()!==true)return state('disabled');
+    if(saleHeld||await commercialReady()!==true)return state('disabled');
     if(await digest(stable(stored.snapshot))!==b.quoteSha256)return state('review');
     const a=await acceptStudioBundleCandidate(owner,{reservationId,snapshot:stored.snapshot,accepted:true},{enabled:true,loadIdentity,rpc:call});
     return reply({source:'studio_bundle_commerce_v1',state:'accepted',reservationId,acceptedAt:a.acceptedAt});
    }
    if(b.action==='prepare'){
     if(!exact(b,['action','reservationId','inputs','consent'])||b.consent!==true||!Array.isArray(b.inputs))return reply({error:'INVALID_REQUEST'},400);
-    if(await commercialReady()!==true)return state('disabled');
+    if(saleHeld||await commercialReady()!==true)return state('disabled');
     const p=await prepareStudioBundleCandidate({enabled:true,ownerId:owner,reservationId,inputs:b.inputs,consent:true},deps);
     return state(p.kind,{reservationId});
    }
@@ -134,7 +140,7 @@ export function createStudioBundleCommerceHandler({enabled=false,authenticate,qu
     if(!exact(b,['action','reservationId']))return reply({error:'INVALID_REQUEST'},400);
     if(await readReady()!==true)return state('disabled');
     if(b.action==='request'){
-     if(await commercialReady()!==true)return state('disabled');
+     if(saleHeld||await commercialReady()!==true)return state('disabled');
      const prepared=await call('studio_bundle_prepared_status_candidate_v1',{p_owner:owner,p_reservation:reservationId});
      if(prepared?.error||typeof prepared?.data!=='string'||!/^[a-f0-9]{64}$/.test(prepared.data))return state('preparation_required');
      const resolvedPolicy=typeof loadPolicy==='function'?await loadPolicy():policy;
