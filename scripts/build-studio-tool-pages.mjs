@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {applyStudioSearchIntent} from './studio-search-intent-v1.mjs';
 import { COLLECTION } from './studio-collection/catalog.mjs';
 import { writeCollection } from './studio-collection/build.mjs';
 import path from 'node:path';
@@ -98,7 +99,7 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  writeCollection(target,{origin:base,indexing});
  for(const slug of STUDIO_TOOL_SLUGS){
   const file=path.join(target,slug,'index.html');
-  const html=applyStudioShare(applyStudioBreadcrumb(fs.readFileSync(file,'utf8'),slug));
+  const html=applyStudioShare(applyStudioBreadcrumb(applyStudioSearchIntent(fs.readFileSync(file,'utf8'),slug,STUDIO_TOOL_SLUGS),slug));
   fs.writeFileSync(file,slug==='ferramentas'?html.replace('</body>','<script src="/ferramentas/mission-search.js" defer></script></body>'):html,'utf8');
  }
  return STUDIO_TOOL_SLUGS.map(slug=>base+'/'+slug+'/');

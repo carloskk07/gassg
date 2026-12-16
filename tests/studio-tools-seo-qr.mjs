@@ -51,6 +51,27 @@ try{
   assert.equal((html.match(/<h1(?:\s[^>]*)?>/g)||[]).length,1);
   assert.doesNotMatch(html,/<script[^>]*src="https?:/);
  }
+
+ // Search-intent guides retain canonical URLs, original tool and privacy gates.
+ const intentPages={
+ 'criar-cartao-de-visita':['para imprimir','Cartão de visita para entregar aos clientes','id="sc-controls"'],
+ 'criar-cartao-digital':['para WhatsApp','Um cartão digital para compartilhar pelo celular','id="card-canvas"'],
+ 'criar-pagina':['página HTML grátis','Crie uma página HTML sem começar do código','id="page-preview"'],
+ 'redimensionar-imagem':['largura e altura','Como alterar o tamanho de uma imagem em pixels','id="tool-workspace"']
+ };
+ const seoTitles=new Set();
+ for(const [slug,[fragment,heading,control]] of Object.entries(intentPages)){
+  const html=fs.readFileSync(path.join(root,'ferramentas',slug,'index.html'),'utf8');
+  const title=html.match(/<title>([^<]+)<\/title>/)[1];
+  assert.ok(title.includes(fragment),slug);
+  assert.ok(html.includes(control),slug);
+  assert.equal((html.match(/data-studio-search-intent="v1"/g)||[]).length,1,slug);
+  assert.ok(html.includes(heading),slug);
+  assert.ok(html.includes('href="https://tamao.com.br/ferramentas/'+slug+'/"'),slug);
+  assert.ok(!seoTitles.has(title));seoTitles.add(title);
+  assert.equal((html.match(/<meta name="description"/g)||[]).length,1);
+ }
+ console.log('STUDIO_SEARCH_INTENT_OK: four distinct existing routes, original controls, unique titles, canonical and visible guidance.');
  const hub=fs.readFileSync(path.join(root,'ferramentas/index.html'),'utf8');
  assert.ok(hub.includes('href="/ferramentas/gerar-qr-code/"'));
  assert.ok(hub.includes('href="/ferramentas/criar-cartao-digital/"'));
