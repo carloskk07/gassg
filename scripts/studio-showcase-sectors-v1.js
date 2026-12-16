@@ -7,10 +7,23 @@
  const pay=document.getElementById('tp-pay'),benefit=document.getElementById('tp-benefit');
  const input=document.getElementById('ts-tool-search'),match=document.getElementById('tp-match');
  const basketPanel=document.getElementById('tp-shopping-list'),basketItems=document.getElementById('tp-list-items'),basketTotal=document.getElementById('tp-list-total'),basketClear=document.getElementById('tp-list-clear'),basketExtra=document.getElementById('tp-list-extra');
- const basket=new Map();
+ const basket=new Map(),approvedList=new Map();
+ const comparisonKey='tamao-studio-comparison-v1';
  const money=cents=>(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  function validListItem(key,title,cents){
   return /^studio_(?:micro|planner|suite)_[a-z0-9_]+$/.test(key||'')&&typeof title==='string'&&title.length>0&&title.length<=180&&Number.isInteger(cents)&&[190,290,390,490,590].includes(cents);
+ }
+ // Store only public product keys in this tab, never prices, user data or orders.
+ function restoreComparison(raw,approved){
+  let keys;try{keys=JSON.parse(raw||'[]');}catch{return [];}
+  if(!Array.isArray(keys)||keys.length>218)return [];
+  return [...new Set(keys.filter(key=>typeof key==='string'&&approved.has(key)))];
+ }
+ function saveComparison(){
+  try{if(basket.size)sessionStorage.setItem(comparisonKey,JSON.stringify([...basket.keys()]));else sessionStorage.removeItem(comparisonKey);}catch{/* browser storage can be unavailable */}
+ }
+ function registerComparison(key,title,cents){
+  if(validListItem(key,title,cents))approvedList.set(key,{title,cents});
  }
  function renderBasket(){
   if(!basketPanel||!basketItems||!basketTotal||!basketClear)return;
@@ -22,22 +35,28 @@
    name.textContent=title+' · '+money(cents);
    go.href='/?pacote='+key+'#studio';go.target='_blank';go.rel='nofollow noopener noreferrer';go.referrerPolicy='no-referrer';go.textContent='Ver condições ↗';
    remove.type='button';remove.textContent='Remover';remove.setAttribute('aria-label','Remover '+title);
-   remove.onclick=()=>{basket.delete(key);renderBasket();basketClear.focus();};
+   remove.onclick=()=>{basket.delete(key);saveComparison();renderBasket();basketClear.focus();};
    row.append(name,go,remove);basketItems.append(row);
   }
   basketTotal.textContent=basket.size?basket.size+' produto(s) · Soma dos preços individuais: '+money(total):'Nenhum produto selecionado.';
   basketClear.disabled=!basket.size;
  }
  function addListItem(key,title,cents){
-  if(!validListItem(key,title,cents)||basket.has(key))return;
-  basket.set(key,{title,cents});renderBasket();
+  const approved=approvedList.get(key);
+  if(!validListItem(key,title,cents)||!approved||approved.title!==title||approved.cents!==cents||basket.has(key))return;
+  basket.set(key,approved);saveComparison();renderBasket();
  }
  if(basketPanel&&basketItems&&basketTotal&&basketClear){
   const buttons=Array.from(panel.querySelectorAll('[data-list-key]'));
-  const approvedExtra=Array.from(extra?.options||[]).some(o=>o.dataset.product);
-  if(buttons.length||approvedExtra){
+  for(const button of buttons)registerComparison(button.dataset.listKey,button.dataset.listTitle,Number(button.dataset.listCents));
+  for(const option of Array.from(extra?.options||[])){
+   if(/^[a-z0-9-]+$/.test(option.value)&&option.dataset.product==='studio_micro_'+option.value.replaceAll('-','_'))registerComparison(option.dataset.product,'Extra · '+option.dataset.name,Number(option.dataset.cents));
+  }
+  try{for(const key of restoreComparison(sessionStorage.getItem(comparisonKey),approvedList))basket.set(key,approvedList.get(key));}catch{/* comparison remains available in memory */}
+  saveComparison();
+  if(approvedList.size){
    basketPanel.hidden=false;renderBasket();
-   basketClear.onclick=()=>{basket.clear();renderBasket();};
+   basketClear.onclick=()=>{basket.clear();saveComparison();renderBasket();};
    for(const button of buttons){
     const {listKey,listTitle,listCents}=button.dataset;
     const cents=Number(listCents);
