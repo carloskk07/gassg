@@ -232,7 +232,7 @@ try{
    assert.equal((body.match(/class="tp-go"/g)||[]).length,2,sector);
   }
   const contextualPages=catalog.filter(p=>p.kind==='extra').map(p=>({slug:p.slug,html:fs.readFileSync(path.join(target,'ferramentas',p.slug,'index.html'),'utf8')})).map(p=>({...p,block:p.html.match(/<aside class="tp-contextual"[\s\S]*?<\/aside>/)?.[0]})).filter(p=>p.block);
-  assert.equal(contextualPages.length,38);
+  assert.equal(contextualPages.length,71);
   const knownSectors=new Set(catalog.filter(p=>p.kind==='suite').map(p=>p.sector));
   for(const {slug,html,block} of contextualPages){
    const destinations=[...block.matchAll(/href="\/ferramentas\/#premium-([a-z0-9-]+)"/g)].map(m=>m[1]);
@@ -241,7 +241,7 @@ try{
    assert.ok(html.indexOf('id="usar-gratis"')<html.indexOf(block)&&html.indexOf(block)<html.indexOf('id="ts-next-title"'),slug);
    assert.doesNotMatch(block,/\?pacote=|studio_interesse=|<script|<form|<input|localStorage/i);
   }
-  for(const [slug,sector] of [['emitir-ordem-servico','laboratorio-protese'],['organizar-agenda','barbearia'],['criar-cardapio','restaurante'],['controlar-estoque','comercio']])assert.ok(contextualPages.find(p=>p.slug===slug)?.block.includes('#premium-'+sector),slug);
+  for(const [slug,sector] of [['emitir-ordem-servico','laboratorio-protese'],['organizar-agenda','barbearia'],['criar-cardapio','restaurante'],['controlar-estoque','comercio'],['criar-cartao-de-visita','grafica'],['gerar-qr-code','restaurante'],['redimensionar-imagem','fotografia'],['criar-pagina','freelancer'],['gerar-link-utm','marketing'],['materiais-educativos','educacao'],['registrar-despesas-veiculo','transportadora']])assert.ok(contextualPages.find(p=>p.slug===slug)?.block.includes('#premium-'+sector),slug);
   assert.ok(!contextualPages.some(p=>p.slug==='gerar-senha'||p.slug==='calcular-idade'));
   assert.throws(()=>writeStudioShowcase(target,manifest),/LINK_TARGET/);
  }
