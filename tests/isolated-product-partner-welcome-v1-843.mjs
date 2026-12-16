@@ -224,7 +224,9 @@ console.log('PASS #843: cancellation/recredit and second request use exactly onc
  assert.equal(sql('select count(*) from public.quotes where customer_id='+q(raceBuyer.id)+'::uuid and consumed_at is not null'),'1');
  assert.equal(sql('select remaining_cents from public.platform_cashback_source_lots_v1_261 where lot_id='+q(raceLot)+'::uuid'),String(100-expectedReserve));
  assert.equal(sql('select count(*) from public.wallet_entries where user_id='+q(raceBuyer.id)+"::uuid and entry_type='cashback_reserve'"),usedWelcome?'1':'0');
- const raceReplays=await Promise.all(Array.from({length:4},()=>call('create-order',raceBuyer,intents[winner.i],raceKeys[winner.i])));
+ // 8 initial requests + 3 replays + 1 new purchase = 12 requests,
+ // exactly the existing create-order quota (12 per 600 seconds).
+ const raceReplays=await Promise.all(Array.from({length:3},()=>call('create-order',raceBuyer,intents[winner.i],raceKeys[winner.i])));
  assert.ok(raceReplays.every(r=>r.status===201&&r.body.orderId===winningId&&r.body.cashbackReservedCents===expectedReserve));
  const raceCurrent=await call('get-order',raceBuyer,{orderId:winningId});
  const raceCancel=await call('customer-action',raceBuyer,{orderId:winningId,action:'cancel-before-accept',expectedVersion:raceCurrent.body.version},'ci-race-cancel-'+randomUUID());
@@ -241,7 +243,7 @@ console.log('PASS #843: cancellation/recredit and second request use exactly onc
  const release=await call('customer-action',raceBuyer,{orderId:nextRace.body.orderId,action:'cancel-before-accept',expectedVersion:finalRace.body.version},'ci-race-final-cancel-'+randomUUID());
  assert.equal(release.status,200,JSON.stringify(release.body).slice(0,400));
  assert.equal(sql('select remaining_cents from public.platform_cashback_source_lots_v1_261 where lot_id='+q(raceLot)+'::uuid'),'100');
- console.log('CASHBACK_HTTP_CONCURRENCY_OK: eight competing quotes, one order, seven controlled conflicts, four identical replays, exact welcome lot restored, no merchant reimbursement or real charge.');
+ console.log('CASHBACK_HTTP_CONCURRENCY_OK: eight competing quotes, one order, seven controlled conflicts, three identical replays, exact welcome lot restored, no merchant reimbursement or real charge.');
 
 sql("select public.merchant_benefits_contract_v1_842("+q(ownerId)+"::uuid,"+
  q(merchantId)+"::uuid,'revoke',1,1,"+q(randomUUID())+"::uuid,false)");

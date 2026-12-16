@@ -588,6 +588,10 @@ jobs:
         env:
           TAMAO_DISPOSABLE_EXTRA_EDGE: '1'
         run: node tests/isolated-studio-extra-edge-candidate.mjs
+      - name: Mobility and manual withdrawals — independent concurrent PostgreSQL sessions (disposable only)
+        env:
+          TAMAO_DISPOSABLE_MOBILITY_NETWORK_RACE: '1'
+        run: node tests/isolated-mobility-network-contention.mjs
       - name: Destroy disposable local containers even on test failure
         if: always()
         run: supabase stop --no-backup || true
