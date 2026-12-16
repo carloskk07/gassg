@@ -43,6 +43,26 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
     await submit();await ready();assert.equal(await evaluate("document.querySelector('.sc-pdf-pages li small').textContent"),'240 × 300 pt','valid PDF restores operation');
   }
  }
+ // Verify the image-to-PDF preview against the actual downloaded document.
+ await navigate(url('converter-imagens-para-pdf'));
+ const attachImages=()=>evaluate("(async()=>{const bag=new DataTransfer();for(const [w,h,color] of [[80,40,'#d00000'],[40,80,'#0000d0']]){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,w,h);bag.items.add(new File([await new Promise(ok=>c.toBlob(ok))],w+'.png',{type:'image/png'}));}const p=document.getElementById('pdf-files');p.files=bag.files;p.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ const submitImages=()=>evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
+ await attachImages();await submitImages();
+ await poll(()=>evaluate("!document.getElementById('pdf-download').hidden"),'image PDF generated');
+ const visual=await evaluate("Array.from(document.querySelectorAll('.ts-image-pdf-page canvas'),c=>({w:c.width,h:c.height,center:Array.from(c.getContext('2d').getImageData(Math.floor(c.width/2),Math.floor(c.height/2),1,1).data),margin:Array.from(c.getContext('2d').getImageData(1,1,1,1).data)}))");
+ assert.equal(visual.length,2);assert.ok(visual[0].w>visual[0].h&&visual[1].h>visual[1].w);
+ assert.ok(visual[0].center[0]>180&&visual[0].center[2]<30&&visual[1].center[2]>180&&visual[1].center[0]<30);
+ assert.ok(visual.every(v=>v.margin.slice(0,3).every(x=>x===255)),'white page margins');
+ const imagePdfFile=path.join(downloads,'imagens-tamao.pdf');fs.rmSync(imagePdfFile,{force:true});
+ await evaluate("document.getElementById('pdf-download').click()");
+ await poll(()=>fs.existsSync(imagePdfFile)&&fs.statSync(imagePdfFile).size>100,'actual image PDF downloaded');
+ const imageDoc=await PDFDocument.load(fs.readFileSync(imagePdfFile));
+ assert.deepEqual(imageDoc.getPages().map(p=>[p.getWidth(),p.getHeight()]),[[842,595],[595,842]]);
+ await evaluate("(()=>{const bag=new DataTransfer();bag.items.add(new File(['invalid'],'invalid.png',{type:'image/png'}));const p=document.getElementById('pdf-files');p.files=bag.files;p.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate("document.getElementById('pdf-download').hidden&&document.querySelectorAll('.ts-image-pdf-page').length===0"),true);
+ await submitImages();await poll(()=>evaluate("document.querySelector('#tool-workspace .tool-message[data-error=true]')!==null"),'invalid image error');
+ await attachImages();await submitImages();await poll(()=>evaluate("!document.getElementById('pdf-download').hidden&&document.querySelectorAll('.ts-image-pdf-page').length===2"),'image PDF recovery');
+ console.log('STUDIO_IMAGE_PDF_PREVIEW_OK: real JPEG page previews, orientation, white margins, PDF download and recovery');
  await navigate(url('baixar-planilhas'));await evaluate("document.querySelector('#sc-controls article button').click()");
  const sheet=entries(await getDownload('Baixar XLSX',n=>n.endsWith('.xlsx')));assert.equal(sheet.size,5);
  const xml=sheet.get('xl/worksheets/sheet1.xml').toString();assert.ok(xml.includes('SUM(C$2:C2)-SUM(D$2:D2)'));assert.ok(xml.includes('r="E101"'));
