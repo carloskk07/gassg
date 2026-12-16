@@ -26,3 +26,35 @@ const unavailableDelivery=createStudioSectorCommerceHandler({...options,fulfillm
 assert.equal((await invoke(unavailableDelivery,{action:'deliver',orderId:order,consent:true,input:{}})).status,503);
 assert.equal((await invoke(unavailableDelivery,{action:'deliver',orderId:order,consent:false,input:{}})).status,400);
 assert.equal((await invoke(unavailableDelivery,{action:'download',orderId:order})).status,503);
+
+ // Verify the server independently rejects a direct request, even with sales readiness true.
+ // A historical order may still access its terms and fulfillment/recovery branch.
+const {STUDIO_SUSPENDED_SLUGS,studioProductOnQualityHold}=await import('../supabase/functions/_shared/studio-quality-hold-v1.mjs');
+assert.equal(STUDIO_SUSPENDED_SLUGS.length,11);
+let heldSideEffects=0,heldReadiness=0,termsReads=0,fulfillmentChecks=0;
+const historicalText='Historical accepted terms';
+const historicalDigest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(historicalText))),n=>n.toString(16).padStart(2,'0')).join('');
+for(const slug of STUDIO_SUSPENDED_SLUGS){
+ const heldKey='studio_micro_'+slug.replaceAll('-','_');
+ assert.equal(studioProductOnQualityHold(heldKey),true);
+ const heldHandler=createStudioSectorCommerceHandler({...options,
+  ready:async()=>{heldReadiness++;return true;},
+  catalog:{loadApprovedPresentation:async()=>{heldSideEffects++;throw Error('unexpected offer');},createIntent:async()=>{heldSideEffects++;throw Error('unexpected intent');}},
+  verifyAccount:async()=>{heldSideEffects++;throw Error('unexpected payment');},
+  loadOrder:async()=>({id:order,ownerId:owner,productKey:heldKey}),
+  rpc:async(name)=>{assert.equal(name,'studio_sector_order_terms_v1');termsReads++;return {data:[{order_id:order,product_key:heldKey,terms_body:historicalText,registered_at:'2026-12-01T00:00:00Z',price_cents:190,duration_days:30,approval_sha256:historicalDigest}]};},
+  loadHistory:async()=>[],
+  fulfillment:{available:async()=>{fulfillmentChecks++;return false;}}
+ });
+ const listing=await invoke(heldHandler,{action:'catalog',productKey:heldKey});
+ assert.equal(listing.status,200);assert.equal(listing.body.offer,null);assert.equal(listing.body.intentAvailable,false);
+ assert.equal((await invoke(heldHandler,{...intent,productKey:heldKey})).status,503);
+ assert.equal((await invoke(heldHandler,{action:'request',orderId:order})).body.state,'disabled');
+ assert.equal((await invoke(heldHandler,{action:'order-terms',orderId:order})).body.text,historicalText);
+ assert.equal((await invoke(heldHandler,{action:'history',cursor:null})).status,200);
+ assert.equal((await invoke(heldHandler,{action:'download',orderId:order})).status,503);
+}
+assert.equal(heldSideEffects,0);assert.equal(heldReadiness,0);
+assert.equal(termsReads,11);assert.equal(fulfillmentChecks,11);
+assert.equal(studioProductOnQualityHold(key),false);
+console.log('STUDIO_QUALITY_HOLD_BOUNDARY_OK: 11 direct sale blocks; historical terms, history and fulfillment entry preserved');

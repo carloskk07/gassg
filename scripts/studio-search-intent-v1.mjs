@@ -1,26 +1,5 @@
 // Curated guidance for four existing search intents; no new URLs, scripts or tracking.
 const entries=Object.freeze({
-  "ferramentas/criar-cartao-de-visita": {
-    "title": "Criar cartão de visita grátis online para imprimir | TAMÃO",
-    "description": "Faça seu cartão de visita horizontal com nome, profissão e contato. Personalize as cores e baixe a arte para imprimir, gratuitamente.",
-    "heading": "Cartão de visita para entregar aos clientes",
-    "steps": [
-      "Informe o nome ou a marca, a atividade e os contatos que deseja divulgar.",
-      "Ajuste a apresentação e confira a arte antes de baixar.",
-      "Confira as margens e a escala de impressão com sua gráfica antes de produzir várias cópias."
-    ],
-    "note": "Para enviar uma imagem de apresentação pelo celular, use o cartão digital. Para impressão, escolha o cartão de visita.",
-    "links": [
-      [
-        "criar-cartao-digital",
-        "Criar cartão digital para WhatsApp"
-      ],
-      [
-        "gerar-qr-code",
-        "Gerar QR Code de contato ou site"
-      ]
-    ]
-  },
   "ferramentas/criar-cartao-digital": {
     "title": "Criar cartão digital grátis para WhatsApp em PNG | TAMÃO",
     "description": "Crie uma imagem de apresentação pessoal ou profissional de 1200 × 675 px, com nome e contato. Baixe em PNG e envie pelo WhatsApp.",
@@ -30,12 +9,8 @@ const entries=Object.freeze({
       "Selecione um estilo e verifique a leitura na prévia.",
       "Baixe o PNG de 1200 × 675 px e anexe a imagem na conversa."
     ],
-    "note": "O cartão é uma imagem, não uma página com botões clicáveis. Para impressão, use o cartão de visita; para links clicáveis, crie uma página HTML.",
+    "note": "O cartão é uma imagem, não uma página com botões clicáveis. Para links clicáveis, crie uma página HTML.",
     "links": [
-      [
-        "criar-cartao-de-visita",
-        "Criar cartão de visita para imprimir"
-      ],
       [
         "criar-pagina",
         "Criar página HTML com links"

@@ -1,21 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COLLECTION } from './catalog.mjs';
+import { PUBLIC_COLLECTION } from './catalog.mjs';
 import { STUDIO_HEADER, STUDIO_FOOTER, STUDIO_TRUST } from '../studio-brand-system.mjs';
 import { studioRelatedHtml } from '../studio-tool-journeys.mjs';
 import { studioToolIcon } from '../studio-tool-icons.mjs';
 
 const source = path.dirname(fileURLToPath(import.meta.url));
 const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const scripts = ['ui','utility','pdf','image','zip','design','presence','ledger','survey','writing','language','illustration','library','directory','opportunity','share','everyday-math','everyday-dates','everyday-calendar','everyday-colors','everyday-text','everyday-ui'];
+const scripts = ['ui','utility','pdf','image','zip','presence','ledger','survey','writing','language','library','directory','opportunity','share','everyday-math','everyday-dates','everyday-calendar','everyday-colors','everyday-text','everyday-ui'];
 const startLabels = {image:'Escolha suas imagens',pdf:'Escolha seus PDFs',design:'Personalize sua arte',presence:'Monte a sua página',ledger:'Seus registros',library:'Escolha um material',survey:'Perguntas e respostas',opportunity:'Chamada e proposta',directory:'Acesse o serviço'};
 export function writeCollection(target,{origin,indexing}) {
   const dir=path.join(target,'ferramentas','colecao');
   fs.mkdirSync(dir,{recursive:true});
   for(const name of ['collection.css',...scripts.map(s=>s+'.js')])fs.copyFileSync(path.join(source,name),path.join(dir,name));
   fs.cpSync(path.join(source,'vendor'),path.join(dir,'vendor'),{recursive:true});
-  for(const tool of COLLECTION){
+  for(const tool of PUBLIC_COLLECTION){
     if(!scripts.includes(tool.engine))throw Error('Motor de ferramenta ausente: '+tool.slug);
     const route='/ferramentas/'+tool.slug+'/',canonical=origin+route,title=esc(tool.title),desc=esc(tool.description);
     const pageDir=path.join(target,'ferramentas',tool.slug);

@@ -1,6 +1,11 @@
 import {createHash} from 'node:crypto';
 import {studioReleaseDigest} from '../supabase/functions/_shared/studio-reviewed-terms-v1.mjs';
 import {MONEY_PRODUCTS} from './studio-money-catalog-v1.mjs';
+import {STUDIO_SUSPENDED_SLUGS} from './studio-collection/catalog.mjs';
+const withdrawnKeys=new Set(STUDIO_SUSPENDED_SLUGS.map(s=>'studio_micro_'+s.replaceAll('-','_')));
+export const studioProductOnQualityHold=key=>withdrawnKeys.has(key);
+// Validate the complete pinned record before filtering public discovery. Keep the administrative and recovery inventory unchanged.
+export function publicStudioStoreIndex(approvals){return Object.freeze(studioStoreIndex(approvals).filter(row=>!studioProductOnQualityHold(row.key)));}
 import {STUDIO_SECTOR_APPROVED_TERMS} from '../supabase/functions/_shared/studio-sector-approved-catalog-candidate-v1.mjs';
 import {createStudioSectorTermsResolver} from './studio-sector-terms-resolver-candidate-v1.mjs';
 import {studioSectorDeliverySpec} from '../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs';

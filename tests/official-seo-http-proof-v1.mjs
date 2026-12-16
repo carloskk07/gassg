@@ -5,7 +5,7 @@ import {STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
 const origin='https://tamao.com.br';
 const required=['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda'].map(s=>origin+'/'+(s?s+'/':''));
 const agenda=origin+'/agenda/';
-const samples=['','agenda/','ferramentas/','ferramentas/criar-cartao-de-visita/','ferramentas/criar-cartao-digital/','ferramentas/criar-pagina/','ferramentas/redimensionar-imagem/','ferramentas/calcular-consumo-energia-eletrica/','profissionais/'];
+const samples=['','agenda/','ferramentas/','ferramentas/editar-fotografia/','ferramentas/criar-cartao-digital/','ferramentas/criar-pagina/','ferramentas/redimensionar-imagem/','ferramentas/calcular-consumo-energia-eletrica/','profissionais/'];
 function directives(value){return String(value||'').toLowerCase().split(/[\s,;:]+/);}
 function verifyPage(html,url,headers){
  assert.ok(!directives(headers.get('x-robots-tag')).some(x=>['noindex','none','nofollow'].includes(x)),'SEO_HTTP_ROBOTS_HEADER '+url);

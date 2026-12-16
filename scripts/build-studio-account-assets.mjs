@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {MONEY_PRODUCTS} from './studio-money-catalog-v1.mjs';
 import {previewFor} from './studio-showcase-preview-v1.mjs';
-import {studioStoreIndex} from './build-studio-store-index-v1.mjs';
+import {publicStudioStoreIndex} from './build-studio-store-index-v1.mjs';
 // Versioned release decision; a build environment may explicitly turn the
 // feature off without dropping saved data or changing the Edge function.
 // Never merge the enablement commit before post-migration recovery is verified.
@@ -35,7 +35,7 @@ export function studioSectorPreviewEnabled(env=process.env){
  throw Error('Studio sector preview requires TAMAO_STUDIO_PRO_PREVIEW=1 and explicit sector opt-in');
 }
 export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false,sectorPreviewEnabled=false,approvedPackages=null,bundlePreviewEnabled=false}={}){
- const store=approvedPackages===null?null:studioStoreIndex(approvedPackages);
+ const store=approvedPackages===null?null:publicStudioStoreIndex(approvedPackages);
  if(bundlePreviewEnabled===true&&!store)throw Error('STUDIO_BUNDLE_PREVIEW_REQUIRES_STORE');
  if(store&&(proPreviewEnabled||sectorPreviewEnabled))throw Error('STUDIO_STORE_PREVIEW_CONFLICT');
  if(sectorPreviewEnabled===true&&proPreviewEnabled!==true)throw Error('Studio sector preview requires Pro assets');

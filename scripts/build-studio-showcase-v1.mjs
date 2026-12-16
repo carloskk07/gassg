@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {MONEY_PRODUCTS} from './studio-money-catalog-v1.mjs';
 import {STUDIO_SPECIALIZED_KITS} from './studio-specialized-kits-candidate-v1.mjs';
-import {studioStoreIndex} from './build-studio-store-index-v1.mjs';
+import {publicStudioStoreIndex,studioProductOnQualityHold} from './build-studio-store-index-v1.mjs';
 import {previewFor} from './studio-showcase-preview-v1.mjs';
 
 const css=fs.readFileSync(new URL('./studio-showcase-v1.css',import.meta.url),'utf8');
@@ -464,10 +464,11 @@ function decorate(html,card,hub=false){
 }
 
 export function writeStudioShowcase(target,approvals){
- const released=new Set(approvals===null?[]:studioStoreIndex(approvals).map(entry=>entry.key));
+ const released=new Set(approvals===null?[]:publicStudioStoreIndex(approvals).map(entry=>entry.key));
  const dir=path.join(target,'ferramentas');
  const file=path.join(dir,'index.html'),pages=[],products=[],tools=new Map(),interests=[];
  for(const p of MONEY_PRODUCTS){
+  if(studioProductOnQualityHold(p.key))continue;
   if(p.delivery!=='server'||!/^studio_(micro|suite|planner)_[a-z0-9_]+$/.test(p.key)||
      !/^[a-z0-9-]+$/.test(p.slug||p.sector||''))throw Error('STUDIO_SHOWCASE_PRODUCT');
   const live=released.has(p.key);

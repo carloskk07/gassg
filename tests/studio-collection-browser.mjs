@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {exerciseEverydayTool} from './studio-everyday-browser.mjs';
-import { COLLECTION } from '../scripts/studio-collection/catalog.mjs';
+import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from '../scripts/studio-collection/catalog.mjs';
 
 async function exerciseTool() {
   const id=Number(document.body.dataset.studioId),root=document.querySelector('#sc-controls'),out=document.querySelector('#sc-output');
@@ -15,7 +15,7 @@ async function exerciseTool() {
     return new File([await new Promise(ok=>canvas.toBlob(ok))],name,{type:'image/png'});
   }
   if([91,92,93,94,95].includes(id)){
-    const list=root.querySelectorAll('article');check(list.length===(id===91?12:3),'quantidade de materiais');
+    const list=root.querySelectorAll('article');check(list.length===(id===91?9:3),'quantidade de materiais');
     list[0].querySelector('button').click();await wait(()=>!out.hidden,'detalhes do material');check(/Baixar (HTML|SVG|XLSX)/.test(out.innerText),'download de material');return;
   }
   if(id===99||id===100){
@@ -172,7 +172,7 @@ async function exerciseTool() {
 export async function testCollection({origin,navigate,evaluate,viewport}){
   for(const width of [360,1280]){
     await viewport(width);
-    for(const tool of COLLECTION){
+    for(const tool of PUBLIC_COLLECTION){
       const url=origin+'/ferramentas/'+tool.slug+'/';
       await navigate(url);
       const expectedService=tool.engine==='presence'?'/#studio':['gerenciar-clientes','emitir-ordem-servico'].includes(tool.slug)?'/agenda/':null;
@@ -183,5 +183,10 @@ export async function testCollection({origin,navigate,evaluate,viewport}){
       assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),tool.slug+' estourou a largura '+width);
     }
   }
-  console.log('STUDIO_COLLECTION_BROWSER_OK: 85 fluxos gratuitos em 360 e 1280 px');
+  for(const slug of STUDIO_SUSPENDED_SLUGS){
+    await navigate(origin+'/ferramentas/'+slug+'/');
+    assert.equal(await evaluate("Boolean(document.querySelector('[data-studio-suspended=true]'))&&!document.querySelector('form, canvas, #sc-controls, script')"),true,slug+' suspended');
+    assert.match(await evaluate("document.querySelector('meta[name=robots]').content"),/noindex/);
+  }
+  console.log('STUDIO_COLLECTION_BROWSER_OK: 74 fluxos gratuitos em 360 e 1280 px; 11 páginas suspensas sem gerador');
 }

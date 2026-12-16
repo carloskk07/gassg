@@ -72,3 +72,36 @@ console.log('STUDIO_BUNDLE_PACKAGES_CANDIDATE_OK: 218 products, exact original f
 
 }
 console.log('STUDIO_BUNDLE_DELIVERY_CANDIDATE_OK: atomic commit contract, exact recovery, fresh paid proof, no real charges');
+
+ // The HTTP boundary must reject held tools even if every commercial gate is on.
+{
+ const {createStudioBundleCommerceHandler}=await import('../supabase/functions/_shared/studio-bundle-commerce-api-candidate-v1.mjs');
+ const {STUDIO_SUSPENDED_SLUGS}=await import('../supabase/functions/_shared/studio-quality-hold-v1.mjs');
+ const owner=uid(1001),id=reservationId;
+ const active=MONEY_PRODUCTS.find(p=>p.kind==='suite');
+ let writes=0,readHistory=0,readReadyCalls=0;
+ const unexpected=async()=>{writes++;throw Error('SALE_SIDE_EFFECT');};
+ for(const slug of STUDIO_SUSPENDED_SLUGS){
+  const held='studio_micro_'+slug.replaceAll('-','_');
+  const productKeys=[active.key,held];
+  const snapshot={lines:productKeys.map(key=>({key}))};
+  const handler=createStudioBundleCommerceHandler({
+   enabled:true,authenticate:async()=>({id:owner,is_anonymous:false,email:'owner@example.invalid',email_confirmed_at:'2020-01-01T00:00:00Z'}),
+   quota:async()=>{},commercialReady:unexpected,readReady:async()=>{readReadyCalls++;return true;},ready:unexpected,
+   catalog:{loadApprovedPresentation:unexpected},loadPolicy:unexpected,
+   loadReservation:async args=>{assert.deepEqual(args,{ownerId:owner,reservationId:id});return {id,ownerId:owner,snapshot};},
+   rpc:async(name,args)=>{if(name==='studio_bundle_history_candidate_v1'){assert.equal(args.p_owner,owner);readHistory++;return {data:args.p_reservation?[{reservationId:id}]:[]};}return unexpected();},
+   provider:{fetchImpl:unexpected}
+  });
+  const invoke=async body=>{const r=await handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer fixture','content-type':'application/json'},body:JSON.stringify(body)}));assert.equal(r.status,200);return r.json();};
+  assert.equal((await invoke({action:'quote',productKeys})).state,'unavailable');
+  assert.equal((await invoke({action:'reserve',requestId:id,productKeys})).state,'unavailable');
+  assert.equal((await invoke({action:'accept',reservationId:id,quoteSha256:'a'.repeat(64),accepted:true})).state,'disabled');
+  assert.equal((await invoke({action:'prepare',reservationId:id,inputs:[],consent:true})).state,'disabled');
+  assert.equal((await invoke({action:'request',reservationId:id})).state,'disabled');
+  assert.equal((await invoke({action:'history',cursor:null})).state,'history');
+  assert.equal((await invoke({action:'resume',reservationId:id})).state,'resumed');
+ }
+ assert.equal(writes,0);assert.equal(readHistory,22);assert.equal(readReadyCalls,33);
+ console.log('STUDIO_BUNDLE_QUALITY_HOLD_OK: 11 held products, quote/reserve/accept/prepare/issuance blocked; history and resume preserved');
+}
