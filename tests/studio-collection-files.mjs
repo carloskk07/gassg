@@ -168,6 +168,21 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  await submit();await ready();
  assert.equal((await getDownload('Baixar CSS',n=>n==='extrair-paleta.css')).toString(),':root {\n  --cor-1: #004422;\n}\n');
  assert.match((await getDownload('Baixar TXT',n=>n==='extrair-paleta.txt')).toString(),/#004422 · 100%/);
+ // Download the formatted document and verify actual content and safe markup.
+ await navigate(url('editar-documento'));
+ const documentData={title:'Relatório & revisão',subtitle:'Resultados <dezembro>',author:'Equipe TAMÃO',body:'Primeira seção.\n\n# Indicadores\n\n<script>alert(1)</script> & análise.',font:'Clássica',align:'Justificado',fontSize:'18',accent:'#17335a'};
+ await evaluate("(()=>{const f=document.querySelector('#sc-controls form');for(const [key,value] of Object.entries("+JSON.stringify(documentData)+")){f.elements[key].value=value;f.elements[key].dispatchEvent(new Event('input',{bubbles:true}));}})()");
+ assert.equal(await evaluate("document.querySelector('.sc-document-live h1').textContent"),documentData.title);
+ assert.equal(await evaluate("document.querySelector('.sc-document-live article script')===null"),true);
+ await submit();await ready();
+ const documentHtml=(await getDownload('Baixar documento HTML',n=>n==='documento.html')).toString('utf8');
+ assert.match(documentHtml,/&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; análise/);
+ assert.match(documentHtml,/font-size:18px/);assert.match(documentHtml,/text-align:justify/);assert.match(documentHtml,/#17335a/);
+ const exported=await evaluate("(()=>{const d=new DOMParser().parseFromString("+JSON.stringify(documentHtml)+",'text/html');return {title:d.querySelector('h1').textContent,subtitle:d.querySelector('.subtitle').textContent,author:d.querySelector('.author').textContent,blocks:Array.from(d.querySelectorAll('main>h2, main>p'),n=>n.textContent),scripts:d.querySelectorAll('script').length};})()");
+ assert.deepEqual(exported,{title:documentData.title,subtitle:documentData.subtitle,author:documentData.author,blocks:['Primeira seção.','Indicadores','<script>alert(1)</script> & análise.'],scripts:0});
+ await evaluate("(()=>{const n=document.querySelector('[name=title]');n.value='Versão atualizada';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate("document.querySelector('#sc-output').hidden&&document.querySelector('.sc-document-live h1').textContent==='Versão atualizada'"),true);
+ console.log('STUDIO_DOCUMENT_EXPORT_OK: real HTML download, safe text, heading hierarchy, typography and stale output invalidation');
  // Complete the functional checks for the remaining legacy utilities.
  await navigate(url('calcular-porcentagem'));
  await evaluate("document.getElementById('load-example').click()");
