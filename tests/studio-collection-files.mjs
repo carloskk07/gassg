@@ -66,9 +66,30 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  await navigate(url('baixar-planilhas'));await evaluate("document.querySelector('#sc-controls article button').click()");
  const sheet=entries(await getDownload('Baixar XLSX',n=>n.endsWith('.xlsx')));assert.equal(sheet.size,5);
  const xml=sheet.get('xl/worksheets/sheet1.xml').toString();assert.ok(xml.includes('SUM(C$2:C2)-SUM(D$2:D2)'));assert.ok(xml.includes('r="E101"'));
+
+ // Verify the downloaded PNG itself, not only the canvas shown in the editor.
+ for(const [slug,w,h] of [['remover-fundo',50,30],['editar-fotografia',50,30],['melhorar-resolucao',100,60],['criar-colagem',876,444]]){
+  await navigate(url(slug));
+  const count=slug==='criar-colagem'?2:1;
+  await evaluate("(async()=>{const bag=new DataTransfer();for(let i=0;i<"+count+";i++){const c=document.createElement('canvas');c.width=50;c.height=30;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,50,30);ctx.fillStyle=i?'#0030c0':'#c80000';ctx.fillRect(12,8,20,12);bag.items.add(new File([await new Promise(ok=>c.toBlob(ok))],i+'.png',{type:'image/png'}));}const p=document.querySelector('[name=photos]');p.files=bag.files;p.dispatchEvent(new Event('input',{bubbles:true}));p.dispatchEvent(new Event('change',{bubbles:true}));const b=document.querySelector('[name=brightness]');if(b){b.value='50';b.dispatchEvent(new Event('input',{bubbles:true}));}})()");
+  await poll(()=>evaluate("(()=>{const p=document.querySelectorAll('.sc-image-live')[1];return !!p&&!p.hidden;})()"),slug+' live preview');
+  assert.ok((await evaluate("document.querySelectorAll('.sc-image-live')[1].textContent")).includes(w+' × '+h+' px'),slug+' output dimensions in preview');
+  await submit();await ready();
+  const png=await getDownload('Baixar PNG',n=>n===slug+'.png');
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a',slug+' actual PNG');
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[w,h],slug+' downloaded dimensions');
+  const decoded=await evaluate("(async()=>{const img=new Image();img.src='data:image/png;base64,"+png.toString('base64')+"';await img.decode();const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);const actual=ctx.getImageData(0,0,c.width,c.height).data,visible=document.querySelector('#sc-output canvas').getContext('2d').getImageData(0,0,c.width,c.height).data;let identical=actual.length===visible.length;for(let i=0;identical&&i<actual.length;i++)if(actual[i]!==visible[i])identical=false;const point=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);return {identical,corner:point(1,1),subject:point(15,12)};})()");
+  assert.equal(decoded.identical,true,slug+' downloaded pixels match final canvas');
+  if(slug==='remover-fundo'){assert.equal(decoded.corner[3],0);assert.equal(decoded.subject[3],255);}
+  if(slug==='editar-fotografia')assert.ok(decoded.subject[0]>=96&&decoded.subject[0]<=104);
+ }
+ console.log('STUDIO_IMAGE_EXPORT_QUALITY_OK: four real PNG downloads, exact dimensions and rendered pixels, transparency and brightness');
  await navigate(url('editar-imagens-em-lote'));
- await evaluate("(async()=>{const c=document.createElement('canvas');c.width=40;c.height=25;c.getContext('2d').fillRect(0,0,40,25);const png=await new Promise(ok=>c.toBlob(ok));const bag=new DataTransfer();for(const name of ['frente','verso'])bag.items.add(new File([png],name+'.png',{type:'image/png'}));document.querySelector('[type=file]').files=bag.files;document.querySelector('[name=format]').value='image/png';})()");
- await submit();await ready();const zip=entries(await getDownload('Baixar imagens em ZIP',n=>n.endsWith('.zip')));assert.deepEqual([...zip.keys()],['01-frente.png','02-verso.png']);for(const png of zip.values()){assert.equal(png.readUInt32BE(16),40);assert.equal(png.readUInt32BE(20),25);}
+ await evaluate("(async()=>{const bag=new DataTransfer();for(const [name,w,h] of [['frente',80,40],['verso',40,80]]){const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').fillRect(0,0,w,h);bag.items.add(new File([await new Promise(ok=>c.toBlob(ok))],name+'.png',{type:'image/png'}));}const p=document.querySelector('[type=file]');p.files=bag.files;document.querySelector('[name=format]').value='image/png';document.querySelector('[name=edge]').value='64';p.dispatchEvent(new Event('input',{bubbles:true}));p.dispatchEvent(new Event('change',{bubbles:true}));})()");
+ await poll(()=>evaluate("(()=>{const p=document.querySelectorAll('.sc-image-live')[1];return !!p&&!p.hidden;})()"),'batch live preview');
+ const batchSizes=await evaluate("Array.from(document.querySelectorAll('.sc-image-dimensions small'),n=>n.textContent)");
+ assert.ok(batchSizes[0].includes('64 × 32 px')&&batchSizes[1].includes('32 × 64 px'),'batch predicted dimensions');
+ await submit();await ready();const zip=entries(await getDownload('Baixar imagens em ZIP',n=>n.endsWith('.zip')));assert.deepEqual([...zip.keys()],['01-frente.png','02-verso.png']);assert.deepEqual([...zip.values()].map(png=>[png.readUInt32BE(16),png.readUInt32BE(20)]),[[64,32],[32,64]],'batch ZIP dimensions match preview');
  await navigate(url('criar-cardapio'));await evaluate("(()=>{const f=document.querySelector('form');for(const [k,v] of Object.entries({title:'Cardápio local',name:'Prato da casa',group:'Almoço',price:'12,50',detail:'Arroz & feijão'}))f.elements[k].value=v;})()");await submit();await ready();
  const html=(await getDownload('Baixar página HTML',n=>n==='criar-cardapio.html')).toString('utf8');assert.match(html,/Arroz &amp; feijão/);assert.match(html,/12,50/);assert.match(html,/Almoço/);assert.match(html,/<div class="studio-page-cards">/);await evaluate("(()=>{const n=document.querySelector('[name=layout]');n.value='list';n.dispatchEvent(new Event('input',{bubbles:true}));})()");await submit();await ready();fs.rmSync(path.join(downloads,'criar-cardapio.html'),{force:true});const editorial=(await getDownload('Baixar página HTML',n=>n==='criar-cardapio.html')).toString('utf8');assert.match(editorial,/<div class="studio-page-list">/);assert.match(editorial,/Arroz &amp; feijão/);
  await evaluate("document.querySelector('#sc-output details').open=true");
