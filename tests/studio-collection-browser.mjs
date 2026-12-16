@@ -111,13 +111,29 @@ async function exerciseTool() {
     attach(get('photos'),[await imageFile('foto.png'),...([17,20].includes(id)?[await imageFile('segunda.png')]:[])]);
     await wait(()=>!root.querySelector('canvas').hidden,'prévia da imagem original');
     if(id===15)set(get('brightness'),'50');
-    if([14,15,19].includes(id)){
-      await wait(()=>!root.querySelector('.sc-image-live')?.hidden,'prévia reduzida sem gerar arquivo');
-      const live=root.querySelector('.sc-image-live canvas');
+    if([14,15,17,19,20].includes(id)){
+      await wait(()=>!root.querySelectorAll('.sc-image-live')[1]?.hidden,'prévia reduzida sem gerar arquivo');
+      const live=root.querySelectorAll('.sc-image-live canvas')[1];
       check(live.width<=600&&live.height<=450,'prévia limitada em pixels');
       check(out.hidden,'prévia não oferece download antes da geração');
       if(id===14)check(live.getContext('2d').getImageData(1,1,1,1).data[3]===0,'transparência da prévia');
       if(id===15){const pixel=live.getContext('2d').getImageData(15,12,1,1).data;check(pixel[0]>=96&&pixel[0]<=104,'brilho imediato');}
+      check(root.querySelector('.sc-image-comparison').innerText.includes('50 × 30 px'),'dimensões da imagem original');
+      if(id===19)check(root.querySelector('.sc-image-comparison').innerText.includes('100 × 60 px'),'dimensões ampliadas');
+      if(id===17){
+        check(root.querySelector('.sc-image-comparison').innerText.includes('876 × 444 px'),'geometria final da colagem');
+        const before=live.width/live.height;
+        set(get('columns'),'1');
+        await wait(()=>!root.querySelectorAll('.sc-image-live')[1].hidden&&live.width/live.height<before,'colagem muda orientação sem gerar');
+        check(root.querySelector('.sc-image-comparison').innerText.includes('444 × 876 px'),'dimensões recalculadas');
+        set(get('columns'),'2');
+        await wait(()=>!root.querySelectorAll('.sc-image-live')[1].hidden&&live.width>live.height,'colagem restaurada');
+      }
+      if(id===20){
+        check(root.querySelectorAll('.sc-image-dimensions small').length===2,'dimensões individuais do lote');
+        check(root.querySelector('.sc-image-dimensions').innerText.includes('segunda.png'),'nomes dos arquivos');
+      }
+
     }
   }
   if(id>=27&&id<=29){
