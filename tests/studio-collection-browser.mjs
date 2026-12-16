@@ -141,6 +141,13 @@ async function exerciseTool() {
     if(id===61)check(root.querySelector('a[href="/agenda/"]'),'rota oficial de reservas');
     if(id===79||id===50)check(out.querySelectorAll('td b').length===29,'grade mensal');
     if(id===80)check(out.textContent.includes('50%'),'percentual da meta');
+    if(get('date')){const now=new Date(),today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');check(get('date').value===today,'data padrão restaurada para próximo registro');}
+    if([67,77,78].includes(id))check(get('amount').value==='0,00','valor opcional inicial restaurado');
+    const filter=get('filter');
+    check(filter&&filter.getBoundingClientRect().height>0&&out.querySelector('.sc-ledger-summary strong').textContent==='1 de 1','consulta visível e resumo');
+    set(filter,'não existe xyz');check(out.textContent.includes('Nenhum registro corresponde aos filtros.')&&out.querySelector('.sc-ledger-summary strong').textContent==='0 de 1','estado vazio sem apagar dados');
+    [...out.querySelectorAll('button')].find(b=>b.textContent==='Mostrar todos os registros').click();
+    check(out.querySelector('article')&&out.querySelector('.sc-ledger-summary strong').textContent==='1 de 1','limpar filtros recupera registro');
   }
   if(id>=81&&id<=90&&![87,89].includes(id)){const v=out.querySelector('textarea')?.value;check(v?.length>=12,'texto editável');if(id===82)check(v.includes('Com certeza'),'correção e explicação');}
   if(id===87)check(out.textContent.includes('Buenos días'),'tradução ES');

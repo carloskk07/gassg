@@ -41,14 +41,20 @@ for(const [name,label,type] of schema){
   nodes[name]=field(fields,name,label,inputType,opts);
 }
 const cancelButton=button('Cancelar edição',()=>{resetForm();message('Edição cancelada.');});cancelButton.hidden=true;f.append(cancelButton);
-const filterBox=el('details'),filterSummary=el('summary','Filtrar e guardar meus registros');filterBox.append(filterSummary);controls.append(filterBox);
-const search=field(filterBox,'filter','Buscar nos registros','search',{maxlength:140});
-const period=nodes.date?field(filterBox,'period','Mês para consulta','month'):null;
+const queryPanel=el('section',null,{class:'sc-ledger-query','aria-label':'Consultar registros'});
+queryPanel.append(el('h3','Consultar registros'));
+const search=field(queryPanel,'filter','Buscar nos registros','search',{maxlength:140,placeholder:'Nome, categoria ou descrição'});
+const period=nodes.date?field(queryPanel,'period','Mês para consulta','month'):null;
+const order=field(queryPanel,'sort','Ordenação',[['asc','Mais antigos primeiro'],['desc','Mais recentes primeiro'],['name','Nome de A a Z']]);
+if(!nodes.date)order.value='name';
+const clearQuery=button('Limpar filtros',()=>{search.value='';if(period)period.value='';render();});
+queryPanel.append(clearQuery);controls.append(queryPanel);
+const filterBox=el('details'),filterSummary=el('summary','Guardar ou recuperar meus registros');filterBox.append(filterSummary);controls.append(filterBox);
 if(id===79||id===50)period.value=today().slice(0,7);
 const local=el('input',null,{type:'checkbox'}),opt=el('label','Guardar neste navegador');opt.prepend(local);filterBox.append(opt,el('small','Em aparelho compartilhado, prefira baixar o arquivo. A cópia JSON permite retomar em outro dispositivo.'));
 const backup=button('Baixar cópia editável',()=>jsonFile({version:1,tool:id,rows},slug+'.json'));
 const picker=field(filterBox,'restore','Abrir cópia JSON','file',{accept:'.json,application/json'});
-filterBox.append(backup);search.addEventListener('input',render);period?.addEventListener('input',render);
+filterBox.append(backup);search.addEventListener('input',render);period?.addEventListener('input',render);order.addEventListener('change',render);
 function valid(v){
   if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Há um registro inválido.');
   const out={};for(const [name,label,type] of schema){
@@ -75,16 +81,16 @@ function validateSet(items){
   return set;
 }
 function persist(){
-  if(!saved)return;
-  try{localStorage.setItem(key,JSON.stringify({version:1,tool:id,rows}));}catch{saved=local.checked=false;message('Os dados continuam na tela. Baixe uma cópia porque o navegador não conseguiu guardar.',true);}
+  if(!saved)return true;
+  try{localStorage.setItem(key,JSON.stringify({version:1,tool:id,rows}));return true;}catch{saved=local.checked=false;message('Os dados continuam na tela. Baixe uma cópia porque o navegador não conseguiu guardar.',true);return false;}
 }
-function resetForm(){editing=null;f.reset();submit.textContent='Adicionar registro';cancelButton.hidden=true;}
-function setRows(next){rows=validateSet(next);revision++;resetForm();render();persist();}
-function addRow(data){const next=rows.slice();if(editing===null)next.push(data);else next[editing]=data;message('Registro atualizado.');setRows(next);}
+function resetForm(){editing=null;f.reset();if(nodes.date)nodes.date.value=today();if(nodes.amount&&[67,77,78].includes(id))nodes.amount.value='0,00';submit.textContent='Adicionar registro';cancelButton.hidden=true;}
+function setRows(next){rows=validateSet(next);revision++;resetForm();render();return persist();}
+function addRow(data){const next=rows.slice();if(editing===null)next.push(data);else next[editing]=data;if(!setRows(next))return;const hiddenByFilter=(period?.value&&!data.date.startsWith(period.value))||(search.value.trim()&&!Object.values(data).some(v=>fold(v).includes(fold(search.value))));message(hiddenByFilter?'Registro salvo, mas está fora dos filtros atuais. Use Limpar filtros para encontrá-lo.':'Registro atualizado.');}
 function decode(data){if(!data||data.version!==1||data.tool!==id)throw Error('Escolha uma cópia gerada por esta ferramenta.');return validateSet(data.rows);}
 try{const previous=localStorage.getItem(key);if(previous){rows=decode(JSON.parse(previous));local.checked=saved=true;}}catch{message('Não foi possível abrir a cópia local. Você pode importar seu arquivo JSON.',true);}
 local.addEventListener('change',()=>{saved=local.checked;if(saved)persist();else try{localStorage.removeItem(key);}catch{message('Não foi possível remover a cópia local.',true);}});
-picker.addEventListener('change',async()=>{const before=revision;try{const next=decode(await readJson(picker.files[0],4));if(before!==revision)throw Error('Os registros mudaram durante a leitura. Abra o arquivo novamente.');if(rows.length&&!confirm('Substituir os registros desta tela pelos do arquivo?'))return;setRows(next);message('Cópia aberta.');}catch(e){message(e.message,true);}finally{picker.value='';}});
+picker.addEventListener('change',async()=>{const before=revision;try{const next=decode(await readJson(picker.files[0],4));if(before!==revision)throw Error('Os registros mudaram durante a leitura. Abra o arquivo novamente.');if(rows.length&&!confirm('Substituir os registros desta tela pelos do arquivo?'))return;if(setRows(next))message('Cópia aberta.');}catch(e){message(e.message,true);}finally{picker.value='';}});
 function totals(entries){
   if(id===63){const map=new Map();for(const r of entries){const k=fold(r.subject),v=map.get(k)||{name:r.subject,n:0};v.n+=Number(r.quantity)*(r.category==='Saída'?-1:1);map.set(k,v);}return [...map.values()].map(v=>v.name+': '+v.n+' un.').join(' · ');}
   if(!nodes.amount)return '';
@@ -95,8 +101,13 @@ function totals(entries){
 function render(){
   if(!rows.length){resetOutput();return;}
   const query=fold(search.value),filtered=rows.map((r,i)=>({r,i})).filter(({r})=>(!period?.value||r.date.startsWith(period.value))&&(!query||Object.values(r).some(v=>fold(v).includes(query))));
-  filtered.sort((a,b)=>(a.r.date||'').localeCompare(b.r.date||'')||(a.r.time||'').localeCompare(b.r.time||''));const entries=filtered.map(x=>x.r);
-  const blocks=[el('p',filtered.length+' registro(s) nesta consulta.')],sum=totals(entries);if(sum)blocks.push(el('strong',sum));
+  const chronological=(a,b)=>(a.r.date||'').localeCompare(b.r.date||'')||(a.r.time||'').localeCompare(b.r.time||'');
+  filtered.sort((a,b)=>order.value==='name'?a.r.subject.localeCompare(b.r.subject,'pt-BR',{sensitivity:'base'}):order.value==='desc'?-chronological(a,b):chronological(a,b));const entries=filtered.map(x=>x.r);
+  const summary=el('section',null,{class:'sc-ledger-summary','aria-label':'Resumo da consulta'});
+  summary.append(el('small','REGISTROS NESTA CONSULTA'),el('strong',filtered.length+' de '+rows.length),el('p',filtered.length+' registro(s) nesta consulta.'));
+  if(query||period?.value)summary.append(el('small','Filtros ativos. Os demais registros continuam guardados.'));
+  const blocks=[summary],sum=totals(entries);if(sum&&entries.length)summary.append(el('p',id===63&&(query||period?.value)?'Movimento na seleção (não é o saldo total): '+sum:sum));
+  if(!entries.length){output(summary,el('p','Nenhum registro corresponde aos filtros.'),button('Mostrar todos os registros',()=>{search.value='';if(period)period.value='';render();}));return;}
   if((id===79||id===50)&&period.value){const events={};for(const r of entries)(events[Number(r.date.slice(-2))]??=[]).push((r.time?r.time+' ':'')+r.subject+' · '+r.category);blocks.push(calendarGrid(period.value,events));}
   for(const {r,i} of filtered){const card=el('article');card.append(el('h3',r.subject));
     for(const [name,label,type] of schema)if(name!=='subject'&&r[name])card.append(el('p',label+' · '+(type==='money'?money(cents(r[name])):type==='date'?asDate(r[name]):r[name])));
