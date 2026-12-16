@@ -1,0 +1,3 @@
+# Descoberta contextual do Studio
+
+Auditoria da main: 118 ferramentas, 354 recomendações principais (três por ferramenta); 27 ferramentas não recebem recomendação de outra ferramenta, embora todas estejam no catálogo. Acrescenta 27 conexões editoriais específicas sem remover as 354 anteriores. Não introduz páginas, dados pessoais, redirecionamentos ou transferências automáticas. Senhas continuam privadas. Validação do grafo e do HTML produzido exige cobertura integral. O objetivo é melhorar navegação e descoberta, não afirmar ganho de ranking. Não confundir links internos com backlinks externos.

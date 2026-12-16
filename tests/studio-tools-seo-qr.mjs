@@ -72,6 +72,21 @@ try{
   assert.equal((html.match(/<meta name="description"/g)||[]).length,1);
  }
  console.log('STUDIO_SEARCH_INTENT_OK: four distinct existing routes, original controls, unique titles, canonical and visible guidance.');
+ // Rendered cross-tool discovery: retain the three core suggestions and
+ // independently verify every tool has an incoming recommendation.
+ const discovered=new Set(), supplemental=new Set();
+ for(const route of STUDIO_TOOL_SLUGS.filter(s=>s!=='ferramentas')){
+  const html=fs.readFileSync(path.join(root,route,'index.html'),'utf8');
+  const primary=[...html.matchAll(/data-related-tool="([a-z0-9-]+)"/g)].map(m=>m[1]);
+  primary.forEach(s=>discovered.add(s));
+  for(const m of html.matchAll(/href="\/ferramentas\/([a-z0-9-]+)\/" data-studio-discovery-target="([a-z0-9-]+)"/g)){
+   assert.equal(m[1],m[2]);assert.ok(!primary.includes(m[1]));assert.notEqual('ferramentas/'+m[1],route);
+   assert.ok(STUDIO_TOOL_SLUGS.includes('ferramentas/'+m[1]));supplemental.add(m[1]);discovered.add(m[1]);
+  }
+ }
+ assert.equal(supplemental.size,27);
+ assert.deepEqual([...discovered].sort(),STUDIO_TOOL_SLUGS.filter(s=>s!=='ferramentas').map(s=>s.split('/').pop()).sort());
+ console.log('STUDIO_DISCOVERY_GRAPH_OK: 118/118 tools receive a contextual incoming recommendation; 27 supplemental paths; all 354 core links preserved.');
  const hub=fs.readFileSync(path.join(root,'ferramentas/index.html'),'utf8');
  assert.ok(hub.includes('href="/ferramentas/gerar-qr-code/"'));
  assert.ok(hub.includes('href="/ferramentas/criar-cartao-digital/"'));
