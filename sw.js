@@ -50,7 +50,9 @@ function isIndependentPublicNavigation(pathname){
   return /^\/(?:ferramentas|profissionais|caronas|hospedagens|ar)(?:\/|$)/i.test(route)
     || /^\/(?:rede-regulamento-2026-11-22\.html)$/i.test(route)
     || /^\/(?:como-funciona|para-revendas|para-marcas|indicacoes)(?:\/|$)/i.test(route)
-    || /^\/(?:agenda|convite|p)(?:\/|$)/i.test(route);
+    || /^\/agenda(?:\/|$)/i.test(route)
+    || /^\/convite(?:\/|$)/i.test(route)
+    || /^\/p(?:\/|$)/i.test(route);
 }
 function unavailableIndependentPage(){
   return new Response('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Página indisponível | TAMÃO</title></head><body><main><h1>Esta página está indisponível sem conexão.</h1><p>Verifique sua internet e tente novamente. Você pode voltar à página inicial do TAMÃO.</p><p><a href="/">Voltar ao TAMÃO</a></p></main></body></html>',{
