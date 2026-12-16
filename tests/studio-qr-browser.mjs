@@ -315,6 +315,26 @@ try{
   }
  }
  console.log('STUDIO_EXPANDED_CHROME_MOUNT_OK: 30 tools x 2 widths, local examples and canonical policy');
+ for(const width of [360,1280]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
+  for(const slug of ['redimensionar-imagem','cortar-imagem','comprimir-imagem','converter-imagem','gerar-marca-dagua']){
+   await navigate(origin+'/ferramentas/'+slug+'/');
+   await until(()=>evaluate("!!document.getElementById('image-live')"),'Image editor mounted '+slug);
+   assert.ok(await evaluate("document.querySelector('.ts-image-empty').getBoundingClientRect().height>0"));
+   await evaluate("document.getElementById('image-example').click()");
+   assert.ok(await evaluate("!document.getElementById('image-live').hidden && !document.getElementById('image-original').hidden && document.getElementById('image-download').hidden"),slug+' visual preview before export');
+   if(slug==='redimensionar-imagem')await evaluate("(()=>{const n=document.getElementById('image-width');n.value=320;n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+   if(slug==='cortar-imagem')await evaluate("(()=>{const n=document.getElementById('image-width');n.value=320;n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+   if(['redimensionar-imagem','cortar-imagem'].includes(slug))assert.equal(await evaluate("document.getElementById('image-live').width"),320,slug+' immediate dimension preview');
+   await evaluate("document.getElementById('image-apply').click()");
+   await until(()=>evaluate("!document.getElementById('image-download').hidden"),'Actual image export '+slug);
+   assert.ok(await evaluate("!document.getElementById('image-result').hidden && document.getElementById('image-live').hidden"),slug+' actual exported preview');
+   assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),slug+' responsive workspace');
+   await evaluate("document.getElementById('image-clear').click()");
+   assert.ok(await evaluate("document.getElementById('image-live').hidden && document.getElementById('image-result').hidden && document.getElementById('image-download').hidden"),slug+' cleared result');
+  }
+ }
+ console.log('STUDIO_IMAGE_WORKSPACE_OK: five editors, live geometry, actual encoded preview, 360 and 1280 px');
  const documents=['criar-curriculo','gerar-orcamento','gerar-recibo','criar-proposta-comercial','criar-carta-apresentacao'];
  let pdfCount=0;
  for(const slug of documents){
