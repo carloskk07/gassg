@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.117.2";
 import { DomainError, readJsonBody } from "../_shared/domain.js";
+import { OFFICIAL_CUSTOMER_TITLE, hasExactPortalTitle } from "../_shared/portal-title-contract.mjs";
 import { PortalPropagationPending, isTransientPortalHttp, verifyPortalSetWithPropagation } from "./propagation.js";
 
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")??"";
@@ -21,7 +22,7 @@ const GITHUB_MAIN_API=
   "https://api.github.com/repos/carloskk07/gassg/git/ref/heads/main";
 
 const PORTALS={
-  customer:{origin:"https://tamao.com.br",title:"TAMÃO — Pediu? Tá na mão."},
+  customer:{origin:"https://tamao.com.br",title:OFFICIAL_CUSTOMER_TITLE},
   merchant:{origin:"https://parceiro.tamao.com.br",title:"TAMÃO Revenda — Operação"},
   admin:{origin:"https://admin.tamao.com.br",title:"TAMÃO Admin — Controle"}
 };
@@ -290,7 +291,7 @@ async function verifyPortal(role:string,cfg:{origin:string;title:string},expecte
   const html=await boundedText(htmlResponse,"html "+role,1_000_000);
   if(
     !html.includes('data-chama-portal="'+role+'"')
-    ||!html.includes(cfg.title)
+    ||!hasExactPortalTitle(html,cfg.title)
   ){
     throw new DomainError("PORTAL_ATTESTATION_FAILED",role+" HTML divergente.",503);
   }

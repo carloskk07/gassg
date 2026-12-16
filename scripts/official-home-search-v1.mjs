@@ -1,11 +1,7 @@
 // Only the official indexable customer homepage receives the site identity.
 // No executable inline code, new runtime dependencies or speculative claims.
-export const OFFICIAL_CUSTOMER_TITLE='TAMÃO | Compras locais, serviços e ferramentas gratuitas';
-export function hasExactPortalTitle(html,expected){
- const head=String(html).match(/<head(?:\s[^>]*)?>[\s\S]*?<\/head>/i)?.[0];
- const titles=[...(head||'').matchAll(/<title\b[^>]*>([^<]*)<\/title>/gi)];
- return titles.length===1&&titles[0][1].trim()===expected;
-}
+import {OFFICIAL_CUSTOMER_TITLE} from '../supabase/functions/_shared/portal-title-contract.mjs';
+export {OFFICIAL_CUSTOMER_TITLE,hasExactPortalTitle} from '../supabase/functions/_shared/portal-title-contract.mjs';
 export function applyOfficialHomeSearch(html,origin){
  if(origin!=='https://tamao.com.br')return html;
  if(html.includes('data-tamao-site-identity')||!/<title>[^<]+<\/title>/.test(html)||!html.includes('</head>')||!html.includes('<h1>Preparando o TAMÃO</h1>'))throw Error('SEO_HOME_CONTRACT_CHANGED');
