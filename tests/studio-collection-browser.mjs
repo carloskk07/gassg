@@ -30,6 +30,17 @@ async function exerciseTool() {
     return;
   }
   const f=root.querySelector('form');
+  const empty=document.querySelector('.sc-empty-preview');
+  check(empty&&!empty.hidden&&empty.getBoundingClientRect().height>0&&out.hidden,'área de prévia inicial visível');
+  if(id>=41&&id<=49){
+    check(root.querySelector('.sc-preview-mode'),'modo de prévia automática');
+    root.querySelector('.sc-preview-mode button').click();
+    await wait(()=>!out.hidden&&out.querySelector('canvas'),'prévia do exemplo sem enviar formulário');
+    const sample=out.querySelector('canvas');
+    const title=get('title');title.value=id===46?'AB':'Novo título de teste';title.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(()=>!out.hidden&&out.querySelector('canvas')!==sample,'prévia atualizada sem clique');
+    check(empty.getBoundingClientRect().height===0,'área vazia substituída pelo resultado');
+  }
   for(const node of f.querySelectorAll('input, textarea, select')){
     if(node.type==='file'||node.type==='color'||node.type==='hidden')continue;
     const name=node.name;
@@ -63,6 +74,7 @@ async function exerciseTool() {
   }
   check(f.checkValidity(),'formulário preenchido inválido: '+[...f.elements].filter(n=>n.validity&&!n.validity.valid).map(n=>n.name));
   f.requestSubmit();await wait(()=>!out.hidden,'resultado não apareceu');
+  check(empty.getBoundingClientRect().height===0,'área vazia some após gerar');
   if(id===3){check(out.textContent.includes('4006381333931'),'dígito EAN');const c=out.querySelector('canvas'),ctx=c.getContext('2d');check(c.width===476&&ctx.getImageData(3,30,1,1).data[0]===255&&ctx.getImageData(48,30,1,1).data[0]===0,'margem e barras');}
   if(id===9){check(out.textContent.includes('Encontro')&&out.querySelectorAll('td b').length===29,'fevereiro bissexto');}
   if(id===14){const ctx=out.querySelector('canvas').getContext('2d');check(ctx.getImageData(1,1,1,1).data[3]===0&&ctx.getImageData(15,12,1,1).data[3]===255,'remoção seletiva');}

@@ -22,7 +22,21 @@ let file;if(id!==46)file=field(fields,'photo','Foto opcional','file',{accept:'im
 if(id===44){field(fields,'width','Largura (px)','number',{value:width,min:200,max:4096,required:true});field(fields,'height','Altura (px)','number',{value:height,min:200,max:4096,required:true});}
 let dimensions;
 if(id===47)dimensions=field(fields,'format','Tamanho de impressão',[['70x35','70 × 35 mm'],['60x40','60 × 40 mm'],['50x30','50 × 30 mm']]);
-let revision=0;f.addEventListener('input',()=>{revision++;resetOutput();});
+let revision=0,timer;
+const previewBar=el('div',null,{class:'sc-preview-mode'});
+previewBar.append(el('p','Prévia automática · atualizada ao editar'),button('Experimentar exemplo',()=>{
+  const sample=id===46?['TM','Minha marca','Feito com cuidado']:id===48?['Nome do participante','Conclusão de curso','Equipe organizadora · 2026']:id===43?['Seu nome','Sua profissão','contato@exemplo.com']:id===45?['Um dia especial','Sábado · 15h · local a definir','Esperamos você!']:['Seu título','Uma mensagem que se destaca','Seu contato ou assinatura'];
+  for(const [key,value] of [['title',sample[0]],['detail',sample[1]],['foot',sample[2]]])f.elements.namedItem(key).value=value;
+  schedulePreview();
+}));
+f.prepend(previewBar);
+function schedulePreview(){
+  const rev=++revision;clearTimeout(timer);resetOutput();message('');
+  if(!f.checkValidity())return;
+  timer=setTimeout(async()=>{if(rev!==revision)return;try{await renderArt(Object.fromEntries(new FormData(f)));}catch(e){if(rev===revision)message(e.message||'Não foi possível atualizar a prévia.',true);}},240);
+}
+f.addEventListener('input',schedulePreview);f.addEventListener('change',schedulePreview);
+f.addEventListener('submit',()=>{clearTimeout(timer);revision++;},true);
 function ink(color){const c=color.slice(1).match(/../g).map(v=>{const n=parseInt(v,16)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;});return .2126*c[0]+.7152*c[1]+.0722*c[2]>.179?'#121b16':'#ffffff';}
 function lines(ctx,text,max){
   const list=[];let row='';
