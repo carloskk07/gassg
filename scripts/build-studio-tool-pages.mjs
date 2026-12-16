@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import {applyStudioSearchIntent} from './studio-search-intent-v1.mjs';
-import { COLLECTION } from './studio-collection/catalog.mjs';
+import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from './studio-collection/catalog.mjs';
 import { writeCollection } from './studio-collection/build.mjs';
 import path from 'node:path';
 import {studioToolIcon} from './studio-tool-icons.mjs';
@@ -10,7 +10,7 @@ import {EXPANDED_SLUGS,expandedCatalogHtml,writeExpandedFreePages,STUDIO_HERO_SE
 import {CARD_SLUG,CARD_PAGE,CARD_CSS,CARD_JS} from './studio-card-tool.mjs';
 import {COMPOSER_SLUG,COMPOSER_PAGE,COMPOSER_CSS,COMPOSER_JS} from './studio-page-composer.mjs';
 
-export const STUDIO_TOOL_SLUGS=Object.freeze(['ferramentas','ferramentas/gerar-qr-code',CARD_SLUG,COMPOSER_SLUG,...EXPANDED_SLUGS,...COLLECTION.map(t=>'ferramentas/'+t.slug)]);
+export const STUDIO_TOOL_SLUGS=Object.freeze(['ferramentas','ferramentas/gerar-qr-code',CARD_SLUG,COMPOSER_SLUG,...EXPANDED_SLUGS,...PUBLIC_COLLECTION.map(t=>'ferramentas/'+t.slug)]);
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CSS=`
 :root{color-scheme:light;--ink:#102d26;--muted:#526963;--green:#146c51;--border:#dce7e2;--paper:#f6f9f7}
@@ -97,6 +97,11 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  }
  writeExpandedFreePages(target,{origin:base,indexing});
  writeCollection(target,{origin:base,indexing});
+ // Preserve old bookmarks without exposing the withdrawn tools or indexing them.
+ for(const slug of STUDIO_SUSPENDED_SLUGS){
+  const dest=path.join(target,'ferramentas',slug);fs.mkdirSync(dest,{recursive:true});
+  fs.writeFileSync(path.join(dest,'index.html'),'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive,nosnippet"><title>Ferramenta indisponível | TAMÃO Studio</title><link rel="stylesheet" href="/ferramentas/studio.css"></head><body>'+STUDIO_HEADER+'<main><section class="ts-hero" data-studio-suspended="true"><p class="kicker">TAMÃO Studio</p><h1>Esta ferramenta foi retirada do catálogo</h1><p class="lead">Estamos priorizando a qualidade dos resultados. Esta ferramenta não está disponível para uso ou novas compras por esta página.</p><p><a class="cta" href="/ferramentas/">Ver ferramentas disponíveis</a></p></section></main>'+STUDIO_FOOTER+'</body></html>','utf8');
+ }
  for(const slug of STUDIO_TOOL_SLUGS){
   const file=path.join(target,slug,'index.html');
   const html=applyStudioShare(applyStudioBreadcrumb(applyStudioSearchIntent(fs.readFileSync(file,'utf8'),slug,STUDIO_TOOL_SLUGS),slug));

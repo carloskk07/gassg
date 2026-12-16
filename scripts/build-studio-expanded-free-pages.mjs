@@ -2,7 +2,7 @@
 // Existing QR, card and page creator stay on their official implementation.
 import fs from 'node:fs';
 import {applyCalculatorWorkspace} from './studio-calculator-workspace.mjs';
-import { COLLECTION } from './studio-collection/catalog.mjs';
+import { PUBLIC_COLLECTION } from './studio-collection/catalog.mjs';
 import path from 'node:path';
 import {STUDIO_HEADER,STUDIO_FOOTER,STUDIO_TRUST,STUDIO_BRAND_CSS} from './studio-brand-system.mjs';
 import {studioToolIcon} from './studio-tool-icons.mjs';
@@ -141,7 +141,7 @@ export function expandedCatalogHtml(officialPages=[]){
  const groupIds={'Calculadoras':'calculadoras','Imagens':'imagens','Documentos e PDF':'documentos','Utilidades digitais':'utilidades','Vida pessoal':'organizacao','Presença digital':'presenca','Design e marketing':'design','Gestão profissional':'gestao','Assistentes de texto e criação':'assistentes','Oportunidades':'oportunidades'};
  function add(group,tool){if(!groups.has(group))groups.set(group,[]);groups.get(group).push(tool);}
  for(const t of EXPANDED_TOOLS){const html=load(t.slug),desc=html.match(/<meta name="description" content="([^"]+)">/);if(!desc)throw Error('Missing tool description '+t.slug);add(t.group,{slug:'ferramentas/'+t.slug,title:title(html),description:desc[1]});}
- for(const t of COLLECTION)add(t.group,{slug:'ferramentas/'+t.slug,title:esc(t.title),description:esc(t.description)});
+ for(const t of PUBLIC_COLLECTION)add(t.group,{slug:'ferramentas/'+t.slug,title:esc(t.title),description:esc(t.description)});
  for(const p of officialPages){if(p.slug==='ferramentas')continue;add(p.script?'Utilidades digitais':'Presença digital',{slug:p.slug,title:esc(p.title.split(' | ')[0].replace(/ grátis online.*$/,'').replace(/ grátis.*$/,'')),description:esc(p.desc)});}
  return '<section class="ts-section" aria-labelledby="expanded-tools-title"><h2 id="expanded-tools-title">Encontre sua próxima solução</h2><p>'+[...groups.values()].reduce((n,list)=>n+list.length,0)+' ferramentas gratuitas para o seu trabalho, seus projetos e sua rotina.</p><p><a class="ts-all" href="#ts-journeys-title">Não sabe por onde começar? Veja 12 caminhos práticos ↗</a></p><nav class="ts-categories" aria-label="Categorias de ferramentas">'+[...groups].map(([group,tools])=>'<a href="#ts-'+groupIds[group]+'">'+esc(group)+' · '+tools.length+'</a>').join('')+'</nav><nav class="ts-business-links" aria-label="Serviços TAMÃO para negócios"><span>Além das ferramentas:</span> <a href="/agenda/">Conhecer agendas de profissionais</a> · <a href="/#merchants">Conhecer o comércio parceiro</a> · <a href="/#advertise">Divulgar meu negócio</a></nav><div id="ts-catalog-results"><div id="ts-empty-search" class="ts-empty-search" hidden><h3>Nenhuma ferramenta encontrada</h3><p>Tente uma palavra mais simples, como imagem, PDF ou cálculo, ou volte a ver todas as ferramentas.</p><button type="button" id="ts-clear-search">Ver todas as ferramentas</button></div>'+[...groups].map(([group,tools])=>'<section class="ts-group" id="ts-'+groupIds[group]+'"><h3>'+esc(group)+'</h3><div class="ts-grid">'+tools.map(t=>'<a class="ts-card" href="/'+t.slug+'/"><span class="ts-card-top"><span class="ts-art" aria-hidden="true">'+studioToolIcon(t.slug)+'</span><span class="ts-free">Grátis</span></span><strong>'+t.title+'</strong><p>'+t.description+'</p><span class="ts-action">Abrir ferramenta <span aria-hidden="true">↗</span></span></a>').join('')+'</div></section>').join('')+'</div></section>'+studioJourneyHtml();
 }
