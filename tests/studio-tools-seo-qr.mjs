@@ -84,9 +84,9 @@ try{
    assert.ok(STUDIO_TOOL_SLUGS.includes('ferramentas/'+m[1]));supplemental.add(m[1]);discovered.add(m[1]);
   }
  }
- assert.equal(supplemental.size,25);
+ assert.equal(supplemental.size,24);
  assert.deepEqual([...discovered].sort(),STUDIO_TOOL_SLUGS.filter(s=>s!=='ferramentas').map(s=>s.split('/').pop()).sort());
- console.log('STUDIO_DISCOVERY_GRAPH_OK: 107/107 tools receive a contextual incoming recommendation; 25 supplemental paths; all 321 active core links preserved.');
+ console.log('STUDIO_DISCOVERY_GRAPH_OK: 107/107 tools receive a contextual incoming recommendation; 24 supplemental paths; all 321 active core links preserved.');
  const hub=fs.readFileSync(path.join(root,'ferramentas/index.html'),'utf8');
  assert.ok(hub.includes('href="/ferramentas/gerar-qr-code/"'));
  assert.ok(hub.includes('href="/ferramentas/criar-cartao-digital/"'));

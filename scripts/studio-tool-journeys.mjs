@@ -336,10 +336,6 @@ const discoveryLinks=Object.freeze({
     "criar-contato-vcf",
     "Para salvar um contato no celular, gere um arquivo vCard separado."
   ],
-  "planejar-conteudo": [
-    "gerar-link-utm",
-    "Identifique a origem de campanhas com parâmetros UTM nos seus links."
-  ],
   "criar-pagina": [
     "gerar-senha",
     "Se precisar criar uma conta para hospedar o arquivo, gere uma senha exclusiva e guarde-a em local seguro. Nunca coloque senhas na página."
