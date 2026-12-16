@@ -289,7 +289,9 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
 .card-field input,.card-field select,#qr-input{border-color:#647f70}
 .studio-editor .tool-form [aria-invalid=true]{border-color:#9a2b2f}
 </style>
-</head>
+<style>
+.ts-image-pdf-preview{display:grid;gap:12px;padding:clamp(14px,3vw,24px);background:#eff6f1;border:1px solid #c7ddce;border-radius:16px;min-width:0}.ts-image-pdf-preview h3,.ts-image-pdf-preview p{margin:0}.ts-image-pdf-preview h3{color:#164832;font-size:1.15rem}.ts-image-pdf-preview p{font-size:.89rem;color:#42614d}.ts-image-pdf-pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));align-items:start;gap:16px}.ts-image-pdf-page{display:grid;gap:8px;justify-items:center;margin:0;min-width:0}.ts-image-pdf-page canvas{display:block;width:auto;height:auto;max-width:100%;background:#fff;border:1px solid #b8c9be;border-radius:4px;box-shadow:0 8px 20px #183e2520}.ts-image-pdf-page figcaption{font-size:.83rem;font-weight:700;color:#24533c;text-align:center}
+</style></head>
 <body>
   <a class="skip" href="#tool-workspace-title">Pular para a ferramenta</a>
   <header class="header">
@@ -525,6 +527,31 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
     },'image/jpeg',0.9)));
   }
 
+  function pdfPageGeometry(width,height){
+    const [w,h] = width > height ? [842,595] : [595,842];
+    const scale = Math.min((w-60)/width,(h-60)/height);
+    const sw=width*scale,sh=height*scale;
+    return {w,h,sw,sh,x:(w-sw)/2,y:(h-sh)/2};
+  }
+  async function pdfPagePreview(image,number){
+    const {w,h,sw,sh,x,y}=pdfPageGeometry(image.width,image.height);
+    const bitmap=await boundedMedia(()=>createImageBitmap(new Blob([image.bytes],{type:'image/jpeg'})),late=>late.close());
+    try{
+      const scale=Math.min(320/w,360/h);
+      const canvas=el('canvas');
+      canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+      const ctx=canvas.getContext('2d',{alpha:false});
+      if(!ctx)throw Error('Prévia indisponível neste navegador.');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(bitmap,x*canvas.width/w,y*canvas.height/h,sw*canvas.width/w,sh*canvas.height/h);
+      canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Prévia da página '+number);
+      const figure=el('figure','','ts-image-pdf-page');
+      figure.dataset.pdfPage=String(number);
+      figure.append(canvas,el('figcaption','Página '+number+' · A4 '+(w>h?'paisagem':'retrato')));
+      return figure;
+    }finally{bitmap.close();}
+  }
+
   function writePdf(images) {
     const chunks = [];
     const offsets = [0];
@@ -545,10 +572,8 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
     object(2,[`<< /Type /Pages /Count ${images.length} /Kids [${ids.map(id=>id+' 0 R').join(' ')}] >>`]);
     images.forEach(({width,height,bytes},index) => {
       const id = ids[index];
-      const [w,h] = width > height ? [842,595] : [595,842];
-      const scale = Math.min((w-60)/width,(h-60)/height);
-      const sw = width*scale, sh = height*scale;
-      const content = `q ${sw.toFixed(3)} 0 0 ${sh.toFixed(3)} ${((w-sw)/2).toFixed(3)} ${((h-sh)/2).toFixed(3)} cm /Im0 Do Q\n`;
+      const {w,h,sw,sh,x,y}=pdfPageGeometry(width,height);
+      const content = `q ${sw.toFixed(3)} 0 0 ${sh.toFixed(3)} ${x.toFixed(3)} ${y.toFixed(3)} cm /Im0 Do Q\n`;
       object(id,[`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 ${id+2} 0 R >> >> /Contents ${id+1} 0 R >>`]);
       object(id+1,[`<< /Length ${encoder.encode(content).length} >>\nstream\n`,content,'endstream']);
       object(id+2,[`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.byteLength} >>\nstream\n`,bytes,'\nendstream']);
@@ -571,11 +596,19 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
     const download = el('a','Baixar PDF','button button-outline');
     download.id = 'pdf-download';download.download = 'imagens-tamao.pdf';
     const generate = button('Gerar PDF',null,true);
+    const preview=el('section','','ts-image-pdf-preview');
+    preview.setAttribute('aria-label','Prévia do PDF gerado');
+    const previewTitle=el('h3','Confira as páginas do seu PDF');
+    const previewStatus=el('p','Selecione imagens e gere o PDF para conferir cada página antes de baixar.');
+    const pages=el('div','','ts-image-pdf-pages');
+    preview.append(previewTitle,previewStatus,pages);
     let revision = 0, resultUrl;
     function clear() {
       revision++;
       if (resultUrl) URL.revokeObjectURL(resultUrl);
       resultUrl = undefined;download.removeAttribute('href');download.hidden = true;generate.disabled = false;
+      pages.replaceChildren();
+      previewStatus.textContent='Selecione imagens e gere o PDF para conferir cada página antes de baixar.';
       say(message,'');
     }
     form.addEventListener('input',clear);
@@ -613,7 +646,19 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
           } finally {bitmap.close();}
         }
         if (current !== revision || !target.isConnected) return;
-        resultUrl = URL.createObjectURL(writePdf(images));download.href = resultUrl;download.hidden = false;
+        const pdf=writePdf(images),figures=[];
+        let previewFailed=false;
+        try{
+          for(const [i,image] of images.entries()){
+            const figure=await pdfPagePreview(image,i+1);
+            if(current!==revision||!target.isConnected)return;
+            figures.push(figure);
+          }
+        }catch{previewFailed=true;}
+        if(current!==revision||!target.isConnected)return;
+        resultUrl=URL.createObjectURL(pdf);download.href=resultUrl;download.hidden=false;
+        pages.replaceChildren(...(previewFailed?[]:figures));
+        previewStatus.textContent=previewFailed?'O PDF foi gerado, mas este navegador não conseguiu mostrar a prévia. Baixe o arquivo para conferir.':images.length+' página(s) · mesma imagem JPEG, orientação e margens do PDF final.';
         say(message,images.length === 1 ? 'PDF pronto, com uma página.' : `PDF pronto, com ${images.length} páginas.`);
       } catch (error) {
         if (current === revision && target.isConnected) say(message,error?.message?.startsWith('O processamento demorou')?error.message:'Não foi possível converter. Confira o formato e tente uma imagem menor.',true);
@@ -644,7 +689,7 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
       }
     });
     example.id = 'pdf-example';example.hidden = true;
-    form.append(label,el('p','Cada imagem gera uma página A4, com orientação automática. A conversão reduz imagens maiores para até 1.800 pixels no lado maior, usa JPEG e aplica fundo branco às áreas transparentes. Guarde os originais.','tool-message'),actions,example,message);clear();target.append(form);
+    form.append(label,el('p','Cada imagem gera uma página A4, com orientação automática. A conversão reduz imagens maiores para até 1.800 pixels no lado maior, usa JPEG e aplica fundo branco às áreas transparentes. Guarde os originais.','tool-message'),actions,example,message,preview);clear();target.append(form);
   }
 
   const professionalSpecs = {"receipt":{"title":"Recibo de pagamento","fields":[["recipient","Quem recebeu",120,true],["payer","Quem pagou",120,true],["amount","Valor recebido (R$)",12,true],["date","Data do recebimento (DD/MM/AAAA)",10,true],["purpose","Referente a",600,true],["method","Forma de pagamento (opcional)",80,false],["place","Local (opcional)",120,false]],"example":{"recipient":"Prestador de exemplo","payer":"Cliente de exemplo","amount":"150,00","date":"06/12/2026","purpose":"Serviço de revisão","method":"Pix","place":"São Gabriel - RS"},"slug":"gerar-recibo","id":22,"name":"Gerador de recibos","free":"Preencha os dados de um pagamento recebido e prepare um recibo para imprimir ou salvar em PDF.","note":"Use somente para pagamentos realmente recebidos. O documento não confirma transações nem substitui nota fiscal quando exigida."},"proposal":{"title":"Proposta comercial","fields":[["issuer","Profissional ou empresa",120,true],["client","Cliente",120,true],["subject","Título da proposta",120,true],["scope","Escopo e entregáveis",1200,true],["amount","Valor proposto (R$)",12,true],["term","Prazo de execução",180,true],["conditions","Condições de pagamento e validade",600,false],["contact","Contato (opcional)",120,false]],"example":{"issuer":"Estúdio de exemplo","client":"Cliente de exemplo","subject":"Criação de catálogo","scope":"Criação de um catálogo digital com revisão final.","amount":"250,00","term":"Cinco dias úteis após aprovação","conditions":"Proposta válida por sete dias.","contact":"Contato de exemplo"},"slug":"criar-proposta-comercial","id":24,"name":"Criador de propostas comerciais","free":"Organize escopo, valor, prazo e condições em uma proposta pronta para impressão.","note":"Revise o escopo e as condições antes de enviar. Gerar a proposta não constitui aceite do cliente."},"cover":{"title":"Carta de apresentação","fields":[["name","Nome completo",120,true],["company","Empresa ou destinatário",120,false],["role","Vaga ou objetivo",120,true],["intro","Apresentação e motivação",1000,true],["experience","Experiência e competências",1200,true],["closing","Mensagem final",600,false],["contact","Contato (opcional)",120,false]],"example":{"name":"Pessoa de exemplo","company":"Empresa de exemplo","role":"Atendimento ao cliente","intro":"Gostaria de apresentar meu interesse pela oportunidade.","experience":"Tenho experiência em atendimento e organização de rotinas.","closing":"Agradeço a atenção e fico à disposição para conversar.","contact":"Contato de exemplo"},"slug":"criar-carta-apresentacao","id":25,"name":"Criador de cartas de apresentação","free":"Prepare uma carta personalizada para apresentar seu perfil e suas competências.","note":"Use informações verdadeiras sobre sua experiência e revise o texto antes de enviar."}};
