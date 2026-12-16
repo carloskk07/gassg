@@ -318,6 +318,16 @@ const validList=new Function(listSource+';return validListItem')();
 assert.equal(validList('studio_suite_barbearia','Suíte · Barbearia Pro',590),true);
 for(const args of [['studio_suite_barbearia','',590],['https://example.invalid','X',590],['studio_suite_barbearia','X',1],['studio_suite_barbearia','X',590.5]])assert.equal(validList(...args),false);
 assert.match(finderSource,/basket\.has\(key\)/);
+const restoreSource=finderSource.match(/function restoreComparison\(raw,approved\)\{[\s\S]*?\n \}/)[0];
+const restoreComparison=new Function(restoreSource+';return restoreComparison')();
+const approvedComparison=new Map([['studio_suite_barbearia',{title:'Atual',cents:590}],['studio_micro_gerar_qr_code',{title:'QR',cents:190}]]);
+assert.deepEqual(restoreComparison(JSON.stringify(['studio_suite_barbearia','studio_suite_barbearia','revoked','studio_micro_gerar_qr_code',null,{},7]),approvedComparison),['studio_suite_barbearia','studio_micro_gerar_qr_code']);
+for(const bad of [null,'','[','{}','null','123',JSON.stringify(Array(219).fill('studio_suite_barbearia'))])assert.deepEqual(restoreComparison(bad,approvedComparison),[]);
+assert.deepEqual(restoreComparison('["studio_suite_barbearia"]',new Map()),[]);
+assert.match(finderSource,/sessionStorage\.setItem\(comparisonKey,JSON\.stringify\(\[\.\.\.basket\.keys\(\)\]\)\)/);
+assert.match(finderSource,/basket\.set\(key,approvedList\.get\(key\)\)/);
+assert.match(finderSource,/basket\.clear\(\);saveComparison\(\)/);
+assert.doesNotMatch(finderSource,/localStorage|\bfetch\s*\(|sendBeacon/);
 assert.match(finderSource,/Soma dos preços individuais/);
 assert.equal(intents,218);revoked=true;
 const original=batch.manifest[0],proof={order_id:order,product_key:original.offer.productKey,
