@@ -34,12 +34,23 @@ async function exerciseTool() {
   check(empty&&!empty.hidden&&empty.getBoundingClientRect().height>0&&out.hidden,'área de prévia inicial visível');
   if(id>=41&&id<=49){
     check(root.querySelector('.sc-preview-mode'),'modo de prévia automática');
+    check(root.querySelectorAll('[data-art-palette]').length===6,'seis paletas visuais');
     root.querySelector('.sc-preview-mode button').click();
     await wait(()=>!out.hidden&&out.querySelector('canvas'),'prévia do exemplo sem enviar formulário');
     const sample=out.querySelector('canvas');
     const title=get('title');title.value=id===46?'AB':'Novo título de teste';title.dispatchEvent(new Event('input',{bubbles:true}));
     await wait(()=>!out.hidden&&out.querySelector('canvas')!==sample,'prévia atualizada sem clique');
     check(empty.getBoundingClientRect().height===0,'área vazia substituída pelo resultado');
+    const oldCanvas=out.querySelector('canvas'),oldPixels=oldCanvas.toDataURL();
+    root.querySelector('[data-art-palette="Azul editorial"]').click();
+    await wait(()=>!out.hidden&&out.querySelector('canvas')!==oldCanvas,'prévia atualizada pela paleta');
+    check(get('color').value==='#17335a'&&get('accent').value==='#89c5e5'&&out.querySelector('canvas').toDataURL()!==oldPixels,'paleta altera os pixels reais');
+    if(id!==46&&id!==48){
+      const solid=out.querySelector('canvas'),pixels=solid.toDataURL();
+      set(get('finish'),'Degradê suave');
+      await wait(()=>!out.hidden&&out.querySelector('canvas')!==solid,'prévia de acabamento');
+      check(out.querySelector('canvas').toDataURL()!==pixels,'acabamento altera a arte real');
+    }
   }
   for(const node of f.querySelectorAll('input, textarea, select')){
     if(node.type==='file'||node.type==='color'||node.type==='hidden')continue;
