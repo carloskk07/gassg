@@ -218,6 +218,22 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
    await evaluate("document.querySelector('.organizer-row button[aria-label^=Excluir]').click()");
    assert.equal(await evaluate("document.querySelectorAll('.organizer-row').length"),2,slug);
  }
+ // Financial dashboards must reflect filters and actual CSV bytes.
+ await navigate(url('registrar-vendas'));
+ const sale=async data=>{await evaluate("(()=>{const f=document.querySelector('#sc-controls form');for(const [k,v] of Object.entries("+JSON.stringify(data)+"))f.elements[k].value=v;f.requestSubmit();})()");await ready();};
+ await sale({date:'2026-11-01',subject:'=1+1',quantity:'2',amount:'12,35',category:'Loja'});
+ await sale({date:'2026-12-01',subject:'Venda balcão',quantity:'3',amount:'10,10',category:'Balcão'});
+ const kpis=()=>evaluate("Array.from(document.querySelectorAll('.sc-ledger-kpi'),n=>[n.querySelector('small').textContent,n.querySelector('b').textContent])");
+ const all=await kpis();assert.equal(all[0][1].replace(/\s/g,''),'R$55,00');assert.equal(all[2][1],'5');
+ assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sc-ledger-bar progress'),p=>[p.value,p.max])"),[[3030,5500],[2470,5500]]);
+ await evaluate("(()=>{const n=document.querySelector('[name=period]');n.value='2026-11';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal((await kpis())[0][1].replace(/\s/g,''),'R$24,70');
+ const salesCsv=(await getDownload('Baixar consulta CSV',n=>n==='registrar-vendas-consulta.csv')).toString('utf8');
+ assert.ok(salesCsv.startsWith('\ufeff'));assert.match(salesCsv,/"'=1\+1"/);assert.match(salesCsv,/;2;12,35;"Loja";24,70\r\n/);
+ assert.ok(!salesCsv.includes('Venda balcão'));
+ await evaluate("(()=>{const n=document.querySelector('[name=filter]');n.value='inexistente';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate("document.querySelector('.sc-ledger-insights')===null&&!Array.from(document.querySelectorAll('#sc-output button')).some(b=>b.textContent==='Baixar consulta CSV')"),true);
+ console.log('STUDIO_LEDGER_DASHBOARD_OK: exact cents, category distribution, filtered CSV and spreadsheet injection defense');
  console.log('STUDIO_LEGACY_UTILITIES_OK: nine actual results, live percentage, list editing and password composition');
  console.log('STUDIO_EVERYDAY_FILES_OK: VCF, ICS, CSS e TXT verificados.');
  console.log('STUDIO_COLLECTION_FILES_OK: PDFs reabertos e ordem conferida; ZIP/PNG e XLSX verificados; HTML, importação de pesquisas e candidaturas por convite verificadas.');
