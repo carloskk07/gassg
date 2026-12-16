@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {verifyOfficialSeo,verifyOfficialSeoSelfTest} from './official-seo-http-proof-v1.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {studioPublicEnabled} from '../scripts/cloudflare-functions-routes-v1-1074.mjs';
@@ -51,6 +52,7 @@ async function verifyRetryContract(){
 
 if(process.argv.includes('--self-test')){
  await verifyRetryContract();
+ await verifyOfficialSeoSelfTest();
 }else{
 const backend=readFileSync(new URL('../js/backend.js',import.meta.url),'utf8');
 const key=backend.match(/publishableKey:'(sb_publishable_[A-Za-z0-9_-]+)'/)[1];
@@ -90,5 +92,6 @@ if(process.env.TAMAO_REQUIRE_STUDIO_PUBLIC_ROUTE==='1'&&studioPublicEnabled()){
   assert.ok(absent.status===404||!((await absent.text()).includes('export function createStudioModerationController')),origin+' leaked Admin module');
  }
  console.log('STUDIO_OFFICIAL_ROUTE_OK: canonical 404, no-store, noindex, owner/Admin assets and role isolation');
+ await verifyOfficialSeo(request);
 }
 }
