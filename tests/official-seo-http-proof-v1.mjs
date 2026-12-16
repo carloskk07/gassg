@@ -3,12 +3,12 @@ import {PUBLIC_LANDING_SLUGS} from '../scripts/build-public-landing-pages.mjs';
 import {DISCOVERY_LANDING_SLUGS} from '../scripts/build-discovery-landings.mjs';
 import {STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
 const origin='https://tamao.com.br';
-const required=['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS].map(s=>origin+'/'+(s?s+'/':''));
+const required=['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda'].map(s=>origin+'/'+(s?s+'/':''));
 const agenda=origin+'/agenda/';
 const samples=['','agenda/','ferramentas/','ferramentas/criar-cartao-de-visita/','ferramentas/criar-cartao-digital/','ferramentas/criar-pagina/','ferramentas/redimensionar-imagem/','ferramentas/calcular-consumo-energia-eletrica/','profissionais/'];
 function directives(value){return String(value||'').toLowerCase().split(/[\s,;]+/);}
 function verifyPage(html,url,headers){
- assert.ok(!directives(headers.get('x-robots-tag')).includes('noindex'),'SEO_HTTP_NOINDEX_HEADER '+url);
+ assert.ok(!directives(headers.get('x-robots-tag')).some(x=>['noindex','none','nofollow'].includes(x)),'SEO_HTTP_ROBOTS_HEADER '+url);
  assert.match(headers.get('content-type')||'',/text\/html/i,'SEO_HTTP_CONTENT_TYPE '+url);
  const head=html.match(/<head(?:\s[^>]*)?>[\s\S]*?<\/head>/i)?.[0];assert.ok(head,'SEO_HTTP_HEAD '+url);
  const canonical=[...head.matchAll(/<link\s+rel="canonical"\s+href="([^"]+)"\s*\/?\s*>/gi)].map(m=>m[1]);
@@ -35,10 +35,9 @@ export async function verifyOfficialSeo(request,{synthetic=false}={}){
  const xml=await sitemap.text();assert.match(xml,/<urlset\b/);
  const locs=[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
  assert.equal(new Set(locs).size,locs.length,'SEO_HTTP_SITEMAP_DUPLICATE');
- // Agenda is a known public canonical page. It becomes mandatory once
- // the already-prepared sitemap change lands; until then accept either inventory.
+ // Agenda is mandatory after PR #1577; the full inventory must match.
  assert.ok(required.every(u=>locs.includes(u)),'SEO_HTTP_SITEMAP_MISSING');
- assert.ok(locs.every(u=>required.includes(u)||u===agenda),'SEO_HTTP_SITEMAP_UNEXPECTED');
+ assert.ok(locs.every(u=>required.includes(u)),'SEO_HTTP_SITEMAP_UNEXPECTED');
  for(const sample of samples){
   const url=origin+'/'+sample,r=await get(url,/text\/html/i);
   verifyPage(await r.text(),url,r.headers);
@@ -47,21 +46,21 @@ export async function verifyOfficialSeo(request,{synthetic=false}={}){
 }
 export async function verifyOfficialSeoSelfTest(){
  const html=url=>'<html><head><title>TAMÃO</title><meta name="description" content="Página pública"><meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'"></head></html>';
- const urls=[...required,agenda];
+ const urls=[...required];
  let fault='';
  const fake=async url=>{
   if(url.endsWith('/robots.txt'))return new Response('User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n'+(fault==='robots'?'Disallow: /\n':''),{headers:{'content-type':'text/plain'}});
   if(url.endsWith('/sitemap.xml')){
-   const items=fault==='duplicate'?[...urls,urls[0]]:fault==='missing'?urls.slice(1):fault==='unexpected'?[...urls,origin+'/admin/']:urls;
+   const items=fault==='duplicate'?[...urls,urls[0]]:fault==='missing'?urls.slice(1):fault==='missing-agenda'?urls.filter(u=>u!==agenda):fault==='unexpected'?[...urls,origin+'/admin/']:urls;
    return new Response('<urlset>'+items.map(u=>'<url><loc>'+u+'</loc></url>').join('')+'</urlset>',{headers:{'content-type':'application/xml'}});
   }
   let content=html(fault==='canonical'?origin+'/wrong/':url);
   if(fault==='meta')content=content.replace('index,follow','noindex,nofollow');
-  return new Response(content,{status:fault==='status'?404:200,headers:{'content-type':'text/html',...(fault==='header'?{'x-robots-tag':'noindex,follow'}:{})}});
+  return new Response(content,{status:fault==='status'?404:200,headers:{'content-type':'text/html',...(fault==='header'?{'x-robots-tag':'noindex,follow'}:fault==='header-none'?{'x-robots-tag':'none'}:fault==='header-bot'?{'x-robots-tag':'googlebot: nofollow'}:{})}});
  };
  await verifyOfficialSeo(fake,{synthetic:true});
- for(const f of ['robots','duplicate','missing','unexpected','canonical','meta','header','status']){
+ for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','status']){
   fault=f;await assert.rejects(verifyOfficialSeo(fake,{synthetic:true}),assert.AssertionError);
  }
- console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 8 failure cases; no external requests');
+ console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 11 failure cases; no external requests');
 }
