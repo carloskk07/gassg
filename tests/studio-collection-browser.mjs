@@ -77,6 +77,14 @@ async function exerciseTool() {
     attach(get('photos'),[await imageFile('foto.png'),...([17,20].includes(id)?[await imageFile('segunda.png')]:[])]);
     await wait(()=>!root.querySelector('canvas').hidden,'prévia da imagem original');
     if(id===15)set(get('brightness'),'50');
+    if([14,15,19].includes(id)){
+      await wait(()=>!root.querySelector('.sc-image-live')?.hidden,'prévia reduzida sem gerar arquivo');
+      const live=root.querySelector('.sc-image-live canvas');
+      check(live.width<=600&&live.height<=450,'prévia limitada em pixels');
+      check(out.hidden,'prévia não oferece download antes da geração');
+      if(id===14)check(live.getContext('2d').getImageData(1,1,1,1).data[3]===0,'transparência da prévia');
+      if(id===15){const pixel=live.getContext('2d').getImageData(15,12,1,1).data;check(pixel[0]>=96&&pixel[0]<=104,'brilho imediato');}
+    }
   }
   if(id>=27&&id<=29){
     const mk=async(name,w)=>{const doc=await window.PDFLib.PDFDocument.create();doc.addPage([w,200]);doc.addPage([w+10,200]);return new File([await doc.save({useObjectStreams:false})],name,{type:'application/pdf'});};
