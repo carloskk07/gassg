@@ -1,3 +1,4 @@
+import {STUDIO_SUSPENDED_SLUGS} from '../../supabase/functions/_shared/studio-quality-hold-v1.mjs';
 // Catalog identifiers follow the TAMÃO digital product plan. Only implemented routes enter the build.
 export const COLLECTION = [
   {"id":3,"slug":"gerar-codigo-de-barras","group":"Utilidades digitais","title":"Gerador de códigos de barras","engine":"utility","description":"Gere um EAN-13 com dígito verificador e baixe o código para uma etiqueta.","related":["gerar-qr-code","registrar-vendas","controlar-estoque"]},
@@ -88,5 +89,5 @@ export const COLLECTION = [
 ];
 
 // Keep inventory for existing entitlements, but withdraw these tools from public discovery until quality is approved.
-export const STUDIO_SUSPENDED_SLUGS=Object.freeze(["criar-post","criar-panfleto","criar-cartao-de-visita","criar-banner","criar-convite","criar-logotipo","criar-etiquetas","criar-certificado","criar-anuncio","gerar-imagem","baixar-artes-digitais"]);
+export {STUDIO_SUSPENDED_SLUGS};
 export const PUBLIC_COLLECTION=Object.freeze(COLLECTION.filter(t=>!STUDIO_SUSPENDED_SLUGS.includes(t.slug)));
