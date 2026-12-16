@@ -79,6 +79,13 @@ async function exerciseTool() {
     check(out.querySelector('.sc-writing-stats').textContent.startsWith('2 palavras'),'contagem do texto editado');
     return;
   }
+  if(id===10||id===70){
+    [...root.querySelectorAll('button')].find(b=>b.textContent==='Preencher exemplo').click();
+    check(root.querySelectorAll('.sc-survey-preview article').length===2&&out.hidden,'prévia das perguntas sem criar convite');
+    if(id===70)check(root.querySelectorAll('.sc-survey-scale span').length===10,'escala visível');
+    set(get('questions'),'Pergunta de teste');
+    check(root.querySelectorAll('.sc-survey-preview article').length===1&&root.querySelector('.sc-survey-preview').textContent.includes('Pergunta de teste'),'prévia acompanha edição');
+  }
   for(const node of f.querySelectorAll('input, textarea, select')){
     if(node.type==='file'||node.type==='color'||node.type==='hidden')continue;
     const name=node.name;
