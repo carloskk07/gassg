@@ -242,6 +242,117 @@ const graph=Object.freeze({
     "gerar-qr-code"
   ]
 });
+// Targeted discovery of tools with no inbound recommendation in the base graph.
+const discoveryLinks=Object.freeze({
+  "editar-fotografia": [
+    "remover-fundo",
+    "Precisa destacar o assunto? Experimente separar o fundo da imagem."
+  ],
+  "redimensionar-imagem": [
+    "melhorar-resolucao",
+    "Para ampliar uma foto, conheça a ferramenta de interpolação e nitidez."
+  ],
+  "converter-imagem": [
+    "editar-imagens-em-lote",
+    "Tem várias imagens? Redimensione e converta um conjunto de arquivos."
+  ],
+  "organizar-evento": [
+    "criar-certificado",
+    "Depois de uma atividade, prepare certificados personalizados."
+  ],
+  "criar-vitrine": [
+    "criar-cardapio",
+    "Se você vende alimentos, organize pratos e preços em um cardápio."
+  ],
+  "criar-cartao-digital": [
+    "criar-pagina-comercial",
+    "Para apresentar ofertas além do contato, monte uma página comercial exportável."
+  ],
+  "registrar-vendas": [
+    "gerenciar-entregas",
+    "Organize as entregas dos pedidos registrados em sua própria lista."
+  ],
+  "calcular-combustivel": [
+    "registrar-despesas-veiculo",
+    "Acompanhe também os gastos do veículo além do combustível."
+  ],
+  "editar-documento": [
+    "resumir-documento",
+    "Antes de editar um documento longo, organize suas principais informações."
+  ],
+  "gerenciar-clientes": [
+    "assistente-atendimento",
+    "Prepare respostas para as dúvidas comuns de clientes."
+  ],
+  "revisar-texto": [
+    "traduzir-texto",
+    "Se precisar de outra língua, consulte os recursos de tradução disponíveis."
+  ],
+  "controlar-metas": [
+    "assistente-planejamento",
+    "Organize os próximos passos para alcançar uma meta."
+  ],
+  "criar-post": [
+    "gerar-imagem",
+    "Explore recursos de criação de ilustrações para suas publicações."
+  ],
+  "organizar-tarefas": [
+    "assistente-produtividade",
+    "Organize prioridades e próximos passos com o assistente de produtividade."
+  ],
+  "baixar-modelos-documentos": [
+    "explorar-produtos-digitais",
+    "Conheça também a coleção de materiais digitais para outras tarefas."
+  ],
+  "planejar-estudos": [
+    "materiais-educativos",
+    "Encontre atividades e materiais educativos para complementar seus estudos."
+  ],
+  "criar-portfolio": [
+    "servicos-remotos",
+    "Prepare sua apresentação para oferecer serviços a distância."
+  ],
+  "criar-curriculo": [
+    "trabalhos-pontuais",
+    "Conheça os recursos para preparar propostas de trabalhos pontuais."
+  ],
+  "criar-proposta-comercial": [
+    "contribuicoes-remuneradas",
+    "Organize chamadas e propostas de contribuições com escopo e condições."
+  ],
+  "indicacoes-comerciais": [
+    "prosperidade-coletiva",
+    "Consulte as regras do fundo e os registros de benefícios da Rede."
+  ],
+  "calcular-porcentagem": [
+    "regra-de-tres",
+    "Para resolver uma relação proporcional entre valores, use a regra de três."
+  ],
+  "calcular-margem-lucro": [
+    "calcular-ponto-equilibrio",
+    "Estime também o volume necessário para cobrir seus custos."
+  ],
+  "calcular-desconto": [
+    "ratear-desconto",
+    "Se o desconto pertence a vários itens, distribua-o proporcionalmente."
+  ],
+  "contar-dias": [
+    "calcular-idade",
+    "Para calcular anos, meses e dias desde um nascimento, use a calculadora de idade."
+  ],
+  "gerar-link-whatsapp": [
+    "criar-contato-vcf",
+    "Para salvar um contato no celular, gere um arquivo vCard separado."
+  ],
+  "planejar-conteudo": [
+    "gerar-link-utm",
+    "Identifique a origem de campanhas com parâmetros UTM nos seus links."
+  ],
+  "criar-pagina": [
+    "gerar-senha",
+    "Se precisar criar uma conta para hospedar o arquivo, gere uma senha exclusiva e guarde-a em local seguro. Nunca coloque senhas na página."
+  ]
+});
 const journeys=Object.freeze([
   {
     "title": "Vender com mais clareza",
@@ -459,6 +570,13 @@ export function validateStudioJourneys(routes){
   const related=graph[source];if(!labels[source]||!descriptions[source]||!Array.isArray(related)||related.length!==3||new Set(related).size!==3||related.some(x=>x===source||!known.has(x)))throw Error('Invalid related tools '+source);
   links+=related.length;
  }
+ // All tools must be reachable from at least one other tool, not only from the hub.
+ const incoming=new Set([...known].flatMap(slug=>graph[slug]));
+ for(const [slug,[target,reason]] of Object.entries(discoveryLinks)){
+  if(!known.has(slug)||!known.has(target)||slug===target||graph[slug].includes(target)||typeof reason!=='string'||!reason.trim())throw Error('Invalid contextual discovery '+slug);
+  incoming.add(target);
+ }
+ if([...known].some(slug=>!incoming.has(slug)))throw Error('Missing incoming Studio discovery link');
  for(const j of journeys){if(j.steps.length!==3||new Set(j.steps).size!==3||j.steps.some(x=>!known.has(x)))throw Error('Invalid Studio journey '+j.title);}
  for(const [id,title,keywords,outcome,steps] of missions){if(!id||!title||!keywords||!outcome||steps.length<3||steps.length>5||new Set(steps).size!==steps.length||steps.some(x=>!known.has(x)))throw Error('Invalid Studio mission '+id);}
  return {tools:known.size,links,journeys:journeys.length};
@@ -476,11 +594,16 @@ function studioServiceHtml(slug){
  if(!service)return '';
  return '<aside class="ts-service-path" aria-label="Serviço complementar TAMÃO"><div><p class="ts-eyebrow">SERVIÇOS TAMÃO</p><h3>'+esc(service.title)+'</h3><p>'+esc(service.description)+'</p></div><a class="ts-all" data-studio-service="'+esc(slug)+'" href="'+esc(service.href)+'">'+esc(service.action)+' ↗</a></aside>';
 }
+function studioDiscoveryHtml(slug){
+ const link=discoveryLinks[slug];if(!link)return '';
+ const [target,reason]=link;
+ return '<p class="ts-discovery-link" data-studio-discovery="v1">'+esc(reason)+' <a href="/ferramentas/'+esc(target)+'/" data-studio-discovery-target="'+esc(target)+'">'+esc(labels[target])+' ↗</a></p>';
+}
 export function studioRelatedHtml(source){
  const slug=source.replace(/^ferramentas\//,'');
  const related=graph[slug];if(!related)throw Error('Unknown Studio tool '+slug);
  const notice=slug==='gerar-senha'?'Nunca copie senhas para listas, mensagens, códigos QR ou documentos. As sugestões abaixo servem apenas para organizar outras atividades.':'Cada ferramenta funciona separadamente. Seus dados e arquivos não são enviados automaticamente para a próxima.';
- return '<section class="ts-next" aria-labelledby="ts-next-title"><div class="ts-next-head"><div><p class="ts-eyebrow">CONTINUE COM O TAMÃO</p><h2 id="ts-next-title">O próximo passo está na mão.</h2><p>'+esc(notice)+'</p></div><a href="/ferramentas/" class="ts-all">Ver todas as ferramentas ↗</a></div><nav class="ts-next-grid" aria-label="Ferramentas complementares">'+related.map(target=>'<a class="ts-next-card" href="/ferramentas/'+target+'/" data-related-tool="'+target+'"><span class="ts-art" aria-hidden="true">'+studioToolIcon(target)+'</span><span><strong>'+esc(labels[target])+'</strong><small>'+esc(descriptions[target])+'</small></span><span class="ts-next-arrow" aria-hidden="true">↗</span></a>').join('')+'</nav>'+studioServiceHtml(slug)+'</section>';
+ return '<section class="ts-next" aria-labelledby="ts-next-title"><div class="ts-next-head"><div><p class="ts-eyebrow">CONTINUE COM O TAMÃO</p><h2 id="ts-next-title">O próximo passo está na mão.</h2><p>'+esc(notice)+'</p></div><a href="/ferramentas/" class="ts-all">Ver todas as ferramentas ↗</a></div><nav class="ts-next-grid" aria-label="Ferramentas complementares">'+related.map(target=>'<a class="ts-next-card" href="/ferramentas/'+target+'/" data-related-tool="'+target+'"><span class="ts-art" aria-hidden="true">'+studioToolIcon(target)+'</span><span><strong>'+esc(labels[target])+'</strong><small>'+esc(descriptions[target])+'</small></span><span class="ts-next-arrow" aria-hidden="true">↗</span></a>').join('')+'</nav>'+studioDiscoveryHtml(slug)+studioServiceHtml(slug)+'</section>';
 }
 function studioMissionHtml(){
  return '<section class="ts-mission" aria-labelledby="ts-mission-title"><p class="ts-eyebrow">TAMÃO · PLANO DE AÇÃO</p><h2 id="ts-mission-title">O que você precisa realizar hoje?</h2><p>Encontre um plano com ferramentas reais. Escolha um objetivo ou descreva sua necessidade. As sugestões usam combinações prontas de ferramentas, sem enviar seu texto a um servidor.</p><div id="ts-mission-search" hidden><label for="ts-mission-query">Descreva seu objetivo</label><input id="ts-mission-query" type="search" maxlength="160" placeholder="Ex.: quero divulgar minha loja"><p id="ts-mission-status" role="status"></p><button type="button" id="ts-mission-clear">Mostrar todos os planos</button></div><div class="ts-mission-grid">'+missions.map(([id,title,keywords,outcome,steps])=>'<article class="ts-mission-card" data-mission="'+esc(id)+'" data-keywords="'+esc(keywords)+'"><h3>'+esc(title)+'</h3><p>'+esc(outcome)+'</p><details><summary>Ver plano de '+steps.length+' etapas</summary><ol>'+steps.map(slug=>'<li><a href="/ferramentas/'+slug+'/">'+esc(labels[slug])+'</a></li>').join('')+'</ol></details></article>').join('')+'</div></section>';
