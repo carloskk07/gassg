@@ -126,6 +126,42 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  await submit();await ready();
  assert.equal((await getDownload('Baixar CSS',n=>n==='extrair-paleta.css')).toString(),':root {\n  --cor-1: #004422;\n}\n');
  assert.match((await getDownload('Baixar TXT',n=>n==='extrair-paleta.txt')).toString(),/#004422 · 100%/);
+ // Complete the functional checks for the remaining legacy utilities.
+ await navigate(url('calcular-porcentagem'));
+ await evaluate("document.getElementById('load-example').click()");
+ assert.equal(await evaluate("document.getElementById('percent-result').textContent"),'31');
+ await evaluate("(()=>{const n=document.getElementById('percent-rate');n.value='invalido';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.ok(await evaluate("document.getElementById('percent-result').hidden&&document.querySelector('.ts-percent-panel [data-error=true]')!==null"));
+ await evaluate("document.getElementById('load-example').click()");
+ assert.equal(await evaluate("document.getElementById('percent-result').textContent"),'31');
+ await navigate(url('contar-palavras'));
+ await evaluate("document.getElementById('load-example').click()");
+ assert.deepEqual(await evaluate("['count-0','count-2'].map(id=>document.getElementById(id).textContent)"),['4','2']);
+ await navigate(url('gerar-link-whatsapp'));
+ await evaluate("document.getElementById('load-example').click()");
+ await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
+ const wa=await evaluate("document.getElementById('wa-result').value");
+ assert.equal(new URL(wa).hostname,'wa.me');assert.equal(new URL(wa).pathname,'/5511900000000');assert.equal(new URL(wa).searchParams.get('text'),'Olá! Gostaria de saber mais.');
+ for(const [slug,id,expected] of [['gerar-listas','list-result','1. Revisar proposta\n2. Confirmar prazo'],['organizar-texto','text-result','pão\nAção']]){
+   await navigate(url(slug));await evaluate("document.getElementById('load-example').click()");await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
+   assert.equal(await evaluate("document.getElementById("+JSON.stringify(id)+").value"),expected,slug);
+ }
+ await navigate(url('gerar-senha'));
+ await evaluate("document.getElementById('load-example').click()");await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
+ assert.ok(await evaluate("(()=>{const s=document.getElementById('password-result').value;return s.length===20&&/[a-z]/.test(s)&&/[A-Z]/.test(s)&&/\\d/.test(s)&&/[^a-zA-Z0-9]/.test(s)})()"),'password composition; secret not logged');
+ for(const [slug,kind] of [['organizar-lista-de-compras','shopping'],['organizar-tarefas','tasks'],['planejar-estudos','study']]){
+   await navigate(url(slug));await evaluate("document.getElementById('load-example').click()");
+   await evaluate("Array.from(document.querySelectorAll('#tool-workspace button')).find(b=>b.textContent==='Adicionar itens do texto').click()");
+   assert.equal(await evaluate("document.querySelectorAll('.organizer-row').length"),3,slug);
+   await evaluate("document.querySelector('.organizer-row input[type=checkbox]').click()");
+   assert.match(await evaluate("document.querySelector('.organizer-summary').textContent"),/1 de 3 concluídos/);
+   assert.ok(await evaluate("document.getElementById("+JSON.stringify(kind+'-result')+").value.includes('[x]')"));
+   await evaluate("(()=>{document.querySelector('.organizer-row button').click();const n=document.getElementById("+JSON.stringify(kind+'-label')+");n.value='Item revisado';document.querySelector('#tool-workspace form').requestSubmit()})()");
+   assert.ok(await evaluate("document.getElementById("+JSON.stringify(kind+'-result')+").value.includes('Item revisado')"));
+   await evaluate("document.querySelector('.organizer-row button[aria-label^=Excluir]').click()");
+   assert.equal(await evaluate("document.querySelectorAll('.organizer-row').length"),2,slug);
+ }
+ console.log('STUDIO_LEGACY_UTILITIES_OK: nine actual results, live percentage, list editing and password composition');
  console.log('STUDIO_EVERYDAY_FILES_OK: VCF, ICS, CSS e TXT verificados.');
  console.log('STUDIO_COLLECTION_FILES_OK: PDFs reabertos e ordem conferida; ZIP/PNG e XLSX verificados; HTML, importação de pesquisas e candidaturas por convite verificadas.');
 }
