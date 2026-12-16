@@ -141,6 +141,19 @@ async function exerciseTool() {
     const docs=[await mk('primeiro.pdf',120)];if(id===28)docs.push(await mk('segundo.pdf',230));attach(get('files'),docs);
     if(id===28)root.querySelector('ol li button').click();
   }
+  if(id===30){
+    set(get('title'),'Relatório de São Gabriel');
+    set(get('subtitle'),'Resultados do mês');
+    set(get('author'),'Equipe TAMÃO');
+    set(get('body'),'Primeiro parágrafo.\n\n# Indicadores\n\nSegundo parágrafo.');
+    set(get('fontSize'),'18');
+    set(get('accent'),'#17335a');
+    const draft=root.querySelector('.sc-document-live');
+    check(!draft.hidden&&draft.querySelector('h1').textContent==='Relatório de São Gabriel','documento com prévia antes de formatar');
+    check(draft.querySelector('h2').textContent==='Indicadores'&&draft.querySelector('.sc-document-subtitle').textContent==='Resultados do mês','hierarquia real');
+    check(draft.querySelector('.sc-document-author').textContent==='Equipe TAMÃO'&&draft.querySelector('article').style.fontSize==='18px','autor e tamanho');
+    check(root.querySelector('.sc-document-stats').textContent.includes('2 parágrafo(s)')&&out.hidden,'contagem e nenhuma exportação prematura');
+  }
   check(f.checkValidity(),'formulário preenchido inválido: '+[...f.elements].filter(n=>n.validity&&!n.validity.valid).map(n=>n.name));
   f.requestSubmit();await wait(()=>!out.hidden,'resultado não apareceu');
   check(empty.getBoundingClientRect().height===0,'área vazia some após gerar');
@@ -153,7 +166,12 @@ async function exerciseTool() {
   if(id===20)check(out.textContent.includes('2 arquivo(s)')&&out.textContent.includes('ZIP')&&out.querySelector('canvas')?.height===360,'prévia e exportação em lote');
   if(id===27)check(out.textContent.includes('Economia:'),'comparação do PDF');
   if(id===28||id===29)check(out.textContent.includes((id===28?'4':'2')+' página(s)'),'páginas do PDF');
-  if(id===30)check(out.querySelector('article p')&&out.textContent.includes('Baixar documento'),'documento editado');
+  if(id===30){
+    check(out.querySelector('article p')&&out.textContent.includes('Baixar documento'),'documento editado');
+    check(out.querySelector('.sc-document-sheet').outerHTML===root.querySelector('.sc-document-live .sc-document-sheet').outerHTML,'prévia igual ao documento final');
+    set(get('title'),'Relatório revisado');check(out.hidden&&root.querySelector('.sc-document-live h1').textContent==='Relatório revisado','edição invalida exportação anterior');
+    f.requestSubmit();await wait(()=>!out.hidden,'documento revisado disponível');
+  }
   if(id>=41&&id<=49)check(out.querySelector('canvas').width>=200&&out.textContent.includes('Baixar PNG'),'arte pronta');
   if(id>=52&&id<=60||id===96){const preview=out.querySelector('.sc-page-preview');check(preview?.innerText.includes('Projeto de São Gabriel')&&out.textContent.includes('Baixar página HTML'),'prévia e HTML exportável');}
   if(id===10||id===70||id===97||id===98)check(out.querySelector('textarea[readonly]').value.includes('#convite='),'convite compartilhável');
