@@ -289,7 +289,7 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
 .card-field input,.card-field select,#qr-input{border-color:#647f70}
 .studio-editor .tool-form [aria-invalid=true]{border-color:#9a2b2f}
 </style>
-</head>
+<style>.ts-percent-panel{display:grid;gap:10px;min-height:155px;background:#edf6ef;border:1px solid #c8dfce;border-radius:15px;padding:clamp(15px,3vw,24px)}.ts-percent-panel h3{margin:0;color:#164b34;font-size:1.15rem}.ts-percent-empty{margin:0;color:#42654f}.ts-percent-panel [hidden]{display:none!important}.ts-percent-panel .tool-result{display:block;font-size:clamp(1.6rem,4vw,2.3rem);font-weight:800;color:#124a34;overflow-wrap:anywhere}.ts-percent-panel .tool-message{margin:0}</style></head>
 <body>
   <a class="skip" href="#tool-workspace-title">Pular para a ferramenta</a>
   <header class="header">
@@ -535,7 +535,12 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
     const manual = manualCopy('Resultado para copiar');
     const actions = node('div','tool-actions');
     const copy = copyAction('Copiar resultado',() => result.hidden ? '' : result.textContent,manual.select,message);
+    const empty=node('p','ts-percent-empty','Informe a porcentagem e o valor base ou experimente o exemplo.');
+    const panel=node('section','ts-percent-panel');
+    panel.setAttribute('aria-label','Resultado em tempo real');
+    panel.append(node('h3','','Resultado em tempo real'),empty,result,message);
     function reset() {
+      empty.hidden=false;
       result.hidden = copy.hidden = true;
       result.textContent = '';
       say(message,'');
@@ -544,23 +549,24 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
       validate(base.input,true);
     }
     actions.append(button('button-green','Calcular'),button('button-outline','Limpar',() => {form.reset();reset();percentage.input.focus();}),copy);
-    form.append(fields,actions,result,manual.element,message);
-    form.addEventListener('input',reset);
-    form.addEventListener('submit',event => {
-      event.preventDefault();
+    form.append(fields,actions,manual.element,panel);
+    function calculate(explicit=false) {
       reset();
       const rate = parseDecimal(percentage.input.value);
       const amount = parseDecimal(base.input.value);
       if (rate === null || amount === null) {
         validate(percentage.input,rate !== null);
         validate(base.input,amount !== null);
-        say(message,'Use números sem separador de milhar, com vírgula ou ponto para decimais.',true);
-        (rate === null ? percentage : base).input.focus();
+        if(explicit||percentage.input.value.trim()&&base.input.value.trim())say(message,'Use números sem separador de milhar, com vírgula ou ponto para decimais.',true);
+        if(explicit)(rate === null ? percentage : base).input.focus();
         return;
       }
       result.textContent = formatPercentOf(rate,amount);
       result.hidden = copy.hidden = false;
-    });
+      empty.hidden=true;
+    }
+    form.addEventListener('input',()=>calculate());
+    form.addEventListener('submit',event=>{event.preventDefault();calculate(true);});
     reset();
     target.append(form);
   }
