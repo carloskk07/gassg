@@ -424,8 +424,14 @@ for(const {role,path:dir} of built){
     assert.ok(!pageRoutes.include.includes('/criacao/*'));
   }
   const cloudflareRoutes=fs.readFileSync(path.join(dir,'_redirects'),'utf8');
-  assert.equal(cloudflareRoutes,role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:'/* /index.html 200\n',
+  assert.equal(cloudflareRoutes,role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:role==='merchant'?'/agenda https://tamao.com.br/agenda/ 301\n/agenda/ https://tamao.com.br/agenda/ 301\n/* /index.html 200\n':'/* /index.html 200\n',
    'Official Cloudflare portal did not emit verified deep-link rules: '+role);
+  if(role==='merchant'){
+    assert.ok(!fs.existsSync(path.join(dir,'agenda')),'Agenda HTML remains exclusively on customer portal');
+    assert.ok(cloudflareRoutes.indexOf('/agenda/ https://tamao.com.br/agenda/ 301')<cloudflareRoutes.indexOf('/* /index.html 200'));
+    assert.ok(!cloudflareRoutes.includes('/agenda/*'),'Do not redirect unverified partner subpaths');
+  }
+  if(role==='admin')assert.ok(!cloudflareRoutes.includes('https://tamao.com.br/agenda/'));
   assert.ok(!fs.existsSync(path.join(dir,'supabase')));
   assert.ok(!fs.existsSync(path.join(dir,'tests')));
   assert.ok(!fs.existsSync(path.join(dir,'scripts')));
