@@ -45,16 +45,55 @@ function calendar(){
   f.addEventListener('input',resetOutput);
 }
 function editor(){
-  const {fields,f}=form(({title,body,font,align})=>{
-    if(!title.trim()||!body.trim())throw Error('Escreva um título e ao menos um parágrafo.');
-    const blocks=body.trim().split(/\r?\n\s*\n/).map(p=>p.startsWith('# ')?'<h2>'+escapeHtml(p.slice(2))+'</h2>':'<p>'+escapeHtml(p)+'</p>').join('');
-    const css='main{font-family:'+(font==='Clássica'?'Georgia,serif':'system-ui,sans-serif')+'}p{text-align:'+(align==='Justificado'?'justify':'left')+'}';
-    const html=plainPage(title,'<h1>'+escapeHtml(title)+'</h1>'+blocks,css);
-    const article=el('article');article.style.fontFamily=font==='Clássica'?'Georgia,serif':'system-ui,sans-serif';article.append(el('h1',title));
-    for(const text of body.trim().split(/\r?\n\s*\n/)){const n=el(text.startsWith('# ')?'h2':'p',text.startsWith('# ')?text.slice(2):text,{class:'sc-text'});n.style.textAlign=align==='Justificado'?'justify':'left';article.append(n);}
-    output(article,toolbar(button('Baixar documento HTML',()=>saveText(html,'documento.html','text/html;charset=utf-8')),button('Imprimir ou salvar PDF',printResult)));message('Documento formatado.');
-  },'Formatar documento');
-  field(fields,'title','Título','text',{required:true,maxlength:120});field(fields,'body','Texto do documento','textarea',{required:true,maxlength:20000,rows:8,hint:'Separe parágrafos por uma linha vazia. Comece um subtítulo com # e um espaço.'});
-  field(fields,'font','Tipografia',['Clássica','Moderna']);field(fields,'align','Alinhamento',['À esquerda','Justificado']);f.addEventListener('input',resetOutput);
+  const {fields,f}=form(generate,'Formatar documento');
+  field(fields,'title','Título','text',{required:true,maxlength:120});
+  field(fields,'subtitle','Subtítulo (opcional)','text',{maxlength:160});
+  field(fields,'author','Autor ou organização (opcional)','text',{maxlength:100});
+  field(fields,'body','Texto do documento','textarea',{required:true,maxlength:20000,rows:8,hint:'Separe parágrafos por uma linha vazia. Comece um subtítulo com # e um espaço.'});
+  field(fields,'font','Tipografia',['Clássica','Moderna']);
+  field(fields,'align','Alinhamento',['À esquerda','Justificado']);
+  field(fields,'fontSize','Tamanho do texto',[['16','Padrão · 16 px'],['14','Compacto · 14 px'],['18','Ampliado · 18 px']]);
+  field(fields,'accent','Cor de destaque','color',{value:'#16513b'});
+  const preview=el('section',null,{class:'sc-document-live',hidden:true,'aria-label':'Prévia do documento'});
+  const stats=el('small','0 palavras · 0 seções',{class:'sc-document-stats','aria-live':'polite'});
+  fields.append(stats,preview);
+  function model(data){
+    const title=data.title.trim(),subtitle=data.subtitle.trim(),author=data.author.trim();
+    const blocks=data.body.trim().split(/\r?\n\s*\n/).map(text=>text.trim()).filter(Boolean).map(text=>({heading:text.startsWith('# '),text:text.startsWith('# ')?text.slice(2).trim():text})).filter(b=>b.text);
+    const words=blocks.reduce((n,b)=>n+b.text.split(/\s+/u).filter(Boolean).length,0);
+    return {title,subtitle,author,blocks,words,font:data.font==='Clássica'?'Georgia,serif':'system-ui,sans-serif',align:data.align==='Justificado'?'justify':'left',fontSize:['14','16','18'].includes(data.fontSize)?data.fontSize:'16',accent:/^#[a-f0-9]{6}$/i.test(data.accent)?data.accent:'#16513b'};
+  }
+  function article(doc){
+    const node=el('article',null,{class:'sc-document-sheet'});
+    node.style.fontFamily=doc.font;node.style.fontSize=doc.fontSize+'px';node.style.setProperty('--sc-document-accent',doc.accent);
+    const header=el('header');header.append(el('h1',doc.title||'Título do documento'));
+    if(doc.subtitle)header.append(el('p',doc.subtitle,{class:'sc-document-subtitle'}));
+    if(doc.author)header.append(el('p',doc.author,{class:'sc-document-author'}));
+    node.append(header);
+    for(const b of doc.blocks){const p=el(b.heading?'h2':'p',b.text,{class:b.heading?'sc-document-heading':'sc-document-paragraph'});if(!b.heading)p.style.textAlign=doc.align;node.append(p);}
+    return node;
+  }
+  function htmlDocument(doc){
+    const content='<header><h1>'+escapeHtml(doc.title)+'</h1>'+
+      (doc.subtitle?'<p class="subtitle">'+escapeHtml(doc.subtitle)+'</p>':'')+
+      (doc.author?'<p class="author">'+escapeHtml(doc.author)+'</p>':'')+'</header>'+
+      doc.blocks.map(b=>b.heading?'<h2>'+escapeHtml(b.text)+'</h2>':'<p class="paragraph">'+escapeHtml(b.text)+'</p>').join('');
+    const css='main{font-family:'+doc.font+';font-size:'+doc.fontSize+'px;line-height:1.65}header{border-bottom:3px solid '+doc.accent+';padding-bottom:1em;margin-bottom:1.5em}h1{font-size:2em;line-height:1.18;margin:0;overflow-wrap:anywhere}h2{font-size:1.3em;color:'+doc.accent+';margin:1.25em 0 .4em;break-after:avoid}p{margin:.7em 0;white-space:pre-wrap}p.subtitle{font-size:1.1em;color:#43564a}p.author{font-size:.85em;color:#516158}p.paragraph{text-align:'+doc.align+';orphans:3;widows:3}@media print{main{max-width:none;padding:0}header{break-after:avoid}}';
+    return plainPage(doc.title,content,css);
+  }
+  function update(){
+    resetOutput();message('');
+    const doc=model(Object.fromEntries(new FormData(f)));
+    stats.textContent=doc.words+' palavra(s) · '+doc.blocks.filter(b=>b.heading).length+' subtítulo(s) · '+doc.blocks.filter(b=>!b.heading).length+' parágrafo(s)';
+    preview.replaceChildren();preview.hidden=!doc.title&&!doc.subtitle&&!doc.author&&!doc.blocks.length;
+    if(!preview.hidden)preview.append(el('strong','Prévia ao vivo'),article(doc));
+  }
+  function generate(data){
+    const doc=model(data);
+    if(!doc.title||!doc.blocks.some(b=>!b.heading))throw Error('Escreva um título e ao menos um parágrafo.');
+    const html=htmlDocument(doc);
+    output(article(doc),toolbar(button('Baixar documento HTML',()=>saveText(html,'documento.html','text/html;charset=utf-8')),button('Imprimir ou salvar PDF',printResult)));message('Documento formatado.');
+  }
+  f.addEventListener('input',update);f.addEventListener('change',update);
 }
 if(id===3)barcode();else if(id===9)calendar();else if(id===30)editor();
