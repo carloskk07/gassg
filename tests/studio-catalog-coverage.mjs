@@ -9,7 +9,7 @@ import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from '../scripts/build-studio-to
 const HUB='ferramentas';
 const publicOrigin='https://tamao.com.br';
 const previewOrigin='https://preview.example.com';
-const expected=Number(process.argv[2]??118);
+const expected=Number(process.argv[2]??107);
 assert.ok(Number.isSafeInteger(expected)&&expected>0,'Expected tool count must be a positive integer');
 const unique=(items,label)=>assert.equal(new Set(items).size,items.length,label);
 const capture=(html,re,label)=>{

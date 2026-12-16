@@ -49,7 +49,7 @@ try{
 
  assert.equal(await evaluate("document.querySelector('.ts-breadcrumb a').getAttribute('href')"),'/');
  assert.equal(await evaluate("document.querySelector('a[href=\"/ferramentas/gerar-qr-code/\"]').getAttribute('href')"),'/ferramentas/gerar-qr-code/');
- assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),118);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),107);
  assert.equal(await evaluate("document.querySelectorAll('.ts-journey').length"),12);
  assert.equal(await evaluate("document.querySelectorAll('[data-journey-step]').length"),36);
  await until(()=>evaluate("!document.getElementById('ts-mission-search').hidden"),'Mission planner unavailable');
@@ -96,7 +96,7 @@ try{
  await evaluate("document.querySelector('.ts-journey-toggle').click()");
  assert.equal(await evaluate("document.querySelector('.ts-journey progress').value"),0);
 
- assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),118);
+ assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),107);
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),1);
@@ -121,7 +121,6 @@ try{
   ['cronograma estudo','planejar-estudos'],
   ['roteiro turístico','planejar-viagem'],
   ['site negócio','criar-pagina-comercial'],
-  ['arte vetorial svg','baixar-artes-digitais'],
   ['atividade escolar gabarito','materiais-educativos'],
   ['rachar conta','dividir-conta'],
   ['preço quilo','comparar-embalagens'],
@@ -146,16 +145,16 @@ try{
   await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value="+JSON.stringify(query)+";i.dispatchEvent(new Event('input'));})()");
   const visible=await evaluate("[...document.querySelectorAll('.ts-card:not([hidden])')].map(a=>a.getAttribute('href'))");
   assert.ok(visible.includes('/ferramentas/'+slug+'/'),query+': '+visible.join(', '));
-  assert.ok(visible.length<118,query+': busca não pode retornar tudo');
+  assert.ok(visible.length<107,query+': busca não pode retornar tudo');
  }
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='';i.dispatchEvent(new Event('input'));})()");
- assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),118);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),107);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='zzzzsemresultado';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),0);
  assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),false);
  assert.equal(await evaluate("document.querySelectorAll('.ts-categories a:not([hidden])').length"),0);
  await evaluate("document.getElementById('ts-clear-search').click()");
- assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),118);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),107);
  assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),true);
  assert.equal(await evaluate("document.activeElement.id"),'ts-tool-search');
  // Personalization is voluntary and persists only explicit choices and tool routes.
@@ -164,7 +163,7 @@ try{
  assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(personalKey)+")"),null);
  assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),0);
  await evaluate("document.getElementById('ts-personal-toggle').click()");
- assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),118);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),107);
  const favoriteSelector='.ts-card[href="/ferramentas/criar-curriculo/"]';
  await evaluate("document.querySelector("+JSON.stringify(favoriteSelector)+").parentElement.querySelector('button').click()");
  assert.equal(await evaluate("document.querySelector('#ts-favorites a').getAttribute('href')"),'/ferramentas/criar-curriculo/');
@@ -174,7 +173,7 @@ try{
  const savedPersonal=await evaluate("JSON.parse(localStorage.getItem("+JSON.stringify(personalKey)+"))");
  assert.deepEqual(savedPersonal,{enabled:true,favorites:['/ferramentas/criar-curriculo/'],recent:['/ferramentas/criar-curriculo/']});
  await navigate(origin+'/ferramentas/');
- await until(()=>evaluate("document.querySelectorAll('.ts-favorite-button').length===118"),'Favorites did not restore');
+ await until(()=>evaluate("document.querySelectorAll('.ts-favorite-button').length===107"),'Favorites did not restore');
  assert.equal(await evaluate("document.querySelector('#ts-favorites a').getAttribute('href')"),'/ferramentas/criar-curriculo/');
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("[...document.querySelectorAll('.ts-personal-card')].filter(x=>getComputedStyle(x).display!=='none').length"),1);
@@ -187,7 +186,7 @@ try{
  await evaluate("document.getElementById('ts-personal-forget').click()");
  assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(personalKey)+")"),null);
  assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),0);
- assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),118);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),107);
  // Use a second same-origin browsing context to generate genuine storage events.
  await evaluate("(()=>{const f=document.createElement('iframe');f.id='ts-test-context';f.hidden=true;document.body.append(f);})()");
  const peer="document.getElementById('ts-test-context').contentWindow.localStorage";
