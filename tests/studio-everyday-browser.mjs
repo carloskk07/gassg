@@ -28,6 +28,27 @@ export async function exerciseEverydayTool() {
   const check = (ok, message) => {
     if (!ok) throw Error(id+' · '+message+' · '+status.textContent+' · '+out.textContent.slice(0,250));
   };
+  if(id>=101&&id<=107){
+    check(out.hidden,'sem resultado antes da entrada');
+    const example=form.querySelector('[data-math-example]');
+    check(example&&example.getBoundingClientRect().height>0,'exemplo editável disponível');
+    example.click();
+    for(let i=0;i<200&&out.hidden;i++)await new Promise(done=>setTimeout(done,20));
+    check(!out.hidden,'resultado automático do exemplo');
+    for(const value of expected)check(out.textContent.includes(value),'exemplo automático: '+value);
+    if([101,102,106,107].includes(id)){
+      const bars=out.querySelectorAll('.sc-math-comparison progress');
+      check(bars.length===2&&Array.from(bars).every(b=>b.value>=0&&b.value<=b.max),'comparações baseadas no cálculo');
+    }
+    const invalid=form.querySelector('input[type=text],textarea');
+    invalid.value='valor inválido';invalid.dispatchEvent(new Event('input',{bubbles:true}));
+    check(out.hidden,'resultado inválido não permanece disponível');
+    for(let i=0;i<200&&status.dataset.error!=='true';i++)await new Promise(done=>setTimeout(done,20));
+    check(status.dataset.error==='true','erro na entrada inválida');
+    example.click();
+    for(let i=0;i<200&&out.hidden;i++)await new Promise(done=>setTimeout(done,20));
+    check(!out.hidden&&status.dataset.error==='false','recuperação automática');
+  }
   if (id===114) {
     const canvas = document.createElement('canvas');
     canvas.width=canvas.height=10;
