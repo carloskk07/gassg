@@ -18,13 +18,58 @@ const MODEL_CONTROL=String.raw`
     style.addEventListener('change',updateDocumentStyle);
     updateDocumentStyle();
 `;
+const LIVE_INVALIDATE=String.raw`
+    let previewTimer;
+    const emptyPreview=el('section','','ts-document-empty');
+    emptyPreview.setAttribute('aria-label','Área de prévia do documento');
+    emptyPreview.append(el('span','PRÉVIA EM TEMPO REAL','ts-document-kicker'),el('h3','Seu documento aparece aqui'),el('p','Preencha os dados essenciais ou use o exemplo. A prévia acompanha suas alterações.'),el('small','O mesmo documento é usado para imprimir ou salvar em PDF.'));
+    function invalidate() {
+      clearTimeout(previewTimer);
+      sheet.hidden = print.hidden = true;
+      emptyPreview.hidden=false;
+      sheet.replaceChildren();
+      say(message,'');
+    }
+    function showPreview(explicit=false){
+      const active=document.activeElement;
+      let error;
+      try{error=render(sheet);}catch{error='Não foi possível preparar o documento. Confira os dados e tente novamente.';}
+      if(error){
+        sheet.replaceChildren();
+        if(explicit)say(message,error,true);
+        else if(active instanceof HTMLElement&&active.isConnected&&document.activeElement!==active)active.focus({preventScroll:true});
+        return false;
+      }
+      emptyPreview.hidden=true;
+      sheet.hidden=print.hidden=false;
+      if(explicit)say(message,'Documento pronto para imprimir ou salvar como PDF.');
+      return true;
+    }
+    function queuePreview(){
+      invalidate();
+      previewTimer=setTimeout(()=>{if(form.isConnected)showPreview();},250);
+    }
+`;
 export function withStudioDocumentModels(slug,js){
  if(!isStudioDocument(slug))return js;
  // Only patch the shared renderer, once, not its individual document content.
  if(!js.includes(MODEL_MARKUP))return js;
  const anchor='invalidate();target.append(form);';
  if(js.split(MODEL_MARKUP).length!==2||js.split(anchor).length!==2)throw Error('Unexpected Studio printable renderer '+slug);
- return js.replace(MODEL_MARKUP,()=>MODEL_MARKUP+MODEL_CONTROL).replace(anchor,'invalidate();target.append(appearance,form);');
+ const patches=[
+  ["    function invalidate() {\n      sheet.hidden = print.hidden = true;\n      sheet.replaceChildren();\n      say(message,'');\n    }", LIVE_INVALIDATE],
+  ["    form.addEventListener('input',invalidate);","    form.addEventListener('input',queuePreview);\n    form.addEventListener('change',queuePreview);"],
+  ["      event.preventDefault();invalidate();\n      const error = render(sheet);\n      if (error) {say(message,error,true);return;}\n      sheet.hidden = print.hidden = false;\n      say(message,'Documento pronto para imprimir ou salvar como PDF.');\n      sheet.focus();","      event.preventDefault();invalidate();\n      if (showPreview(true)) sheet.focus();"],
+  ["    form.append(...fields,controls,message,sheet);","    const editor = el('div','','ts-document-editor');\n    editor.append(...fields,controls,message);\n    form.classList.add('ts-document-workspace');\n    form.append(editor,emptyPreview,sheet);"],
+  ["    return invalidate;","    return queuePreview;"]
+ ];
+ let next=js.replace(MODEL_MARKUP,()=>MODEL_MARKUP+MODEL_CONTROL).replace(anchor,'invalidate();target.append(appearance,form);');
+ // Scope the substitutions to printable(), since the legacy runtime includes other tools.
+ const start=next.indexOf('  function printable('),end=next.indexOf('\n  function resume(',start);
+ if(start<0||end<0)throw Error('Printable renderer missing '+slug);
+ let block=next.slice(start,end);
+ for(const [before,after] of patches){if(block.split(before).length!==2)throw Error('Unexpected preview anchor '+slug+': '+before);block=block.replace(before,()=>after);}
+ return next.slice(0,start)+block+next.slice(end);
 }
 export const STUDIO_DOCUMENT_CSS=String.raw`
 .ts-document-style{display:grid;gap:7px;margin:0 0 20px;padding:14px 16px;border:1px solid #d5e3d8;background:#f2f7ef;border-radius:12px;min-width:0}
@@ -53,4 +98,16 @@ export const STUDIO_DOCUMENT_CSS=String.raw`
  .print-sheet[data-document-model] .print-total,.print-sheet[data-document-model] .print-amount{padding:8pt;break-inside:avoid;background:transparent;border:1pt solid var(--doc-rule)}
  .print-sheet[data-document-model] .print-quote-table th{background:transparent}
 }
+
+/* Keep the editable fields and the actual printable document together. */
+.studio-layout:has(.ts-document-workspace){grid-template-columns:minmax(0,1fr)}
+.studio-layout:has(.ts-document-workspace) .studio-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
+.studio-editor .ts-document-workspace{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:clamp(16px,3vw,32px);align-items:start}
+.ts-document-editor{display:grid;gap:14px;min-width:0;grid-column:1;grid-row:1}
+.ts-document-workspace>.print-sheet,.ts-document-empty{grid-column:2;grid-row:1;min-width:0}
+.ts-document-empty{min-height:330px;display:grid;align-content:center;justify-items:center;gap:12px;text-align:center;background:linear-gradient(150deg,#fff,#edf5ef);border:1px dashed #a8c6b6;border-radius:16px;padding:24px;color:#315b46}
+.ts-document-empty[hidden]{display:none!important}.ts-document-kicker{font-size:.72rem;font-weight:800;letter-spacing:.12em}.ts-document-empty h3,.ts-document-empty p{margin:0}.ts-document-empty p,.ts-document-empty small{max-width:31ch}
+.ts-document-workspace>.print-sheet:not([hidden]){min-height:330px;box-shadow:0 12px 36px #173c2520;border-radius:8px;padding:clamp(16px,3vw,30px)}
+@media(max-width:760px){.studio-editor .ts-document-workspace,.studio-layout:has(.ts-document-workspace) .studio-aside{grid-template-columns:minmax(0,1fr)}.ts-document-workspace>.print-sheet,.ts-document-empty{grid-column:1;grid-row:2}.ts-document-empty{min-height:220px}}
+@media print{.studio-editor .ts-document-workspace{display:block!important}.ts-document-editor,.ts-document-empty{display:none!important}.ts-document-workspace>.print-sheet:not([hidden]){min-height:0;box-shadow:none;padding:10pt 0 0}}
 `;
