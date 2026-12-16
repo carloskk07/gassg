@@ -1,0 +1,3 @@
+# Prova SEO pós-publicação
+
+Complementa os testes locais: após confirmação da SHA nos três domínios, o preflight existente lê robots.txt, sitemap e nove páginas públicas reais sem cookies ou login, usando requisições GET limitadas, sem alterar dados. Verifica inventário obrigatório, duplicação, rotas inesperadas, status HTTP, canonical, robots meta/header e metadados. Agenda é a única rota adicional explicitamente permitida até integração da PR #1577. O diagnóstico não consulta o índice do Google nem confirma ranking. Uma falha após deploy sinaliza incidente; não impede retroativamente a publicação nem faz rollback. Self-test sem rede inclui oito cenários negativos. Depois da integração da Agenda, tornar sua presença obrigatória.
