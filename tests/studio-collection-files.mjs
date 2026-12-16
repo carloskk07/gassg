@@ -122,7 +122,7 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
  const wa=await evaluate("document.getElementById('wa-result').value");
  assert.equal(new URL(wa).hostname,'wa.me');assert.equal(new URL(wa).pathname,'/5511900000000');assert.equal(new URL(wa).searchParams.get('text'),'Olá! Gostaria de saber mais.');
- for(const [slug,id,expected] of [['gerar-listas','list-result','1. Revisar proposta\\n2. Confirmar prazo'],['organizar-texto','text-result','pão\\nAção']]){
+ for(const [slug,id,expected] of [['gerar-listas','list-result','1. Revisar proposta\n2. Confirmar prazo'],['organizar-texto','text-result','pão\nAção']]){
    await navigate(url(slug));await evaluate("document.getElementById('load-example').click()");await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
    assert.equal(await evaluate("document.getElementById("+JSON.stringify(id)+").value"),expected,slug);
  }
