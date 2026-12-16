@@ -1,4 +1,4 @@
-const CACHE='tamao-sg-v1.1123';
+const CACHE='tamao-sg-v1.1123-route-isolation';
 const AUTH_SDK_URL='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js';
 const ASSETS=['./','./index.html','./css/base.css','./css/components.css','./css/marketing-premium.css','./css/visual-finish.css','./css/learn-premium.css','./css/merchant-landing-executive.css','./css/public-ux.css','./css/workspace-experience.css','./js/runtime-config.js','./js/turnstile.js','./js/backend.js','./js/core.js','./js/analytics.js','./js/acquisition.js','./js/legal.js','./js/home-showcase.js','./js/customer.js','./js/growth.js','./js/learn-premium.js','./js/merchant-public-plans.js','./js/merchant.js','./js/merchant-ui-state.js','./js/merchant-offline-delivery.js','./js/admin-acquisition.js','./js/admin.js','./js/admin-test-center.js','./js/admin-activations.js','./js/bootstrap.js','./manifest.webmanifest','./robots.txt','./icons/icon.svg','./assets/tamao-products-sprite.webp'];
 
@@ -41,26 +41,51 @@ async function versionedAssetCacheFirst(req){
   return saved||networkFirst(req);
 }
 
+// Only the root document may refresh the offline SPA shell. Independent
+// static tools and editorial pages keep their exact URL, including query.
+// Never present the storefront as a missing tool when the network is offline.
+function isIndependentPublicNavigation(pathname){
+  let route=pathname;
+  try{route=decodeURIComponent(route);}catch{}
+  return /^\/(?:ferramentas|profissionais|caronas|hospedagens|ar)(?:\/|$)/i.test(route)
+    || /^\/(?:rede-regulamento-2026-11-22\.html)$/i.test(route)
+    || /^\/(?:como-funciona|para-revendas|para-marcas|indicacoes)(?:\/|$)/i.test(route)
+    || /^\/(?:agenda|convite|p)(?:\/|$)/i.test(route);
+}
+function unavailableIndependentPage(){
+  return new Response('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Página indisponível | TAMÃO</title></head><body><main><h1>Esta página está indisponível sem conexão.</h1><p>Verifique sua internet e tente novamente. Você pode voltar à página inicial do TAMÃO.</p><p><a href="/">Voltar ao TAMÃO</a></p></main></body></html>',{
+    status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}
+  });
+}
 async function navigationNetworkFirst(req){
   const cache=await caches.open(CACHE);
+  const navPath=new URL(req.url).pathname;
+  const shellPath=navPath==='/'||navPath==='/index.html';
+  const independent=isIndependentPublicNavigation(navPath);
   try{
     const res=await fetch(req,{cache:'no-store'});
     if(res.ok){
       const contentType=String(res.headers.get('content-type')||'').toLowerCase();
-      // Independent editorial or appointment HTML must never overwrite the application's
-      // offline shell; keep it under its own URL when visited.
-      const navPath=new URL(req.url).pathname;
-      const editorialPath=/^\/(?:rede-regulamento-2026-11-22\.html)$/i.test(navPath)||/^\/(?:como-funciona|para-revendas|para-marcas|indicacoes)(?:\/|\/index\.html)?$/i
-        .test(navPath)||/^\/agenda(?:\/|$)/i.test(navPath)||/^\/convite(?:\/|$)/i.test(navPath)||/^\/p(?:\/|$)/i.test(navPath);
-      if(contentType.includes('text/html')&&!editorialPath){
-        await cache.put('./index.html',res.clone());
+      // A non-root route can be a real static page or a fallback HTML
+      // document; neither is authorized to replace the root snapshot.
+      if(contentType.includes('text/html')&&shellPath){
+        // A redirect from the root to a different document must not poison it.
+        let finalRoot=true;
+        if(res.url){
+          const final=new URL(res.url);
+          finalRoot=final.origin===self.location.origin&&(final.pathname==='/'||final.pathname==='/index.html');
+        }
+        if(finalRoot)await cache.put('./index.html',res.clone());
       }else{
         await cache.put(req,res.clone());
       }
     }
     return res;
   }catch{
-    return (await cache.match(req))||(await cache.match('./index.html'))||Response.error();
+    const exact=await cache.match(req);
+    if(exact)return exact;
+    if(independent)return unavailableIndependentPage();
+    return (await cache.match('./index.html'))||Response.error();
   }
 }
 

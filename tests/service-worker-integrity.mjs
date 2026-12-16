@@ -60,7 +60,7 @@ assert.equal(await (await cache.match(jsonReq)).text(),'{"schemaVersion":1}','re
 
 // 2) Uma navegação HTML válida deve renovar o app shell.
 fetchImpl=async()=>new Response('<html>shell-novo</html>',{status:200,headers:{'content-type':'text/html; charset=utf-8'}});
-const homeReq={method:'GET',url:'https://tamao.com.br/alguma-rota',mode:'navigate'};
+const homeReq={method:'GET',url:'https://tamao.com.br/',mode:'navigate'};
 const homeRes=await dispatchFetch(homeReq);
 assert.equal(await homeRes.text(),'<html>shell-novo</html>');
 assert.equal(await (await cache.match('./index.html')).text(),'<html>shell-novo</html>');
@@ -80,6 +80,46 @@ const editorialOfflineRes=await dispatchFetch(editorialReq);
 assert.match(await editorialOfflineRes.text(),/pagina-editorial-revendas/);
 assert.equal(await (await cache.match('./index.html')).text(),'<html>shell-novo</html>');
 
+// 2.2) All independent public pages use their own cache keys.
+// A tool or discovery landing must never overwrite the application shell.
+const publicPaths=['/ferramentas/','/ferramentas/criar-cartao-de-visita/','/ferramentas/calcular-consumo-energia-eletrica/?ref=ABC123','/profissionais/','/caronas/','/ar/profesionales/','/ar/viajes-compartidos/','/hospedagens/','/agenda/','/p/perfil-publico/','/convite/minha-rede/'];
+for(const [i,path] of publicPaths.entries()){
+ const req={method:'GET',url:'https://tamao.com.br'+path,mode:'navigate'};
+ const body='<html>independent-'+i+'</html>';
+ fetchImpl=async()=>new Response(body,{status:200,headers:{'content-type':'text/html'}});
+ assert.equal(await (await dispatchFetch(req)).text(),body);
+ assert.equal(await (await cache.match('./index.html')).text(),'<html>shell-novo</html>');
+ fetchImpl=async()=>{throw new Error('offline')};
+ assert.equal(await (await dispatchFetch(req)).text(),body);
+}
+const unvisited={method:'GET',url:'https://tamao.com.br/ferramentas/criar-curriculo/',mode:'navigate'};
+fetchImpl=async()=>{throw new Error('offline')};
+const unavailable=await dispatchFetch(unvisited);
+assert.equal(unavailable.status,503);
+assert.match(unavailable.headers.get('x-robots-tag'),/noindex/);
+assert.match(await unavailable.text(),/indisponível sem conexão/);
+assert.equal(await cache.match(unvisited),undefined);
+const unknown={method:'GET',url:'https://tamao.com.br/alguma-rota',mode:'navigate'};
+fetchImpl=async()=>new Response('<html>unknown-html</html>',{status:200,headers:{'content-type':'text/html'}});
+assert.equal(await (await dispatchFetch(unknown)).text(),'<html>unknown-html</html>');
+assert.equal(await (await cache.match('./index.html')).text(),'<html>shell-novo</html>');
+// A root redirect to a different URL also cannot replace the shell.
+fetchImpl=async()=>{
+ const res=new Response('<html>redirected-tool</html>',{status:200,headers:{'content-type':'text/html'}});
+ Object.defineProperty(res,'url',{value:'https://tamao.com.br/ferramentas/'});
+ return res;
+};
+await dispatchFetch(homeReq);
+assert.equal(await (await cache.match('./index.html')).text(),'<html>shell-novo</html>');
+// Published user creations remain network-only; never serve or cache an old snapshot.
+const creation={method:'GET',url:'https://tamao.com.br/criacao/perfil-teste/',mode:'navigate'};
+fetchImpl=async(req,options)=>{
+ assert.equal(options.cache,'no-store');
+ return new Response('missing',{status:404});
+};
+assert.equal((await dispatchFetch(creation)).status,404);
+assert.equal(await cache.match(creation),undefined);
+console.log('PWA_PUBLIC_ROUTE_ISOLATION_OK: 11 independent pages, exact offline keys, explicit offline unavailable, root redirect and unknown HTML isolation, published creations network-only.');
 // 3) Offline em rota não cacheada deve cair no shell HTML, nunca em JSON.
 fetchImpl=async()=>{throw new Error('offline')};
 const offlineReq={method:'GET',url:'https://tamao.com.br/outra-rota',mode:'navigate'};
