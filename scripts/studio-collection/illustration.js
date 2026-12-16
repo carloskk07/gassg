@@ -9,10 +9,10 @@ const scenes=[
 ];
 function rng(text){let seed=2166136261;for(const c of text){seed=Math.imul(seed^c.codePointAt(0),16777619);}return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 const {fields,f}=form(d=>{
- const prompt=d.prompt.trim().toLocaleLowerCase('pt-BR');if(!prompt)throw Error('Descreva a composição.');
- const scene=scenes.find(s=>s[1].test(prompt));if(!scene)throw Error('Inclua ao menos um tema reconhecido: praia, montanha, cidade, campo, produto ou formas abstratas.');
- const [w,h]=d.shape.split('x').map(Number),canvas=makeCanvas(w,h,'Ilustração de '+scene[0]+': '+d.prompt),ctx=canvas.getContext('2d'),rand=rng(prompt+d.variant);
- const night=/noite|noturn|lua|estrel/.test(prompt),sunset=/pôr|entardecer|laranja|poente|rosa/.test(prompt),colors=scene[2][sunset?1:0];
+ const scene=scenes.find(s=>s[0]===d.scene);
+ if(!scene||!['day','sunset','night'].includes(d.light)||!['1080x1080','1200x675','800x1200'].includes(d.shape)||!/^([1-9]|[1-9][0-9])$/.test(d.variant))throw Error('Selecione um tema, iluminação, formato e variação válidos.');
+ const [w,h]=d.shape.split('x').map(Number),canvas=makeCanvas(w,h,'Fundo gráfico de '+scene[0]),ctx=canvas.getContext('2d'),rand=rng(d.scene+'|'+d.light+'|'+d.variant);
+ const night=d.light==='night',sunset=d.light==='sunset',colors=scene[2][sunset?1:0];
  const gradient=ctx.createLinearGradient(0,0,0,h);gradient.addColorStop(0,night?'#192a4d':colors[0]);gradient.addColorStop(1,night?'#54617c':'#fff3d6');ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
  const circle=(x,y,r,fill)=>{ctx.fillStyle=fill;ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill();};
  const poly=(points,fill)=>{ctx.fillStyle=fill;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fill();};
@@ -26,7 +26,10 @@ const {fields,f}=form(d=>{
   else{const points=[[0,h],[0,base]],amp=scene[0]==='montanha'?.29:scene[0]==='praia'?.035:.12;for(let i=0;i<=12;i++)points.push([i*w/12,base-rand()*h*amp]);points.push([w,h]);poly(points,scene[0]==='praia'&&layer===2?'#e9c994':color);
    if(scene[0]==='campo'&&layer===1){for(let j=0;j<11;j++){const x=rand()*w,y=base-rand()*h*.035;ctx.fillStyle='#60563b';ctx.fillRect(x,y-20,5,27);circle(x+2,y-27,11+14*rand(),colors[2]);}}}
  }
- output(canvas,el('p','Ilustração geométrica · '+scene[0]+' · '+w+' × '+h+' px'),exportCanvas(canvas,'ilustracao-tamao'));message('Ilustração pronta.');
-},'Gerar ilustração');
-field(fields,'prompt','O que deseja ilustrar?','textarea',{required:true,maxlength:600,placeholder:'Uma paisagem de campo ao entardecer',hint:'Composição procedural com seis temas: praia, montanha, cidade, campo, produto e arte abstrata. Aceita indicações como noite ou pôr do sol.'});
-field(fields,'shape','Formato',[['1080x1080','Quadrado'],['1200x675','Paisagem'],['800x1200','Retrato']]);field(fields,'variant','Variação','number',{min:1,max:99,value:1,required:true});f.addEventListener('input',resetOutput);
+ output(canvas,el('p','Fundo gráfico procedural · '+scene[0]+' · '+w+' × '+h+' px'),exportCanvas(canvas,'fundo-tamao'));message('Fundo pronto.');
+},'Gerar fundo gráfico');
+fields.append(el('p','Esta ferramenta cria fundos geométricos a partir de modelos. Não é um gerador de imagens por IA e não interpreta descrições livres, animais, pessoas ou cenas personalizadas.'));
+field(fields,'scene','Tema',[['praia','Praia'],['montanha','Montanha'],['cidade','Cidade'],['campo','Campo'],['produto','Composição de produto'],['abstrata','Formas abstratas']]);
+field(fields,'light','Iluminação',[['day','Dia'],['sunset','Pôr do sol'],['night','Noite']]);
+field(fields,'shape','Formato',[['1080x1080','Quadrado'],['1200x675','Paisagem'],['800x1200','Retrato']]);field(fields,'variant','Variação','number',{min:1,max:99,value:1,step:1,required:true});
+f.addEventListener('input',()=>{resetOutput();message('');});f.addEventListener('change',()=>{resetOutput();message('');});

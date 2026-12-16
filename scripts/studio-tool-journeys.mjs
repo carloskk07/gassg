@@ -294,7 +294,7 @@ const discoveryLinks=Object.freeze({
   ],
   "criar-post": [
     "gerar-imagem",
-    "Explore recursos de criação de ilustrações para suas publicações."
+    "Crie fundos gráficos temáticos para usar nas suas publicações."
   ],
   "organizar-tarefas": [
     "assistente-produtividade",

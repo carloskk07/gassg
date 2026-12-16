@@ -151,7 +151,16 @@ async function exerciseTool() {
   }
   if(id>=81&&id<=90&&![87,89].includes(id)){const v=out.querySelector('textarea')?.value;check(v?.length>=12,'texto editável');if(id===82)check(v.includes('Com certeza'),'correção e explicação');}
   if(id===87)check(out.textContent.includes('Buenos días'),'tradução ES');
-  if(id===89)check(out.querySelector('canvas').width===1080,'ilustração gerada');
+  if(id===89){
+    check(!root.querySelector('textarea')&&!get('prompt'),'não promete interpretar texto livre');
+    check(root.innerText.includes('Não é um gerador de imagens por IA'),'limitação explícita antes da geração');
+    const canvas=out.querySelector('canvas');check(canvas.width===1080&&canvas.height===1080,'fundo quadrado');
+    const pixels=canvas.toDataURL();set(get('light'),'night');check(out.hidden,'fundo anterior invalidado');f.requestSubmit();await wait(()=>!out.hidden,'fundo noturno');
+    check(out.querySelector('canvas').toDataURL()!==pixels,'iluminação altera pixels');
+    set(get('shape'),'1200x675');f.requestSubmit();await wait(()=>!out.hidden,'fundo horizontal');
+    check(out.querySelector('canvas').width===1200&&out.querySelector('canvas').height===675,'formato exportável');
+    check(out.textContent.includes('Fundo gráfico procedural')&&out.textContent.includes('Baixar PNG'),'identificação honesta e download');
+  }
   if(id===15){
     attach(get('photos'),[new File(['not an image'],'invalida.png',{type:'image/png'})]);
     await wait(()=>document.querySelector('#sc-status').dataset.error==='true','arquivo inválido com erro legível');
