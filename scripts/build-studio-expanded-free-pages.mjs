@@ -1,6 +1,7 @@
 // V9 free tool templates, extracted from private archive a15871e36a2348f2a69a4944ad511528b5580601.
 // Existing QR, card and page creator stay on their official implementation.
 import fs from 'node:fs';
+import {applyCalculatorWorkspace} from './studio-calculator-workspace.mjs';
 import { COLLECTION } from './studio-collection/catalog.mjs';
 import path from 'node:path';
 import {STUDIO_HEADER,STUDIO_FOOTER,STUDIO_TRUST,STUDIO_BRAND_CSS} from './studio-brand-system.mjs';
@@ -171,6 +172,7 @@ export function writeExpandedFreePages(target,{origin,indexing=false}){
   if(!html.includes('data-tool-icon="'+t.slug+'"'))throw Error('Missing tool icon '+t.slug);
   if(!html.includes('data-studio-brand="tamao-studio-brand-v1"')||!html.includes('class="ts-footer"')||!html.includes('class="ts-trust"'))throw Error('Missing shared brand '+t.slug);
   if(i<1||/<script>/i.test(html)||!html.includes('connect-src \'none\''))throw Error('Incomplete Studio page '+t.slug);
+  html=applyCalculatorWorkspace(t.slug,dest,html);
   fs.writeFileSync(path.join(dest,'index.html'),html,'utf8');
  }
 }
