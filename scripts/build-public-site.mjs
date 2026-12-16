@@ -1,4 +1,5 @@
 import {validatePublicSitemap} from './validate-public-sitemap.mjs';
+import {applyOfficialHomeSearch} from './official-home-search-v1.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {buildRuntimeConfig} from './generate-runtime-config.mjs';
@@ -77,7 +78,7 @@ function patchCloudflareIndex(){
     .replace(/<meta name="robots" content="[^"]*" \/>/,'<meta name="robots" content="'+robots+'" />')
     .replace(/<link rel="canonical" href="[^"]*" \/>/,'<link rel="canonical" href="'+publicOrigin+'/" />')
     .replace(/<meta property="og:url" content="[^"]*" \/>/,'<meta property="og:url" content="'+publicOrigin+'/" />');
-  fs.writeFileSync(file,html,'utf8');
+  fs.writeFileSync(file,indexing?applyOfficialHomeSearch(html,publicOrigin):html,'utf8');
 }
 
 function patchCloudflareManifest(){

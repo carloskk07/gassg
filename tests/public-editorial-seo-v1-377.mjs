@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {validatePublicSitemap} from '../scripts/validate-public-sitemap.mjs';
+import {applyOfficialHomeSearch} from '../scripts/official-home-search-v1.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -85,6 +86,18 @@ try{
  assert.match(energy,/90 kWh; com tarifa ilustrativa de R\$ 0,95\/kWh, o custo variável estimado é R\$ 85,50/);
  assert.match(energy,/10 W, 5 horas por dia por 30 dias: 1,5 kWh/);
  assert.match(energy,/100 W, 8 horas por dia por 30 dias: 24 kWh/);
+ // Site identity and a usable no-JavaScript fallback only on official customer home.
+ const rawHome=read('index.html');
+ const home=applyOfficialHomeSearch(rawHome,'https://tamao.com.br');
+ assert.equal(applyOfficialHomeSearch(rawHome,'https://preview.example.com'),rawHome);
+ const identity=JSON.parse(home.match(/<script type="application\/ld\+json" data-tamao-site-identity="v1">([^<]+)<\/script>/)[1]);
+ assert.deepEqual(identity,{'@context':'https://schema.org','@type':'WebSite',name:'TAMÃO',alternateName:['Tamao','tamao.com.br'],url:'https://tamao.com.br/'});
+ assert.match(home,/<title>TAMÃO \| Compras locais, serviços e ferramentas gratuitas<\/title>/);
+ assert.match(home,/<h1>Compras, serviços e ferramentas do TAMÃO<\/h1>/);
+ const fallback=home.match(/<noscript>([\s\S]*?)<\/noscript>/)[1];
+ for(const route of ['como-funciona','profissionais','agenda','ferramentas','para-revendas','indicacoes'])assert.ok(fallback.includes('href="/'+route+'/"'));
+ assert.match(home,/Carregando preços, serviços e vantagens disponíveis/);
+ assert.throws(()=>applyOfficialHomeSearch(home,'https://tamao.com.br'),/SEO_HOME_CONTRACT_CHANGED/);
  const live=read('scripts/build-live-portals.mjs');
  const publicBuild=read('scripts/build-public-site.mjs');
  const core=read('js/core.js');

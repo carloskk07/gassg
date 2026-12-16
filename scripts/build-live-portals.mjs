@@ -1,4 +1,5 @@
 import {validatePublicSitemap} from './validate-public-sitemap.mjs';
+import {applyOfficialHomeSearch} from './official-home-search-v1.mjs';
 import {tamaoPagesFunctionsRouting,studioPublicEnabled} from './cloudflare-functions-routes-v1-1074.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from './cloudflare-native-routes-v1-1073.mjs';
 import fs from 'node:fs';
@@ -689,7 +690,8 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       buildRuntimeConfig(runtimeEnv,{requirePortalRole:true}),
       'utf8'
     );
-    fs.writeFileSync(path.join(target,'index.html'),patchIndex(indexRaw,role,sourceSha),'utf8');
+    const portalIndex=patchIndex(indexRaw,role,sourceSha);
+    fs.writeFileSync(path.join(target,'index.html'),role==='customer'?applyOfficialHomeSearch(portalIndex,'https://tamao.com.br'):portalIndex,'utf8');
     fs.writeFileSync(path.join(target,'manifest.webmanifest'),patchManifest(manifestRaw,role),'utf8');
     fs.writeFileSync(path.join(target,'sw.js'),patchServiceWorker(serviceWorkerRaw,sourceSha,role),'utf8');
     writePortalRobots(target,role);
