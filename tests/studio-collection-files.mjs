@@ -86,7 +86,7 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
   await navigate(url(slug));
   const attach=(selector,values)=>evaluate("(()=>{const q=document.querySelector("+JSON.stringify(selector)+"),bag=new DataTransfer();for(const [i,v] of "+JSON.stringify(values)+".entries())bag.items.add(new File([JSON.stringify(v)],i+'.json',{type:'application/json'}));q.files=bag.files;q.dispatchEvent(new Event('change'));})()");
   await attach('[name=project]',[project]);await ready();await attach('[name=answers]',[response,response]);await poll(()=>evaluate("document.querySelector('#sc-output').innerText.includes('1 resposta(s)')"),'importação idempotente');
-  if(slug==='criar-pesquisa-satisfacao')assert.match(await evaluate("document.querySelector('#sc-output').innerText"),/Média: 5 \/ 5/);
+  if(slug==='criar-pesquisa-satisfacao'){assert.match(await evaluate("document.querySelector('#sc-output').innerText"),/Média: 5 \/ 5/);const bars=await evaluate("Array.from(document.querySelectorAll('.sc-survey-distribution progress'),n=>[n.value,n.max])");assert.deepEqual(bars,[[1,1],[0,1],[0,1],[0,1],[0,1],[0,1],[0,1],[1,1],[0,1],[0,1]]);}
  }
  for(const slug of ['trabalhos-pontuais','contribuicoes-remuneradas']){
   await navigate(url(slug));await evaluate("(()=>{const f=document.querySelector('form');for(const [key,v] of Object.entries({title:'Edição de fotos',issuer:'Organização local',description:'Editar vinte fotos',criteria:'Apresentar portfólio',pay:'140,00',closes:'2099-12-31',email:'contato@example.org'}))f.elements[key].value=v;})()");await submit();await ready();
