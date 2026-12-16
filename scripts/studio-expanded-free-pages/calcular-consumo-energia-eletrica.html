@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
-  <meta name="description" content="Calcule consumo em kWh e custo estimado de um aparelho.">
+  <meta name="description" content="Calcule o consumo de energia elétrica em kWh e o custo em reais pela potência em watts, horas de uso, dias e tarifa da sua conta. Grátis, sem cadastro.">
   <meta name="theme-color" content="#f7f4ee">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>Calculadora de energia elétrica | TAMÃO Studio</title>
+  <title>Calcular consumo de energia elétrica em kWh e reais | TAMÃO Studio</title>
   <style>:root{color-scheme:light;--paper:#f7f4ee;--surface:#fffdf8;--ink:#13261f;--muted:#52655b;--deep:#0a3e2d;--green:#0d6b4b;--gold:#f4c868;--border:#e2dfd6;--line:#ebe8df;--radius:22px;font:16px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;color:var(--ink);background:var(--paper)}
@@ -330,6 +330,16 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
         </section>
       </aside>
     </div>
+    <section class="studio-panel" aria-labelledby="energy-guide-title">
+      <h2 id="energy-guide-title">Como calcular o consumo de energia elétrica em kWh?</h2>
+      <p>Divida a potência em watts (W) por 1.000 para obter quilowatts (kW). Multiplique pela quantidade de horas de uso por dia e pelo número de dias.</p>
+      <p><strong>Consumo (kWh) = potência (W) ÷ 1.000 × horas por dia × dias.</strong> Para estimar o custo, multiplique o consumo pela tarifa variável em R$/kWh que consta na sua conta.</p>
+      <h3>Três exemplos para comparar</h3>
+      <ul><li>Lâmpada de 10 W, 5 horas por dia por 30 dias: 1,5 kWh.</li><li>Aparelho de 100 W, 8 horas por dia por 30 dias: 24 kWh.</li><li>Aparelho de 1.500 W, 2 horas por dia por 30 dias: 90 kWh; com tarifa ilustrativa de R$ 0,95/kWh, o custo variável estimado é R$ 85,50.</li></ul>
+      <h3>Por que o resultado pode diferir da conta?</h3>
+      <p>A potência real pode variar ao longo do uso, especialmente em aparelhos com termostato ou compressor. A estimativa não inclui parcelas fixas, tributos não embutidos na tarifa, iluminação pública ou outros encargos. Use os dados do seu aparelho e da sua conta, não a tarifa ilustrativa.</p>
+      <p>Se você quer comparar unidades de potência e energia, também pode usar o <a href="/ferramentas/converter-unidades/">conversor de unidades</a>.</p>
+    </section>
     <nav class="related" aria-label="Outras ferramentas gratuitas"><a href="../calcular-consumo-gas/index.html">Calculadora de consumo de gás <span aria-hidden="true">↗</span></a><a href="../converter-unidades/index.html">Conversor de unidades <span aria-hidden="true">↗</span></a></nav>
   </main>
   <footer class="footer"><div class="shell footer-inner"><span><strong>TAMÃO</strong> · Studio</span><a href="../../index.html">Todas as ferramentas ↑</a></div></footer>

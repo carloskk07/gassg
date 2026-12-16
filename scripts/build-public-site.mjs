@@ -1,3 +1,5 @@
+import {validatePublicSitemap} from './validate-public-sitemap.mjs';
+import {applyOfficialHomeSearch} from './official-home-search-v1.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {buildRuntimeConfig} from './generate-runtime-config.mjs';
@@ -76,7 +78,7 @@ function patchCloudflareIndex(){
     .replace(/<meta name="robots" content="[^"]*" \/>/,'<meta name="robots" content="'+robots+'" />')
     .replace(/<link rel="canonical" href="[^"]*" \/>/,'<link rel="canonical" href="'+publicOrigin+'/" />')
     .replace(/<meta property="og:url" content="[^"]*" \/>/,'<meta property="og:url" content="'+publicOrigin+'/" />');
-  fs.writeFileSync(file,html,'utf8');
+  fs.writeFileSync(file,indexing?applyOfficialHomeSearch(html,publicOrigin):html,'utf8');
 }
 
 function patchCloudflareManifest(){
@@ -131,7 +133,7 @@ function writeSeoPolicy(){
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
       '  <url><loc>'+publicOrigin+'/</loc></url>',
-      ...[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).map(slug=>'  <url><loc>'+publicOrigin+'/'+slug+'/</loc></url>'),
+      ...[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).concat('agenda').map(slug=>'  <url><loc>'+publicOrigin+'/'+slug+'/</loc></url>'),
       '</urlset>',
       ''
     ].join('\n'),'utf8');
@@ -147,6 +149,9 @@ writeStudioToolPages(out,{origin:publicOrigin,indexing:cloudflare&&indexing});
 
 if(cloudflare){
   patchCloudflareIndex();
+  const agendaFile=path.join(out,'agenda','index.html');
+  const agendaHtml=fs.readFileSync(agendaFile,'utf8').replace('<link rel="canonical" href="https://tamao.com.br/agenda/">','<link rel="canonical" href="'+publicOrigin+'/agenda/">').replace(/<meta name="robots" content="[^"]*">/,'<meta name="robots" content="'+(indexing?'index,follow,max-image-preview:large':'noindex,nofollow,noarchive,nosnippet')+'">');
+  fs.writeFileSync(agendaFile,agendaHtml,'utf8');
   patchCloudflareManifest();
   writeSeoPolicy();
   fs.writeFileSync(path.join(out,'_headers'),cloudflareHeaders(),'utf8');
@@ -189,6 +194,7 @@ if(cloudflare){
     if(!html.includes('name="robots" content="index,follow"'))throw new Error('build indexável ainda contém noindex');
     if(!robots.includes('Allow: /')||!fs.existsSync(path.join(out,'sitemap.xml')))throw new Error('SEO público incompleto');
     if(headers.includes('X-Robots-Tag: noindex'))throw new Error('header noindex permaneceu no build público');
+    validatePublicSitemap(out,publicOrigin,['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda']);
   }else{
     if(!html.includes('noindex,nofollow,noarchive,nosnippet'))throw new Error('pré-lançamento precisa manter noindex');
     if(!robots.includes('Disallow: /'))throw new Error('pré-lançamento precisa bloquear crawling');

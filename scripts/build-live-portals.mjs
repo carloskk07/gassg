@@ -1,3 +1,5 @@
+import {validatePublicSitemap} from './validate-public-sitemap.mjs';
+import {applyOfficialHomeSearch} from './official-home-search-v1.mjs';
 import {tamaoPagesFunctionsRouting,studioPublicEnabled} from './cloudflare-functions-routes-v1-1074.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from './cloudflare-native-routes-v1-1073.mjs';
 import fs from 'node:fs';
@@ -286,7 +288,7 @@ function writePortalRobots(target,role){
       'utf8'
     );
     const landingUrls=role==='customer'
-      ?[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).map(slug=>'  <url><loc>'+origin+'/'+slug+'/</loc></url>\n').join('')
+      ?[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).concat('agenda').map(slug=>'  <url><loc>'+origin+'/'+slug+'/</loc></url>\n').join('')
       :'';
     fs.writeFileSync(
       path.join(target,'sitemap.xml'),
@@ -688,7 +690,8 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       buildRuntimeConfig(runtimeEnv,{requirePortalRole:true}),
       'utf8'
     );
-    fs.writeFileSync(path.join(target,'index.html'),patchIndex(indexRaw,role,sourceSha),'utf8');
+    const portalIndex=patchIndex(indexRaw,role,sourceSha);
+    fs.writeFileSync(path.join(target,'index.html'),role==='customer'?applyOfficialHomeSearch(portalIndex,'https://tamao.com.br'):portalIndex,'utf8');
     fs.writeFileSync(path.join(target,'manifest.webmanifest'),patchManifest(manifestRaw,role),'utf8');
     fs.writeFileSync(path.join(target,'sw.js'),patchServiceWorker(serviceWorkerRaw,sourceSha,role),'utf8');
     writePortalRobots(target,role);
@@ -702,6 +705,8 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       writeStudioShowcase(target,approvedPackages);
       if(account)writeStudioAccountAssets(target,{approvedPackages,publicationEnabled:studioPublicEnabled(env),extraEnabled:studioExtraUiEnabled(env),proPreviewEnabled:studioProPreviewEnabled(env),sectorPreviewEnabled:studioSectorPreviewEnabled(env),bundlePreviewEnabled:approvedPackages!==null&&env.TAMAO_STUDIO_BUNDLE_UI!=='0'});
     }
+    if(role==='customer')validatePublicSitemap(target,'https://tamao.com.br',['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda']);
+    if(role==='merchant')validatePublicSitemap(target,'https://parceiro.tamao.com.br',['']);
     // Admin-only moderation assets are never shipped in customer/merchant or
     // default-disabled builds. Lazy import uses the existing Admin session.
     if(role==='admin'&&studioPublicEnabled(env)){

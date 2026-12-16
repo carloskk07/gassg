@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {validatePublicSitemap} from '../scripts/validate-public-sitemap.mjs';
+import {applyOfficialHomeSearch} from '../scripts/official-home-search-v1.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -64,6 +66,38 @@ try{
   writePublicLandingPages(noindex,{origin:'https://tamao.com.br',indexing:false});
   assert.match(fs.readFileSync(path.join(noindex,'para-marcas','index.html'),'utf8'),/noindex,nofollow,noarchive,nosnippet/);
  }finally{fs.rmSync(noindex,{recursive:true,force:true})}
+ // Validate actual generated HTML and reject invalid sitemap entries.
+ const sitemap=path.join(root,'sitemap.xml'),origin='https://tamao.com.br';
+ const good='<?xml version="1.0"?><urlset>'+PUBLIC_LANDING_SLUGS.map(s=>'<url><loc>'+origin+'/'+s+'/</loc></url>').join('')+'</urlset>';
+ fs.writeFileSync(sitemap,good);
+ assert.equal(validatePublicSitemap(root,origin,[...PUBLIC_LANDING_SLUGS]).pages,4);
+ fs.writeFileSync(sitemap,good.replace('</urlset>','<url><loc>'+origin+'/indicacoes/</loc></url></urlset>'));
+ assert.throws(()=>validatePublicSitemap(root,origin,[...PUBLIC_LANDING_SLUGS]),/SEO_SITEMAP_INVENTORY_MISMATCH/);
+ fs.writeFileSync(sitemap,good);
+ const first=path.join(root,'como-funciona','index.html'),firstHtml=fs.readFileSync(first,'utf8');
+ fs.writeFileSync(first,firstHtml.replace('index,follow,max-image-preview:large','noindex,nofollow'));
+ assert.throws(()=>validatePublicSitemap(root,origin,[...PUBLIC_LANDING_SLUGS]),/SEO_NONINDEXABLE_PAGE/);
+ fs.writeFileSync(first,firstHtml.replace('rel="canonical" href="'+origin+'/como-funciona/"','rel="canonical" href="'+origin+'/"'));
+ assert.throws(()=>validatePublicSitemap(root,origin,[...PUBLIC_LANDING_SLUGS]),/SEO_CANONICAL_MISMATCH/);
+ fs.rmSync(first);
+ assert.throws(()=>validatePublicSitemap(root,origin,[...PUBLIC_LANDING_SLUGS]),/SEO_MISSING_PAGE/);
+ fs.writeFileSync(first,firstHtml);
+ const energy=read('scripts/studio-expanded-free-pages/calcular-consumo-energia-eletrica.html');
+ assert.match(energy,/90 kWh; com tarifa ilustrativa de R\$ 0,95\/kWh, o custo variável estimado é R\$ 85,50/);
+ assert.match(energy,/10 W, 5 horas por dia por 30 dias: 1,5 kWh/);
+ assert.match(energy,/100 W, 8 horas por dia por 30 dias: 24 kWh/);
+ // Site identity and a usable no-JavaScript fallback only on official customer home.
+ const rawHome=read('index.html');
+ const home=applyOfficialHomeSearch(rawHome,'https://tamao.com.br');
+ assert.equal(applyOfficialHomeSearch(rawHome,'https://preview.example.com'),rawHome);
+ const identity=JSON.parse(home.match(/<script type="application\/ld\+json" data-tamao-site-identity="v1">([^<]+)<\/script>/)[1]);
+ assert.deepEqual(identity,{'@context':'https://schema.org','@type':'WebSite',name:'TAMÃO',alternateName:['Tamao','tamao.com.br'],url:'https://tamao.com.br/'});
+ assert.match(home,/<title>TAMÃO \| Compras locais, serviços e ferramentas gratuitas<\/title>/);
+ assert.match(home,/<h1>Compras, serviços e ferramentas do TAMÃO<\/h1>/);
+ const fallback=home.match(/<noscript>([\s\S]*?)<\/noscript>/)[1];
+ for(const route of ['como-funciona','profissionais','agenda','ferramentas','para-revendas','indicacoes'])assert.ok(fallback.includes('href="/'+route+'/"'));
+ assert.match(home,/Carregando preços, serviços e vantagens disponíveis/);
+ assert.throws(()=>applyOfficialHomeSearch(home,'https://tamao.com.br'),/SEO_HOME_CONTRACT_CHANGED/);
  const live=read('scripts/build-live-portals.mjs');
  const publicBuild=read('scripts/build-public-site.mjs');
  const core=read('js/core.js');
