@@ -57,6 +57,34 @@ function proof(text,enabled=null){
   }
   return {text:updated,changes};
 }
+// Distinct, editable formats use only the supplied facts, never fabricated offers or promises.
+function communicationVariants(d){
+ const [a,b,c,e]=[d.a,d.b,d.c,d.d].map(s=>(s||'').trim());
+ const clean=t=>t.replace(/[.!?…,;:]+$/u,'').trim();
+ const greeting=t=>/^(olá|oi|bom dia|boa tarde|boa noite)(?=$|[\s,!.?:;])/iu.test(t)?clean(t)+',':'Olá, '+clean(t)+'!';
+ const sentence=t=>end(upper(t));
+ if(id===81)return [
+  {label:'E-mail',text:'Assunto: '+a+'\n\n'+greeting(b)+'\n\n'+sentence(c)+'\n\n'+sentence(e)},
+  {label:'WhatsApp',text:greeting(b)+'\n'+sentence(c)+'\n'+sentence(e)},
+  {label:'Comunicado',text:clean(a)+'\n\nDestinatário: '+clean(b)+'\n'+sentence(c)+'\n\nRetorno esperado: '+sentence(e)}
+ ];
+ if(id===84)return [
+  {label:'Descrição completa',text:clean(a)+'\n\nPara '+clean(b)+'.\n'+sentence(c)+'\n'+sentence(e)},
+  {label:'Vitrine',text:clean(a)+' — '+clean(b)+'\n'+sentence(c)+'\n'+sentence(e)},
+  {label:'Ficha objetiva',text:clean(a)+'\n\nPúblico: '+clean(b)+'\nCaracterísticas: '+sentence(c)+'\nUso ou benefício: '+sentence(e)}
+ ];
+ if(id===85)return [
+  {label:'Publicação direta',text:clean(a)+'\n\n'+sentence(c)+'\n\n'+sentence(e)},
+  {label:'Para o público',text:clean(a)+'\n\nPara '+clean(b)+':\n'+sentence(c)+'\n\n'+sentence(e)},
+  {label:'Story / legenda curta',text:clean(a)+'\n'+sentence(c)+'\n'+sentence(e)}
+ ];
+ if(id===86)return [
+  {label:'WhatsApp',text:greeting(a)+'\nSobre '+clean(b)+':\n'+sentence(c)+'\n'+sentence(e)},
+  {label:'E-mail',text:'Assunto: Retorno sobre '+clean(b)+'\n\n'+greeting(a)+'\n\n'+sentence(c)+'\n\n'+sentence(e)},
+  {label:'Registro do atendimento',text:'Cliente: '+clean(a)+'\nSolicitação: '+clean(b)+'\n\nInformação confirmada: '+sentence(c)+'\nPróximo passo: '+sentence(e)}
+ ];
+ return [];
+}
 function draft(d){
   const [a,b,c,e]=[d.a,d.b,d.c,d.d].map(s=>(s||'').trim());
   if(id===81)return 'Assunto: '+a+'\n\n'+b+',\n\n'+end(upper(c))+'\n\n'+end(upper(e));
@@ -75,7 +103,8 @@ let epoch=0;
 const {fields,f}=form(async d=>{
  const rev=epoch;if(Object.values(d).some(x=>typeof x==='string'&&!x.trim()))throw Error('Preencha os campos com o conteúdo que deseja usar.');
  const revisionReport=id===82&&d.engine!=='device'?proof(d.text.trim()):null;
- let text=revisionReport?revisionReport.text:draft(d),engine=id===83?'Resumo extrativo local':id===82?'Revisão por regras locais':id===90?'Organização local por prazo e prioridade':'Rascunho por modelo editável';
+ const variants=d.engine==='device'?[]:communicationVariants(d);
+ let text=revisionReport?revisionReport.text:variants.length?variants[0].text:draft(d),engine=id===83?'Resumo extrativo local':id===82?'Revisão por regras locais':id===90?'Organização local por prazo e prioridade':'Rascunho por modelo editável';
  if(d.engine==='device'){
   const api=globalThis.LanguageModel;if(!api||await api.availability({expectedOutputs:[{type:'text',languages:['pt']}]})==='unavailable')throw Error('O modelo do dispositivo está indisponível. Selecione a elaboração local.');
   const session=await api.create({expectedOutputs:[{type:'text',languages:['pt']}]});try{text=await session.prompt('Responda em português do Brasil. Tarefa: '+document.querySelector('h1').textContent+'. Use apenas os dados fornecidos e entregue o resultado solicitado. Dados: '+JSON.stringify(Object.fromEntries(Object.entries(d).filter(([k])=>k!=='engine'))));}finally{session.destroy();}
@@ -108,6 +137,25 @@ const {fields,f}=form(async d=>{
    }
    let lastReview=revisionReport.text;
   }
+ }
+ if(variants.length){
+  const formats=el('div',null,{class:'sc-writing-formats','aria-label':'Formatos do texto'});
+  report.append(el('p','Escolha um formato. O texto usa apenas as informações preenchidas.'),formats);
+  let selected=0;
+  const drafts=variants.map(variant=>variant.text.replace(/\r\n?/g,'\n'));
+  drafts[0]=edited.value;
+  report.append(el('small','As edições de cada formato são mantidas enquanto você alterna entre eles, até alterar os dados de entrada.'));
+  const choices=variants.map((variant,index)=>{
+   const choice=button(variant.label,()=>{
+    if(index===selected)return;
+    drafts[selected]=edited.value;
+    selected=index;
+    edited.value=drafts[index];
+    choices.forEach((node,i)=>node.setAttribute('aria-pressed',String(i===selected)));
+    measure();message('Formato atualizado.');
+   });
+   choice.setAttribute('aria-pressed',String(index===0));formats.append(choice);return choice;
+  });
  }
  const stats=el('p',null,{class:'sc-writing-stats','aria-label':'Contagem do resultado'});
  const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('pt-BR',{granularity:'word'}):null;
