@@ -393,6 +393,30 @@ try{
   await until(()=>evaluate("!document.querySelector('.print-sheet').hidden && document.querySelector('.print-sheet').textContent.includes('editado')"),'Updated automatic document preview '+slug);
  }
  assert.equal(pdfCount,15);
+ // Explicit cross-tool reuse: never auto-populate or store customer/identifier fields.
+ const profileKey='tamao.studio.commercial.issuer.v1';
+ await navigate(origin+'/ferramentas/gerar-orcamento/');
+ await until(()=>evaluate("!!document.getElementById('ts-commercial-save-issuer')"),'Issuer profile available');
+ await evaluate("localStorage.removeItem("+JSON.stringify(profileKey)+");");
+ assert.equal(await evaluate("document.getElementById('quote-issuer').value"),'');
+ await evaluate("(()=>{document.getElementById('quote-issuer').value='Empresa de teste';document.getElementById('quote-client').value='Cliente privado';document.getElementById('ts-commercial-issuer-id').value='Identificador privado';document.getElementById('ts-commercial-save-issuer').click();})()");
+ assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem("+JSON.stringify(profileKey)+"))"),{version:1,name:'Empresa de teste'});
+ for(const [slug,issuer] of [['criar-proposta-comercial','proposal-issuer'],['gerar-recibo','receipt-recipient']]){
+  await navigate(origin+'/ferramentas/'+slug+'/');
+  await until(()=>evaluate("!!document.getElementById('ts-commercial-use-issuer')"),'Issuer reuse '+slug);
+  assert.equal(await evaluate("document.getElementById("+JSON.stringify(issuer)+").value"),'',slug+' no automatic insertion');
+  await evaluate("document.getElementById('ts-commercial-use-issuer').click()");
+  assert.equal(await evaluate("document.getElementById("+JSON.stringify(issuer)+").value"),'Empresa de teste');
+  assert.equal(await evaluate("document.getElementById('ts-commercial-issuer-id').value"),'');
+ }
+ await evaluate("document.getElementById('ts-commercial-forget-issuer').click()");
+ assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(profileKey)+")"),null);
+ assert.equal(await evaluate("document.getElementById('receipt-recipient').value"),'Empresa de teste','delete storage does not change current document');
+ await navigate(origin+'/ferramentas/gerar-orcamento/');
+ await until(()=>evaluate("!!document.getElementById('ts-commercial-use-issuer')"),'Issuer removal propagated');
+ assert.equal(await evaluate("document.getElementById('ts-commercial-use-issuer').disabled"),true);
+ console.log('STUDIO_COMMERCIAL_PROFILE_OK: opt-in name reuse across three tools, no customer or identifier persistence, deletion');
+
  console.log('STUDIO_COMMERCIAL_DOCUMENT_EXPORT_OK: three actual HTML files, exact preview content, reference, issuer, selected model and stale-export protection');
  for(const width of [360,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
