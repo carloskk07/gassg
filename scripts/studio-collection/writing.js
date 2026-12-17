@@ -79,7 +79,7 @@ function communicationVariants(d){
   {label:'Story / legenda curta',text:clean(a)+'\n'+sentence(c)+'\n'+sentence(e)}
  ];
  if(id===86)return [
-  {label:'WhatsApp',text:greeting(a)+'\n'+sentence(c)+'\n'+sentence(e)},
+  {label:'WhatsApp',text:greeting(a)+'\nSobre '+clean(b)+':\n'+sentence(c)+'\n'+sentence(e)},
   {label:'E-mail',text:'Assunto: Retorno sobre '+clean(b)+'\n\n'+greeting(a)+'\n\n'+sentence(c)+'\n\n'+sentence(e)},
   {label:'Registro do atendimento',text:'Cliente: '+clean(a)+'\nSolicitação: '+clean(b)+'\n\nInformação confirmada: '+sentence(c)+'\nPróximo passo: '+sentence(e)}
  ];
