@@ -1,4 +1,4 @@
-import {controls,el,field,form,message,output,resetOutput,button,toolbar,money,cents,asDate,today,readJson,jsonFile,printResult} from './ui.js';
+import {controls,el,field,form,message,output,resetOutput,button,toolbar,money,cents,asDate,today,readJson,jsonFile,printResult,saveText} from './ui.js';
 import {calendarGrid} from './utility.js';
 const id=Number(document.body.dataset.studioId);
 const date=(title='Data')=>['date',title,'date'],subject=title=>['subject',title,'text'],category=(title,opts)=>['category',title,opts||'text'];
@@ -77,7 +77,7 @@ function validateSet(items){
   const set=items.map(valid);
   if(id===63){const balances=new Map();for(const r of [...set].sort((a,b)=>a.date.localeCompare(b.date))){const k=fold(r.subject),n=(balances.get(k)||0)+Number(r.quantity)*(r.category==='Saída'?-1:1);if(n<0)throw Error('A saída de '+r.subject+' deixaria o estoque negativo em '+asDate(r.date)+'.');balances.set(k,n);}}
   if(id===61){const latest=new Map();for(const r of [...set].sort((a,b)=>a.time.localeCompare(b.time))){const k=r.date+'|'+fold(r.category);if((latest.get(k)||'')>r.time)throw Error('Há um compromisso que se sobrepõe para esta pessoa ou equipe.');latest.set(k,r.end);}}
-  if(id===64){let total=0;for(const r of set){total+=cents(r.amount)*Number(r.quantity);if(!Number.isSafeInteger(total))throw Error('O total das vendas excede a precisão suportada.');}}
+  if(nodes.amount){let total=0;for(const r of set){total+=cents(r.amount)*(id===64?Number(r.quantity):1);if(!Number.isSafeInteger(total))throw Error('O total dos valores excede a precisão suportada.');}}
   return set;
 }
 function persist(){
@@ -98,6 +98,45 @@ function totals(entries){
   for(const r of entries){let n=cents(r.amount);if(id===64)n*=Number(r.quantity);const group=r.category||r.status||'Total';groups.set(group,(groups.get(group)||0)+n);sum+=id===71&&r.category==='Despesa'?-n:n;}
   return (id===71?'Saldo: ':'Total: ')+money(sum)+(nodes.category||nodes.status?' · '+[...groups].map(([name,n])=>name+': '+money(n)).join(' · '):'');
 }
+// Monetary summaries are computed solely from the current filtered records.
+function financialDashboard(entries){
+ if(![64,65,66,71,72,76].includes(id))return null;
+ const groups=new Map();let gross=0,income=0,expense=0,paid=0,pending=0,overdue=0,units=0;
+ for(const r of entries){
+  const value=cents(r.amount)*(id===64?Number(r.quantity):1);
+  gross+=value;if(id===64)units+=Number(r.quantity);
+  if(id===71){if(r.category==='Receita')income+=value;else expense+=value;}
+  if(id===72){if(r.status==='Paga')paid+=value;else{pending+=value;if(r.date<today())overdue+=value;}}
+  const group=r.category||r.status||'Total';groups.set(group,(groups.get(group)||0)+value);
+ }
+ const panel=el('section',null,{class:'sc-ledger-insights','aria-label':'Indicadores da consulta'});
+ const metrics=el('div',null,{class:'sc-ledger-kpis'});
+ const add=(label,value)=>{const item=el('div',null,{class:'sc-ledger-kpi'});item.append(el('small',label),el('b',value));metrics.append(item);};
+ if(id===71){add('Receitas',money(income));add('Despesas',money(expense));add('Saldo',money(income-expense));}
+ else if(id===72){add('Pago',money(paid));add('Em aberto',money(pending));add('Vencido (parte em aberto)',money(overdue));}
+ else {add(id===64?'Total vendido':id===66?'Total recebido':'Total de despesas',money(gross));add('Valor médio por registro',money(Math.round(gross/entries.length)));if(id===64)add('Unidades vendidas',units.toLocaleString('pt-BR'));}
+ panel.append(el('h3','Indicadores da consulta'),metrics,el('h4',id===72?'Distribuição por situação':'Distribuição por '+(id===64?'canal':id===66?'fonte':'categoria')));
+ const bars=el('div',null,{class:'sc-ledger-bars'});
+ for(const [label,value] of [...groups].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'pt-BR'))){
+  const row=el('div',null,{class:'sc-ledger-bar'});row.append(el('span',label),el('b',money(value)),el('progress',null,{max:Math.max(1,gross),value,'aria-label':label+' · '+money(value)}));bars.append(row);
+ }
+ panel.append(bars,el('small','Valores calculados somente sobre os registros desta consulta. Não representam confirmação bancária.'));
+ return panel;
+}
+function downloadConsulta(entries){
+ // Prefix dangerous spreadsheet text; numeric values are generated from validated inputs.
+ const quote=value=>'"'+String(value).replace(/"/g,'""')+'"';
+ const textCell=value=>quote(/^[\s\u0000-\u001f]*[=+\-@]/u.test(value)?"'"+value:value);
+ const currency=value=>String(Math.floor(value/100))+','+String(value%100).padStart(2,'0');
+ const headers=schema.map(([,label])=>quote(label));
+ if(id===64)headers.push(quote('Total da venda (R$)'));
+ const lines=entries.map(r=>{
+  const cells=schema.map(([name,,type])=>type==='money'?currency(cents(r[name])):type==='integer'||type==='natural'?String(Number(r[name])):textCell(r[name]));
+  if(id===64)cells.push(currency(cents(r.amount)*Number(r.quantity)));
+  return cells.join(';');
+ });
+ saveText('\ufeff'+[headers.join(';'),...lines].join('\r\n')+'\r\n',slug+'-consulta.csv','text/csv;charset=utf-8');
+}
 function render(){
   if(!rows.length){resetOutput();return;}
   const query=fold(search.value),filtered=rows.map((r,i)=>({r,i})).filter(({r})=>(!period?.value||r.date.startsWith(period.value))&&(!query||Object.values(r).some(v=>fold(v).includes(query))));
@@ -108,6 +147,7 @@ function render(){
   if(query||period?.value)summary.append(el('small','Filtros ativos. Os demais registros continuam guardados.'));
   const blocks=[summary],sum=totals(entries);if(sum&&entries.length)summary.append(el('p',id===63&&(query||period?.value)?'Movimento na seleção (não é o saldo total): '+sum:sum));
   if(!entries.length){output(summary,el('p','Nenhum registro corresponde aos filtros.'),button('Mostrar todos os registros',()=>{search.value='';if(period)period.value='';render();}));return;}
+  const dashboard=financialDashboard(entries);if(dashboard)blocks.push(dashboard);
   if((id===79||id===50)&&period.value){const events={};for(const r of entries)(events[Number(r.date.slice(-2))]??=[]).push((r.time?r.time+' ':'')+r.subject+' · '+r.category);blocks.push(calendarGrid(period.value,events));}
   for(const {r,i} of filtered){const card=el('article');card.append(el('h3',r.subject));
     for(const [name,label,type] of schema)if(name!=='subject'&&r[name])card.append(el('p',label+' · '+(type==='money'?money(cents(r[name])):type==='date'?asDate(r[name]):r[name])));
@@ -118,6 +158,6 @@ function render(){
     if(id===67)actions.prepend(button('Imprimir esta ordem',()=>{card.classList.add('sc-selected-order');try{printResult();}finally{card.classList.remove('sc-selected-order');}}));
     card.append(actions);blocks.push(card);
   }
-  output(...blocks,button('Imprimir consulta',printResult));
+  output(...blocks,toolbar(button('Baixar consulta CSV',()=>downloadConsulta(entries)),button('Imprimir consulta',printResult)));
 }
 render();
