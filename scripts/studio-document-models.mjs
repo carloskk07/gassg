@@ -1,5 +1,5 @@
-// Five local document generators share this presentation-only adapter.
-// No changes to the document fields, amounts, validation or print authorization.
+// Five local document generators share this presentation adapter.
+// Commercial tools add optional identification and an offline HTML export; amounts, validation and print authorization stay unchanged.
 const DOCUMENT_TOOLS=new Set(['criar-curriculo','gerar-orcamento','gerar-recibo','criar-proposta-comercial','criar-carta-apresentacao']);
 export const isStudioDocument=slug=>DOCUMENT_TOOLS.has(slug);
 const COMMERCIAL_TOOLS=new Set(['gerar-orcamento','gerar-recibo','criar-proposta-comercial']);
