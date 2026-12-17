@@ -305,6 +305,9 @@ for(const {role,path:dir} of built){
     assert.equal(sw.includes(cacheAsset),eager,role+' PWA cache: admin script '+module);
     assert.equal(fs.existsSync(path.join(dir,'js',module+'.js')),available,role+' bundle: admin script '+module);
   }
+  const publicStylePreload='<link rel="preload" as="style" href="./css/public-ux.css?v=test-sha" />';
+  assert.equal(html.includes(publicStylePreload),role==='customer',role+' customer-only public style preload');
+  assert.ok(!html.includes('<link rel="stylesheet" href="./css/public-ux.css?v=test-sha"'),role+' preserves original stylesheet application order');
   // Build-wide asset coherence: every CSS/JS reference carries the release
   // identity, and every versioned URL is precached under the exact same key.
   const shellAssets=[...html.matchAll(/(?:src|href)="(\.\/(?:js|css)\/[^"]+)"/g)].map(match=>match[1]);
@@ -318,6 +321,7 @@ for(const {role,path:dir} of built){
   assert.ok(!sw.includes("'./css/components.css'"),role+' must not cache unversioned CSS');
   // Preserve functional bootstrapping after excluding admin-only sources.
   const bootstrap=fs.readFileSync(path.join(dir,'js','bootstrap.js'),'utf8');
+  assert.ok(bootstrap.includes('link[rel="stylesheet"][href*="/css/public-ux.css"]'),role+' preload must not suppress actual stylesheet');
   assert.ok(bootstrap.includes("typeof adminPage==='function'"),'Bootstrap needs optional admin references');
   if(role==='admin'){
     // DOM readiness must paint the protected Admin immediately, without
