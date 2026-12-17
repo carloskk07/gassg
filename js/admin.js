@@ -3962,16 +3962,17 @@ function adminOfficialAreasView(){
 // Release builds defer the advanced operational views; canonical local source retains them.
 let adminAdvancedViewsLoading=null,adminAdvancedViewsError='';
 function adminAdvancedViewsAllowed(section=adminRuntime.section){
- return ['incidents','audit','catalog'].includes(section)&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section);
+ return ['incidents','audit','catalog','discovery'].includes(section)&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section)&&(section!=='discovery'||adminCurrentRole()==='superadmin');
 }
 function adminAdvancedViewRenderer(section){
  if(section==='incidents'&&typeof adminIncidentCenter==='function')return adminIncidentCenter;
  if(section==='audit'&&typeof adminAuditView==='function')return adminAuditView;
  if(section==='catalog'&&typeof adminProductRegistrySection==='function')return adminProductRegistrySection;
+ if(section==='discovery'&&typeof adminDiscoveryView==='function')return adminDiscoveryView;
  return null;
 }
 function adminAdvancedViewsReady(){
- return ['incidents','audit','catalog'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
+ return ['incidents','audit','catalog','discovery'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
 }
 async function adminAdvancedViewsLoad(){
  if(!adminAdvancedViewsAllowed())return false;
@@ -13779,7 +13780,7 @@ function adminPage(){
         ${adminPanel('finance',financeContent)}
         ${adminPanel('ads',adsContent)}
         ${adminPanel('activations',sectionActive('activations')?(typeof adminActivationDeskView==='function'?adminActivationDeskView(d):adminActivationsFallbackView()):'')}
-        ${adminPanel('discovery',sectionActive('discovery')?adminDiscoveryView():'')}
+        ${adminPanel('discovery',sectionActive('discovery')?adminAdvancedViewsRender('discovery',d):'')}
         ${adminPanel('alerts',alertsContent)}
         ${adminPanel('incidents',incidentsContent)}
         ${adminPanel('audit',auditContent)}
