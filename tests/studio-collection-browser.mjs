@@ -81,6 +81,14 @@ async function exerciseTool() {
       }
       check(new Set(variants).size===3,'formatos realmente distintos');
       choices[0].click();check(edited.value===variants[0],'restauração do formato inicial');
+      edited.value+='\n\nComplemento manual do primeiro formato.';edited.dispatchEvent(new Event('input',{bubbles:true}));
+      const firstDraft=edited.value;
+      choices[1].click();check(edited.value===variants[1],'segundo formato preservado');
+      edited.value+='\n\nComplemento manual do segundo formato.';edited.dispatchEvent(new Event('input',{bubbles:true}));
+      const secondDraft=edited.value;
+      choices[0].click();check(edited.value===firstDraft,'edição do primeiro formato preservada');
+      choices[1].click();check(edited.value===secondDraft,'edição do segundo formato preservada');
+      choices[2].click();check(edited.value===variants[2],'terceiro formato independente');
     }
     if(id===82){
       check(edited.value.includes('Com certeza')&&!edited.value.includes('Sugestões aplicadas'),'sugestões separadas do texto');
