@@ -61,7 +61,7 @@ function proof(text,enabled=null){
 function communicationVariants(d){
  const [a,b,c,e]=[d.a,d.b,d.c,d.d].map(s=>(s||'').trim());
  const clean=t=>t.replace(/[.!?…,;:]+$/u,'').trim();
- const greeting=t=>/^(olá|oi|bom dia|boa tarde|boa noite)\b/iu.test(t)?clean(t)+',':'Olá, '+clean(t)+'!';
+ const greeting=t=>/^(olá|oi|bom dia|boa tarde|boa noite)(?=$|[\s,!.?:;])/iu.test(t)?clean(t)+',':'Olá, '+clean(t)+'!';
  const sentence=t=>end(upper(t));
  if(id===81)return [
   {label:'E-mail',text:'Assunto: '+a+'\n\n'+greeting(b)+'\n\n'+sentence(c)+'\n\n'+sentence(e)},
@@ -141,12 +141,16 @@ const {fields,f}=form(async d=>{
  if(variants.length){
   const formats=el('div',null,{class:'sc-writing-formats','aria-label':'Formatos do texto'});
   report.append(el('p','Escolha um formato. O texto usa apenas as informações preenchidas.'),formats);
-  let selected=0,lastText=variants[0].text;
+  let selected=0;
+  const drafts=variants.map(variant=>variant.text.replace(/\r\n?/g,'\n'));
+  drafts[0]=edited.value;
+  report.append(el('small','As edições de cada formato são mantidas enquanto você alterna entre eles, até alterar os dados de entrada.'));
   const choices=variants.map((variant,index)=>{
    const choice=button(variant.label,()=>{
     if(index===selected)return;
-    if(edited.value!==lastText&&!window.confirm('Trocar o formato substituirá suas edições manuais. Continuar?'))return;
-    selected=index;lastText=variant.text;edited.value=lastText;
+    drafts[selected]=edited.value;
+    selected=index;
+    edited.value=drafts[index];
     choices.forEach((node,i)=>node.setAttribute('aria-pressed',String(i===selected)));
     measure();message('Formato atualizado.');
    });
