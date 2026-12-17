@@ -68,6 +68,29 @@ async function exerciseTool() {
     await wait(()=>!out.hidden&&out.querySelector('textarea'),'exemplo produz resultado');
     const edited=out.querySelector('textarea');
     check(edited.value.length>12&&out.querySelector('.sc-writing-stats').textContent.includes('palavras'),'texto editável e contagem');
+    if([81,84,85,86].includes(id)){
+      const choices=[...out.querySelectorAll('.sc-writing-formats button')];
+      check(choices.length===3&&choices[0].getAttribute('aria-pressed')==='true','três formatos reais');
+      const inputs=['c','d'].map(key=>get(key).value.trim().toLocaleLowerCase('pt-BR'));
+      const variants=[];
+      const selectFormat=async choice=>{choice.click();await wait(()=>!choice.disabled,'formato pronto para nova seleção');};
+      for(const choice of choices){
+        await selectFormat(choice);variants.push(edited.value);
+        check(choice.getAttribute('aria-pressed')==='true','formato selecionado');
+        check(choices.filter(n=>n.getAttribute('aria-pressed')==='true').length===1,'seleção exclusiva');
+        check(inputs.every(value=>edited.value.toLocaleLowerCase('pt-BR').includes(value)),'informações e próximo passo preservados');
+      }
+      check(new Set(variants).size===3,'formatos realmente distintos');
+      await selectFormat(choices[0]);check(edited.value===variants[0],'restauração do formato inicial');
+      edited.value+='\n\nComplemento manual do primeiro formato.';edited.dispatchEvent(new Event('input',{bubbles:true}));
+      const firstDraft=edited.value;
+      await selectFormat(choices[1]);check(edited.value===variants[1],'segundo formato preservado');
+      edited.value+='\n\nComplemento manual do segundo formato.';edited.dispatchEvent(new Event('input',{bubbles:true}));
+      const secondDraft=edited.value;
+      await selectFormat(choices[0]);check(edited.value===firstDraft,'edição do primeiro formato preservada');
+      await selectFormat(choices[1]);check(edited.value===secondDraft,'edição do segundo formato preservada');
+      await selectFormat(choices[2]);check(edited.value===variants[2],'terceiro formato independente');
+    }
     if(id===82){
       check(edited.value.includes('Com certeza')&&!edited.value.includes('Sugestões aplicadas'),'sugestões separadas do texto');
       check(out.querySelector('.sc-writing-report li'),'motivo da correção');

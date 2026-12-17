@@ -255,6 +255,13 @@ for(const {role,path:dir} of built){
   // privileged administration UI modules. The admin release keeps them.
   // Only the revenda portal ships privileged merchant operations.
   // Admin and public visitors share the separate merchant acquisition landing.
+  // Ordered deferred scripts allow parallel downloads without letting any
+  // dependent script execute before the portal-specific configuration.
+  const startupScripts=[...html.matchAll(/<script\b[^>]*src="\.\/js\/[^"]+"[^>]*>/g)].map(m=>m[0]);
+  assert.ok(startupScripts.length>2,role+' startup scripts');
+  assert.equal(startupScripts[0],'<script defer src="./js/runtime-config.js?v=test-sha">',role+' runtime first');
+  assert.equal(startupScripts.at(-1),'<script defer src="./js/bootstrap.js?v=test-sha">',role+' bootstrap last');
+  assert.ok(startupScripts.every(tag=>/\bdefer\b/.test(tag)&&!/\basync\b/.test(tag)),role+' ordered non-blocking startup');
   const merchantScript='<script defer src="./js/merchant.js?v=test-sha"></script>';
   const merchantCache="'./js/merchant.js?v=test-sha'";
   const hasPartnerOperations=role==='merchant';
