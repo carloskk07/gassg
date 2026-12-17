@@ -9,6 +9,46 @@ const COMMERCIAL_EXPORT_CSS=String.raw`
 const COMMERCIAL_CONTROL=String.raw`
     const referenceField=field('Referência ou número (opcional)','ts-commercial-reference',{limit:60});
     const issuerId=field('Identificação do emissor (opcional)','ts-commercial-issuer-id',{limit:100});
+    const profileKey='tamao.studio.commercial.issuer.v1';
+    const issuerFieldId={'gerar-orcamento':'quote-issuer','criar-proposta-comercial':'proposal-issuer','gerar-recibo':'receipt-recipient'}[commercialFilename];
+    const profile=el('section','','ts-commercial-profile');
+    profile.setAttribute('aria-label','Perfil local do emissor');
+    const profileStatus=el('p','','ts-commercial-profile-status');
+    profileStatus.setAttribute('role','status');
+    function readIssuer(){
+      try{
+        const value=JSON.parse(localStorage.getItem(profileKey)||'null');
+        return value?.version===1&&typeof value.name==='string'&&value.name.trim().length>0&&value.name.length<=120?value.name:'';
+      }catch{return '';}
+    }
+    const saveIssuer=button('Guardar nome do emissor',()=>{
+      const name=form.querySelector('#'+issuerFieldId)?.value.trim()||'';
+      if(!name||name.length>120){profileStatus.textContent='Preencha o nome do emissor antes de guardar.';return;}
+      const previous=readIssuer();
+      if(previous&&previous!==name&&!window.confirm('Substituir o nome do emissor guardado neste navegador?'))return;
+      try{localStorage.setItem(profileKey,JSON.stringify({version:1,name}));refreshIssuer('Nome guardado neste navegador.');}
+      catch{profileStatus.textContent='Não foi possível guardar o nome neste navegador.';}
+    });
+    const useIssuer=button('Usar nome guardado',()=>{
+      const name=readIssuer(),input=form.querySelector('#'+issuerFieldId);
+      if(!name||!input){refreshIssuer();return;}
+      if(input.value.trim()&&input.value.trim()!==name&&!window.confirm('Substituir o nome preenchido pelo nome guardado?'))return;
+      input.value=name;input.dispatchEvent(new Event('input',{bubbles:true}));
+      refreshIssuer('Nome inserido neste documento.');
+    });
+    const forgetIssuer=button('Apagar nome guardado',()=>{
+      try{localStorage.removeItem(profileKey);refreshIssuer('Nome apagado do navegador. Os campos do documento atual não foram alterados.');}
+      catch{profileStatus.textContent='Não foi possível apagar. Limpe os dados deste site nas configurações do navegador.';}
+    });
+    saveIssuer.id='ts-commercial-save-issuer';useIssuer.id='ts-commercial-use-issuer';forgetIssuer.id='ts-commercial-forget-issuer';
+    function refreshIssuer(message){
+      const name=readIssuer();useIssuer.disabled=forgetIssuer.disabled=!name;
+      profileStatus.textContent=message||(name?'Nome guardado: '+name:'Nenhum nome guardado.');
+    }
+    profile.append(el('strong','Reutilizar nome do emissor'),el('p','Opcional. Guarda somente o nome preenchido, neste navegador, para usar nos três documentos. Não guarda CPF, CNPJ, clientes, valores ou referências.'),saveIssuer,useIssuer,forgetIssuer,profileStatus);
+    refreshIssuer();
+    window.addEventListener('storage',event=>{if(event.key===profileKey||event.key===null)refreshIssuer();});
+    window.addEventListener('pageshow',event=>{if(event.persisted)refreshIssuer();});
     const exportHtml=button('Baixar documento HTML',()=>{
       if(sheet.hidden)return;
       const copy=sheet.cloneNode(true);copy.removeAttribute('tabindex');copy.removeAttribute('id');
@@ -98,7 +138,7 @@ export function withStudioDocumentModels(slug,js){
    ["    const appearance = el('section','','ts-document-style');","    const commercialExportCss="+JSON.stringify(COMMERCIAL_EXPORT_CSS)+";\n    const commercialFilename="+JSON.stringify(slug)+";\n"+COMMERCIAL_CONTROL+"\n    const appearance = el('section','','ts-document-style');"],
    ["      sheet.hidden = print.hidden = true;","      sheet.hidden = print.hidden = exportHtml.hidden = true;"],
    ["      emptyPreview.hidden=true;","      attachCommercialIdentity();\n      exportHtml.hidden=false;\n      emptyPreview.hidden=true;"],
-   ["    editor.append(...fields,controls,message);","    editor.append(...fields,referenceField.wrapper,issuerId.wrapper,controls,message);\n    controls.append(exportHtml);"]
+   ["    editor.append(...fields,controls,message);","    editor.append(profile,...fields,referenceField.wrapper,issuerId.wrapper,controls,message);\n    controls.append(exportHtml);"]
   ];
   for(const [before,after] of inject){if(block.split(before).length!==2)throw Error('Commercial document anchor '+slug+': '+before);block=block.replace(before,()=>after);}
  }
@@ -133,6 +173,7 @@ export const STUDIO_DOCUMENT_CSS=String.raw`
 }
 
 .ts-commercial-identity{border-bottom:1px solid var(--doc-rule);padding-bottom:8px;margin-bottom:12px;color:var(--doc-accent);font-size:.85em}.ts-commercial-identity p{margin:3px 0}
+.ts-commercial-profile{display:grid;gap:8px;padding:14px;border:1px solid #c7dfce;border-radius:12px;background:#f0f7f2;min-width:0}.ts-commercial-profile strong{color:#16513b}.ts-commercial-profile p{font-size:.82rem;margin:0;overflow-wrap:anywhere}.ts-commercial-profile .button{min-height:44px}.ts-commercial-profile-status{font-weight:700}
 /* Keep the editable fields and the actual printable document together. */
 .studio-layout:has(.ts-document-workspace){grid-template-columns:minmax(0,1fr)}
 .studio-layout:has(.ts-document-workspace) .studio-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
