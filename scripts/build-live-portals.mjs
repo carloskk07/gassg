@@ -272,6 +272,13 @@ function patchIndex(html,portal,sourceSha){
       patched=patched.replace(tag,'');
     }
   }
+  // Customer UI styles are needed by the first home render. Start fetching
+  // early, but keep the original stylesheet application order in bootstrap.
+  if(role==='customer'){
+    const close='</head>';
+    if(patched.split(close).length!==2)throw Error('Missing unique portal head');
+    patched=patched.replace(close,'  <link rel="preload" as="style" href="./css/public-ux.css" />\n'+close);
+  }
   // A single release identity for every script and stylesheet. This prevents
   // browser/CDN caches from mixing assets across successive deployments.
   // Only release bundles are rewritten; the source index remains convenient
