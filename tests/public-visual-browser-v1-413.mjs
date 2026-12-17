@@ -88,6 +88,8 @@ async function readDOM(){
   compactPerks:document.querySelectorAll('.tamao-value-compact .tamao-perks-panel').length,
   campaignBanners:document.querySelectorAll('.tamao-coupon-banner').length,
   visibleCatalogue:document.querySelectorAll('.home-discover-tile:not([hidden])').length,
+  activeStudioShortcut:!!document.querySelector('.tamao-home-shortcuts a[href="/ferramentas/gerar-orcamento/"]'),
+  suspendedStudioShortcut:!!document.querySelector('.tamao-home-shortcuts a[href="/ferramentas/criar-post/"]'),
   merchantPremium:!!document.querySelector('.merchant-landing-v1112 .merchant-v1112-window'),
   merchantStyleLoaded:!!document.getElementById('merchant-executive-styles')?.sheet,
   merchantSignup:!!document.querySelector('.merchant-v1112-primary[onclick="openMerchantPortal(true)"]'),
@@ -159,6 +161,7 @@ try{
    if(name==='home'&&data.campaignBanners!==1)issues.push(name+' '+size.width+': expected one Club campaign banner');
    if(name==='home'&&data.benefitPanels!==0)issues.push(name+' '+size.width+': redundant benefit panels remain');
    if(name==='home'&&data.visibleCatalogue===0)issues.push(name+' '+size.width+': catalogue missing');
+   if(name==='home'&&new URL(origin).hostname!=='tamao.com.br'&&(!data.activeStudioShortcut||data.suspendedStudioShortcut))issues.push(name+' '+size.width+': incorrect Studio shortcut in candidate');
   }
  }
 }finally{
