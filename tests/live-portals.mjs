@@ -24,24 +24,28 @@ assert.equal(splitAcquisition.core+splitAcquisition.expansion,originalAcquisitio
 const canonicalAdmin=fs.readFileSync(new URL('../js/admin.js',import.meta.url),'utf8');
 const operational=splitAdminOperationalViews(canonicalAdmin);
 assert.ok(Buffer.byteLength(operational.deferred)>10000);
-for(const name of ['adminIncidentCenter','adminAuditView','adminProductRegistrySection']){
+for(const name of ['adminIncidentCenter','adminAuditView','adminProductRegistrySection','adminDiscoveryView']){
  assert.ok(operational.deferred.includes('function '+name+'('));
  assert.ok(!operational.startup.includes('function '+name+'('));
 }
-for(const name of ['adminCreateIncident','adminIncidentAction','adminAuditSearch','adminCreateRegistryProduct'])
+for(const name of ['adminCreateIncident','adminIncidentAction','adminAuditSearch','adminCreateRegistryProduct','adminDiscoveryChangeLive'])
  assert.ok(operational.startup.includes('function '+name+'('));
 assert.equal(operational.startup.length+operational.deferred.length,canonicalAdmin.length);
 const advancedStart=canonicalAdmin.indexOf('let adminAdvancedViewsLoading=null');
 const advancedEnd=canonicalAdmin.indexOf('let adminBusinessNavOpenGroup=',advancedStart);
 const attempts=[],queued=[];
-let section='overview',ready=true,permitted=true,redraws=0;
+let section='overview',ready=true,permitted=true,redraws=0,advancedRole='readonly';
 const advanced=vm.createContext({URL,adminActivationModuleUrl:'https://admin.tamao.com.br/js/admin-activations.js?v=test-sha',
- adminRuntime:{get section(){return section}},adminReady:()=>ready,adminRoleCanSection:()=>permitted,
+ adminRuntime:{get section(){return section}},adminReady:()=>ready,adminRoleCanSection:()=>permitted,adminCurrentRole:()=>advancedRole,
  esc:String,queueMicrotask:fn=>queued.push(fn),render:()=>redraws++,
  document:{createElement:()=>({remove(){this.removed=true;}})},
  adminAppendDeferredModule:(tag,reject)=>attempts.push({tag,reject})});
 vm.runInContext(canonicalAdmin.slice(advancedStart,advancedEnd),advanced);
 assert.equal(await advanced.adminAdvancedViewsLoad(),false);
+section='discovery';
+assert.equal(await advanced.adminAdvancedViewsLoad(),false);
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
+assert.equal(attempts.length,0);
 section='audit';permitted=false;
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
 assert.equal(await advanced.adminAdvancedViewsLoad(),false);
@@ -60,12 +64,17 @@ assert.equal(attempts.length,2);
 advanced.adminIncidentCenter=()=> 'incident';
 advanced.adminAuditView=()=> 'audit';
 advanced.adminProductRegistrySection=()=> 'catalog';
+advanced.adminDiscoveryView=()=> 'discovery';
 section='overview';const before=redraws;
 attempts[1].tag.onload();
 assert.equal(await retry,true);
 assert.equal(redraws,before);
 section='catalog';
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'catalog');
+section='discovery';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
+advancedRole='superadmin';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'discovery');
 assert.equal(attempts.length,2);
 const financeViews=splitAdminFinanceTestViews(operational.startup);
 assert.ok(Buffer.byteLength(financeViews.deferred)>45000);
