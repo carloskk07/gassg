@@ -104,7 +104,7 @@ export function splitAdminOwnerFinanceCore(core){
  // authorization, and canonical source are preserved.
 export function splitAdminOperationalViews(source){
  if(typeof source!=='string')throw new TypeError('Expected canonical admin source');
- const markers=[["function adminIncidentCard(","function adminAuditChoiceChanged("],["function adminAuditView(","/* V1.208 — one fresh, scoped, read-only diagnostic request per consultation. */"],["function adminProductRegistrySection(","function adminCommercialPolicySection("]];
+ const markers=[["function adminDiscoveryView(","async function adminDiscoveryChangeLive("],["function adminIncidentCard(","function adminAuditChoiceChanged("],["function adminAuditView(","/* V1.208 — one fresh, scoped, read-only diagnostic request per consultation. */"],["function adminProductRegistrySection(","function adminCommercialPolicySection("]];
  let cursor=0,startup='',deferred='';
  for(const [start,end] of markers){
   const a=source.indexOf(start),b=source.indexOf(end,a);
