@@ -2,6 +2,30 @@
 // No changes to the document fields, amounts, validation or print authorization.
 const DOCUMENT_TOOLS=new Set(['criar-curriculo','gerar-orcamento','gerar-recibo','criar-proposta-comercial','criar-carta-apresentacao']);
 export const isStudioDocument=slug=>DOCUMENT_TOOLS.has(slug);
+const COMMERCIAL_TOOLS=new Set(['gerar-orcamento','gerar-recibo','criar-proposta-comercial']);
+const COMMERCIAL_EXPORT_CSS=String.raw`
+*{box-sizing:border-box}body{margin:0;background:#f2f6f3;color:#172e25;font:16px/1.55 system-ui,sans-serif}main{max-width:860px;margin:24px auto;padding:16px}.print-sheet{background:white;padding:clamp(16px,4vw,40px);border:1px solid #d2dfd5;border-radius:8px;overflow-wrap:anywhere;--doc-accent:#27342f;--doc-soft:#f5f6f4;--doc-rule:#d4d9d5;border-top:5px solid var(--doc-accent)}.print-sheet[data-document-model=forest]{--doc-accent:#0d6b4b;--doc-soft:#edf5ef;--doc-rule:#b9d4c4}.print-sheet[data-document-model=navy]{--doc-accent:#233e63;--doc-soft:#eef3f8;--doc-rule:#c3d0e0}.print-sheet h2,.print-sheet h3,.print-subtitle{color:var(--doc-accent)}h2{font-size:2em;line-height:1.15;margin:0 0 .4em}h3{font-size:1.1em;break-after:avoid}p,dd{white-space:pre-wrap;overflow-wrap:anywhere}p{margin:.5em 0}.print-document-header{border-bottom:1px solid var(--doc-rule);margin-bottom:16px;padding-bottom:12px}.print-metadata{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px 12px}dt{font-weight:700;color:var(--doc-accent)}dd{margin:0}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.9em}th,td{padding:9px 5px;border-bottom:1px solid var(--doc-rule);text-align:left;overflow-wrap:anywhere}th{background:var(--doc-soft)}th:first-child{width:42%}th:nth-child(2){width:12%}th:nth-child(n+2),td:nth-child(n+2){text-align:right}.print-total,.print-amount{padding:12px;background:var(--doc-soft);border:1px solid var(--doc-rule);color:var(--doc-accent);font-weight:750;break-inside:avoid}.print-total{text-align:right}.ts-commercial-identity{border-bottom:1px solid var(--doc-rule);padding-bottom:8px;margin-bottom:12px;color:var(--doc-accent);font-size:.85em}.ts-commercial-identity p{margin:3px 0}@media print{body{background:white}main{margin:0;max-width:none;padding:0}.print-sheet{border:0;border-top:2pt solid var(--doc-accent);padding:8pt 0;border-radius:0;print-color-adjust:exact}tr{break-inside:avoid}thead{display:table-header-group}}
+`;
+const COMMERCIAL_CONTROL=String.raw`
+    const referenceField=field('Referência ou número (opcional)','ts-commercial-reference',{limit:60});
+    const issuerId=field('Identificação do emissor (opcional)','ts-commercial-issuer-id',{limit:100});
+    const exportHtml=button('Baixar documento HTML',()=>{
+      if(sheet.hidden)return;
+      const copy=sheet.cloneNode(true);copy.removeAttribute('tabindex');copy.removeAttribute('id');
+      const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;"><title>Documento comercial</title><style>'+commercialExportCss+'</style></head><body><main>'+copy.outerHTML+'</main></body></html>';
+      const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+      const link=el('a');link.href=url;link.download=commercialFilename+'.html';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    });
+    exportHtml.id='ts-commercial-download';exportHtml.hidden=true;
+    function attachCommercialIdentity(){
+      const ref=referenceField.text(),issuer=issuerId.text();
+      if(!ref&&!issuer)return;
+      const info=el('div','','ts-commercial-identity');
+      if(ref)info.append(el('p','Referência: '+ref));
+      if(issuer)info.append(el('p','Identificação do emissor: '+issuer));
+      sheet.prepend(info);
+    }
+`;
 const MODEL_MARKUP='    const sheet = el(\'article\',\'\',\'print-sheet\');';
 const MODEL_CONTROL=String.raw`
     const appearance = el('section','','ts-document-style');
@@ -69,6 +93,15 @@ export function withStudioDocumentModels(slug,js){
  if(start<0||end<0)throw Error('Printable renderer missing '+slug);
  let block=next.slice(start,end);
  for(const [before,after] of patches){if(block.split(before).length!==2)throw Error('Unexpected preview anchor '+slug+': '+before);block=block.replace(before,()=>after);}
+ if(COMMERCIAL_TOOLS.has(slug)){
+  const inject=[
+   ["    const appearance = el('section','','ts-document-style');","    const commercialExportCss="+JSON.stringify(COMMERCIAL_EXPORT_CSS)+";\n    const commercialFilename="+JSON.stringify(slug)+";\n"+COMMERCIAL_CONTROL+"\n    const appearance = el('section','','ts-document-style');"],
+   ["      sheet.hidden = print.hidden = true;","      sheet.hidden = print.hidden = exportHtml.hidden = true;"],
+   ["      emptyPreview.hidden=true;","      attachCommercialIdentity();\n      exportHtml.hidden=false;\n      emptyPreview.hidden=true;"],
+   ["    editor.append(...fields,controls,message);","    editor.append(...fields,referenceField.wrapper,issuerId.wrapper,controls,message);\n    controls.append(exportHtml);"]
+  ];
+  for(const [before,after] of inject){if(block.split(before).length!==2)throw Error('Commercial document anchor '+slug+': '+before);block=block.replace(before,()=>after);}
+ }
  return next.slice(0,start)+block+next.slice(end);
 }
 export const STUDIO_DOCUMENT_CSS=String.raw`
@@ -99,6 +132,7 @@ export const STUDIO_DOCUMENT_CSS=String.raw`
  .print-sheet[data-document-model] .print-quote-table th{background:transparent}
 }
 
+.ts-commercial-identity{border-bottom:1px solid var(--doc-rule);padding-bottom:8px;margin-bottom:12px;color:var(--doc-accent);font-size:.85em}.ts-commercial-identity p{margin:3px 0}
 /* Keep the editable fields and the actual printable document together. */
 .studio-layout:has(.ts-document-workspace){grid-template-columns:minmax(0,1fr)}
 .studio-layout:has(.ts-document-workspace) .studio-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
