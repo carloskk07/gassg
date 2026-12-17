@@ -84,9 +84,27 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  await submitImages();await poll(()=>evaluate("document.querySelector('#tool-workspace .tool-message[data-error=true]')!==null"),'invalid image error');
  await attachImages();await submitImages();await poll(()=>evaluate("!document.getElementById('pdf-download').hidden&&document.querySelectorAll('.ts-image-pdf-page').length===2"),'image PDF recovery');
  console.log('STUDIO_IMAGE_PDF_PREVIEW_OK: real JPEG page previews, orientation, white margins, PDF download and recovery');
- await navigate(url('baixar-planilhas'));await evaluate("document.querySelector('#sc-controls article button').click()");
- const sheet=entries(await getDownload('Baixar XLSX',n=>n.endsWith('.xlsx')));assert.equal(sheet.size,5);
- const xml=sheet.get('xl/worksheets/sheet1.xml').toString();assert.ok(xml.includes('SUM(C$2:C2)-SUM(D$2:D2)'));assert.ok(xml.includes('r="E101"'));
+ await navigate(url('baixar-planilhas'));
+ for(const [index,filename,formula,style] of [[0,'fluxo-de-caixa.xlsx','SUM(C$2:C2)-SUM(D$2:D2)',7],[1,'saldo-de-estoque.xlsx','B2+C2-D2',6],[2,'orcamento-de-itens.xlsx','B2*C2-D2',7]]){
+  await evaluate("document.querySelectorAll('#sc-controls article button')["+index+"].click()");
+  assert.equal(await evaluate("document.querySelectorAll('.sc-workbook-preview tbody tr').length"),2);
+  const sheet=entries(await getDownload('Baixar XLSX',n=>n===filename));assert.equal(sheet.size,6);
+  const xml=sheet.get('xl/worksheets/sheet1.xml').toString();
+  assert.ok(xml.includes(formula)&&xml.includes('r="E101"'));
+  assert.match(xml,/<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/);
+  assert.match(xml,/<autoFilter ref="A1:E101"/);
+  assert.ok(xml.includes('r="E2" s="'+style+'"'));
+  assert.equal((xml.match(/<f>/g)||[]).length,100);
+  assert.ok(!xml.includes('Produto A')&&!xml.includes('Recebimento')&&!xml.includes('Serviço A'));
+  const styles=sheet.get('xl/styles.xml').toString();assert.match(styles,/numFmtId="164"/);assert.match(styles,/cellXfs count="8"/);
+  const rel=sheet.get('xl/_rels/workbook.xml.rels').toString();assert.match(rel,/Target="styles.xml"/);
+  const types=sheet.get('[Content_Types].xml').toString();assert.match(types,/PartName="\/xl\/styles.xml"/);
+  for(const content of sheet.values()){
+   const valid=await evaluate("(()=>{const d=new DOMParser().parseFromString("+JSON.stringify(content.toString('utf8'))+",'application/xml');return !d.querySelector('parsererror');})()");
+   assert.ok(valid,filename+' well-formed XML');
+  }
+ }
+ console.log('STUDIO_WORKBOOK_QUALITY_OK: three real XLSX downloads, 100 formulas each, styles, filters, frozen headers and no example data');
 
  // Verify the downloaded PNG itself, not only the canvas shown in the editor.
  for(const [slug,w,h] of [['remover-fundo',50,30],['editar-fotografia',50,30],['melhorar-resolucao',100,60],['criar-colagem',876,444]]){
