@@ -40,9 +40,21 @@ const rules=[
  [/(\p{L}{3,})[ \t]+\1\b/giu,'$1','Revise a palavra repetida.'],
  [/[ \t]{2,}/g,' ','Substitua os espaços repetidos por um único espaço.']
 ];
-function proof(text){
+function proof(text,enabled=null){
   const changes=[];let updated=text;
-  for(const [pattern,replacement,reason] of rules){const matches=[...updated.matchAll(pattern)];if(!matches.length)continue;updated=updated.replace(pattern,(found,...args)=>{let result=replacement.replace(/\$1/g,String(args[0]));if(/^\p{Lu}/u.test(found))result=upper(result);return result;});changes.push(reason+' ('+matches.length+'×)');}
+  for(const [index,[pattern,replacement,reason]] of rules.entries()){
+    if(enabled&&!enabled.has(index))continue;
+    const matches=[...updated.matchAll(pattern)];if(!matches.length)continue;
+    const examples=[];
+    updated=updated.replace(pattern,(found,...args)=>{
+      let result=replacement.replace(/\$1/g,String(args[0]));
+      if(/^\p{Lu}/u.test(found))result=upper(result);
+      if(/^\p{Lu}[\p{Lu}\s]+$/u.test(found))result=result.toLocaleUpperCase('pt-BR');
+      if(examples.length<3)examples.push({before:found,after:result});
+      return result;
+    });
+    changes.push({index,reason,count:matches.length,examples});
+  }
   return {text:updated,changes};
 }
 function draft(d){
@@ -72,7 +84,31 @@ const {fields,f}=form(async d=>{
  if(rev!==epoch)return;const edited=el('textarea',null,{rows:9,'aria-label':'Resultado editável',class:'sc-text'});edited.value=text;
  const report=el('section',null,{class:'sc-writing-report','aria-label':'Informações sobre o resultado'});
  report.append(el('strong',engine),el('small',id===82?'Confira as sugestões; uma revisão local não garante ausência de erros.':id===83?'Resumo baseado nas frases do texto fornecido. Confira as informações essenciais.':'Revise e personalize o texto antes de enviar.'));
- if(revisionReport){report.append(el('p',revisionReport.changes.length?'Sugestões aplicadas':'Nenhuma das regras locais encontrou uma correção no trecho.'));if(revisionReport.changes.length){const list=el('ul');revisionReport.changes.forEach(x=>list.append(el('li',x)));report.append(list);}}
+ if(revisionReport){
+  const original=d.text.trim();
+  report.append(el('p',revisionReport.changes.length?'Sugestões aplicadas · escolha quais deseja manter.':'Nenhuma das regras locais encontrou uma correção no trecho.'));
+  if(revisionReport.changes.length){
+   const list=el('ul',null,{class:'sc-proof-suggestions'});
+   const enabled=new Set(revisionReport.changes.map(x=>x.index));
+   const originalBox=el('details',null,{class:'sc-proof-original'});
+   originalBox.append(el('summary','Consultar texto original'),el('p',original));
+   report.append(list,originalBox);
+   for(const change of revisionReport.changes){
+    const li=el('li'),label=el('label'),check=el('input',null,{type:'checkbox','data-proof-rule':change.index});
+    check.checked=true;
+    const details=el('span');details.append(el('strong',change.reason+' ('+change.count+'×)'));
+    for(const pair of change.examples){const example=el('span',null,{class:'sc-proof-example'});example.append(el('del',pair.before),el('span',' → '),el('ins',pair.after));details.append(example);}
+    label.append(check,details);li.append(label);list.append(li);
+    check.addEventListener('change',()=>{
+     if(edited.value!==lastReview&&!window.confirm('Recalcular as sugestões substituirá suas edições manuais. Continuar?')){check.checked=enabled.has(change.index);return;}
+     if(check.checked)enabled.add(change.index);else enabled.delete(change.index);
+     lastReview=proof(original,enabled).text;edited.value=lastReview;measure();
+     message('Sugestões atualizadas.');
+    });
+   }
+   let lastReview=revisionReport.text;
+  }
+ }
  const stats=el('p',null,{class:'sc-writing-stats','aria-label':'Contagem do resultado'});
  const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('pt-BR',{granularity:'word'}):null;
  function measure(){const value=edited.value,words=segmenter?[...segmenter.segment(value)].filter(x=>x.isWordLike).length:(value.trim().match(/\S+/g)||[]).length;stats.textContent=words+' palavras · '+[...value].length+' caracteres (pontos de código)';}
