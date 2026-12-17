@@ -369,6 +369,23 @@ try{
    await send('Emulation.setEmulatedMedia',{media:'screen'});
   }
   assert.equal(new Set(colors).size,3,slug+' model colors');
+  if(['gerar-orcamento','gerar-recibo','criar-proposta-comercial'].includes(slug)){
+   await evaluate("(()=>{for(const [id,value] of [['ts-commercial-reference','2026/017 & revisão'],['ts-commercial-issuer-id','Empresa <teste>']]){const n=document.getElementById(id);n.value=value;n.dispatchEvent(new Event('input',{bubbles:true}));}})()");
+   assert.equal(await evaluate("document.getElementById('ts-commercial-download').hidden"),true,slug+' no stale export');
+   await until(()=>evaluate("!document.getElementById('ts-commercial-download').hidden && document.querySelector('.ts-commercial-identity').textContent.includes('2026/017 & revisão')"),slug+' reference in live preview');
+   const expectedText=await evaluate("document.querySelector('.print-sheet').textContent");
+   const dest=path.join(downloads,slug+'.html');fs.rmSync(dest,{force:true});
+   await evaluate("document.getElementById('ts-commercial-download').click()");
+   await until(()=>fs.existsSync(dest)&&fs.statSync(dest).size>100,slug+' actual standalone HTML download');
+   const html=fs.readFileSync(dest,'utf8');
+   assert.match(html,/2026\/017 &amp; revisão/);assert.match(html,/Empresa &lt;teste&gt;/);
+   const exported=await evaluate("(()=>{const d=new DOMParser().parseFromString("+JSON.stringify(html)+",'text/html');const s=d.querySelector('.print-sheet');return {text:s.textContent,model:s.dataset.documentModel,scripts:d.querySelectorAll('script').length,remote:d.querySelectorAll('link,iframe,script').length};})()");
+   assert.deepEqual(exported,{text:expectedText,model:'navy',scripts:0,remote:0},slug+' standalone content fidelity');
+   await evaluate("(()=>{const n=document.getElementById('ts-commercial-reference');n.value='';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+   assert.equal(await evaluate("document.getElementById('ts-commercial-download').hidden"),true);
+   await until(()=>evaluate("!document.getElementById('ts-commercial-download').hidden&&!document.querySelector('.ts-commercial-identity').textContent.includes('2026/017')"),slug+' cleared reference');
+  }
+
   await send('Emulation.setDeviceMetricsOverride',{width:360,height:950,deviceScaleFactor:1,mobile:true});
   assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),slug+' document overflow');
   await evaluate("(()=>{const i=document.querySelector('#tool-workspace form input');i.value+=' editado';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
@@ -376,6 +393,7 @@ try{
   await until(()=>evaluate("!document.querySelector('.print-sheet').hidden && document.querySelector('.print-sheet').textContent.includes('editado')"),'Updated automatic document preview '+slug);
  }
  assert.equal(pdfCount,15);
+ console.log('STUDIO_COMMERCIAL_DOCUMENT_EXPORT_OK: three actual HTML files, exact preview content, reference, issuer, selected model and stale-export protection');
  for(const width of [360,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
   for(const [slug,prefix,expected] of [
