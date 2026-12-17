@@ -71,6 +71,19 @@ async function exerciseTool() {
     if(id===82){
       check(edited.value.includes('Com certeza')&&!edited.value.includes('Sugestões aplicadas'),'sugestões separadas do texto');
       check(out.querySelector('.sc-writing-report li'),'motivo da correção');
+      const original=out.querySelector('.sc-proof-original p').textContent;
+      check(original.includes('Concerteza')&&original.includes('Os cliente'),'texto original disponível');
+      const rules=[...out.querySelectorAll('[data-proof-rule]')];
+      check(rules.length===2&&rules.every(n=>n.checked),'duas sugestões selecionáveis');
+      check(out.querySelector('.sc-proof-example del').textContent==='Concerteza'&&out.querySelector('.sc-proof-example ins').textContent==='Com certeza','comparação concreta');
+      rules[0].click();
+      check(edited.value.includes('Concerteza')&&edited.value.includes('Os clientes'),'desativação independente');
+      rules[1].click();
+      check(edited.value===original,'todas desativadas restauram o texto original');
+      rules[0].click();
+      check(edited.value.includes('Com certeza')&&!edited.value.includes('Os clientes'),'reativação individual');
+      rules[1].click();
+      check(edited.value.includes('Com certeza')&&edited.value.includes('Os clientes'),'reativação das duas regras');
       set(get('text'),'Bom dia. O orçamento está pronto.');
       f.requestSubmit();await wait(()=>!out.hidden,'texto sem correções');
       check(out.querySelector('textarea').value==='Bom dia. O orçamento está pronto.','texto original preservado');
