@@ -26,14 +26,21 @@ const types={92:['Documentos','HTML editável',docs],93:['Artes','SVG vetorial',
 const blob=(text,type='application/xml')=>new Blob([text],{type});
 async function workbook(item){
  const [, ,cols,formula]=item,ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',pkg='http://schemas.openxmlformats.org/package/2006/relationships',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
- const lines=['<row r="1">'+cols.map((name,i)=>'<c r="'+String.fromCharCode(65+i)+'1" t="inlineStr"><is><t>'+esc(name)+'</t></is></c>').join('')+'</row>'];
- for(let r=2;r<=101;r++)lines.push('<row r="'+r+'"><c r="E'+r+'"><f>'+formula(r)+'</f><v>0</v></c></row>');
+ const inventory=item===sheets[1],quote=item===sheets[2];
+ const lines=['<row r="1" ht="30" customHeight="1">'+cols.map((name,i)=>'<c r="'+String.fromCharCode(65+i)+'1" s="1" t="inlineStr"><is><t>'+esc(name)+'</t></is></c>').join('')+'</row>'];
+ for(let r=2;r<=101;r++){
+  const inputStyles=inventory?[2,3,3,3]:quote?[2,4,5,5]:[2,2,5,5];
+  const inputs=inputStyles.map((style,i)=>'<c r="'+String.fromCharCode(65+i)+r+'" s="'+style+'"/>').join('');
+  lines.push('<row r="'+r+'">'+inputs+'<c r="E'+r+'" s="'+(inventory?6:7)+'"><f>'+formula(r)+'</f><v>0</v></c></row>');
+ }
+ const styles='<styleSheet xmlns="'+ns+'"><numFmts count="2"><numFmt numFmtId="165" formatCode="0.###"/><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00;[Red]-&quot;R$&quot; #,##0.00"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF14543B"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14543B"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F3EB"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="1" fontId="2" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="2" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
  const parts={
- '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+ '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
  '_rels/.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
- 'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets><sheet name="Controle" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>',
- 'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
- 'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+ns+'"><cols><col min="1" max="5" width="23" customWidth="1"/></cols><sheetData>'+lines.join('')+'</sheetData></worksheet>'
+ 'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><bookViews><workbookView/></bookViews><sheets><sheet name="Controle" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>',
+ 'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>',
+ 'xl/styles.xml':styles,
+ 'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+ns+'"><dimension ref="A1:E101"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols><col min="1" max="1" width="'+(inventory||quote?'34':'16')+'" customWidth="1"/><col min="2" max="2" width="'+(inventory||quote?'18':'36')+'" customWidth="1"/><col min="3" max="5" width="22" customWidth="1"/></cols><sheetData>'+lines.join('')+'</sheetData><autoFilter ref="A1:E101"/></worksheet>'
  };
  const zipped=await archive(Object.entries(parts).map(([name,data])=>({name,blob:blob(data)})));return blob(zipped,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
@@ -49,7 +56,13 @@ function asset(type,item){
 }
 function choose(type,item){
  const product=asset(type,item),[name,desc]=item,preview=el('div');if(type===93){const img=el('img',null,{alt:name,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(product.content)});preview.append(img);}
- else if(type===94)preview.append(el('p','Colunas: '+item[2].join(' · ')),el('p','100 linhas com fórmulas prontas. Preencha os dados nas quatro primeiras colunas.'));
+ else if(type===94){
+  const wrap=el('div',null,{class:'sc-table-wrap sc-workbook-preview'}),table=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody');
+  for(const col of item[2])tr.append(el('th',col,{scope:'col'}));head.append(tr);table.append(head,body);
+  const examples=item===sheets[0]?[['01/12/2026','Recebimento','150,00','0,00','150,00'],['02/12/2026','Material','0,00','40,00','110,00']]:item===sheets[1]?[['Produto A','10','5','3','12'],['Produto B','20','0','4','16']]:[['Serviço A','2','75,00','10,00','140,00'],['Serviço B','1','60,00','0,00','60,00']];
+  for(const example of examples){const row=el('tr');example.forEach((v,i)=>row.append(el('td',v,i===4?{class:'sc-workbook-calculated'}:{})));body.append(row);}
+  wrap.append(table);preview.append(el('strong','Exemplo de preenchimento'),wrap,el('p','O arquivo é entregue sem dados fictícios: 100 linhas com fórmulas prontas, cabeçalho fixo, filtros e formatação numérica. Preencha as quatro primeiras colunas; a quinta é calculada.'));
+ }
  else item[2].forEach(([label,detail])=>preview.append(el('p',type===95?label:label+' · '+detail)));
  if(type===92)preview.append(el('p','Abra o HTML em um editor de documentos para editar e guardar sua versão.'));
  output(el('h3',name),el('p',desc),preview,el('small',terms),button('Baixar '+product.ext.toUpperCase(),async()=>{const filename=name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'-')+'.'+product.ext;if(type===94)download(await workbook(item),filename);else saveText(product.content,filename,product.mime);},true));message('Material selecionado.');
