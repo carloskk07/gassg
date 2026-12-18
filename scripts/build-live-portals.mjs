@@ -534,6 +534,37 @@ export function compactReleasedMerchantComments(source){
   return released;
 }
 
+// Released partner only: retain the canonical catalog implementation and
+// action handlers, moving its presentation out of the login/startup bundle.
+export function splitMerchantCatalogView(source){
+ const start='function merchantLiveCatalog(){',end='function merchantNewProductValues(';
+ const a=source.indexOf(start),b=source.indexOf(end,a);
+ const guardEnd=source.indexOf('const safeCatalogCode=',a);
+ if(a<0||b<=a||guardEnd<=a||guardEnd>=b||source.indexOf(start,a+1)!==-1||source.indexOf(end,b+1)!==-1)
+  throw Error('Missing or ambiguous partner catalog boundary');
+ const original=source.slice(a,b);
+ const deferred=original.replace(start,'function merchantLiveCatalogDeferred(){');
+ const wrapper=source.slice(a,guardEnd)+`
+ if(typeof globalThis.merchantLiveCatalogDeferred==='function')return globalThis.merchantLiveCatalogDeferred();
+ const state=merchantDeferredBenefitModule('catalog');
+ return shell('<section class="page"><button class="back" onclick="go(&quot;merchant&quot;)">← Operação</button><h1 class="page-title">Produtos da revenda</h1><div class="notice" role="status">'+
+ (state==='error'?'Não foi possível carregar o catálogo. <button type="button" class="secondary small" onclick="merchantRetryBenefitModule(&quot;catalog&quot;)">Tentar novamente</button>':'Carregando catálogo…')+'</div></section>');
+}
+`;
+ let startup=source.slice(0,a)+wrapper+source.slice(b);
+ const spec="receipt:['merchant-order-benefits.js','merchantOrderBenefitDisclosureImpl']";
+ const gate="const spec=Object.hasOwn(modules,key)?modules[key]:null;";
+ for(const token of [spec,gate])if(startup.split(token).length!==2)throw Error('Partner deferred loader contract shifted');
+ startup=startup.replace(spec,spec+",catalog:['merchant-catalog-view.js','merchantLiveCatalogDeferred']");
+ startup=startup.replace(gate,`if(key==='catalog'&&(typeof route!=='function'||route()!=='catalog'||
+  globalThis.merchantRuntime?.status!=='ready'||!['owner','manager'].includes(String(globalThis.merchantRuntime?.merchant?.memberRole||''))))return 'unavailable';
+ `+gate);
+ if(Buffer.byteLength(original)-Buffer.byteLength(wrapper)<15000)throw Error('Partner catalog savings below minimum');
+ validateClassicScriptSyntax(startup,'emitted merchant startup');
+ validateClassicScriptSyntax(deferred,'emitted merchant catalog view');
+ return {startup,deferred};
+}
+
 export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OUTPUT||path.join(ROOT,'dist','live-portals')}={}){
   assertProductionTurnstile(env);
   validateAllPublicScripts();
@@ -684,8 +715,9 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     }
     if(role==='merchant'){
       const merchantFile=path.join(target,'js','merchant.js');
-      fs.writeFileSync(merchantFile,
-        compactReleasedMerchantComments(fs.readFileSync(merchantFile,'utf8')),'utf8');
+      const parts=splitMerchantCatalogView(compactReleasedMerchantComments(fs.readFileSync(merchantFile,'utf8')));
+      fs.writeFileSync(merchantFile,parts.startup,'utf8');
+      fs.writeFileSync(path.join(target,'js','merchant-catalog-view.js'),parts.deferred,'utf8');
     }
     // All three portals ship the shared growth module; compact each identical
     // release copy so customer, merchant and admin budgets remain unchanged.

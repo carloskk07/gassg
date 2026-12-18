@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import vm from 'node:vm';
 import path from 'node:path';
-import {buildLivePortals,assertProductionTurnstile,validateClassicScriptSyntax,splitAdminAcquisition,splitAdminOwnerFinanceCore,splitAdminOperationalViews,splitAdminFinanceTestViews,splitAdminBillingClubViews,compactReleasedCssComments,compactReleasedGrowthComments,customerCriticalLayoutCss} from '../scripts/build-live-portals.mjs';
+import {buildLivePortals,assertProductionTurnstile,validateClassicScriptSyntax,splitAdminAcquisition,splitAdminOwnerFinanceCore,splitAdminOperationalViews,splitAdminFinanceTestViews,splitAdminBillingClubViews,compactReleasedCssComments,compactReleasedGrowthComments,customerCriticalLayoutCss,compactReleasedMerchantComments,splitMerchantCatalogView} from '../scripts/build-live-portals.mjs';
 import {buildCloudflarePortal,CLOUDFLARE_PROJECTS,PUBLIC_TURNSTILE_SITE_KEY} from '../scripts/build-cloudflare-portal.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from '../scripts/cloudflare-native-routes-v1-1073.mjs';
 import {stripAdminOnlyCss,publicAdminClassReferences} from '../scripts/strip-admin-css.mjs';
@@ -294,6 +294,34 @@ for(const {role,path:dir} of built){
   assert.equal(html.includes(merchantScript),hasPartnerOperations,role+' HTML: merchant.js');
   assert.equal(sw.includes(merchantCache),hasPartnerOperations,role+' PWA cache: merchant.js');
   assert.equal(fs.existsSync(path.join(dir,'js','merchant.js')),hasPartnerOperations,role+' shipped merchant.js');
+  const catalogAsset=path.join(dir,'js','merchant-catalog-view.js');
+  assert.equal(fs.existsSync(catalogAsset),hasPartnerOperations,role+' isolate deferred catalog');
+  assert.ok(!html.includes('merchant-catalog-view.js')&&!sw.includes('merchant-catalog-view.js'),'Catalog must not be fetched at startup or precache');
+  if(hasPartnerOperations){
+    const canonical=compactReleasedMerchantComments(fs.readFileSync(new URL('../js/merchant.js',import.meta.url),'utf8'));
+    const split=splitMerchantCatalogView(canonical);
+    assert.equal(fs.readFileSync(path.join(dir,'js','merchant.js'),'utf8'),split.startup);
+    assert.equal(fs.readFileSync(catalogAsset,'utf8'),split.deferred);
+    assert.ok(Buffer.byteLength(canonical)-Buffer.byteLength(split.startup)>15000);
+    const start=canonical.indexOf('function merchantLiveCatalog(){'),end=canonical.indexOf('function merchantNewProductValues(',start);
+    assert.equal(split.deferred,canonical.slice(start,end).replace('function merchantLiveCatalog(){','function merchantLiveCatalogDeferred(){'));
+    assert.ok(split.startup.includes('function merchantNewProductValues('));
+    assert.ok(!split.startup.includes('const safeCatalogCode='));
+    const viewStart=split.startup.indexOf('function merchantLiveCatalog(){');
+    const viewEnd=split.startup.indexOf('function merchantNewProductValues(',viewStart);
+    let requested=0;
+    const runtime={status:'ready',merchant:{memberRole:'driver'}};
+    const ctx=vm.createContext({merchantRuntime:runtime,shell:x=>x,merchantLivePage:()=> 'login',merchantDeferredBenefitModule:key=>{assert.equal(key,'catalog');requested++;return 'loading'}});
+    vm.runInContext(split.startup.slice(viewStart,viewEnd),ctx);
+    assert.match(ctx.merchantLiveCatalog(),/Somente o proprietário ou gerente/);
+    assert.equal(requested,0);
+    runtime.status='loading';assert.equal(ctx.merchantLiveCatalog(),'login');assert.equal(requested,0);
+    runtime.status='ready';runtime.merchant.memberRole='owner';
+    assert.match(ctx.merchantLiveCatalog(),/Carregando catálogo/);assert.equal(requested,1);
+    ctx.merchantLiveCatalogDeferred=()=> 'catalog rendered';
+    assert.equal(ctx.merchantLiveCatalog(),'catalog rendered');assert.equal(requested,1);
+  }
+
   assert.equal(fs.existsSync(path.join(dir,'js','merchant-price-batch.js')),hasPartnerOperations,
     role+' must isolate deferred merchant price confirmation from other portals');
   assert.ok(!html.includes('src="./js/merchant-price-batch.js?v=test-sha"'),
