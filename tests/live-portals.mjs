@@ -138,10 +138,19 @@ financeSection='finance';workspace='homologation';
 assert.equal(await financial.adminFinanceViewsLoad(),true);
 assert.equal(financialAttempts.length,2);
 const billingViews=splitAdminBillingClubViews(financeViews.startup);
-assert.ok(Buffer.byteLength(billingViews.deferred)>50000);
+assert.ok(Buffer.byteLength(billingViews.deferred)>78000);
 for(const name of ['adminMerchantBillingSection','adminMobilityBillingSection','adminClubeFinanceView','adminClubeReleaseReportsView']){
  assert.ok(billingViews.deferred.includes('function '+name+'('));
  assert.ok(!billingViews.startup.includes('function '+name+'('));
+}
+for(const name of ["adminBillingPlanCard","adminBillingAccountCard","adminBillingStatementCard","adminBillingPaymentRequestCard","adminBillingPaymentEventCard","adminBillingMetricsView","adminBillingReconciliationView","adminBillingRefundCard"]){
+ assert.ok(billingViews.deferred.includes('function '+name+'('),name+' preserved in deferred billing');
+ assert.ok(!new RegExp('\\b'+name+'\\b').test(billingViews.startup),name+' not required on startup');
+}
+for(const [start,end] of [["function adminBillingPlanCard(","/* V1.194 — guided financial evidence review"],["function adminBillingPaymentRequestCard(","function adminBillingPaymentEventLabel("],["function adminBillingPaymentEventCard(","/* V1.188 — database-wide historical numbers"],["function adminBillingMetricsView(","function adminBillingReconciliationMessage("],["function adminBillingReconciliationView(","function adminBillingRefundReasonLabel("],["function adminBillingRefundCard(","function adminBillingProviderChargeRow("]]){
+ const a=financeViews.startup.indexOf(start),b=financeViews.startup.indexOf(end,a);
+ assert.ok(a>=0&&b>a);
+ assert.ok(billingViews.deferred.includes(financeViews.startup.slice(a,b)),'exact original billing renderer '+start);
 }
 assert.ok(billingViews.startup.includes("let adminLastRenderedEditorScope="));
 assert.equal(billingViews.startup.length+billingViews.deferred.length,financeViews.startup.length);
