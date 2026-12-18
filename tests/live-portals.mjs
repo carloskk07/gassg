@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import vm from 'node:vm';
 import path from 'node:path';
-import {buildLivePortals,assertProductionTurnstile,validateClassicScriptSyntax,splitAdminAcquisition,splitAdminOwnerFinanceCore,splitAdminOperationalViews,splitAdminFinanceTestViews,splitAdminBillingClubViews,compactReleasedCssComments,compactReleasedGrowthComments} from '../scripts/build-live-portals.mjs';
+import {buildLivePortals,assertProductionTurnstile,validateClassicScriptSyntax,splitAdminAcquisition,splitAdminOwnerFinanceCore,splitAdminOperationalViews,splitAdminFinanceTestViews,splitAdminBillingClubViews,compactReleasedCssComments,compactReleasedGrowthComments,customerCriticalLayoutCss} from '../scripts/build-live-portals.mjs';
 import {buildCloudflarePortal,CLOUDFLARE_PROJECTS,PUBLIC_TURNSTILE_SITE_KEY} from '../scripts/build-cloudflare-portal.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from '../scripts/cloudflare-native-routes-v1-1073.mjs';
 import {stripAdminOnlyCss,publicAdminClassReferences} from '../scripts/strip-admin-css.mjs';
@@ -15,6 +15,15 @@ const origins={
 };
 const testKey='1x00000000000000000000AA';
 const originalComponents=fs.readFileSync(new URL('../css/components.css',import.meta.url),'utf8');
+const originalPublicUx=fs.readFileSync(new URL('../css/public-ux.css',import.meta.url),'utf8');
+const originalMarketing=fs.readFileSync(new URL('../css/marketing-premium.css',import.meta.url),'utf8');
+const criticalLayout=customerCriticalLayoutCss(originalPublicUx);
+assert.ok(Buffer.byteLength(criticalLayout)>5000&&Buffer.byteLength(criticalLayout)<=12000);
+assert.ok(criticalLayout.includes('.tamao-storefront .home-discover-grid'));
+assert.ok(criticalLayout.includes('.tamao-account-access>summary'));
+assert.ok(criticalLayout.includes('@media(max-width:390px)'));
+assert.ok(!criticalLayout.includes('.tamao-member-benefit-statement'));
+assert.throws(()=>customerCriticalLayoutCss(''),/boundary/);
 const originalAcquisition=fs.readFileSync(new URL('../js/admin-acquisition.js',import.meta.url),'utf8');
 const splitAcquisition=splitAdminAcquisition(originalAcquisition);
 const splitOwnerFinance=splitAdminOwnerFinanceCore(splitAcquisition.core);
@@ -334,6 +343,9 @@ for(const {role,path:dir} of built){
   assert.ok(!sw.includes("'./js/core.js'"),role+' must not cache unversioned core JS');
   assert.ok(!sw.includes("'./css/components.css'"),role+' must not cache unversioned CSS');
   // Preserve functional bootstrapping after excluding admin-only sources.
+  const emittedMarketing=fs.readFileSync(path.join(dir,'css','marketing-premium.css'),'utf8');
+  assert.equal(emittedMarketing,compactReleasedCssComments(originalMarketing+(role==='customer'?'\n'+criticalLayout:'')),role+' critical layout styles only in customer startup');
+  assert.equal(fs.readFileSync(path.join(dir,'css','public-ux.css'),'utf8'),originalPublicUx,role+' preserve original deferred cascade');
   const bootstrap=fs.readFileSync(path.join(dir,'js','bootstrap.js'),'utf8');
   assert.ok(bootstrap.includes("typeof adminPage==='function'"),'Bootstrap needs optional admin references');
   if(role==='admin'){
