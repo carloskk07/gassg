@@ -397,6 +397,15 @@ window.addEventListener('online',()=>{
 });
 
 
+// Start the existing Partner auth once, at DOM readiness, without waiting
+// for unrelated image/style downloads. Do not change the callback hash
+// before the backend has captured its OAuth session.
+let merchantInitialStartup=null;
+function merchantStartInitialSession(){
+ if(!merchantInitialStartup)merchantInitialStartup=merchantBackendInit();
+ return merchantInitialStartup;
+}
+
 window.addEventListener('DOMContentLoaded',()=>{
   if(globalThis.adminPortalRequested?.()){
     const init=adminBackendInit();
@@ -413,14 +422,17 @@ window.addEventListener('DOMContentLoaded',()=>{
     }
     return;
   }
-  if(globalThis.merchantPortalRequested?.())return;
+  if(globalThis.merchantPortalRequested?.()){
+    merchantStartInitialSession();
+    return;
+  }
   tamaoDirectSellerCartEntry();
   tamaoPublicEntryRoute();
   render();
 });
 window.addEventListener('load',async()=>{
   if(globalThis.merchantPortalRequested?.()){
-    await merchantBackendInit();
+    await merchantStartInitialSession();
     const invitedPartner=Boolean(globalThis.merchantPilotInviteToken?.()||globalThis.merchantProspectInviteToken?.());
     const returningToSignup=new URLSearchParams(location.search).get('signup')==='1';
     if((invitedPartner||returningToSignup)&&globalThis.merchantRuntime?.status==='no-access'){
