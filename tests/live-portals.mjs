@@ -483,6 +483,32 @@ for(const {role,path:dir} of built){
     homeRoute='home';ctx.render(true);assert.equal(writes,6,'Navigation must render');
     assert.match(bootstrap,/tamaoPublicEntryRoute\(\);\s*render\(true\);/);
   }
+  const preboot=html.match(/<section class="tamao-preboot"[\s\S]*?<\/section>/)?.[0]||'';
+  assert.ok(preboot.includes(role==='admin'?'Preparando a administração':role==='merchant'?'Preparando o painel da revenda':'Preparando o TAMÃO'));
+  if(role!=='customer'){
+    assert.ok(preboot.includes('Seu acesso será verificado.'));
+    assert.ok(!preboot.includes('Carregando preços, serviços e vantagens'));
+  }
+  if(role==='merchant'){
+    const startCode=bootstrap.match(/let merchantInitialStartup=null;[\s\S]*?(?=\nwindow\.addEventListener\('load',async)/);
+    assert.ok(startCode,'Partner startup helper and DOM hook exist');
+    let fireDomReady,initCount=0,renderCount=0;
+    let finish;
+    const pending=new Promise(resolve=>{finish=resolve});
+    const ctx=vm.createContext({window:{addEventListener:(_type,fn)=>{fireDomReady=fn}},
+      adminPortalRequested:()=>false,merchantPortalRequested:()=>true,
+      merchantBackendInit:()=>{initCount++;return pending},render:()=>{renderCount++}});
+    vm.runInContext(startCode[0],ctx);
+    fireDomReady();
+    assert.equal(initCount,1,'Partner starts auth before window load');
+    assert.equal(ctx.merchantStartInitialSession(),pending,'load reuses pending authentication');
+    assert.equal(initCount,1,'no duplicate auth');
+    assert.equal(renderCount,0,'no render or route rewrite before callback capture');
+    finish(false);await pending;
+    assert.equal(ctx.merchantStartInitialSession(),pending,'reuse even after completed auth');
+    assert.equal(initCount,1);
+    assert.match(bootstrap,/await merchantStartInitialSession\(\);\s*const invitedPartner=/);
+  }
   assert.ok(bootstrap.includes("typeof merchantPage==='function'"),'Bootstrap needs optional merchant references');
   if(role==='customer')assert.match(bootstrap,/if\(typeof merchantPage==='function'\)Object\.assign/);
   if(role!=='admin'){
