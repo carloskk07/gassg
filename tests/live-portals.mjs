@@ -484,7 +484,7 @@ for(const {role,path:dir} of built){
     assert.match(bootstrap,/tamaoPublicEntryRoute\(\);\s*render\(true\);/);
   }
   const preboot=html.match(/<section class="tamao-preboot"[\s\S]*?<\/section>/)?.[0]||'';
-  assert.ok(preboot.includes(role==='admin'?'Preparando a administração':role==='merchant'?'Preparando o painel da revenda':'Preparando o TAMÃO'));
+  assert.ok(preboot.includes(role==='admin'?'Preparando a administração':role==='merchant'?'Preparando o painel da revenda':'Compras, serviços e ferramentas do TAMÃO'));
   if(role!=='customer'){
     assert.ok(preboot.includes('Seu acesso será verificado.'));
     assert.ok(!preboot.includes('Carregando preços, serviços e vantagens'));
