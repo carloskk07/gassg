@@ -218,9 +218,16 @@ function rendered(tab){
    adminMerchantCard(){calls.push('validation');return 'VALIDATION'},
    adminVerificationMerchantView(){calls.push('validation');return 'VALIDATION'},
    pilotPartners:[{id:'p1'}],
-   d:{applications:[{id:'a1'}],merchants:[{id:'m1'}]}
+   d:{pilotPartners:[{id:'p1'}],applications:[{id:'a1'}],merchants:[{id:'m1'}]}
  };
  vm.createContext(cx);
+ const loaderStart=admin.indexOf('let adminAdvancedViewsLoading=null');
+ const loaderEnd=admin.indexOf('// The protected financial test views',loaderStart);
+ const applicationsStart=admin.indexOf('function adminPartnerApplicationsView(');
+ const applicationsEnd=admin.indexOf('function adminVerificationMerchantView(',applicationsStart);
+ Object.assign(cx,{adminRuntime:{section:'partners'},adminReady:()=>true,adminRoleCanSection:()=>true,adminCurrentRole:()=> 'superadmin',
+   adminIncidentCenter:()=>'',adminAuditView:()=>'',adminProductRegistrySection:()=>'',adminDiscoveryView:()=>'',adminOperationalAlertsView:()=>''});
+ vm.runInContext(admin.slice(loaderStart,loaderEnd)+admin.slice(applicationsStart,applicationsEnd),cx);
  vm.runInContext(partnerRender+'\nthis.html=partnersContent;',cx);
  return {html:cx.html,calls};
 }
