@@ -848,7 +848,7 @@ function adminMerchantReturnToControls(merchantId){
   adminPartnersWorkspaceTab='verification';
   adminVerificationMerchantId=id;
   render();
-  requestAnimationFrame(()=>{
+  adminPartnerReviewFocus(session,'verification',()=>{
     if(adminRuntime.status!=='ready'||adminRuntime.session!==session||
        !adminRoleCanSection('partners'))return;
     const card=document.getElementById('admin-partner-work-merchant-'+id);
@@ -3997,6 +3997,15 @@ async function adminAdvancedViewsLoad(){
  }
  return adminAdvancedViewsLoading;
 }
+// Wait for the authorized review module before focusing a deep-link target.
+function adminPartnerReviewFocus(session,tab,callback){
+ const current=()=>adminReady()&&adminRuntime.session===session&&adminRuntime.section==='partners'&&
+  adminPartnersWorkspaceTab===tab&&adminRoleCanSection('partners');
+ const focus=()=>requestAnimationFrame(()=>{if(current())callback();});
+ if(!current())return;
+ if(adminAdvancedViewsReady())focus();
+ else adminAdvancedViewsLoad().then(ok=>{if(ok&&current())focus();}).catch(()=>{});
+}
 function adminAdvancedViewsRender(section,data){
  if(!adminAdvancedViewsAllowed(section))return '';
  const view=adminAdvancedViewRenderer(section);
@@ -4990,7 +4999,7 @@ function adminFocusMerchantOperationsRecord(type,id){
   adminPartnersWorkspaceTab=type==='merchant'?'verification':'applications';
   if(type==='merchant')adminVerificationMerchantId=id;
   render();
-  requestAnimationFrame(()=>{
+  adminPartnerReviewFocus(session,type==='merchant'?'verification':'applications',()=>{
     if(adminRuntime.status!=='ready'||adminRuntime.session!==session||!adminRoleCanSection('partners'))return;
     const card=document.getElementById('admin-partner-work-'+type+'-'+id);
     if(!card){toast('O registro não está visível. Atualize o painel.');return;}
@@ -5423,7 +5432,7 @@ function adminOpenMerchantNetworkRecord(id){
   adminPartnersWorkspaceTab='verification';
   adminVerificationMerchantId=id;
   render();
-  requestAnimationFrame(()=>{
+  adminPartnerReviewFocus(session,'verification',()=>{
     if(adminRuntime.status!=='ready'||adminRuntime.session!==session||!adminRoleCanSection('partners'))return;
     const target=document.getElementById('admin-partner-work-merchant-'+id);
     if(!target){toast('Cadastro não localizado. Atualize a lista de revendas.');return;}
