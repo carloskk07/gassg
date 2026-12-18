@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import vm from 'node:vm';
 import path from 'node:path';
-import {buildLivePortals,assertProductionTurnstile,validateClassicScriptSyntax,splitAdminAcquisition,splitAdminOwnerFinanceCore,splitAdminOperationalViews,splitAdminFinanceTestViews,splitAdminBillingClubViews,compactReleasedCssComments,compactReleasedGrowthComments,customerCriticalLayoutCss,compactReleasedMerchantComments,splitMerchantCatalogView} from '../scripts/build-live-portals.mjs';
+import {buildLivePortals,assertProductionTurnstile,validateClassicScriptSyntax,splitAdminAcquisition,splitAdminOwnerFinanceCore,splitAdminOperationalViews,splitAdminFinanceTestViews,splitAdminBillingClubViews,compactReleasedCssComments,compactReleasedGrowthComments,customerCriticalLayoutCss,compactReleasedMerchantComments,splitMerchantCatalogView,splitGrowthMerchantLanding} from '../scripts/build-live-portals.mjs';
 import {buildCloudflarePortal,CLOUDFLARE_PROJECTS,PUBLIC_TURNSTILE_SITE_KEY} from '../scripts/build-cloudflare-portal.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from '../scripts/cloudflare-native-routes-v1-1073.mjs';
 import {stripAdminOnlyCss,publicAdminClassReferences} from '../scripts/strip-admin-css.mjs';
@@ -353,6 +353,34 @@ for(const {role,path:dir} of built){
       assert.ok(start>=0&&end>start,'customer-only component must be identifiable');
       expectedGrowth=expectedGrowth.slice(0,start)+expectedGrowth.slice(end);
     }
+  }
+  const commercialAsset=path.join(dir,'js','merchant-commercial-landing.js');
+  assert.equal(fs.existsSync(commercialAsset),role!=='admin');
+  assert.ok(!html.includes('merchant-commercial-landing.js')&&!sw.includes('merchant-commercial-landing.js'));
+  if(role!=='admin'){
+    const split=splitGrowthMerchantLanding(expectedGrowth);
+    assert.equal(fs.readFileSync(commercialAsset,'utf8'),split.deferred);
+    const a=expectedGrowth.indexOf('function merchantsLanding(){'),b=expectedGrowth.indexOf('function currentMerchantPilotInviteToken(',a);
+    assert.equal(split.deferred,expectedGrowth.slice(a,b).replace('function merchantsLanding(){','function merchantsLandingDeferred(){'));
+    assert.ok(Buffer.byteLength(expectedGrowth)-Buffer.byteLength(split.startup)>20000);
+    const start=split.startup.indexOf("let merchantLandingModuleState='idle';"),end=split.startup.indexOf('function currentMerchantPilotInviteToken(',start);
+    let routeValue='home',requests=0,renders=0,script;
+    const ctx=vm.createContext({route:()=>routeValue,render:()=>{renders++},shell:x=>x,
+      merchantPortalRequested:()=>role==='merchant',adminPortalRequested:()=>false,
+      document:{createElement:()=>({}),querySelector:()=>({src:'https://example.invalid/js/growth.js?v=test-sha'})},
+      location:{href:'https://example.invalid/'},URL,
+      tamaoAppendPublicRouteScript:(tag,ready)=>{requests++;script=tag;assert.equal(ready(),false)}});
+    vm.runInContext(split.startup.slice(start,end),ctx);
+    ctx.merchantsLanding();assert.equal(requests,0);
+    routeValue='merchants';assert.match(ctx.merchantsLanding(),/Preparando as condições/);
+    ctx.merchantsLanding();assert.equal(requests,1);
+    assert.equal(script.src,'./js/merchant-commercial-landing.js?v=test-sha');
+    routeValue='home';script.onerror();assert.equal(renders,0,'stale error must not repaint other routes');
+    routeValue='merchants';assert.match(ctx.merchantsLanding(),/Tentar novamente/);
+    ctx.retryMerchantLandingModule();assert.equal(renders,1);ctx.merchantsLanding();assert.equal(requests,2);
+    ctx.merchantsLandingDeferred=()=> 'original landing';script.onload();
+    assert.equal(ctx.merchantsLanding(),'original landing');assert.equal(requests,2);
+    expectedGrowth=split.startup;
   }
   assert.equal(fs.readFileSync(path.join(dir,'js','growth.js'),'utf8'),expectedGrowth,
     role+' must ship validated role-isolated growth source without unreviewed rewriting');
