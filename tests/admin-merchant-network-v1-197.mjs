@@ -36,7 +36,7 @@ const data={merchants:[
 const rt={status:'ready',session:{user:'A'},data,lastSyncAt:new Date(now-1000).toISOString(),
  merchantNetworkCity:'all',merchantNetworkStatus:'all',section:'partners'};
 const dom={};
-const ctx=vm.createContext({adminRuntime:rt,Date,Number,Math,Object,Map,Set,String,
+const ctx=vm.createContext({adminReady:()=>rt.status==='ready',adminAdvancedViewsReady:()=>true,adminRuntime:rt,Date,Number,Math,Object,Map,Set,String,
  adminRoleCanSection:key=>key==='partners'&&['operations','compliance','superadmin'].includes(role),
  adminPilotNextActionCopy:({onboarding})=>({verify_compliance:'Validar documentos',go_online:'Colocar online',confirm_offer:'Confirmar oferta'})[onboarding.nextAction]||'Verifique o cadastro',
  esc,render:()=>{rendered++},requestAnimationFrame:fn=>fn(),
@@ -45,7 +45,7 @@ const ctx=vm.createContext({adminRuntime:rt,Date,Number,Math,Object,Map,Set,Stri
 vm.runInContext([
  extract('adminMerchantProgressSnapshot'),extract('adminMerchantNetworkSnapshot'),
  extract('adminMerchantNetworkView'),extract('adminSetMerchantNetworkFilter'),
- extract('adminOpenMerchantNetworkRecord')
+ extract('adminPartnerReviewFocus'),extract('adminOpenMerchantNetworkRecord')
 ].join('\n')+
  '\nthis.snap=adminMerchantNetworkSnapshot;this.view=adminMerchantNetworkView;this.select=adminSetMerchantNetworkFilter;this.open=adminOpenMerchantNetworkRecord;',ctx);
 let r=ctx.snap(data,now);
