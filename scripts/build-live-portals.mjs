@@ -244,6 +244,27 @@ function patchIndex(html,portal,sourceSha){
   patched=replaceMeta(patched,'property','og:description',identity.description);
   patched=replaceMeta(patched,'name','twitter:title',identity.socialTitle);
   patched=replaceMeta(patched,'name','twitter:description',identity.description);
+  // The static first paint must identify the real portal, before JS or
+  // network authentication completes. Never imply an authenticated session.
+  if(role!=='customer'){
+    const copy=role==='admin'?[
+      'Administração TAMÃO','AMBIENTE ADMINISTRATIVO','Preparando a administração',
+      'Iniciando o ambiente protegido. Seu acesso será verificado.',
+      'Ative o JavaScript para acessar a administração protegida do TAMÃO.'
+    ]:[
+      'TAMÃO Parceiro','GESTÃO DA SUA REVENDA','Preparando o painel da revenda',
+      'Iniciando o painel de pedidos e produtos. Seu acesso será verificado.',
+      'Ative o JavaScript para acessar o painel da revenda.'
+    ];
+    const start=patched.indexOf('<section class="tamao-preboot"'),end=patched.indexOf('</section>',start);
+    if(start<0||end<=start)throw Error('Missing static portal startup screen');
+    let screen=patched.slice(start,end);
+    for(const [i,original] of ['Pediu? Tá na mão.','COTAÇÕES E SERVIÇOS DA SUA CIDADE','Preparando o TAMÃO','Carregando preços, serviços e vantagens disponíveis.','Ative o JavaScript no navegador para consultar produtos, fazer pedidos ou cadastrar sua empresa.'].entries()){
+      if(screen.split(original).length!==2)throw Error('Static portal startup copy changed');
+      screen=screen.replace(original,copy[i]);
+    }
+    patched=patched.slice(0,start)+screen+patched.slice(end);
+  }
   // Each deployed portal runs only its own operations. The public landing
   // remains in growth.js, while merchant.js belongs to the merchant portal.
   if(role!=='merchant'){
