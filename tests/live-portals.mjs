@@ -113,6 +113,27 @@ assert.equal(advanced.adminAdvancedViewsRender(section,{}),'applications');
 advanced.adminPartnersWorkspaceTab='verification';
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'verification');
 assert.equal(attempts.length,2);
+// Deep links must wait for the actual module and abandon stale session/tab focus.
+const frames=[],session={};
+advanced.adminRuntime.session=session;
+advanced.requestAnimationFrame=fn=>frames.push(fn);
+let focused=0;
+advanced.adminPartnerReviewFocus(session,'verification',()=>focused++);
+assert.equal(frames.length,1);
+advanced.adminPartnersWorkspaceTab='applications';
+frames.shift()();assert.equal(focused,0,'stale tab must not focus');
+advanced.adminPartnersWorkspaceTab='verification';
+advanced.adminPartnerReviewFocus(session,'verification',()=>focused++);
+frames.shift()();assert.equal(focused,1);
+delete advanced.adminVerificationMerchantView;
+advanced.adminPartnerReviewFocus(session,'verification',()=>focused++);
+assert.equal(attempts.length,3);
+assert.equal(frames.length,0,'do not focus before module is loaded');
+advanced.adminVerificationMerchantView=()=> 'verification';
+const focusPending=advanced.adminAdvancedViewsLoad();
+attempts[2].tag.onload();await focusPending;await Promise.resolve();
+assert.equal(frames.length,1);
+frames.shift()();assert.equal(focused,2);
 const financeViews=splitAdminFinanceTestViews(operational.startup);
 assert.ok(Buffer.byteLength(financeViews.deferred)>45000);
 for(const name of ['adminFinanceLabView','adminFinanceRealPanel','adminFinanceHomologationView']){
