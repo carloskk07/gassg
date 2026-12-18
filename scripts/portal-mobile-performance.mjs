@@ -28,7 +28,7 @@ const pending=new Map();
 function send(method,params={}){
  const id=++seq;
  return new Promise((resolve,reject)=>{
-  const t=setTimeout(()=>{pending.delete(id);reject(new Error('CDP timeout '+method));},12000);
+  const t=setTimeout(()=>{pending.delete(id);reject(new Error('CDP timeout '+method));},method==='Page.navigate'?30000:12000);
   pending.set(id,{resolve,reject,t});
   ws.send(JSON.stringify({id,method,params}));
  });
@@ -140,6 +140,7 @@ try{
  const results=[];
  const routes=process.env.TAMAO_PERF_CUSTOMER_ONLY==='1'?[['customer','home']]:[['customer','home'],['merchant','merchant'],['admin','admin']];
  for(const [role,route] of routes){
+  console.log('TAMAO_PERF_SAMPLE '+transport+' '+role);
   await send('Page.navigate',{url:'about:blank'});
   await send('Network.clearBrowserCache');
   if(process.env.TAMAO_PERF_CUSTOMER_ONLY==='1')await send('Storage.clearDataForOrigin',{origin:BASE.origin,storageTypes:'all'});
@@ -159,6 +160,7 @@ try{
     return [{path:u.pathname,transferBytes:e.transferSize,encodedBytes:e.encodedBodySize,decodedBytes:e.decodedBodySize,startMs:e.startTime,durationMs:e.duration,endMs:e.responseEnd}];
    });
    return {role:globalThis.CHAMA_PORTAL_ROLE,lcpElement:perf.lcpElement,largestLayoutShifts:perf.shifts,layoutTimeline:perf.events,
+     coreAsset:assetRows.find(e=>e.path==='/'+globalThis.CHAMA_PORTAL_ROLE+'/js/'+globalThis.CHAMA_PORTAL_ROLE+'.js')??null,
      largestLocalAssets:assetRows.slice().sort((a,b)=>b.transferBytes-a.transferBytes).slice(0,8),
      latestLocalAssets:assetRows.slice().sort((a,b)=>b.endMs-a.endMs).slice(0,8),fcpMs:paint.find(e=>e.name==='first-contentful-paint')?.startTime??null,
      lcpMs:perf.lcp,cls:perf.cls,longTasks:perf.longTasks,blockingMs:perf.blockingMs,
@@ -180,6 +182,7 @@ try{
         assert.ok(Number.isFinite(asset[key])&&asset[key]>=0,'Invalid asset metric '+key);
     }
   }
+  assert.ok(sample.coreAsset&&sample.coreAsset.decodedBytes>0&&sample.coreAsset.encodedBytes>0,'Expected portal core asset');
   assert.ok(Array.isArray(sample.largestLayoutShifts)&&sample.largestLayoutShifts.length<=5);
   assert.ok(Array.isArray(sample.layoutTimeline)&&sample.layoutTimeline.length<=80);
   for(const event of sample.layoutTimeline){
@@ -199,5 +202,6 @@ try{
  console.log(JSON.stringify(report,null,2));
 }finally{
  if(observerId)await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:observerId}).catch(()=>{});
+ await send('Fetch.disable').catch(()=>{});
  ws.close();
 }
