@@ -12,8 +12,7 @@ const portals=['customer','merchant','admin'].map(role=>{
  assert.ok(a&&b&&a.compressedResources===0&&b.compressedResources>0);
  for(const row of [a,b])for(const key of ['localEncodedBytes','localDecodedBytes','localResourceTransferBytes','lcpMs','fcpMs','cls','blockingMs'])
   assert.ok(Number.isFinite(row[key])&&row[key]>=0,role+' '+key);
- const core=p=>[...p.largestLocalAssets,...p.latestLocalAssets].find(x=>x.path===('/'+role+'/js/'+({customer:'customer',merchant:'merchant',admin:'admin'})[role]+'.js'));
- const x=core(a),z=core(b);
+ const x=a.coreAsset,z=b.coreAsset;
  assert.ok(x&&z&&x.decodedBytes===z.decodedBytes&&z.encodedBytes<x.encodedBytes,role+' exact core decoded size and compressed transfer');
  const pick=p=>({encodedBytes:p.localEncodedBytes,decodedBytes:p.localDecodedBytes,transferBytes:p.localResourceTransferBytes,
   lcpMs:p.lcpMs,fcpMs:p.fcpMs,cls:p.cls,blockingMs:p.blockingMs,compressedResources:p.compressedResources});
