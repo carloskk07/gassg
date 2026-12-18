@@ -4,6 +4,8 @@ const read=name=>JSON.parse(fs.readFileSync('dist/'+name+'.json','utf8'));
 const base=read('portal-mobile-performance'),gzip=read('portal-mobile-performance-gzip');
 assert.equal(base.transport,'identity');
 assert.equal(gzip.transport,'gzip');
+assert.equal(base.serviceWorkerRegistrationExcluded,true);
+assert.equal(gzip.serviceWorkerRegistrationExcluded,true);
 assert.deepEqual(base.viewport,gzip.viewport);
 assert.deepEqual(base.network,gzip.network);
 assert.equal(base.cpuSlowdown,gzip.cpuSlowdown);
@@ -18,6 +20,6 @@ const portals=['customer','merchant','admin'].map(role=>{
   lcpMs:p.lcpMs,fcpMs:p.fcpMs,cls:p.cls,blockingMs:p.blockingMs,compressedResources:p.compressedResources});
  return {role,identity:pick(a),gzip:pick(b),core:{decodedBytes:x.decodedBytes,identityEncodedBytes:x.encodedBytes,gzipEncodedBytes:z.encodedBytes}};
 });
-const result={schemaVersion:1,kind:'local-transport-comparison',limitations:['One cold sample per mode and portal; not field data','Same local build, gzip level 6 versus identity; no actual Cloudflare measurement','Order is identity then gzip; runner variability remains','External requests blocked; no authenticated operations'],portals};
+const result={schemaVersion:1,kind:'local-transport-comparison',limitations:['One cold sample per mode and portal; not field data','Same local build, gzip level 6 versus identity; no actual Cloudflare measurement','Order is identity then gzip; runner variability remains','External requests blocked; no authenticated operations','Both modes exclude service worker registration and precache; not comparable one-to-one with older cold tests'],portals};
 fs.writeFileSync('dist/portal-transport-comparison.json',JSON.stringify(result,null,2)+'\n');
 console.log('TAMAO_TRANSPORT_COMPARISON '+JSON.stringify(portals));
