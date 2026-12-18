@@ -131,7 +131,7 @@ assert.equal(attempts.length,3);
 assert.equal(frames.length,0,'do not focus before module is loaded');
 advanced.adminVerificationMerchantView=()=> 'verification';
 const focusPending=advanced.adminAdvancedViewsLoad();
-attempts[2].tag.onload();await focusPending;await Promise.resolve();
+attempts[2].tag.onload();await focusPending;await new Promise(resolve=>setImmediate(resolve));
 assert.equal(frames.length,1);
 frames.shift()();assert.equal(focused,2);
 const financeViews=splitAdminFinanceTestViews(operational.startup);
