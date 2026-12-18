@@ -557,6 +557,50 @@ export function compactReleasedMerchantComments(source){
 
 // Released partner only: retain the canonical catalog implementation and
 // action handlers, moving its presentation out of the login/startup bundle.
+// Commercial prospect presentation is not required to open the storefront
+// or to operate an existing revenda. Only its renderer is split.
+export function splitGrowthMerchantLanding(source){
+ const start='function merchantsLanding(){',end='function currentMerchantPilotInviteToken(';
+ const a=source.indexOf(start),b=source.indexOf(end,a);
+ if(a<0||b<=a||source.indexOf(start,a+1)!==-1||source.indexOf(end,b+1)!==-1)
+  throw Error('Missing or ambiguous commercial landing boundary');
+ const original=source.slice(a,b);
+ const deferred=original.replace(start,'function merchantsLandingDeferred(){');
+ const wrapper=`
+let merchantLandingModuleState='idle';
+function retryMerchantLandingModule(){
+ if(merchantLandingModuleState!=='error'||route()!=='merchants')return;
+ merchantLandingModuleState='idle';render();
+}
+function merchantsLanding(){
+ if(typeof globalThis.merchantsLandingDeferred==='function')return globalThis.merchantsLandingDeferred();
+ if(merchantLandingModuleState==='idle'&&route()==='merchants'&&
+    !globalThis.adminPortalRequested?.()){
+  merchantLandingModuleState='loading';
+  const script=document.createElement('script');
+  const source=document.querySelector('script[src*="/js/growth.js"]')?.src||'';
+  let version='';
+  try{version=new URL(source,location.href).searchParams.get('v')||'';}catch{}
+  script.src='./js/merchant-commercial-landing.js'+(/^[A-Za-z0-9._-]{1,120}$/.test(version)?'?v='+encodeURIComponent(version):'');
+  script.onload=()=>{merchantLandingModuleState='ready';if(route()==='merchants')render();};
+  script.onerror=()=>{merchantLandingModuleState='error';if(route()==='merchants')render();};
+  tamaoAppendPublicRouteScript(script,()=>typeof globalThis.merchantsLandingDeferred==='function');
+ }
+ const error=merchantLandingModuleState==='error';
+ const back=globalThis.merchantPortalRequested?.()?'merchant':'home';
+ return shell('<section class="page tamao-module-state"><div class="empty card" '+(error?'role="alert"':'role="status"')+'><span class="eyebrow">TAMÃO PARA REVENDAS</span><h1 class="page-title">Sua empresa no TAMÃO</h1><p>'+
+ (error?'Não foi possível abrir a apresentação. Nenhum cadastro ou cobrança foi criado.':'Preparando as condições e informações para sua empresa.')+'</p>'+
+ (error?'<button type="button" class="primary" onclick="retryMerchantLandingModule()">Tentar novamente</button>':'')+
+ '<button type="button" class="secondary" onclick="go(&quot;'+back+'&quot;)">Voltar</button></div></section>');
+}
+`;
+ const startup=source.slice(0,a)+wrapper+source.slice(b);
+ if(Buffer.byteLength(original)-Buffer.byteLength(wrapper)<20000)throw Error('Commercial landing savings below minimum');
+ validateClassicScriptSyntax(startup,'growth startup');
+ validateClassicScriptSyntax(deferred,'commercial landing deferred');
+ return {startup,deferred};
+}
+
 export function splitMerchantCatalogView(source){
  const start='function merchantLiveCatalog(){',end='function merchantNewProductValues(';
  const a=source.indexOf(start),b=source.indexOf(end,a);
@@ -756,6 +800,11 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
         if(start<0||end<=start)throw new Error('Missing customer-only Rede component in merchant build');
         growthContent=growthContent.slice(0,start)+growthContent.slice(end);
       }
+    }
+    if(role!=='admin'){
+      const parts=splitGrowthMerchantLanding(growthContent);
+      growthContent=parts.startup;
+      fs.writeFileSync(path.join(target,'js','merchant-commercial-landing.js'),parts.deferred,'utf8');
     }
     fs.writeFileSync(growthFile,growthContent,'utf8');
     const runtimeEnv={...env,CHAMA_PORTAL_ROLE:role};
