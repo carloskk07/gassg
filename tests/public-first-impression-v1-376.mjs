@@ -32,10 +32,11 @@ assert.doesNotMatch(index,/preboot[\s\S]*?revendas confirmadas para entrega imed
  'the static shell cannot advertise invented supply');
 
 // Public render is available at DOMContentLoaded, without waiting for images.
-// Private login entry still handles the authenticated callback at load.
+// Partner starts the existing session once at DOM readiness and keeps callback routing until load.
 assert.match(bootstrap,/window\.addEventListener\('DOMContentLoaded',\(\)=>\{/);
 assert.ok(bootstrap.includes("window.addEventListener('load',async()=>{"));
-assert.match(bootstrap,/if\(globalThis\.merchantPortalRequested\?\.\(\)\)return;/);
+assert.match(bootstrap,/if\(globalThis\.merchantPortalRequested\?\.\(\)\)\{\s*merchantStartInitialSession\(\);\s*return;\s*\}/);
+assert.match(bootstrap,/await merchantStartInitialSession\(\);\s*const invitedPartner=/);
 
 // The current compact public navigation must retain accessible routes without
 // promoting suspended lodging or duplicating many top-level menu buttons.

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import vm from 'node:vm';
 import path from 'node:path';
-import {buildLivePortals,assertProductionTurnstile,validateClassicScriptSyntax,splitAdminAcquisition,splitAdminOwnerFinanceCore,splitAdminOperationalViews,splitAdminFinanceTestViews,splitAdminBillingClubViews,compactReleasedCssComments,compactReleasedGrowthComments} from '../scripts/build-live-portals.mjs';
+import {buildLivePortals,assertProductionTurnstile,validateClassicScriptSyntax,splitAdminAcquisition,splitAdminOwnerFinanceCore,splitAdminOperationalViews,splitAdminFinanceTestViews,splitAdminBillingClubViews,compactReleasedCssComments,compactReleasedGrowthComments,customerCriticalLayoutCss,compactReleasedMerchantComments,splitMerchantCatalogView,splitGrowthMerchantLanding} from '../scripts/build-live-portals.mjs';
 import {buildCloudflarePortal,CLOUDFLARE_PROJECTS,PUBLIC_TURNSTILE_SITE_KEY} from '../scripts/build-cloudflare-portal.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from '../scripts/cloudflare-native-routes-v1-1073.mjs';
 import {stripAdminOnlyCss,publicAdminClassReferences} from '../scripts/strip-admin-css.mjs';
@@ -15,6 +15,15 @@ const origins={
 };
 const testKey='1x00000000000000000000AA';
 const originalComponents=fs.readFileSync(new URL('../css/components.css',import.meta.url),'utf8');
+const originalPublicUx=fs.readFileSync(new URL('../css/public-ux.css',import.meta.url),'utf8');
+const originalMarketing=fs.readFileSync(new URL('../css/marketing-premium.css',import.meta.url),'utf8');
+const criticalLayout=customerCriticalLayoutCss(originalPublicUx);
+assert.ok(Buffer.byteLength(criticalLayout)>5000&&Buffer.byteLength(criticalLayout)<=12000);
+assert.ok(criticalLayout.includes('.tamao-storefront .home-discover-grid'));
+assert.ok(criticalLayout.includes('.tamao-account-access>summary'));
+assert.ok(criticalLayout.includes('@media(max-width:390px)'));
+assert.ok(!criticalLayout.includes('.tamao-member-benefit-statement'));
+assert.throws(()=>customerCriticalLayoutCss(''),/boundary/);
 const originalAcquisition=fs.readFileSync(new URL('../js/admin-acquisition.js',import.meta.url),'utf8');
 const splitAcquisition=splitAdminAcquisition(originalAcquisition);
 const splitOwnerFinance=splitAdminOwnerFinanceCore(splitAcquisition.core);
@@ -24,24 +33,40 @@ assert.equal(splitAcquisition.core+splitAcquisition.expansion,originalAcquisitio
 const canonicalAdmin=fs.readFileSync(new URL('../js/admin.js',import.meta.url),'utf8');
 const operational=splitAdminOperationalViews(canonicalAdmin);
 assert.ok(Buffer.byteLength(operational.deferred)>10000);
-for(const name of ['adminIncidentCenter','adminAuditView','adminProductRegistrySection']){
+for(const name of ['adminIncidentCenter','adminAuditView','adminProductRegistrySection','adminDiscoveryView','adminOperationalAlertsView']){
  assert.ok(operational.deferred.includes('function '+name+'('));
  assert.ok(!operational.startup.includes('function '+name+'('));
 }
-for(const name of ['adminCreateIncident','adminIncidentAction','adminAuditSearch','adminCreateRegistryProduct'])
+for(const name of ['adminCreateIncident','adminIncidentAction','adminAuditSearch','adminCreateRegistryProduct','adminDiscoveryChangeLive'])
  assert.ok(operational.startup.includes('function '+name+'('));
 assert.equal(operational.startup.length+operational.deferred.length,canonicalAdmin.length);
+assert.ok(operational.startup.includes('const adminDiscoveryInitial='));
+assert.ok(operational.startup.includes('let adminDiscoveryDesk='));
+assert.ok(!operational.deferred.includes('const adminDiscoveryInitial='));
+for(const name of ["adminApplicationCard","adminPilotPartnerCard","adminMerchantCard","adminVerificationMerchantView","adminPartnerApplicationsView"]){
+ assert.ok(operational.deferred.includes('function '+name+'('),name+' deferred');
+ assert.ok(!operational.startup.includes('function '+name+'('),name+' absent at startup');
+}
+for(const [start,end] of [["function adminApplicationCard(","function adminProductName("],["function adminPilotPartnerCard(","/* V1.196 — evidence-specific"],["function adminMerchantCard(","function adminReferralReasonLabel("],["function adminPartnerApplicationsView(","function adminPartnersSetWorkspaceTab("]]){
+ const a=canonicalAdmin.indexOf(start),b=canonicalAdmin.indexOf(end,a);
+ assert.ok(a>=0&&b>a);
+ assert.ok(operational.deferred.includes(canonicalAdmin.slice(a,b)),'exact review renderer '+start);
+}
 const advancedStart=canonicalAdmin.indexOf('let adminAdvancedViewsLoading=null');
 const advancedEnd=canonicalAdmin.indexOf('let adminBusinessNavOpenGroup=',advancedStart);
 const attempts=[],queued=[];
-let section='overview',ready=true,permitted=true,redraws=0;
+let section='overview',ready=true,permitted=true,redraws=0,advancedRole='readonly';
 const advanced=vm.createContext({URL,adminActivationModuleUrl:'https://admin.tamao.com.br/js/admin-activations.js?v=test-sha',
- adminRuntime:{get section(){return section}},adminReady:()=>ready,adminRoleCanSection:()=>permitted,
+ adminRuntime:{get section(){return section}},adminReady:()=>ready,adminRoleCanSection:()=>permitted,adminCurrentRole:()=>advancedRole,adminPartnersWorkspaceTab:'queue',
  esc:String,queueMicrotask:fn=>queued.push(fn),render:()=>redraws++,
  document:{createElement:()=>({remove(){this.removed=true;}})},
  adminAppendDeferredModule:(tag,reject)=>attempts.push({tag,reject})});
 vm.runInContext(canonicalAdmin.slice(advancedStart,advancedEnd),advanced);
 assert.equal(await advanced.adminAdvancedViewsLoad(),false);
+section='discovery';
+assert.equal(await advanced.adminAdvancedViewsLoad(),false);
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
+assert.equal(attempts.length,0);
 section='audit';permitted=false;
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
 assert.equal(await advanced.adminAdvancedViewsLoad(),false);
@@ -60,13 +85,55 @@ assert.equal(attempts.length,2);
 advanced.adminIncidentCenter=()=> 'incident';
 advanced.adminAuditView=()=> 'audit';
 advanced.adminProductRegistrySection=()=> 'catalog';
+advanced.adminDiscoveryView=()=> 'discovery';
+advanced.adminOperationalAlertsView=()=> 'alerts';
+advanced.adminPartnerApplicationsView=()=> 'applications';
+advanced.adminVerificationMerchantView=()=> 'verification';
 section='overview';const before=redraws;
 attempts[1].tag.onload();
 assert.equal(await retry,true);
 assert.equal(redraws,before);
 section='catalog';
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'catalog');
+section='discovery';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
+advancedRole='superadmin';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'discovery');
+section='alerts';permitted=false;
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
+permitted=true;advancedRole='readonly';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'alerts');
 assert.equal(attempts.length,2);
+section='partners';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'','queue never requests review renderer');
+advanced.adminPartnersWorkspaceTab='applications';permitted=false;
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
+permitted=true;
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'applications');
+advanced.adminPartnersWorkspaceTab='verification';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'verification');
+assert.equal(attempts.length,2);
+// Deep links must wait for the actual module and abandon stale session/tab focus.
+const frames=[],session={};
+advanced.adminRuntime.session=session;
+advanced.requestAnimationFrame=fn=>frames.push(fn);
+let focused=0;
+advanced.adminPartnerReviewFocus(session,'verification',()=>focused++);
+assert.equal(frames.length,1);
+advanced.adminPartnersWorkspaceTab='applications';
+frames.shift()();assert.equal(focused,0,'stale tab must not focus');
+advanced.adminPartnersWorkspaceTab='verification';
+advanced.adminPartnerReviewFocus(session,'verification',()=>focused++);
+frames.shift()();assert.equal(focused,1);
+delete advanced.adminVerificationMerchantView;
+advanced.adminPartnerReviewFocus(session,'verification',()=>focused++);
+assert.equal(attempts.length,3);
+assert.equal(frames.length,0,'do not focus before module is loaded');
+advanced.adminVerificationMerchantView=()=> 'verification';
+const focusPending=advanced.adminAdvancedViewsLoad();
+attempts[2].tag.onload();await focusPending;await new Promise(resolve=>setImmediate(resolve));
+assert.equal(frames.length,1);
+frames.shift()();assert.equal(focused,2);
 const financeViews=splitAdminFinanceTestViews(operational.startup);
 assert.ok(Buffer.byteLength(financeViews.deferred)>45000);
 for(const name of ['adminFinanceLabView','adminFinanceRealPanel','adminFinanceHomologationView']){
@@ -112,10 +179,28 @@ financeSection='finance';workspace='homologation';
 assert.equal(await financial.adminFinanceViewsLoad(),true);
 assert.equal(financialAttempts.length,2);
 const billingViews=splitAdminBillingClubViews(financeViews.startup);
-assert.ok(Buffer.byteLength(billingViews.deferred)>50000);
+assert.ok(Buffer.byteLength(billingViews.deferred)>110000);
 for(const name of ['adminMerchantBillingSection','adminMobilityBillingSection','adminClubeFinanceView','adminClubeReleaseReportsView']){
  assert.ok(billingViews.deferred.includes('function '+name+'('));
  assert.ok(!billingViews.startup.includes('function '+name+'('));
+}
+for(const name of ["adminBillingPlanCard","adminBillingAccountCard","adminBillingStatementCard","adminBillingPaymentRequestCard","adminBillingPaymentEventCard","adminBillingMetricsView","adminBillingReconciliationView","adminBillingRefundCard"]){
+ assert.ok(billingViews.deferred.includes('function '+name+'('),name+' preserved in deferred billing');
+ assert.ok(!new RegExp('\\b'+name+'\\b').test(billingViews.startup),name+' not required on startup');
+}
+for(const [start,end] of [["function adminBillingPlanCard(","/* V1.194 — guided financial evidence review"],["function adminBillingPaymentRequestCard(","function adminBillingPaymentEventLabel("],["function adminBillingPaymentEventCard(","/* V1.188 — database-wide historical numbers"],["function adminBillingMetricsView(","function adminBillingReconciliationMessage("],["function adminBillingReconciliationView(","function adminBillingRefundReasonLabel("],["function adminBillingRefundCard(","function adminBillingProviderChargeRow("]]){
+ const a=financeViews.startup.indexOf(start),b=financeViews.startup.indexOf(end,a);
+ assert.ok(a>=0&&b>a);
+ assert.ok(billingViews.deferred.includes(financeViews.startup.slice(a,b)),'exact original billing renderer '+start);
+}
+for(const name of ["adminMerchantPaymentPreflightView","adminMerchantPaymentAccountCard","adminMerchantPaymentProviderCatalog","adminMerchantDeclaredPspRadar","adminMerchantPspHomologationQueue","adminMerchantPspPilotCenter","adminMerchantSaleVerificationSection","adminMerchantPaymentAccountsSection"]){
+ assert.ok(billingViews.deferred.includes('function '+name+'('),name+' preserved in deferred finance');
+ assert.ok(!new RegExp('\\b'+name+'\\b').test(billingViews.startup),name+' absent from startup references');
+}
+for(const [start,end] of [["function adminMerchantPaymentPreflightView(","function adminMerchantPilotIssueLabel("],["function adminMerchantPspPilotCenter(","/* V1.183 — age is derived"],["function adminMerchantSaleVerificationSection(","function adminMobilityBillingSection("]]){
+ const a=financeViews.startup.indexOf(start),b=financeViews.startup.indexOf(end,a);
+ assert.ok(a>=0&&b>a);
+ assert.ok(billingViews.deferred.includes(financeViews.startup.slice(a,b)),'exact payment presentation '+start);
 }
 assert.ok(billingViews.startup.includes("let adminLastRenderedEditorScope="));
 assert.equal(billingViews.startup.length+billingViews.deferred.length,financeViews.startup.length);
@@ -268,6 +353,34 @@ for(const {role,path:dir} of built){
   assert.equal(html.includes(merchantScript),hasPartnerOperations,role+' HTML: merchant.js');
   assert.equal(sw.includes(merchantCache),hasPartnerOperations,role+' PWA cache: merchant.js');
   assert.equal(fs.existsSync(path.join(dir,'js','merchant.js')),hasPartnerOperations,role+' shipped merchant.js');
+  const catalogAsset=path.join(dir,'js','merchant-catalog-view.js');
+  assert.equal(fs.existsSync(catalogAsset),hasPartnerOperations,role+' isolate deferred catalog');
+  assert.ok(!html.includes('merchant-catalog-view.js')&&!sw.includes('merchant-catalog-view.js'),'Catalog must not be fetched at startup or precache');
+  if(hasPartnerOperations){
+    const canonical=compactReleasedMerchantComments(fs.readFileSync(new URL('../js/merchant.js',import.meta.url),'utf8'));
+    const split=splitMerchantCatalogView(canonical);
+    assert.equal(fs.readFileSync(path.join(dir,'js','merchant.js'),'utf8'),split.startup);
+    assert.equal(fs.readFileSync(catalogAsset,'utf8'),split.deferred);
+    assert.ok(Buffer.byteLength(canonical)-Buffer.byteLength(split.startup)>15000);
+    const start=canonical.indexOf('function merchantLiveCatalog(){'),end=canonical.indexOf('function merchantNewProductValues(',start);
+    assert.equal(split.deferred,canonical.slice(start,end).replace('function merchantLiveCatalog(){','function merchantLiveCatalogDeferred(){'));
+    assert.ok(split.startup.includes('function merchantNewProductValues('));
+    assert.ok(!split.startup.includes('const safeCatalogCode='));
+    const viewStart=split.startup.indexOf('function merchantLiveCatalog(){');
+    const viewEnd=split.startup.indexOf('function merchantNewProductValues(',viewStart);
+    let requested=0;
+    const runtime={status:'ready',merchant:{memberRole:'driver'}};
+    const ctx=vm.createContext({merchantRuntime:runtime,shell:x=>x,merchantLivePage:()=> 'login',merchantDeferredBenefitModule:key=>{assert.equal(key,'catalog');requested++;return 'loading'}});
+    vm.runInContext(split.startup.slice(viewStart,viewEnd),ctx);
+    assert.match(ctx.merchantLiveCatalog(),/Somente o proprietário ou gerente/);
+    assert.equal(requested,0);
+    runtime.status='loading';assert.equal(ctx.merchantLiveCatalog(),'login');assert.equal(requested,0);
+    runtime.status='ready';runtime.merchant.memberRole='owner';
+    assert.match(ctx.merchantLiveCatalog(),/Carregando catálogo/);assert.equal(requested,1);
+    ctx.merchantLiveCatalogDeferred=()=> 'catalog rendered';
+    assert.equal(ctx.merchantLiveCatalog(),'catalog rendered');assert.equal(requested,1);
+  }
+
   assert.equal(fs.existsSync(path.join(dir,'js','merchant-price-batch.js')),hasPartnerOperations,
     role+' must isolate deferred merchant price confirmation from other portals');
   assert.ok(!html.includes('src="./js/merchant-price-batch.js?v=test-sha"'),
@@ -290,6 +403,34 @@ for(const {role,path:dir} of built){
       assert.ok(start>=0&&end>start,'customer-only component must be identifiable');
       expectedGrowth=expectedGrowth.slice(0,start)+expectedGrowth.slice(end);
     }
+  }
+  const commercialAsset=path.join(dir,'js','merchant-commercial-landing.js');
+  assert.equal(fs.existsSync(commercialAsset),role!=='admin');
+  assert.ok(!html.includes('merchant-commercial-landing.js')&&!sw.includes('merchant-commercial-landing.js'));
+  if(role!=='admin'){
+    const split=splitGrowthMerchantLanding(expectedGrowth);
+    assert.equal(fs.readFileSync(commercialAsset,'utf8'),split.deferred);
+    const a=expectedGrowth.indexOf('function merchantsLanding(){'),b=expectedGrowth.indexOf('function currentMerchantPilotInviteToken(',a);
+    assert.equal(split.deferred,expectedGrowth.slice(a,b).replace('function merchantsLanding(){','function merchantsLandingDeferred(){'));
+    assert.ok(Buffer.byteLength(expectedGrowth)-Buffer.byteLength(split.startup)>20000);
+    const start=split.startup.indexOf("let merchantLandingModuleState='idle';"),end=split.startup.indexOf('function currentMerchantPilotInviteToken(',start);
+    let routeValue='home',requests=0,renders=0,script;
+    const ctx=vm.createContext({route:()=>routeValue,render:()=>{renders++},shell:x=>x,
+      merchantPortalRequested:()=>role==='merchant',adminPortalRequested:()=>false,
+      document:{createElement:()=>({}),querySelector:()=>({src:'https://example.invalid/js/growth.js?v=test-sha'})},
+      location:{href:'https://example.invalid/'},URL,
+      tamaoAppendPublicRouteScript:(tag,ready)=>{requests++;script=tag;assert.equal(ready(),false)}});
+    vm.runInContext(split.startup.slice(start,end),ctx);
+    ctx.merchantsLanding();assert.equal(requests,0);
+    routeValue='merchants';assert.match(ctx.merchantsLanding(),/Preparando as condições/);
+    ctx.merchantsLanding();assert.equal(requests,1);
+    assert.equal(script.src,'./js/merchant-commercial-landing.js?v=test-sha');
+    routeValue='home';script.onerror();assert.equal(renders,0,'stale error must not repaint other routes');
+    routeValue='merchants';assert.match(ctx.merchantsLanding(),/Tentar novamente/);
+    ctx.retryMerchantLandingModule();assert.equal(renders,1);ctx.merchantsLanding();assert.equal(requests,2);
+    ctx.merchantsLandingDeferred=()=> 'original landing';script.onload();
+    assert.equal(ctx.merchantsLanding(),'original landing');assert.equal(requests,2);
+    expectedGrowth=split.startup;
   }
   assert.equal(fs.readFileSync(path.join(dir,'js','growth.js'),'utf8'),expectedGrowth,
     role+' must ship validated role-isolated growth source without unreviewed rewriting');
@@ -320,6 +461,9 @@ for(const {role,path:dir} of built){
   assert.ok(!sw.includes("'./js/core.js'"),role+' must not cache unversioned core JS');
   assert.ok(!sw.includes("'./css/components.css'"),role+' must not cache unversioned CSS');
   // Preserve functional bootstrapping after excluding admin-only sources.
+  const emittedMarketing=fs.readFileSync(path.join(dir,'css','marketing-premium.css'),'utf8');
+  assert.equal(emittedMarketing,compactReleasedCssComments(originalMarketing+(role==='customer'?'\n'+criticalLayout:'')),role+' critical layout styles only in customer startup');
+  assert.equal(fs.readFileSync(path.join(dir,'css','public-ux.css'),'utf8'),originalPublicUx,role+' preserve original deferred cascade');
   const bootstrap=fs.readFileSync(path.join(dir,'js','bootstrap.js'),'utf8');
   assert.ok(bootstrap.includes('link[rel="stylesheet"][href*="/css/public-ux.css"]'),role+' preload must not suppress actual stylesheet');
   assert.ok(bootstrap.includes("typeof adminPage==='function'"),'Bootstrap needs optional admin references');
@@ -394,6 +538,58 @@ for(const {role,path:dir} of built){
     const adminSource=fs.readFileSync(path.join(dir,'js','admin.js'),'utf8');
     assert.match(adminSource,/adminActivationLoadOnDemand\(\)/);
     assert.match(adminSource,/adminActivationModuleUrl/);
+  }
+  if(role==='customer'){
+    const renderCode=bootstrap.match(/let renderLock=false;[\s\S]*?(?=\nwindow\.addEventListener\('hashchange')/);
+    assert.ok(renderCode,'Customer render function must exist in release');
+    let markup='<main id="tamao-main">Oferta original</main>',writes=0,homeRoute='home',validMain=true;
+    const app={value:'',get innerHTML(){return this.value},set innerHTML(v){writes++;this.value=v},querySelector(selector){return selector==='#tamao-main'&&validMain?{}:null}};
+    const stub=()=>{};
+    const ctx={globalThis:{CHAMA_PORTAL_ROLE:'customer'},document:{querySelector:()=>app},
+      console:{error(...args){throw Error(String(args))}},housekeeping:stub,
+      discoveryOwnerReturnPending:()=>false,mobilityReturnIntent:()=>false,route:()=>homeRoute,
+      tamaoEnsurePublicExperienceStyles:stub,tamaoEnsureLearnPremium:stub,tamaoEnsureEarnPremium:stub,
+      home:()=>markup,learn:()=>'<main>Aprenda</main>',earn:stub,orderPage:stub,tracking:stub,club:stub,
+      refer:stub,merchantsLanding:stub,sponsorsLanding:stub,discoveryLoadingPage:stub,
+      discoveryOwnerLoadingPage:stub,mobilityLoadingPage:stub,merchantJoin:stub,
+      privacyPage:stub,termsPage:stub,contactPage:stub,updatePublicPageIdentity:stub,queueMicrotask:stub};
+    vm.createContext(ctx);
+    vm.runInContext(renderCode[0],ctx);
+    ctx.render();assert.equal(writes,1);
+    ctx.render(true);assert.equal(writes,1,'Identical load pass must retain existing Home DOM');
+    markup='<main id="tamao-main">Nova oferta</main>';
+    ctx.render(true);assert.equal(writes,2);assert.match(app.innerHTML,/Nova oferta/);
+    ctx.render();assert.equal(writes,3,'Explicit normal refresh still renders');
+    validMain=false;ctx.render(true);assert.equal(writes,4,'Missing main must recover');
+    validMain=true;homeRoute='learn';ctx.render(true);assert.equal(writes,5);
+    homeRoute='home';ctx.render(true);assert.equal(writes,6,'Navigation must render');
+    assert.match(bootstrap,/tamaoPublicEntryRoute\(\);\s*render\(true\);/);
+  }
+  const preboot=html.match(/<section class="tamao-preboot"[\s\S]*?<\/section>/)?.[0]||'';
+  assert.ok(preboot.includes(role==='admin'?'Preparando a administração':role==='merchant'?'Preparando o painel da revenda':'Compras, serviços e ferramentas do TAMÃO'));
+  if(role!=='customer'){
+    assert.ok(preboot.includes('Seu acesso será verificado.'));
+    assert.ok(!preboot.includes('Carregando preços, serviços e vantagens'));
+  }
+  if(role==='merchant'){
+    const startCode=bootstrap.match(/let merchantInitialStartup=null;[\s\S]*?(?=\nwindow\.addEventListener\('load',async)/);
+    assert.ok(startCode,'Partner startup helper and DOM hook exist');
+    let fireDomReady,initCount=0,renderCount=0;
+    let finish;
+    const pending=new Promise(resolve=>{finish=resolve});
+    const ctx=vm.createContext({window:{addEventListener:(_type,fn)=>{fireDomReady=fn}},
+      adminPortalRequested:()=>false,merchantPortalRequested:()=>true,
+      merchantBackendInit:()=>{initCount++;return pending},render:()=>{renderCount++}});
+    vm.runInContext(startCode[0],ctx);
+    fireDomReady();
+    assert.equal(initCount,1,'Partner starts auth before window load');
+    assert.equal(ctx.merchantStartInitialSession(),pending,'load reuses pending authentication');
+    assert.equal(initCount,1,'no duplicate auth');
+    assert.equal(renderCount,0,'no render or route rewrite before callback capture');
+    finish(false);await pending;
+    assert.equal(ctx.merchantStartInitialSession(),pending,'reuse even after completed auth');
+    assert.equal(initCount,1);
+    assert.match(bootstrap,/await merchantStartInitialSession\(\);\s*const invitedPartner=/);
   }
   assert.ok(bootstrap.includes("typeof merchantPage==='function'"),'Bootstrap needs optional merchant references');
   if(role==='customer')assert.match(bootstrap,/if\(typeof merchantPage==='function'\)Object\.assign/);

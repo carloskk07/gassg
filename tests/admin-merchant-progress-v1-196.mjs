@@ -180,7 +180,9 @@ assert.ok(read('.github/workflows/audit.yml').includes('node tests/admin-merchan
 assert.ok(!source.includes('admin_finance_merchant_performance_v1_190'));
 // Merchant 360 must take the administrator to the existing authorized
 // controls, not invent an alternate verifier or auto-approve a partner.
-vm.runInContext(fn('adminMerchantReturnToControls')+
+ctx.adminReady=()=>rt.status==='ready';
+ctx.adminAdvancedViewsReady=()=>true;
+vm.runInContext(fn('adminPartnerReviewFocus')+'\n'+fn('adminMerchantReturnToControls')+
  '\nthis.goControls=adminMerchantReturnToControls;',ctx);
 assert.ok(source.includes("adminMerchantReturnToControls('${esc(m.id)}')"),
  '360 includes the correct merchant-specific review action');
