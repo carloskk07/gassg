@@ -9,6 +9,7 @@ on:
       - 'css/**'
       - 'scripts/build-live-portals.mjs'
       - 'scripts/portal-mobile-performance.mjs'
+      - 'scripts/portal-critical-css-comparison.mjs'
       - '.github/workflows/portal-mobile-performance.yml'
   workflow_dispatch:
 
@@ -67,10 +68,13 @@ jobs:
             tail -n 40 /tmp/tamao-perf-http.log
             exit 1
           fi
+          node scripts/portal-critical-css-comparison.mjs
       - name: Archive diagnostic report only
         uses: actions/upload-artifact@v4
         with:
           name: tamao-mobile-performance-diagnostic
-          path: dist/portal-mobile-performance.json
+          path: |
+            dist/portal-mobile-performance.json
+            dist/portal-critical-css-comparison.json
           if-no-files-found: error
           retention-days: 14
