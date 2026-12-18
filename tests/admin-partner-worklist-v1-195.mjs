@@ -35,6 +35,7 @@ const escape=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').rep
 const rt={status:'ready',session:{user:{id:'first'}},section:'overview',data,lastSyncAt:new Date().toISOString()};
 let role='operations',repaints=0,focused=0,scrolled=0,messages=[],dom={};
 const ctx=vm.createContext({
+ adminReady:()=>rt.status==='ready',adminAdvancedViewsReady:()=>true,
  adminRuntime:rt,Date,Number,Object,esc:escape,adminCurrentRole:()=>role,adminPartnersWorkspaceTab:'queue',
  adminRoleCanSection:key=>key==='partners'&&['superadmin','operations','compliance'].includes(role),
  adminPilotNextActionCopy:p=>({review_and_convert:'Revisar dados reais e converter',partner_claim_invite:'Aguardar o parceiro',
@@ -44,7 +45,7 @@ const ctx=vm.createContext({
  document:{getElementById:id=>dom[id]||null},
  toast:x=>messages.push(x)
 });
-vm.runInContext(['adminMerchantOperationsQueue','adminMerchantWorklistSelection','adminMerchantWorklistChoose','adminMerchantWorklistSearch','adminMerchantOperationsQueueView','adminFocusMerchantOperationsRecord'].map(fn).join('\n')+
+vm.runInContext(['adminMerchantOperationsQueue','adminMerchantWorklistSelection','adminMerchantWorklistChoose','adminMerchantWorklistSearch','adminMerchantOperationsQueueView','adminPartnerReviewFocus','adminFocusMerchantOperationsRecord'].map(fn).join('\n')+
  '\nthis.queue=adminMerchantOperationsQueue;this.view=adminMerchantOperationsQueueView;this.focus=adminFocusMerchantOperationsRecord;this.choose=adminMerchantWorklistChoose;this.search=adminMerchantWorklistSearch;',ctx);
 const result=ctx.queue(data);
 assert.equal(result.valid,true);
