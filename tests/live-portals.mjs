@@ -408,6 +408,32 @@ for(const {role,path:dir} of built){
     assert.match(adminSource,/adminActivationLoadOnDemand\(\)/);
     assert.match(adminSource,/adminActivationModuleUrl/);
   }
+  if(role==='customer'){
+    const renderCode=bootstrap.match(/let renderLock=false;[\s\S]*?(?=\nwindow\.addEventListener\('hashchange')/);
+    assert.ok(renderCode,'Customer render function must exist in release');
+    let markup='<main id="tamao-main">Oferta original</main>',writes=0,homeRoute='home',validMain=true;
+    const app={value:'',get innerHTML(){return this.value},set innerHTML(v){writes++;this.value=v},querySelector(selector){return selector==='#tamao-main'&&validMain?{}:null}};
+    const stub=()=>{};
+    const ctx={globalThis:{CHAMA_PORTAL_ROLE:'customer'},document:{querySelector:()=>app},
+      console:{error(...args){throw Error(String(args))}},housekeeping:stub,
+      discoveryOwnerReturnPending:()=>false,mobilityReturnIntent:()=>false,route:()=>homeRoute,
+      tamaoEnsurePublicExperienceStyles:stub,tamaoEnsureLearnPremium:stub,tamaoEnsureEarnPremium:stub,
+      home:()=>markup,learn:()=>'<main>Aprenda</main>',earn:stub,orderPage:stub,tracking:stub,club:stub,
+      refer:stub,merchantsLanding:stub,sponsorsLanding:stub,discoveryLoadingPage:stub,
+      discoveryOwnerLoadingPage:stub,mobilityLoadingPage:stub,merchantJoin:stub,
+      privacyPage:stub,termsPage:stub,contactPage:stub,updatePublicPageIdentity:stub,queueMicrotask:stub};
+    vm.createContext(ctx);
+    vm.runInContext(renderCode[0],ctx);
+    ctx.render();assert.equal(writes,1);
+    ctx.render(true);assert.equal(writes,1,'Identical load pass must retain existing Home DOM');
+    markup='<main id="tamao-main">Nova oferta</main>';
+    ctx.render(true);assert.equal(writes,2);assert.match(app.innerHTML,/Nova oferta/);
+    ctx.render();assert.equal(writes,3,'Explicit normal refresh still renders');
+    validMain=false;ctx.render(true);assert.equal(writes,4,'Missing main must recover');
+    validMain=true;homeRoute='learn';ctx.render(true);assert.equal(writes,5);
+    homeRoute='home';ctx.render(true);assert.equal(writes,6,'Navigation must render');
+    assert.match(bootstrap,/tamaoPublicEntryRoute\(\);\s*render\(true\);/);
+  }
   assert.ok(bootstrap.includes("typeof merchantPage==='function'"),'Bootstrap needs optional merchant references');
   if(role==='customer')assert.match(bootstrap,/if\(typeof merchantPage==='function'\)Object\.assign/);
   if(role!=='admin'){
