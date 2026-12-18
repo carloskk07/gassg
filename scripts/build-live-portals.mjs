@@ -143,7 +143,7 @@ export function splitAdminFinanceTestViews(source){
 
 export function splitAdminBillingClubViews(source){
  if(typeof source!=='string')throw new TypeError('Expected canonical admin source');
- const markers=[["function adminBillingPlanCard(","/* V1.194 — guided financial evidence review"],["function adminBillingPaymentRequestCard(","function adminBillingPaymentEventLabel("],["function adminBillingPaymentEventCard(","/* V1.188 — database-wide historical numbers"],["function adminClubeReleaseReportsView(","/* A genuine one-time commercial release, approved by the signed-in founder."],["function adminBillingMetricsView(","function adminBillingReconciliationMessage("],["function adminBillingReconciliationView(","function adminBillingRefundReasonLabel("],["function adminBillingRefundCard(","function adminBillingProviderChargeRow("],["function adminMobilityBillingSection(","function adminReceivableRow("]];
+ const markers=[["function adminBillingPlanCard(","/* V1.194 — guided financial evidence review"],["function adminBillingPaymentRequestCard(","function adminBillingPaymentEventLabel("],["function adminBillingPaymentEventCard(","/* V1.188 — database-wide historical numbers"],["function adminClubeReleaseReportsView(","/* A genuine one-time commercial release, approved by the signed-in founder."],["function adminBillingMetricsView(","function adminBillingReconciliationMessage("],["function adminBillingReconciliationView(","function adminBillingRefundReasonLabel("],["function adminBillingRefundCard(","function adminBillingProviderChargeRow("],["function adminMerchantPaymentPreflightView(","function adminMerchantPilotIssueLabel("],["function adminMerchantPspPilotCenter(","/* V1.183 — age is derived"],["function adminMerchantSaleVerificationSection(","function adminMobilityBillingSection("],["function adminMobilityBillingSection(","function adminReceivableRow("]];
  let cursor=0,startup='',deferred='';
  for(const [start,end] of markers){
   const a=source.indexOf(start),b=source.indexOf(end,a);
@@ -152,7 +152,7 @@ export function splitAdminBillingClubViews(source){
   startup+=source.slice(cursor,a);deferred+=source.slice(a,b);cursor=b;
  }
  startup+=source.slice(cursor);
- if(startup.length+deferred.length!==source.length||Buffer.byteLength(deferred)<78000)
+ if(startup.length+deferred.length!==source.length||Buffer.byteLength(deferred)<110000)
   throw new Error('Admin billing view split contract changed');
  validateClassicScriptSyntax(startup,'admin.js (startup)');
  validateClassicScriptSyntax(deferred,'admin-billing-club-views.js (deferred)');
