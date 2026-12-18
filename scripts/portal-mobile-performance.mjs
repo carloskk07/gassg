@@ -135,7 +135,8 @@ try{
  await send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:200000,uploadThroughput:93750,connectionType:'cellular4g'});
  await send('Page.addScriptToEvaluateOnNewDocument',{source:observerSource});
  const results=[];
- for(const [role,route] of [['customer','home'],['merchant','merchant'],['admin','admin']]){
+ const routes=process.env.TAMAO_PERF_CUSTOMER_ONLY==='1'?[['customer','home']]:[['customer','home'],['merchant','merchant'],['admin','admin']];
+ for(const [role,route] of routes){
   await send('Page.navigate',{url:'about:blank'});
   await send('Network.clearBrowserCache');
   const url=new URL(role+'/#'+route,BASE).href;
