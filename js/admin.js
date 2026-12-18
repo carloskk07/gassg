@@ -3962,7 +3962,8 @@ function adminOfficialAreasView(){
 // Release builds defer the advanced operational views; canonical local source retains them.
 let adminAdvancedViewsLoading=null,adminAdvancedViewsError='';
 function adminAdvancedViewsAllowed(section=adminRuntime.section){
- return ['incidents','audit','catalog','discovery','alerts'].includes(section)&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section)&&(section!=='discovery'||adminCurrentRole()==='superadmin');
+ return ['incidents','audit','catalog','discovery','alerts','partners'].includes(section)&&
+  (section!=='partners'||['applications','verification'].includes(adminPartnersWorkspaceTab))&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section)&&(section!=='discovery'||adminCurrentRole()==='superadmin');
 }
 function adminAdvancedViewRenderer(section){
  if(section==='incidents'&&typeof adminIncidentCenter==='function')return adminIncidentCenter;
@@ -3970,10 +3971,12 @@ function adminAdvancedViewRenderer(section){
  if(section==='catalog'&&typeof adminProductRegistrySection==='function')return adminProductRegistrySection;
  if(section==='discovery'&&typeof adminDiscoveryView==='function')return adminDiscoveryView;
  if(section==='alerts'&&typeof adminOperationalAlertsView==='function')return adminOperationalAlertsView;
+ if(section==='partners'&&typeof adminPartnerApplicationsView==='function'&&typeof adminVerificationMerchantView==='function')
+  return adminPartnersWorkspaceTab==='verification'?adminVerificationMerchantView:adminPartnerApplicationsView;
  return null;
 }
 function adminAdvancedViewsReady(){
- return ['incidents','audit','catalog','discovery','alerts'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
+ return ['incidents','audit','catalog','discovery','alerts','partners'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
 }
 async function adminAdvancedViewsLoad(){
  if(!adminAdvancedViewsAllowed())return false;
@@ -4527,6 +4530,12 @@ function adminVerificationSelectMerchant(value){
  adminVerificationMerchantId=id;
  render();
  requestAnimationFrame(()=>document.getElementById('admin-verification-merchant')?.focus({preventScroll:true}));
+}
+function adminPartnerApplicationsView(d){
+ const pilotPartners=d.pilotPartners||[];
+ return `
+      <section class="section"><div class="section-head"><div><h2>Parceiros em cadastramento</h2><p>Interesses comerciais ainda não são ofertas ativas.</p></div></div>${pilotPartners.length?pilotPartners.map(adminPilotPartnerCard).join(''):'<div class="empty card">Nenhum parceiro aguardando conclusão de cadastro.</div>'}</section>
+      <section class="section"><div class="section-head"><div><h2>Cadastros de parceiros</h2><p>Aprovação vincula owner, mas não coloca a revenda online.</p></div></div>${(d.applications||[]).length?(d.applications||[]).map(adminApplicationCard).join(''):'<div class="empty card">Nenhum cadastro recebido.</div>'}</section>`;
 }
 function adminVerificationMerchantView(d){
  if(!Array.isArray(d?.merchants))return '<section class="section"><h2>Documentos e ativação</h2><div class="notice" role="status">Consulta de revendas indisponível. Atualize o painel antes de conferir documentos.</div><button type="button" class="secondary small" onclick="adminRefresh()">Atualizar consulta</button></section>';
@@ -13599,10 +13608,7 @@ function adminPage(){
     </section>
     ${adminPartnersWorkspaceTab==='queue'?
         adminMerchantOperationsQueueView(d)+adminMerchantNetworkView(d)+adminPublicRequestsSection(d):''}
-    ${adminPartnersWorkspaceTab==='applications'?`
-      <section class="section"><div class="section-head"><div><h2>Parceiros em cadastramento</h2><p>Interesses comerciais ainda não são ofertas ativas.</p></div></div>${pilotPartners.length?pilotPartners.map(adminPilotPartnerCard).join(''):'<div class="empty card">Nenhum parceiro aguardando conclusão de cadastro.</div>'}</section>
-      <section class="section"><div class="section-head"><div><h2>Cadastros de parceiros</h2><p>Aprovação vincula owner, mas não coloca a revenda online.</p></div></div>${(d.applications||[]).length?(d.applications||[]).map(adminApplicationCard).join(''):'<div class="empty card">Nenhum cadastro recebido.</div>'}</section>` : ''}
-    ${adminPartnersWorkspaceTab==='verification'?adminVerificationMerchantView(d):''}
+    ${['applications','verification'].includes(adminPartnersWorkspaceTab)?adminAdvancedViewsRender('partners',d):''}
   `):'';
 
   const catalogContent=(sectionActive('catalog'))?(`${adminAdvancedViewsRender('catalog',d)}`):'';
