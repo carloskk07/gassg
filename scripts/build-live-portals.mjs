@@ -377,6 +377,23 @@ function patchServiceWorker(raw,sourceSha,role){
 
 // Production-only stylesheet compaction: comments remain in canonical source for
 // historical audits; shipped CSS omits non-license comments without touching strings.
+// Copy a bounded, canonical subset of late Home/header styles into the
+// existing customer stylesheet. Retain deferred rules in original order:
+// the final cascade is not changed and local source remains authoritative.
+export function customerCriticalLayoutCss(source){
+ const ranges=[["/* Storefront: one canvas, products within reach, regional facts kept explicit. */",".tamao-club-visitor-focus .tamao-club-visitor-hero>.eyebrow"],["@media(max-width:1099px){.tamao-storefront","/* V1.1065 — readable, read-only participant benefits statement. */"]];
+ let previousEnd=0;
+ const chunks=ranges.map(([start,end])=>{
+  const a=source.indexOf(start),b=source.indexOf(end,a);
+  if(a<previousEnd||b<=a||source.indexOf(start,a+1)!==-1||source.indexOf(end,b+1)!==-1)
+   throw Error('Missing or ambiguous critical layout CSS boundary: '+start);
+  previousEnd=b;
+  return source.slice(a,b);
+ });
+ const critical=chunks.join('\n');
+ if(Buffer.byteLength(critical)>12000)throw Error('Customer critical CSS exceeds bounded size');
+ return critical;
+}
 export function compactReleasedCssComments(css){
   if(typeof css!=='string')throw new TypeError('Expected CSS source');
   let out='',quote='',comment=false;
@@ -612,6 +629,10 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       fs.writeFileSync(cssPath,optimized.css,'utf8');
     }
 
+    if(role==='customer'){
+      const critical=customerCriticalLayoutCss(fs.readFileSync(path.join(target,'css','public-ux.css'),'utf8'));
+      fs.appendFileSync(path.join(target,'css','marketing-premium.css'),'\n'+critical,'utf8');
+    }
     // Compact only the isolated release copy, preserving audit markers in source.
     for(const name of ['components.css','marketing-premium.css']){
       const filename=path.join(target,'css',name);
