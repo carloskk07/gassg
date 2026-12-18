@@ -138,7 +138,7 @@ financeSection='finance';workspace='homologation';
 assert.equal(await financial.adminFinanceViewsLoad(),true);
 assert.equal(financialAttempts.length,2);
 const billingViews=splitAdminBillingClubViews(financeViews.startup);
-assert.ok(Buffer.byteLength(billingViews.deferred)>78000);
+assert.ok(Buffer.byteLength(billingViews.deferred)>110000);
 for(const name of ['adminMerchantBillingSection','adminMobilityBillingSection','adminClubeFinanceView','adminClubeReleaseReportsView']){
  assert.ok(billingViews.deferred.includes('function '+name+'('));
  assert.ok(!billingViews.startup.includes('function '+name+'('));
@@ -151,6 +151,15 @@ for(const [start,end] of [["function adminBillingPlanCard(","/* V1.194 — guide
  const a=financeViews.startup.indexOf(start),b=financeViews.startup.indexOf(end,a);
  assert.ok(a>=0&&b>a);
  assert.ok(billingViews.deferred.includes(financeViews.startup.slice(a,b)),'exact original billing renderer '+start);
+}
+for(const name of ["adminMerchantPaymentPreflightView","adminMerchantPaymentAccountCard","adminMerchantPaymentProviderCatalog","adminMerchantDeclaredPspRadar","adminMerchantPspHomologationQueue","adminMerchantPspPilotCenter","adminMerchantSaleVerificationSection","adminMerchantPaymentAccountsSection"]){
+ assert.ok(billingViews.deferred.includes('function '+name+'('),name+' preserved in deferred finance');
+ assert.ok(!new RegExp('\\b'+name+'\\b').test(billingViews.startup),name+' absent from startup references');
+}
+for(const [start,end] of [["function adminMerchantPaymentPreflightView(","function adminMerchantPilotIssueLabel("],["function adminMerchantPspPilotCenter(","/* V1.183 — age is derived"],["function adminMerchantSaleVerificationSection(","function adminMobilityBillingSection("]]){
+ const a=financeViews.startup.indexOf(start),b=financeViews.startup.indexOf(end,a);
+ assert.ok(a>=0&&b>a);
+ assert.ok(billingViews.deferred.includes(financeViews.startup.slice(a,b)),'exact payment presentation '+start);
 }
 assert.ok(billingViews.startup.includes("let adminLastRenderedEditorScope="));
 assert.equal(billingViews.startup.length+billingViews.deferred.length,financeViews.startup.length);
