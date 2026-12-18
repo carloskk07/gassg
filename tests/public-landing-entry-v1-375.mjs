@@ -57,8 +57,14 @@ for(const flags of [{admin:true},{merchant:true},{test:true},{internal:true}]){
  assert.equal(arrival('?entrada=marca','',flags).changed,false,
  'campaign links cannot redirect privileged/demo origin');
 }
-assert.ok(bootstrap.includes('tamaoPublicEntryRoute();\n    render();'),
+const initialRoute=bootstrap.match(/window\.addEventListener\('DOMContentLoaded',\(\)=>\{[\s\S]*?\n\}\);/);
+assert.ok(initialRoute,'public DOMContentLoaded handler exists');
+assert.match(initialRoute[0],/tamaoDirectSellerCartEntry\(\);\s*tamaoPublicEntryRoute\(\);\s*render\(\);/,
  'resolve first navigation before marketing analytics initial render');
+const completeRoute=bootstrap.match(/window\.addEventListener\('load',async\(\)=>\{[\s\S]*?\n\}\);/);
+assert.ok(completeRoute,'public window load handler exists');
+assert.match(completeRoute[0],/else if\(!globalThis\.adminPortalRequested\?\.\(\)\)\{\s*tamaoPublicEntryRoute\(\);\s*render\(true\);/,
+ 'resolve navigation before the second pass, preserving only an identical Home');
 assert.ok(
  bootstrap.includes("if(globalThis.liveRequested?.()&&(['order','tracking'].includes(route())")
  &&bootstrap.includes('await backendInit();')
