@@ -123,6 +123,7 @@ for(const type of ['largest-contentful-paint','layout-shift','longtask']){
  }).observe({type,buffered:true});}catch{}
 }
 `;
+let observerId=null;
 try{
  await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
  // No external requests and no mutating requests: this is a local test bundle,
@@ -133,12 +134,13 @@ try{
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true,screenWidth:390,screenHeight:844});
  await send('Emulation.setCPUThrottlingRate',{rate:4});
  await send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:200000,uploadThroughput:93750,connectionType:'cellular4g'});
- await send('Page.addScriptToEvaluateOnNewDocument',{source:observerSource});
+ observerId=(await send('Page.addScriptToEvaluateOnNewDocument',{source:observerSource})).identifier;
  const results=[];
  const routes=process.env.TAMAO_PERF_CUSTOMER_ONLY==='1'?[['customer','home']]:[['customer','home'],['merchant','merchant'],['admin','admin']];
  for(const [role,route] of routes){
   await send('Page.navigate',{url:'about:blank'});
   await send('Network.clearBrowserCache');
+  if(process.env.TAMAO_PERF_CUSTOMER_ONLY==='1')await send('Storage.clearDataForOrigin',{origin:BASE.origin,storageTypes:'all'});
   const url=new URL(role+'/#'+route,BASE).href;
   const before=blockedExternal;
   await send('Page.navigate',{url});
@@ -188,4 +190,7 @@ try{
  const dest=path.resolve(process.env.TAMAO_PERF_REPORT||'dist/portal-mobile-performance.json');
  fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,JSON.stringify(report,null,2)+'\n');
  console.log(JSON.stringify(report,null,2));
-}finally{ws.close();}
+}finally{
+ if(observerId)await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:observerId}).catch(()=>{});
+ ws.close();
+}
