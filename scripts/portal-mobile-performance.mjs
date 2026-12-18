@@ -59,7 +59,7 @@ async function waitFor(expr,timeout=90000){
  throw new Error('Timed out: '+expr);
 }
 const observerSource=String.raw`
-globalThis.__tamaoPerf={lcp:null,lcpElement:null,cls:0,session:0,first:0,last:0,longTasks:0,blockingMs:0,shifts:[]};
+globalThis.__tamaoPerf={lcp:null,lcpElement:null,cls:0,session:0,first:0,last:0,longTasks:0,blockingMs:0,shifts:[],events:[]};
 const p=globalThis.__tamaoPerf;
 // Only coarse structural labels, never rendered text, IDs, query strings or user data.
 function structure(node){
@@ -68,7 +68,8 @@ function structure(node){
  const zone=node.closest?.('.tamao-preboot')?'preboot':
   node.closest?.('header')?'header':node.closest?.('nav')?'navigation':
   node.closest?.('footer')?'footer':node.closest?.('#app')?'application':'other';
- return {tag:/^[a-z][a-z0-9-]{0,29}$/.test(tag)?tag:'other',zone};
+ const area=node.closest?.('.tamao-quote-no-offer')?'quote':node.closest?.('.tamao-public-header')?'public-header':node.closest?.('.site-footer')?'site-footer':node.closest?.('#tamao-ads-home-slot')?'ads-slot':null;
+ return {tag:/^[a-z][a-z0-9-]{0,29}$/.test(tag)?tag:'other',zone,area};
 }
 function localAsset(raw){
  try{
@@ -76,6 +77,32 @@ function localAsset(raw){
   return u.origin===location.origin&&/^\/(customer|merchant|admin)\/(js|css|assets|img|images|icons)\/[A-Za-z0-9._/-]{1,160}$/.test(u.pathname)?u.pathname:null;
  }catch{return null;}
 }
+function record(kind,detail){
+ if(p.events.length>=80)return;
+ p.events.push({atMs:performance.now(),kind,detail});
+}
+function rect(r){
+ if(!r)return null;
+ return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};
+}
+// Only fixed structural categories, counts and geometry; no content or arbitrary attributes.
+document.addEventListener('load',e=>{
+ const n=e.target;
+ if(n?.tagName==='LINK'&&n.rel==='stylesheet'){
+  const asset=localAsset(n.href);
+  if(asset)record('style-loaded',asset);
+ }
+},true);
+let appObserved=false;
+const rootObserver=new MutationObserver(()=>{
+ const app=document.querySelector('#app');
+ if(!app||appObserved)return;
+ appObserved=true;rootObserver.disconnect();
+ const capture=()=>record('application-replaced',{children:app.childElementCount,preboot:!!app.querySelector('.tamao-preboot')});
+ capture();
+ new MutationObserver(capture).observe(app,{childList:true});
+});
+rootObserver.observe(document,{childList:true,subtree:true});
 for(const type of ['largest-contentful-paint','layout-shift','longtask']){
  try{new PerformanceObserver(list=>{
   for(const e of list.getEntries()){
@@ -88,7 +115,7 @@ for(const type of ['largest-contentful-paint','layout-shift','longtask']){
     if(p.last&&e.startTime-p.last<1000&&e.startTime-p.first<5000)p.session+=e.value;
     else{p.session=e.value;p.first=e.startTime;}
     p.last=e.startTime;p.cls=Math.max(p.cls,p.session);
-    p.shifts.push({atMs:e.startTime,value:e.value,sources:(e.sources||[]).slice(0,5).map(s=>structure(s.node)).filter(Boolean)});
+    p.shifts.push({atMs:e.startTime,value:e.value,sources:(e.sources||[]).slice(0,5).map(s=>({structure:structure(s.node),previous:rect(s.previousRect),current:rect(s.currentRect)}))});
     p.shifts.sort((a,b)=>b.value-a.value);p.shifts.length=Math.min(p.shifts.length,5);
    }
    if(type==='longtask'){p.longTasks++;p.blockingMs+=Math.max(0,e.duration-50);}
@@ -126,7 +153,7 @@ try{
     if(!/^\\/(customer|merchant|admin)\\/(js|css|assets|img|images|icons)\\/[A-Za-z0-9._/-]{1,160}$/.test(u.pathname))return [];
     return [{path:u.pathname,transferBytes:e.transferSize,startMs:e.startTime,durationMs:e.duration,endMs:e.responseEnd}];
    });
-   return {role:globalThis.CHAMA_PORTAL_ROLE,lcpElement:perf.lcpElement,largestLayoutShifts:perf.shifts,
+   return {role:globalThis.CHAMA_PORTAL_ROLE,lcpElement:perf.lcpElement,largestLayoutShifts:perf.shifts,layoutTimeline:perf.events,
      largestLocalAssets:assetRows.slice().sort((a,b)=>b.transferBytes-a.transferBytes).slice(0,8),
      latestLocalAssets:assetRows.slice().sort((a,b)=>b.endMs-a.endMs).slice(0,8),fcpMs:paint.find(e=>e.name==='first-contentful-paint')?.startTime??null,
      lcpMs:perf.lcp,cls:perf.cls,longTasks:perf.longTasks,blockingMs:perf.blockingMs,
@@ -146,9 +173,15 @@ try{
     }
   }
   assert.ok(Array.isArray(sample.largestLayoutShifts)&&sample.largestLayoutShifts.length<=5);
+  assert.ok(Array.isArray(sample.layoutTimeline)&&sample.layoutTimeline.length<=80);
+  for(const event of sample.layoutTimeline){
+    assert.ok(Number.isFinite(event.atMs)&&event.atMs>=0);
+    if(event.kind==='style-loaded')assert.match(event.detail,/^\/(customer|merchant|admin)\/css\/[A-Za-z0-9._/-]+$/);
+    else {assert.equal(event.kind,'application-replaced');assert.ok(Number.isInteger(event.detail.children)&&event.detail.children>=0);assert.equal(typeof event.detail.preboot,'boolean');}
+  }
   results.push({...sample,blockedExternalRequests:blockedExternal-before});
  }
- const report={schemaVersion:2,kind:'synthetic-local-cold-start',viewport:{width:390,height:844},cpuSlowdown:4,
+ const report={schemaVersion:3,kind:'synthetic-local-cold-start',viewport:{width:390,height:844},cpuSlowdown:4,
    network:{latencyMs:150,downloadBytesPerSecond:200000,uploadBytesPerSecond:93750},
    limitations:['Single sample per role; not field data or p75','External requests blocked; no authenticated flows','Local HTTP server does not simulate CDN compression','LCP and CLS observed through 1.6s after load; INP not measured'],portals:results};
  const dest=path.resolve(process.env.TAMAO_PERF_REPORT||'dist/portal-mobile-performance.json');
