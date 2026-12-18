@@ -24,13 +24,16 @@ assert.equal(splitAcquisition.core+splitAcquisition.expansion,originalAcquisitio
 const canonicalAdmin=fs.readFileSync(new URL('../js/admin.js',import.meta.url),'utf8');
 const operational=splitAdminOperationalViews(canonicalAdmin);
 assert.ok(Buffer.byteLength(operational.deferred)>10000);
-for(const name of ['adminIncidentCenter','adminAuditView','adminProductRegistrySection','adminDiscoveryView']){
+for(const name of ['adminIncidentCenter','adminAuditView','adminProductRegistrySection','adminDiscoveryView','adminOperationalAlertsView']){
  assert.ok(operational.deferred.includes('function '+name+'('));
  assert.ok(!operational.startup.includes('function '+name+'('));
 }
 for(const name of ['adminCreateIncident','adminIncidentAction','adminAuditSearch','adminCreateRegistryProduct','adminDiscoveryChangeLive'])
  assert.ok(operational.startup.includes('function '+name+'('));
 assert.equal(operational.startup.length+operational.deferred.length,canonicalAdmin.length);
+assert.ok(operational.startup.includes('const adminDiscoveryInitial='));
+assert.ok(operational.startup.includes('let adminDiscoveryDesk='));
+assert.ok(!operational.deferred.includes('const adminDiscoveryInitial='));
 const advancedStart=canonicalAdmin.indexOf('let adminAdvancedViewsLoading=null');
 const advancedEnd=canonicalAdmin.indexOf('let adminBusinessNavOpenGroup=',advancedStart);
 const attempts=[],queued=[];
@@ -65,6 +68,7 @@ advanced.adminIncidentCenter=()=> 'incident';
 advanced.adminAuditView=()=> 'audit';
 advanced.adminProductRegistrySection=()=> 'catalog';
 advanced.adminDiscoveryView=()=> 'discovery';
+advanced.adminOperationalAlertsView=()=> 'alerts';
 section='overview';const before=redraws;
 attempts[1].tag.onload();
 assert.equal(await retry,true);
@@ -75,6 +79,10 @@ section='discovery';
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
 advancedRole='superadmin';
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'discovery');
+section='alerts';permitted=false;
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
+permitted=true;advancedRole='readonly';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'alerts');
 assert.equal(attempts.length,2);
 const financeViews=splitAdminFinanceTestViews(operational.startup);
 assert.ok(Buffer.byteLength(financeViews.deferred)>45000);

@@ -3962,17 +3962,18 @@ function adminOfficialAreasView(){
 // Release builds defer the advanced operational views; canonical local source retains them.
 let adminAdvancedViewsLoading=null,adminAdvancedViewsError='';
 function adminAdvancedViewsAllowed(section=adminRuntime.section){
- return ['incidents','audit','catalog','discovery'].includes(section)&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section)&&(section!=='discovery'||adminCurrentRole()==='superadmin');
+ return ['incidents','audit','catalog','discovery','alerts'].includes(section)&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section)&&(section!=='discovery'||adminCurrentRole()==='superadmin');
 }
 function adminAdvancedViewRenderer(section){
  if(section==='incidents'&&typeof adminIncidentCenter==='function')return adminIncidentCenter;
  if(section==='audit'&&typeof adminAuditView==='function')return adminAuditView;
  if(section==='catalog'&&typeof adminProductRegistrySection==='function')return adminProductRegistrySection;
  if(section==='discovery'&&typeof adminDiscoveryView==='function')return adminDiscoveryView;
+ if(section==='alerts'&&typeof adminOperationalAlertsView==='function')return adminOperationalAlertsView;
  return null;
 }
 function adminAdvancedViewsReady(){
- return ['incidents','audit','catalog','discovery'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
+ return ['incidents','audit','catalog','discovery','alerts'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
 }
 async function adminAdvancedViewsLoad(){
  if(!adminAdvancedViewsAllowed())return false;
@@ -13677,7 +13678,7 @@ function adminPage(){
     </div>`):'';
 
 
-  const alertsContent=(sectionActive('alerts'))?(adminOperationalAlertsView()):'';
+  const alertsContent=(sectionActive('alerts'))?(adminAdvancedViewsRender('alerts',d)):'';
   const incidentsContent=(sectionActive('incidents'))?(adminAdvancedViewsRender('incidents',d)):'';
   const auditContent=(sectionActive('audit'))?(adminAdvancedViewsRender('audit',d)):'';
 
