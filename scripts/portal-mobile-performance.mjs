@@ -61,6 +61,15 @@ async function waitFor(expr,timeout=90000){
  throw new Error('Timed out: '+expr);
 }
 const observerSource=String.raw`
+// Injected exclusively in disposable local browser tests. Bypassing a
+// worker does not prevent installation/precache; suppress registration
+// consistently so background downloads cannot compete with navigation.
+if(navigator.serviceWorker){
+ Object.defineProperty(navigator.serviceWorker,'register',{
+  configurable:true,value:()=>Promise.reject(new Error('Service worker registration excluded from cold-start diagnostic'))
+ });
+ globalThis.__tamaoPerfWorkerRegistrationExcluded=true;
+}
 globalThis.__tamaoPerf={lcp:null,lcpElement:null,cls:0,session:0,first:0,last:0,longTasks:0,blockingMs:0,shifts:[],events:[]};
 const p=globalThis.__tamaoPerf;
 // Only coarse structural labels, never rendered text, IDs, query strings or user data.
@@ -141,14 +150,17 @@ try{
  const routes=process.env.TAMAO_PERF_CUSTOMER_ONLY==='1'?[['customer','home']]:[['customer','home'],['merchant','merchant'],['admin','admin']];
  for(const [role,route] of routes){
   console.log('TAMAO_PERF_SAMPLE '+transport+' '+role);
+  console.log('TAMAO_PERF_NAVIGATION '+transport+' '+role+' reset');
   await send('Page.navigate',{url:'about:blank'});
+  await send('Storage.clearDataForOrigin',{origin:BASE.origin,storageTypes:'all'});
   await send('Network.clearBrowserCache');
-  if(process.env.TAMAO_PERF_CUSTOMER_ONLY==='1')await send('Storage.clearDataForOrigin',{origin:BASE.origin,storageTypes:'all'});
   const url=new URL(role+'/#'+route,BASE).href;
   const before=blockedExternal;
+  console.log('TAMAO_PERF_NAVIGATION '+transport+' '+role+' entry');
   await send('Page.navigate',{url});
   await waitFor('location.origin+location.pathname==='+JSON.stringify(new URL(url).origin+new URL(url).pathname)+' && document.readyState==="complete" && !!document.querySelector("#app") && document.querySelector("#app").innerText.trim().length>20');
   await sleep(1600);
+  assert.equal(await evaluate('globalThis.__tamaoPerfWorkerRegistrationExcluded===true'),true,'Cold-start worker suppression must be installed');
   const sample=await evaluate(`(()=>{
    const nav=performance.getEntriesByType('navigation')[0];
    const paint=performance.getEntriesByType('paint');
@@ -194,9 +206,9 @@ try{
   else assert.equal(sample.compressedResources,0,'Identity reference must not use compressed responses');
   results.push({...sample,blockedExternalRequests:blockedExternal-before});
  }
- const report={schemaVersion:4,kind:'synthetic-local-cold-start',transport,viewport:{width:390,height:844},cpuSlowdown:4,
+ const report={schemaVersion:4,kind:'synthetic-local-cold-start',transport,serviceWorkerRegistrationExcluded:true,viewport:{width:390,height:844},cpuSlowdown:4,
    network:{latencyMs:150,downloadBytesPerSecond:200000,uploadBytesPerSecond:93750},
-   limitations:['Single sample per role; not field data or p75','External requests blocked; no authenticated flows',transport==='gzip'?'Local gzip model, not Cloudflare/CDN measurements':'Local HTTP server does not simulate CDN compression','LCP and CLS observed through 1.6s after load; INP not measured'],portals:results};
+   limitations:['Single sample per role; not field data or p75','External requests blocked; no authenticated flows','Service worker registration/precache excluded; fresh local origin storage for every sample',transport==='gzip'?'Local gzip model, not Cloudflare/CDN measurements':'Local HTTP server does not simulate CDN compression','LCP and CLS observed through 1.6s after load; INP not measured'],portals:results};
  const dest=path.resolve(process.env.TAMAO_PERF_REPORT||'dist/portal-mobile-performance.json');
  fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,JSON.stringify(report,null,2)+'\n');
  console.log(JSON.stringify(report,null,2));
