@@ -43,12 +43,21 @@ assert.equal(operational.startup.length+operational.deferred.length,canonicalAdm
 assert.ok(operational.startup.includes('const adminDiscoveryInitial='));
 assert.ok(operational.startup.includes('let adminDiscoveryDesk='));
 assert.ok(!operational.deferred.includes('const adminDiscoveryInitial='));
+for(const name of ["adminApplicationCard","adminPilotPartnerCard","adminMerchantCard","adminVerificationMerchantView","adminPartnerApplicationsView"]){
+ assert.ok(operational.deferred.includes('function '+name+'('),name+' deferred');
+ assert.ok(!operational.startup.includes('function '+name+'('),name+' absent at startup');
+}
+for(const [start,end] of [["function adminApplicationCard(","function adminProductName("],["function adminPilotPartnerCard(","/* V1.196 — evidence-specific"],["function adminMerchantCard(","function adminReferralReasonLabel("],["function adminPartnerApplicationsView(","function adminPartnersSetWorkspaceTab("]]){
+ const a=canonicalAdmin.indexOf(start),b=canonicalAdmin.indexOf(end,a);
+ assert.ok(a>=0&&b>a);
+ assert.ok(operational.deferred.includes(canonicalAdmin.slice(a,b)),'exact review renderer '+start);
+}
 const advancedStart=canonicalAdmin.indexOf('let adminAdvancedViewsLoading=null');
 const advancedEnd=canonicalAdmin.indexOf('let adminBusinessNavOpenGroup=',advancedStart);
 const attempts=[],queued=[];
 let section='overview',ready=true,permitted=true,redraws=0,advancedRole='readonly';
 const advanced=vm.createContext({URL,adminActivationModuleUrl:'https://admin.tamao.com.br/js/admin-activations.js?v=test-sha',
- adminRuntime:{get section(){return section}},adminReady:()=>ready,adminRoleCanSection:()=>permitted,adminCurrentRole:()=>advancedRole,
+ adminRuntime:{get section(){return section}},adminReady:()=>ready,adminRoleCanSection:()=>permitted,adminCurrentRole:()=>advancedRole,adminPartnersWorkspaceTab:'queue',
  esc:String,queueMicrotask:fn=>queued.push(fn),render:()=>redraws++,
  document:{createElement:()=>({remove(){this.removed=true;}})},
  adminAppendDeferredModule:(tag,reject)=>attempts.push({tag,reject})});
@@ -78,6 +87,8 @@ advanced.adminAuditView=()=> 'audit';
 advanced.adminProductRegistrySection=()=> 'catalog';
 advanced.adminDiscoveryView=()=> 'discovery';
 advanced.adminOperationalAlertsView=()=> 'alerts';
+advanced.adminPartnerApplicationsView=()=> 'applications';
+advanced.adminVerificationMerchantView=()=> 'verification';
 section='overview';const before=redraws;
 attempts[1].tag.onload();
 assert.equal(await retry,true);
@@ -92,6 +103,15 @@ section='alerts';permitted=false;
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
 permitted=true;advancedRole='readonly';
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'alerts');
+assert.equal(attempts.length,2);
+section='partners';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'','queue never requests review renderer');
+advanced.adminPartnersWorkspaceTab='applications';permitted=false;
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
+permitted=true;
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'applications');
+advanced.adminPartnersWorkspaceTab='verification';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'verification');
 assert.equal(attempts.length,2);
 const financeViews=splitAdminFinanceTestViews(operational.startup);
 assert.ok(Buffer.byteLength(financeViews.deferred)>45000);
