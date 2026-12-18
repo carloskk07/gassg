@@ -5,6 +5,8 @@ import path from 'node:path';
 const BASE=new URL(process.env.TAMAO_PERF_BASE||'http://127.0.0.1:4186/');
 const DEBUG=new URL(process.env.CHROME_DEBUG||'http://127.0.0.1:9226');
 for(const url of [BASE,DEBUG])assert.ok(url.protocol==='http:'&&url.hostname==='127.0.0.1','Disposable local endpoints only');
+const transport=process.env.TAMAO_PERF_TRANSPORT||'identity';
+assert.ok(['identity','gzip'].includes(transport),'Unknown local transport');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const target=await (async()=>{
  for(let i=0;i<40;i++){
@@ -154,7 +156,7 @@ try{
    const assetRows=resources.flatMap(e=>{
     const u=new URL(e.name);
     if(!/^\\/(customer|merchant|admin)\\/(js|css|assets|img|images|icons)\\/[A-Za-z0-9._/-]{1,160}$/.test(u.pathname))return [];
-    return [{path:u.pathname,transferBytes:e.transferSize,startMs:e.startTime,durationMs:e.duration,endMs:e.responseEnd}];
+    return [{path:u.pathname,transferBytes:e.transferSize,encodedBytes:e.encodedBodySize,decodedBytes:e.decodedBodySize,startMs:e.startTime,durationMs:e.duration,endMs:e.responseEnd}];
    });
    return {role:globalThis.CHAMA_PORTAL_ROLE,lcpElement:perf.lcpElement,largestLayoutShifts:perf.shifts,layoutTimeline:perf.events,
      largestLocalAssets:assetRows.slice().sort((a,b)=>b.transferBytes-a.transferBytes).slice(0,8),
@@ -162,16 +164,19 @@ try{
      lcpMs:perf.lcp,cls:perf.cls,longTasks:perf.longTasks,blockingMs:perf.blockingMs,
      domContentLoadedMs:nav?.domContentLoadedEventEnd??null,loadMs:nav?.loadEventEnd??null,
      observedLocalResources:resources.length,localResourceTransferBytes:resources.reduce((a,e)=>a+e.transferSize,0),
+     localEncodedBytes:resources.reduce((a,e)=>a+e.encodedBodySize,0),
+     localDecodedBytes:resources.reduce((a,e)=>a+e.decodedBodySize,0),
+     compressedResources:resources.filter(e=>e.encodedBodySize>0&&e.decodedBodySize>e.encodedBodySize).length,
      horizontalOverflow:Math.max(0,document.documentElement.scrollWidth-innerWidth)};
   })()`);
   assert.equal(sample.role,role,'Wrong isolated portal rendered');
-  for(const key of ['fcpMs','lcpMs','cls','longTasks','blockingMs','domContentLoadedMs','loadMs','observedLocalResources','localResourceTransferBytes','horizontalOverflow'])
+  for(const key of ['fcpMs','lcpMs','cls','longTasks','blockingMs','domContentLoadedMs','loadMs','observedLocalResources','localResourceTransferBytes','localEncodedBytes','localDecodedBytes','compressedResources','horizontalOverflow'])
     assert.ok(sample[key]===null||(Number.isFinite(sample[key])&&sample[key]>=0),'Invalid '+key);
   for(const group of [sample.largestLocalAssets,sample.latestLocalAssets]){
     assert.ok(Array.isArray(group)&&group.length<=8,'Invalid asset attribution');
     for(const asset of group){
       assert.ok(/^\/(customer|merchant|admin)\/(js|css|assets|img|images|icons)\/[A-Za-z0-9._/-]{1,160}$/.test(asset.path),'Asset must be a local static path');
-      for(const key of ['transferBytes','startMs','durationMs','endMs'])
+      for(const key of ['transferBytes','encodedBytes','decodedBytes','startMs','durationMs','endMs'])
         assert.ok(Number.isFinite(asset[key])&&asset[key]>=0,'Invalid asset metric '+key);
     }
   }
@@ -182,11 +187,13 @@ try{
     if(event.kind==='style-loaded')assert.match(event.detail,/^\/(customer|merchant|admin)\/css\/[A-Za-z0-9._/-]+$/);
     else {assert.equal(event.kind,'application-replaced');assert.ok(Number.isInteger(event.detail.children)&&event.detail.children>=0);assert.equal(typeof event.detail.preboot,'boolean');}
   }
+  if(transport==='gzip')assert.ok(sample.compressedResources>0&&sample.localEncodedBytes<sample.localDecodedBytes,'Expected actual compressed resource bodies');
+  else assert.equal(sample.compressedResources,0,'Identity reference must not use compressed responses');
   results.push({...sample,blockedExternalRequests:blockedExternal-before});
  }
- const report={schemaVersion:3,kind:'synthetic-local-cold-start',viewport:{width:390,height:844},cpuSlowdown:4,
+ const report={schemaVersion:4,kind:'synthetic-local-cold-start',transport,viewport:{width:390,height:844},cpuSlowdown:4,
    network:{latencyMs:150,downloadBytesPerSecond:200000,uploadBytesPerSecond:93750},
-   limitations:['Single sample per role; not field data or p75','External requests blocked; no authenticated flows','Local HTTP server does not simulate CDN compression','LCP and CLS observed through 1.6s after load; INP not measured'],portals:results};
+   limitations:['Single sample per role; not field data or p75','External requests blocked; no authenticated flows',transport==='gzip'?'Local gzip model, not Cloudflare/CDN measurements':'Local HTTP server does not simulate CDN compression','LCP and CLS observed through 1.6s after load; INP not measured'],portals:results};
  const dest=path.resolve(process.env.TAMAO_PERF_REPORT||'dist/portal-mobile-performance.json');
  fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,JSON.stringify(report,null,2)+'\n');
  console.log(JSON.stringify(report,null,2));
