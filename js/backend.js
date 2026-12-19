@@ -1274,17 +1274,32 @@ async function liveSyncMarketStatus({force=false}={}){
 
 
 const CUSTOMER_CITY_BOARD_REFRESH_MS=90*1000;
+let liveCityBoardPending=null,liveCityBoardFailure=null;
 async function liveRefreshCityPriceBoard({force=false}={}){
   if(!liveReady()||!liveRuntime.client||typeof homeMarketRegion!=='function')return null;
   const region=homeMarketRegion();
   const city=String(region?.city||''),uf=String(region?.state||'');
   if(!/^[\p{L}\p{M} .'-]{2,80}$/u.test(city)||!/^[A-Z]{2}$/.test(uf))return null;
-  const fresh=liveRuntime.cityPriceSnapshot;
+  const client=liveRuntime.client,actor=liveRuntime.session?.user?.id,generation=liveRuntime.authGeneration;
+  const same=req=>req?.city===city&&req.uf===uf&&req.client===client&&
+    req.actor===actor&&req.generation===generation;
+  if(same(liveCityBoardPending))return liveCityBoardPending.promise;
+  const fresh=liveRuntime.cityPriceSnapshot,age=Date.now()-liveRuntime.lastCityPriceBoardAt;
   if(!force&&fresh&&fresh.city===city&&fresh.state===uf&&
-     Date.now()-liveRuntime.lastCityPriceBoardAt<CUSTOMER_CITY_BOARD_REFRESH_MS)return fresh;
+     age>=0&&age<CUSTOMER_CITY_BOARD_REFRESH_MS)return fresh;
+  if(!force&&same(liveCityBoardFailure)){
+    const elapsed=Date.now()-liveCityBoardFailure.at;
+    if(elapsed>=0&&elapsed<30000)return null;
+  }
+  const request={city,uf,client,actor,generation};
+  liveCityBoardPending=request;
+  const current=()=>liveCityBoardPending===request&&liveReady()&&liveRuntime.client===client&&
+    liveRuntime.session?.user?.id===actor&&liveRuntime.authGeneration===generation;
+  request.promise=(async()=>{
   const {data,error}=await liveRuntime.client.rpc('public_city_price_board_v1_341',{
     p_city:city,p_state:uf
   });
+  if(!current())return null;
   if(error)throw error;
   if(data?.source!=='public_city_price_board_v1_341'||data?.city!==city||
      data?.state!==uf||data?.kind!=='eligible_merchant_estimates'||
@@ -1304,7 +1319,15 @@ async function liveRefreshCityPriceBoard({force=false}={}){
   if(nowRegion?.city!==city||nowRegion?.state!==uf)return null;
   liveRuntime.cityPriceSnapshot=data;
   liveRuntime.lastCityPriceBoardAt=Date.now();
+  liveCityBoardFailure=null;
   return data;
+  })();
+  try{return await request.promise}
+  catch(error){
+    if(!current())return null;
+    liveCityBoardFailure={city,uf,client,actor,generation,at:Date.now()};
+    throw error;
+  }finally{if(liveCityBoardPending===request)liveCityBoardPending=null;}
 }
 
 function prelaunchExamplesEnabled(){

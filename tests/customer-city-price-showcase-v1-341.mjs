@@ -205,3 +205,40 @@ assert.equal(await uiCtx.homeRefreshQuotePrices(),false);
 assert.match(refreshMessages.at(-1),/consulta de cotações está indisponível/);
 
 console.log('V1.341 PASS: verified city prices, safe optional manual refresh, zero fake offers, region isolation, polling and presentation.');
+
+{
+ requested={city:'São Gabriel',state:'RS'};
+ runtime.cityPriceSnapshot=null;
+ runtime.authGeneration=1;
+ runtime.session={user:{id:'account-a'}};
+ const reads=[];
+ runtime.client.rpc=()=>new Promise(resolve=>reads.push(resolve));
+ const load=()=>bctx.liveRefreshCityPriceBoard({force:true});
+ const same=Array.from({length:12},()=>load());
+ assert.equal(reads.length,1,'overlapping manual and automatic calls share one lookup');
+ runtime.authGeneration++;runtime.session={user:{id:'account-b'}};
+ const next=load();
+ assert.equal(reads.length,2,'new session has its own lookup');
+ reads[1]({data:real,error:null});
+ assert.equal((await next).productCount,2);
+ reads[0]({data:{...real,productCount:0,products:[]},error:null});
+ assert.ok((await Promise.all(same)).every(v=>v===null));
+ assert.equal(runtime.cityPriceSnapshot.productCount,2,'late account cannot overwrite fresh result');
+ const old=load();runtime.authGeneration++;
+ reads[2]({data:real,error:null});
+ assert.equal(await old,null,'even the same user can restore a different session');
+ runtime.cityPriceSnapshot=null;
+ let failures=0;
+ runtime.client.rpc=async()=>{failures++;throw Error('unavailable')};
+ await assert.rejects(load(),/unavailable/);
+ assert.equal(await bctx.liveRefreshCityPriceBoard(),null);
+ assert.equal(failures,1,'scheduled polling backs off');
+ await assert.rejects(load(),/unavailable/);
+ assert.equal(failures,2,'manual retry is still allowed');
+ runtime.client.rpc=async()=>({data:real,error:null});
+ assert.equal((await load()).city,requested.city);
+ runtime.lastCityPriceBoardAt=Date.now()+60000;
+ runtime.client.rpc=async()=>({data:{...real,products:[],productCount:0},error:null});
+ assert.equal((await bctx.liveRefreshCityPriceBoard()).productCount,0,'clock rollback cannot extend cache');
+ console.log('CITY_ACCOUNT_OK: twelve concurrent reads share one RPC, session and generation races isolated, failure backoff and explicit retry.');
+}

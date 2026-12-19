@@ -1,6 +1,7 @@
 // V1.1087: read only regional estimates on the public homepage, with no Auth
 // client, anonymous Supabase user, quote, order, or address registration.
 let tamaoGuestPriceBoardSeq=0;
+let tamaoGuestBoardPending=null;
 async function tamaoGuestCityPriceBoard(){
  if(globalThis.__CHAMA_TEST__===true||!globalThis.liveRequested?.()||
     typeof customerOriginSafe!=='function'||!customerOriginSafe()||
@@ -11,11 +12,19 @@ async function tamaoGuestCityPriceBoard(){
  const selected=homeMarketRegion();
  const city=String(selected?.city||''),uf=String(selected?.state||'');
  if(!/^[\p{L}\p{M} .'-]{2,80}$/u.test(city)||!/^[A-Z]{2}$/.test(uf))return null;
+ const generation=rt.authGeneration;
+ const running=tamaoGuestBoardPending;
+ if(running?.rt===rt&&running.city===city&&running.uf===uf&&running.generation===generation)
+   return running.promise;
+ const age=Date.now()-Number(rt.lastCityPriceBoardAt||0);
  if(rt.cityPriceSnapshot?.city===city&&rt.cityPriceSnapshot?.state===uf&&
-    Date.now()-Number(rt.lastCityPriceBoardAt||0)<90000)return rt.cityPriceSnapshot;
+    age>=0&&age<90000)return rt.cityPriceSnapshot;
  const sequence=++tamaoGuestPriceBoardSeq;
+ const request={rt,city,uf,generation};
+ tamaoGuestBoardPending=request;
+ request.promise=(async()=>{
  const response=await fetch(CHAMA_BACKEND.url+'/functions/v1/public-city-prices',{
-   method:'POST',cache:'no-store',
+   method:'POST',cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(10000),
    headers:{'apikey':CHAMA_BACKEND.publishableKey,'Content-Type':'application/json'},
    body:JSON.stringify({p_city:city,p_state:uf})
  });
@@ -35,13 +44,16 @@ async function tamaoGuestCityPriceBoard(){
      !Number.isFinite(Date.parse(String(p.updatedAt||'')))))
    throw new Error('Regional price board integrity failed');
  const current=homeMarketRegion();
- if(sequence!==tamaoGuestPriceBoardSeq||globalThis.liveRuntime!==rt||
-    globalThis.liveReady?.()===true||current.city!==city||current.state!==uf)
+ if(sequence!==tamaoGuestPriceBoardSeq||globalThis.liveRuntime!==rt||rt.authGeneration!==generation||
+    globalThis.liveReady?.()===true||current?.city!==city||current?.state!==uf)
    return null;
  rt.cityPriceSnapshot=data;
  rt.lastCityPriceBoardAt=Date.now();
  if(route()==='home')render();
  return data;
+ })();
+ try{return await request.promise}
+ finally{if(tamaoGuestBoardPending===request)tamaoGuestBoardPending=null;}
 }
 globalThis.tamaoGuestCityPriceBoard=tamaoGuestCityPriceBoard;
 if(route()==='home')tamaoGuestCityPriceBoard().catch(()=>{});
