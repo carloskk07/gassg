@@ -497,7 +497,8 @@ if(typeof adminPage==='function')Object.assign(window,{
 window.addEventListener('load',()=>{
   if(globalThis.adminPortalRequested?.()||globalThis.merchantPortalRequested?.())return;
   const script=document.createElement('script');
-  script.src='./js/welcome-bonus.js';
+  const source=document.querySelector('script[src*="/js/bootstrap.js"]')?.src||'';
+  script.src='./js/welcome-bonus.js'+(source.match(/\?v=[A-Za-z0-9._-]+/)?.[0]||'');
   script.async=true;
   document.head.append(script);
 },{once:true});
