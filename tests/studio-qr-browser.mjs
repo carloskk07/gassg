@@ -100,6 +100,42 @@ try{
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),1);
+ // Query results are available at the input, even with all 107 cards below.
+ const catalogStats=await evaluate(`(()=>{
+  const input=document.getElementById('ts-tool-search');
+  const type=value=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));};
+  const quick=document.getElementById('ts-shortcuts');
+  const first=quick.querySelector('a');
+  const target=document.querySelector('.ts-card:not([hidden])');
+  let clicked=0;
+  const stop=e=>{e.preventDefault();clicked++;};
+  target.addEventListener('click',stop);
+  const enter=opts=>input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',cancelable:true,...opts}));
+  enter({isComposing:true});enter({ctrlKey:true});enter({});
+  target.removeEventListener('click',stop);
+  const mutations=new MutationObserver(()=>{});
+  mutations.observe(document.querySelector('main'),{attributes:true,childList:true,subtree:true,characterData:true});
+  type('  CURRÍCULO  ');
+  const repeated=mutations.takeRecords().length;
+  mutations.disconnect();
+  const one=first.getAttribute('href')===target.getAttribute('href')&&first.textContent===target.querySelector('strong').textContent.trim();
+  const fits=quick.getBoundingClientRect().width>0&&quick.scrollWidth<=quick.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;
+  type('pdf');
+  const matches=[...document.querySelectorAll('.ts-card:not([hidden])')];
+  const direct=[...quick.querySelectorAll('a')];
+  const categories=[...document.querySelectorAll('.ts-categories a')].every(a=>{
+    const count=document.querySelector(a.getAttribute('href')).querySelectorAll('.ts-card:not([hidden])').length;
+    return a.hidden===(count===0)&&a.textContent.trim().endsWith('· '+count);
+  });
+  const mapped=direct.length===Math.min(3,matches.length)&&direct.every(a=>matches.some(m=>m.href===a.href));
+  type('zzzzsemresultado');
+  const missing=quick.hidden&&!quick.childElementCount;
+  input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}));
+  const reset=document.querySelectorAll('.ts-card:not([hidden])').length===107&&quick.hidden&&document.activeElement===input;
+  return {one,clicked,repeated,fits,categories,mapped,missing,reset};
+ })()`);
+ assert.deepEqual(catalogStats,{one:true,clicked:1,repeated:0,fits:true,categories:true,mapped:true,missing:true,reset:true});
+ console.log('STUDIO_PERF_OK: direct search, category counts, 320 px layout, Enter and IME, empty state and zero mutations for equivalent terms.');
  for(const [query,slug] of [
   ['quero fazer um currículo','criar-curriculo'],
   ['quero criar meu currículo','criar-curriculo'],
@@ -165,7 +201,14 @@ try{
  await evaluate("document.getElementById('ts-personal-toggle').click()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),107);
  const favoriteSelector='.ts-card[href="/ferramentas/criar-curriculo/"]';
- await evaluate("document.querySelector("+JSON.stringify(favoriteSelector)+").parentElement.querySelector('button').click()");
+ const updatedFavorites=await evaluate(`(()=>{
+  const root=document.getElementById('ts-catalog-results'),changes=new MutationObserver(()=>{});
+  changes.observe(root,{subtree:true,attributes:true,attributeFilter:['aria-pressed']});
+  const target=document.querySelector('.ts-card[href="/ferramentas/criar-curriculo/"]');
+  target.parentElement.querySelector('button').click();
+  const writes=changes.takeRecords().length;changes.disconnect();return writes;
+ })()`);
+ assert.equal(updatedFavorites,1,'saving a favorite should only update its own button');
  assert.equal(await evaluate("document.querySelector('#ts-favorites a').getAttribute('href')"),'/ferramentas/criar-curriculo/');
  assert.equal(await evaluate("document.querySelectorAll('#ts-suggestions a').length"),3);
  await evaluate("(()=>{const a=document.querySelector("+JSON.stringify(favoriteSelector)+");a.addEventListener('click',e=>e.preventDefault(),{once:true});a.click();})()");
