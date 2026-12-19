@@ -2,6 +2,7 @@
 // Existing QR, card and page creator stay on their official implementation.
 import fs from 'node:fs';
 import {applyCalculatorWorkspace} from './studio-calculator-workspace.mjs';
+import {ADVANCED_PRICE_HTML,ADVANCED_PRICE_CSS} from './studio-advanced-price-presentation.mjs';
 import { PUBLIC_COLLECTION } from './studio-collection/catalog.mjs';
 import path from 'node:path';
 import {STUDIO_HEADER,STUDIO_FOOTER,STUDIO_TRUST,STUDIO_BRAND_CSS} from './studio-brand-system.mjs';
@@ -168,7 +169,13 @@ export function writeExpandedFreePages(target,{origin,indexing=false}){
    .replace(/(<div class="studio-hero-copy">[\s\S]*?<p>[\s\S]*?<\/p>)/,'$1'+STUDIO_TRUST);
   const related=/<nav class="related"[^>]*>[\s\S]*?<\/nav>/;
   if(!related.test(html))throw Error('Missing original tool navigation '+t.slug);
-  html=html.replace(related,studioRelatedHtml(t.slug));
+  if(t.slug==='calcular-preco-venda'){
+   fs.copyFileSync(new URL('./studio-advanced-price.mjs',import.meta.url),path.join(dest,'advanced-price.js'));
+   html=html.replace('</head>','<style>'+ADVANCED_PRICE_CSS+'</style></head>')
+    .replace(related,()=>ADVANCED_PRICE_HTML+studioRelatedHtml(t.slug))
+    .replace('</body>','<script type="module" src="/ferramentas/calcular-preco-venda/advanced-price.js"></script></body>');
+   if(!html.includes('id="ts-advanced-price"'))throw Error('Advanced price missing');
+  }else html=html.replace(related,studioRelatedHtml(t.slug));
   if(!html.includes('data-tool-icon="'+t.slug+'"'))throw Error('Missing tool icon '+t.slug);
   if(!html.includes('data-studio-brand="tamao-studio-brand-v1"')||!html.includes('class="ts-footer"')||!html.includes('class="ts-trust"'))throw Error('Missing shared brand '+t.slug);
   if(i<1||/<script>/i.test(html)||!html.includes('connect-src \'none\''))throw Error('Incomplete Studio page '+t.slug);
