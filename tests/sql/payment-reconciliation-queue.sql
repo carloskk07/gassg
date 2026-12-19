@@ -74,3 +74,48 @@ begin
 end $test$;
 rollback;
 \echo 'PASS: private queue, six source triggers, disabled activation, bounded leases, stale replies and scheduled retry.'
+
+-- No network calls or credential reads. Exercise the literal dispatch prefix
+-- in a transaction-local copy, stopping immediately before the Vault lookup.
+begin;
+\ir ../../scripts/payment-reconciliation-idle-v1.sql
+\ir ../../scripts/payment-reconciliation-idle-v1.sql
+do $setup$
+declare src text;
+begin
+ select split_part(prosrc,' select decrypted_secret into v_token',1) into strict src
+   from pg_proc where oid='public.platform_payment_reconciliation_tick()'::regprocedure;
+ if src like '%net.http_post%' or src like '%vault.%' or src not like '%q.next_check_at%'
+ then raise exception 'RECONCILE_TEST_PREFIX';end if;
+ execute format('create function pg_temp.would_dispatch() returns boolean language plpgsql set search_path=pg_catalog as %L',
+   src||' return true; end;');
+end $setup$;
+delete from public.platform_payment_reconciliation_queue;
+update public.platform_payment_reconciliation_config set enabled=true,last_enqueued_at=null where id;
+do $test$
+declare k text; ref uuid:=gen_random_uuid();
+begin
+ if pg_temp.would_dispatch() is distinct from false then raise exception 'EMPTY_QUEUE'; end if;
+ foreach k in array array['billing','coupon','mobility','merchant_sale','advertising','ads_credit'] loop
+  insert into public.platform_payment_reconciliation_queue(kind,resource_id,next_check_at)
+   values(k,ref,statement_timestamp()+interval '2 hours');
+  if pg_temp.would_dispatch() then raise exception 'FUTURE_ONLY'; end if;
+  update public.platform_payment_reconciliation_queue set next_check_at=statement_timestamp()+interval '10 seconds';
+  if not pg_temp.would_dispatch() then raise exception 'HANDOFF_MARGIN'; end if;
+  update public.platform_payment_reconciliation_queue set next_check_at=statement_timestamp()-interval '1 hour',
+    lease_token=gen_random_uuid(),lease_until=statement_timestamp()+interval '2 minutes';
+  if pg_temp.would_dispatch() then raise exception 'ACTIVE_LEASE'; end if;
+  update public.platform_payment_reconciliation_queue set lease_until=statement_timestamp()-interval '1 second';
+  if not pg_temp.would_dispatch() then raise exception 'EXPIRED_LEASE'; end if;
+  update public.platform_payment_reconciliation_queue set lease_until=null,lease_token=null;
+  if not pg_temp.would_dispatch() then raise exception 'DUE_JOB'; end if;
+  update public.platform_payment_reconciliation_config set enabled=false where id;
+  if pg_temp.would_dispatch() then raise exception 'DISABLED'; end if;
+  update public.platform_payment_reconciliation_config set enabled=true,last_enqueued_at=clock_timestamp() where id;
+  if pg_temp.would_dispatch() then raise exception 'COOLDOWN'; end if;
+  update public.platform_payment_reconciliation_config set last_enqueued_at=null where id;
+  delete from public.platform_payment_reconciliation_queue where kind=k and resource_id=ref;
+ end loop;
+ raise notice 'PAYMENT_IDLE_OK: six sources, idle, due, handoff, renewed and expired leases, cooldown and disabled switch. No outbound call.';
+end $test$;
+rollback;
