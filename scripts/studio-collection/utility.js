@@ -20,7 +20,7 @@ function barcode(){
     ctx.font='22px monospace';ctx.textAlign='center';ctx.fillText(full,c.width/2,242);
     output(c,el('p','EAN-13 · '+full),toolbar(exportCanvas(c,'ean-'+full),button('Imprimir código',printResult)));message('Código gerado.');
   },'Gerar código de barras');
-  field(fields,'code','Número do produto','text',{inputmode:'numeric',maxlength:13,required:true,placeholder:'Ex.: 789123456789',hint:'Use o número atribuído ao seu produto. Calcular o dígito não registra um GTIN.'});
+  field(fields,'code','Número do produto','text',{inputmode:'numeric',maxlength:13,required:true,placeholder:'Ex.: 789123456789',hint:'Use 12 dígitos para calcular o verificador ou 13 para validar. Use o número atribuído ao seu produto: calcular o dígito não registra um GTIN. Confira a leitura e as dimensões na etiqueta impressa antes de usar.'});
   f.addEventListener('input',resetOutput);
 }
 export function calendarGrid(month,notes={}){
