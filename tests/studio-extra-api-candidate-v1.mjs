@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {createStudioPremiumAdminHandler} from '../supabase/functions/_shared/studio-premium-admin-api-candidate-v1.mjs';
+import {createStudioPremiumCheckoutHandler} from '../supabase/functions/_shared/studio-premium-checkout-api-candidate-v1.mjs';
 import {createStudioExtraHandler,studioExtraRpcError} from '../supabase/functions/_shared/studio-extra-api-candidate-v1.mjs';
 import {DomainError} from '../supabase/functions/_shared/domain.js';
 const a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002',id='10000000-0000-4000-8000-000000000003',key='10000000-0000-4000-8000-000000000004';
@@ -11,6 +13,29 @@ const deps={
  read:async(owner,project)=>owner===a&&project===id?{id,revision:1,draft:doc,owner_id:a,secret:'fixture-secret'}:null,
  write:async args=>{calls.push(['write',args]);if(error)studioExtraRpcError(error);if(badResponse)return badResponse;return args.p_action==='delete'?null:{id:args.p_id,revision:args.p_action==='create'?1:args.p_expected+1,draft:args.p_document,secret:'fixture-secret'};}
 };
+// This contract also runs without a database. The real Edge gateway is
+// covered in isolated-studio-extra-edge-candidate.mjs.
+for(const [factory,origin] of [
+ [createStudioExtraHandler,'https://tamao.com.br'],
+ [createStudioPremiumAdminHandler,'https://admin.tamao.com.br'],
+ [createStudioPremiumCheckoutHandler,'https://tamao.com.br']
+]){
+ let external=0;
+ const unexpected=async()=>{external++;throw Error('unexpected');};
+ const closed=factory({enabled:false,readEnabled:false,authenticate:unexpected,quota:unexpected});
+ for(const [authorization,expected] of [[null,401],['Basic invalid',401],['Bearer '+('a'.repeat(8193)),401],['Bearer local-gate-fixture',503]]){
+  const req=new Request('https://local.example.test/',{method:'POST',headers:{
+   Origin:origin,...(authorization?{Authorization:authorization}:{})},body:'{}'});
+  const response=await closed(req);
+  assert.equal(response.status,expected);
+  assert.equal(response.headers.get('access-control-allow-origin'),origin);
+  assert.equal(response.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(await response.json(),{error:expected===401?'LOGIN_REQUIRED':'UNAVAILABLE'});
+  assert.equal(req.bodyUsed,false);
+ }
+ assert.equal(external,0);
+}
+console.log('STUDIO_PRIVATE_ROUTING_OK: no auth, quota or body reads while disabled. Missing or malformed sessions return 401.');
 const handler=createStudioExtraHandler({...deps,enabled:true}),disabled=createStudioExtraHandler(deps);
 async function post(body,{token='a',origin='https://tamao.com.br',method='POST',h=handler}={}){
  const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;if(origin)headers.Origin=origin;

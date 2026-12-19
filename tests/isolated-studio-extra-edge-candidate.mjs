@@ -35,7 +35,16 @@ for(const [slug,origin,body] of [
  ['studio-premium-checkout','https://tamao.com.br',{action:'request',orderId:randomUUID()}]
 ]){
  const path='/functions/v1/'+slug;
- const closed=await http(path,{origin,body});
+ const missing=await http(path,{origin,body});
+ const privateEndpoint=slug!=='studio-premium-catalog';
+ if(privateEndpoint){
+  assert.equal(missing.status,401,slug+' missing session');
+  assert.deepEqual(missing.data,{error:'LOGIN_REQUIRED'});
+  assert.equal(missing.cache,'private, no-store');
+ }
+ // A syntactically present test header must still stop at the disabled
+ // switch. It must not reach Auth or require any commercial tables.
+ const closed=privateEndpoint?await http(path,{origin,body,token:'local-gate-fixture'}):missing;
  assert.equal(closed.status,503,slug+' default closed');
  assert.deepEqual(closed.data,{error:'UNAVAILABLE'});
  assert.equal(closed.cache,'private, no-store');
@@ -43,6 +52,7 @@ for(const [slug,origin,body] of [
  assert.equal((await http(path,{origin,method:'GET'})).status,405);
  assert.equal((await http(path,{origin,method:'OPTIONS'})).status,204);
 }
+console.log('STUDIO_SESSION_GATE_OK: 401 for missing sessions on three private routes, disabled gate 503 preserved, origin 403, method 405, OPTIONS 204.');
 console.log('STUDIO_OFFICIAL_EDGE_CLOSED_OK: actual hosted entrypoints, no schema/provider access, origin and method checks');
 const doc={version:1,theme:'forest',title:'Projeto privado CI',subtitle:'',blocks:[]};
 const edge=(actor,body,origin='https://tamao.com.br')=>http('/functions/v1/studio-extra-candidate',{token:actor?.token,body,origin});
