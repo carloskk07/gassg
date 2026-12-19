@@ -9,7 +9,7 @@ import {
 } from "../_shared/domain.js";
 import { cancelProviderChargesForPaymentRequest } from "../_shared/provider-charge-cancel.js";
 import { paymentEncryptionConfigured } from "../_shared/payment-secrets.js";
-import { mercadoPagoConfigured,mercadoPagoFetch,readMercadoPagoJson,safeMercadoPagoUrl,moneyToCents,mercadoPagoPixDeadline } from "../_shared/mercadopago.js";
+import { mercadoPagoConfigured,mercadoPagoFetch,readMercadoPagoJson,safeMercadoPagoUrl,moneyToCents,mercadoPagoPixDeadline,platformMercadoPagoIssuanceAllowed,verifyPlatformMercadoPagoReceiver } from "../_shared/mercadopago.js";
 import { validatePixBrCode } from "../_shared/pix-brcode.js";
 import {refreshAnpProspects,cityKey as marketCityKey} from "../_shared/anp-prospects.js";
 import {publicationSummary,publicationAlertInsight} from "./publication-health.js";
@@ -21,7 +21,7 @@ import {summarizeIndependentAdsPspEvidence} from "../_shared/ads-independent-psp
 import {evaluateFinanceHomologationEvidence} from "./finance-homologation-evidence.js";
 import {readFinanceReceiptProgress,applyFinanceReceiptProgress} from "./finance-receipt-progress.js";
 import {ownedBillingSnapshot} from "./finance-owned-billing.js";
-import {independentAdsCredentialConfig,verifyIndependentAdsSeller,independentAdsProviderReadiness}
+import {independentAdsCredentialConfig,verifyIndependentAdsSeller,independentAdsProviderReadiness,inspectAdsReceiverAlignment,assertAdsIssuanceReceiver,inspectHistoricalAdsReceiver}
  from "../_shared/ads-platform-credentials.mjs";
 
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")??"";
@@ -1500,6 +1500,11 @@ async function adminFinanceLabLivePix(admin:any,actorId:string,email:string,body
     throw new DomainError("FINANCE_LAB_LIVE_PROVIDER_NOT_READY",
       "Conta de produção ou prova recente do webhook não foram confirmadas.",409);
   }
+  // The real laboratory uses the same authorized receiver as every own-revenue module.
+  // A failed identity check must never leave a new audit intent or emit a Pix.
+  if(!await platformMercadoPagoIssuanceAllowed((key:string)=>Deno.env.get(key),token))
+    throw new DomainError("PLATFORM_RECEIVER_UNVERIFIED",
+      "A conta recebedora central do TAMÃO não foi confirmada. Nenhum novo Pix foi emitido.",503);
   if(!intent){
     const {error:audited}=await admin.from("platform_admin_audit").insert({
       id:intentId,actor_user_id:actorId,action:"finance_lab_live_pix_intent",
@@ -8675,7 +8680,14 @@ Deno.serve(async(req:Request)=>{
       if(String(adminAccess.admin_role||"")!=="superadmin")
         throw new DomainError("ADMIN_PERMISSION_DENIED",
           "Somente o administrador principal pode conferir a conta recebedora.",403);
-      const readiness=await independentAdsProviderReadiness((key:string)=>Deno.env.get(key));
+      const [readiness,receiverAlignment,historicalCredit]=await Promise.all([
+        independentAdsProviderReadiness((key:string)=>Deno.env.get(key)),
+        inspectAdsReceiverAlignment((key:string)=>Deno.env.get(key)),
+        admin.from("ads_credit_topups_v1_1097").select("status,collector_id,provider_payment_id,external_reference,amount_cents")
+          .eq("status","approved").order("created_at",{ascending:false}).limit(1).maybeSingle()
+      ]);
+      const historicalReceiver=historicalCredit.error?{state:"unavailable"}:
+        await inspectHistoricalAdsReceiver((key:string)=>Deno.env.get(key),historicalCredit.data);
       const {tokenConfigured,sellerConfigured,sellerVerified,checkoutConfigured,
         webhookConfigured,signedWebhookConfigured}=readiness;
       const {data:controls,error:controlsError}=await admin
@@ -8720,7 +8732,9 @@ Deno.serve(async(req:Request)=>{
         readOnly:true,tokenConfigured,sellerConfigured,
         sellerVerified,checkoutConfigured,webhookConfigured,
         signedWebhookConfigured,
-        readyForFinancialHomologation:tokenConfigured&&sellerVerified&&
+        canonicalReceiverState:receiverAlignment.state,
+        historicalReceiverState:historicalReceiver.state,
+        readyForFinancialHomologation:receiverAlignment.state==="same_receiver"&&tokenConfigured&&sellerVerified&&
           checkoutConfigured&&webhookConfigured&&signedWebhookConfigured,
         liveWebhookDeliveryVerified:false,realPaymentHomologated:false,
         realRefundHomologated:false,
@@ -9051,6 +9065,18 @@ Deno.serve(async(req:Request)=>{
       return json(await adminSystemHealth(admin),200,origin);
     }
     if(action==="billing-provider-health"){
+      // Studio has the same canonical receiver as all TAMÃO-owned revenue.
+      // Keep the legacy billing-health response unchanged for other callers.
+      if(body?.scope==="studio-central-receiver"){
+        if(!["superadmin","finance"].includes(String(adminAccess.admin_role)))
+          throw new DomainError("ADMIN_PERMISSION_DENIED","Acesso restrito à administração financeira.",403);
+        if(Object.keys(body).length!==2)
+          throw new DomainError("INVALID_REQUEST","Consulta financeira inválida.",400);
+        const proof=await verifyPlatformMercadoPagoReceiver((key:string)=>Deno.env.get(key));
+        return json({source:"studio_canonical_receiver_read_v1",provider:"mercadopago",
+          state:proof.kind==="verified"?"verified":"review",checkedAt:new Date().toISOString(),
+          readOnly:true,moneyMoved:false,commercialRelease:false},200,origin);
+      }
       return json(await billingProviderHealth(admin),200,origin);
     }
     if(action==="finance-lab-live-readiness"||action==="finance-lab-live-check"){
@@ -9427,6 +9453,10 @@ Deno.serve(async(req:Request)=>{
           throw new DomainError("ADS_PSP_DUE_DATE_INVALID",
             "Vencimento do demonstrativo incompatível com a criação do checkout.",409);
         }
+        // New own-revenue checkout only: retain historical reconciliation below.
+        try{await assertAdsIssuanceReceiver((key:string)=>Deno.env.get(key),{token,sellerId});}
+        catch{throw new DomainError("ADS_CANONICAL_RECEIVER_UNVERIFIED",
+          "Confirme a conta recebedora central do TAMÃO. Nenhuma nova cobrança foi iniciada.",503);}
         const requestId=uuid(body.requestId,"requestId");
         const reserved=await admin.rpc("admin_ads_psp_action_v1_314",{
           p_actor:user.id,p_merchant:merchantId,p_operation:"reserve",

@@ -13,8 +13,11 @@ const auth=createClient(url,pub,options),admin=createClient(url,secret,options);
 const enabled=(key:string)=>Deno.env.get(key)==="true";
 const authenticate=async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;};
 import {createStudioPremiumAdminHandler} from "../_shared/studio-premium-admin-api-candidate-v1.mjs";
+import {verifyPremiumPlatformAccount} from "../_shared/studio-premium-platform-account-candidate-v1.mjs";
 Deno.serve(createStudioPremiumAdminHandler({
  enabled:enabled("STUDIO_PREMIUM_ADMIN_ENABLED"),authenticate,
+ providerDiagnosticEnabled:enabled("STUDIO_PREMIUM_PROVIDER_DIAGNOSTIC_ENABLED"),
+ verifyAccount:()=>verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key)),
  quota:async(actor:string)=>{await enforceApiQuota(admin,{userId:actor,actionName:"studio-premium-admin-v1",limit:30,windowSeconds:60});},
  loadSummary:async(args:Record<string,unknown>)=>{
   const {data,error}=await admin.rpc("studio_premium_admin_summary_candidate_v1",args);

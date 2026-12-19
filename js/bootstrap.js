@@ -304,7 +304,8 @@ function tamaoEnsureEarnPremium(page){
 }
 let renderLock=false;
 let tamaoLastPublicRenderRoute='';
-function render(){
+let tamaoLastHomeMarkup=null;
+function render(preserveIdenticalHome=false){
   if(renderLock)return;
   renderLock=true;
   try{
@@ -330,8 +331,20 @@ function render(){
     const pages={home,learn,earn,order:orderPage,tracking,club,refer,merchants:merchantsLanding,sponsors:sponsorsLanding,professionals:typeof discoveryPage==='function'?discoveryPage:discoveryLoadingPage,rides:typeof discoveryPage==='function'?discoveryPage:discoveryLoadingPage,stays:typeof discoveryPage==='function'?discoveryPage:discoveryLoadingPage,advertise:typeof discoveryOwnerPage==='function'?discoveryOwnerPage:discoveryOwnerLoadingPage,mobility:typeof mobilityPage==='function'?mobilityPage:mobilityLoadingPage,'merchant-join':merchantJoin,...(typeof merchantPage==='function'?{merchant:merchantPage,'merchant-orders':merchantOrders,'merchant-team':merchantTeamPage,catalog,'merchant-metrics':merchantMetrics}:{}),privacy:privacyPage,terms:termsPage,contact:contactPage,admin:(typeof adminPage==='function'?adminPage:home)};
     const app=document.querySelector('#app');
     const menuOpen=r===tamaoLastPublicRenderRoute&&app?.querySelector('.tamao-account-access')?.open===true;
-    if(app)typeof merchantUiRender==='function'
-      ?merchantUiRender(app,(pages[r]||home)()):app.innerHTML=(pages[r]||home)();
+    if(app){
+      const markup=(pages[r]||home)();
+      // Only the redundant window-load pass may keep the existing Home DOM.
+      // Recompute first: new prices, availability and other state must render.
+      const preserve=preserveIdenticalHome===true&&r==='home'&&
+        tamaoLastPublicRenderRoute==='home'&&tamaoLastHomeMarkup===markup&&
+        typeof merchantUiRender!=='function'&&!!app.querySelector('#tamao-main')&&
+        !app.querySelector('.tamao-preboot');
+      if(!preserve){
+        if(typeof merchantUiRender==='function')merchantUiRender(app,markup);
+        else app.innerHTML=markup;
+      }
+      tamaoLastHomeMarkup=r==='home'?markup:null;
+    }
     if(menuOpen){
       const menu=app?.querySelector('.tamao-account-access');
       if(menu)menu.open=true;
@@ -347,6 +360,7 @@ function render(){
     queueMicrotask(()=>globalThis.mobilityAfterRender?.());
     queueMicrotask(()=>mobilityRequestModule());
   }catch(e){
+    tamaoLastHomeMarkup=null;
     globalThis.__lastRenderError=String(e?.stack||e?.message||e);
     console.error('Falha de renderização',e);
     const app=document.querySelector('#app');
@@ -383,6 +397,15 @@ window.addEventListener('online',()=>{
 });
 
 
+// Start the existing Partner auth once, at DOM readiness, without waiting
+// for unrelated image/style downloads. Do not change the callback hash
+// before the backend has captured its OAuth session.
+let merchantInitialStartup=null;
+function merchantStartInitialSession(){
+ if(!merchantInitialStartup)merchantInitialStartup=merchantBackendInit();
+ return merchantInitialStartup;
+}
+
 window.addEventListener('DOMContentLoaded',()=>{
   if(globalThis.adminPortalRequested?.()){
     const init=adminBackendInit();
@@ -399,14 +422,17 @@ window.addEventListener('DOMContentLoaded',()=>{
     }
     return;
   }
-  if(globalThis.merchantPortalRequested?.())return;
+  if(globalThis.merchantPortalRequested?.()){
+    merchantStartInitialSession();
+    return;
+  }
   tamaoDirectSellerCartEntry();
   tamaoPublicEntryRoute();
   render();
 });
 window.addEventListener('load',async()=>{
   if(globalThis.merchantPortalRequested?.()){
-    await merchantBackendInit();
+    await merchantStartInitialSession();
     const invitedPartner=Boolean(globalThis.merchantPilotInviteToken?.()||globalThis.merchantProspectInviteToken?.());
     const returningToSignup=new URLSearchParams(location.search).get('signup')==='1';
     if((invitedPartner||returningToSignup)&&globalThis.merchantRuntime?.status==='no-access'){
@@ -417,7 +443,7 @@ window.addEventListener('load',async()=>{
     render();
   }else if(!globalThis.adminPortalRequested?.()){
     tamaoPublicEntryRoute();
-    render();
+    render(true);
     if(globalThis.liveRequested?.()&&(['order','tracking'].includes(route())||route()==='club'
       ||/(?:^#|&)access_token=/.test(String(globalThis.location?.hash||''))
       ||/"access_token"\s*:/.test(localStorage.getItem('chama-sg-customer-auth-v2')||''))){

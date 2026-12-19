@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {planMicroReservationTransition as transition} from '../scripts/studio-micro-reservation-model-candidate-v1.mjs';
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+let checks=0;
+for(let limit=1;limit<=100;limit++){
+ const state={grantId:id(1),limit,version:0,entries:[]};
+ const cmd={action:'reserve',grantId:id(1),requestId:id(2),units:limit,expectedVersion:0,evidence:'eligible',digest:null};
+ const a=transition(state,cmd);
+ assert.equal(a.status,'reserved');assert.equal(a.remaining,0);assert.equal(a.next.version,1);assert.equal(state.entries.length,0);checks++;
+ assert.equal(transition(a.next,cmd).status,'already_reserved');checks++;
+ assert.equal(transition(a.next,{...cmd,requestId:id(3)}).status,'stale_version');checks++;
+ assert.equal(transition(a.next,{...cmd,requestId:id(3),expectedVersion:1}).status,'insufficient_units');checks++;
+ const release=transition(a.next,{...cmd,action:'release',expectedVersion:1,evidence:'internal_release'});
+ assert.equal(release.status,'released');assert.equal(release.remaining,limit);checks++;
+ const complete=transition(a.next,{...cmd,action:'complete',expectedVersion:1,digest:'a'.repeat(64)});
+ assert.equal(complete.status,'completed');assert.equal(complete.remaining,0);checks++;
+ assert.equal(transition(complete.next,{...cmd,action:'complete',expectedVersion:1,digest:'a'.repeat(64)}).status,'already_completed');checks++;
+ assert.equal(transition(complete.next,{...cmd,action:'complete',expectedVersion:2,digest:'b'.repeat(64)}).status,'idempotency_conflict');checks++;
+ assert.equal(transition(a.next,{...cmd,action:'complete',expectedVersion:1,digest:'a'.repeat(64),evidence:'denied'}).status,'denied');
+ assert.equal(transition(a.next,{...cmd,action:'release',expectedVersion:1}).status,'denied');
+ assert.equal(transition(release.next,cmd).status,'already_released');
+ assert.equal(transition(complete.next,{...cmd,action:'release',expectedVersion:2,evidence:'internal_release'}).status,'invalid_transition');
+ assert.equal(transition(release.next,{...cmd,requestId:id(3),expectedVersion:2}).status,'reserved');
+ assert.equal(transition(state,{...cmd,grantId:id(9)}).status,'invalid_command');
+ assert.equal(transition(state,{...cmd,action:'complete',digest:'a'.repeat(64)}).status,'invalid_transition');
+ assert.ok(Object.isFrozen(a.next.entries[0]));checks+=8;
+}
+const base={grantId:id(1),limit:3,version:0,entries:[]},command={action:'reserve',grantId:id(1),requestId:id(2),units:1,expectedVersion:0,evidence:'eligible',digest:null};
+const a=transition(base,command);assert.equal(transition(a.next,{...command,units:2}).status,'idempotency_conflict');
+const b=transition(a.next,{...command,requestId:id(3),units:2,expectedVersion:1});assert.equal(b.remaining,0);
+assert.throws(()=>transition({...b.next,entries:[...b.next.entries,{requestId:id(4),units:1,state:'reserved',digest:null}]},command),/INVALID_BALANCE/);
+assert.throws(()=>transition({...b.next,entries:[...b.next.entries,b.next.entries[0]]},command),/INVALID_ENTRY/);
+console.log('STUDIO_MICRO_RESERVATION_MODEL_OK: '+(checks+4)+' model cases; no database, actual grant or charge');

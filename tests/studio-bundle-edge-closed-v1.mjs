@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const entry=fs.readFileSync(new URL('../supabase/functions/studio-bundle-commerce/index.ts',import.meta.url),'utf8');
+assert.match(entry,/auth\.auth\.getUser\(token\)/);
+assert.match(entry,/enforceApiQuota/);
+assert.match(entry,/\.eq\("id",reservationId\)\.eq\("owner_id",ownerId\)/);
+assert.match(entry,/studio_bundle_operational_ready_v1/);
+assert.match(entry,/STUDIO_BUNDLE_SALES_ENABLED/);
+assert.match(entry,/STUDIO_BUNDLE_CRON_ENABLED/);
+assert.match(entry,/STUDIO_BUNDLE_READ_ENABLED/);
+assert.match(entry,/verifyPlatformMercadoPagoReceiver\(getEnv\)/);
+assert.match(entry,/input!=="https:\/\/api\.mercadopago\.com\/v1\/payments"/);
+assert.match(entry,/!await commercialReady\(\)/);
+assert.match(entry,/account\.account\.token/);
+assert.match(entry,/X-Idempotency-Key/);
+assert.doesNotMatch(entry,/requestStudioBundlePixCandidate\(/);
+console.log('STUDIO_BUNDLE_EDGE_CLOSED_OK: canonical authenticated runtime; conditional issuance only');

@@ -4,7 +4,7 @@ import {readJsonBody,enforceApiQuota,DomainError} from "../_shared/domain.js";
 import {mercadoPagoFetch,readMercadoPagoJson,safeMercadoPagoUrl,moneyToCents} from "../_shared/mercadopago.js";
 import {verifiedIndependentAdsPreference} from "../_shared/ads-independent-preference.mjs";
 import {selectIndependentAdsPayment} from "../_shared/ads-independent-payment-search.mjs";
-import {independentAdsCredentialConfig,verifyIndependentAdsSeller} from "../_shared/ads-platform-credentials.mjs";
+import {independentAdsCredentialConfig,verifyIndependentAdsSeller,assertAdsIssuanceReceiver} from "../_shared/ads-platform-credentials.mjs";
 
 // V1.886: fixed-duration sponsored slot purchase. No browser view is billable.
 // Reuses the verified platform account, or a complete dedicated Ads connection.
@@ -177,7 +177,8 @@ async function recoverReservedPreference(admin:any,token:string,sellerId:string,
 }
 
 function adsPixDependencies(admin:any,origin:string|null){
- return {admin,webhookUrl:URL_BASE+"/functions/v1/ads-payment-webhook-mercadopago",
+ return {admin,assertIssuanceReceiver:(credentials:{token:string;sellerId:string})=>
+  assertAdsIssuanceReceiver((key:string)=>Deno.env.get(key),credentials),webhookUrl:URL_BASE+"/functions/v1/ads-payment-webhook-mercadopago",
   provider:async(path:string,token:string,options:any={})=>{
    const response=await mercadoPagoFetch(path,{accessToken:token,...options});
    const details=await readMercadoPagoJson(response);

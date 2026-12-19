@@ -1,0 +1,3 @@
+# Studio — intenção de busca
+
+Origem: Search Console (16/11–13/12/2026), 74 impressões em cartão de visita, 50 em criador de página, 43 em redimensionar imagem, todas sem clique. A consulta criar cartão online apareceu em dois produtos (7 impressões). Amostras pequenas; não provam problema técnico nem garantem posição. Separar cartão imprimível de imagem para celular e página HTML exportável; acrescentar orientação prática às quatro páginas existentes sem duplicação, sem alteração de URLs, sem indexar arquivos privados, sem alterar ferramentas ou cobrança. Validação no build existente e teste dos controles. Medir impressões, posição e CTR após publicação e nova coleta; a melhoria de ranking não foi comprovada.

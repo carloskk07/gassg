@@ -1,0 +1,29 @@
+/* Only loaded for direct Studio product links. */
+.studio-page.studio-choosing{max-width:980px;margin-inline:auto;padding-top:clamp(16px,3vw,30px)}
+.studio-choosing .studio-intro{grid-template-columns:minmax(0,1fr);padding:clamp(21px,3.5vw,36px);border-bottom:4px solid #eec475}
+.studio-choosing .studio-intro h1{font-size:clamp(1.72rem,4.5vw,2.75rem);line-height:1.12;letter-spacing:-.035em;margin:0 0 12px}
+.studio-choosing .studio-kicker{margin-bottom:12px;color:#ffe2a6}
+.studio-choosing .studio-lead{color:#ffe2a6;font-size:clamp(1rem,2.4vw,1.22rem);letter-spacing:-.015em}
+.studio-choosing .studio-description{max-width:62ch;font-size:1rem;line-height:1.45;margin:0 0 10px}
+.studio-choosing .studio-tools-link{padding:10px 0;border:0;font-size:.9rem;text-decoration:underline;text-underline-offset:4px}
+.studio-choosing .studio-account-surface{margin-top:16px}
+.studio-choosing:has(.studio-pro-access .bk-shell) .studio-intro{display:none}
+.studio-choosing .studio-pro-access{padding:0;min-width:0;scroll-margin-top:84px}
+.studio-choosing .studio-pro-access>p:empty{display:none}
+.studio-choosing .studio-pro-access .bk-shell{min-width:0;grid-template-columns:minmax(0,1fr)}
+.studio-choosing .bk-shell .bk-hero h2{color:#fff;font-size:clamp(1.55rem,4vw,2.25rem)}
+.studio-choosing .bk-direct>.bk-hero{padding:clamp(18px,3.5vw,32px);border-radius:18px}
+.studio-choosing .bk-price{color:#ffdf99;font-weight:750;font-size:1.05rem;margin:0}
+.studio-choosing .bk-shell .bk-choice p{margin:0 0 4px}
+.studio-choosing .bk-shell .bk-review{background:#0a583f;color:white;border:1px solid #0a583f;min-height:48px;padding-inline:18px}
+.studio-choosing .bk-shell .bk-review:hover:not(:disabled){background:#083d2e}
+.studio-choosing .bk-shell .bk-choice{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.studio-choosing .bk-shell .bk-picker[hidden],.studio-choosing .bk-shell button[hidden]{display:none!important}
+.studio-choosing .bk-shell .bk-picker label+label{margin-top:12px}
+.studio-choosing .bk-shell.bk-direct>.bk-choice button:not(.bk-review){border-color:transparent;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:420px){
+ .studio-page.studio-choosing{padding-top:14px}
+ .studio-choosing .studio-access-panel{padding:18px}
+ .studio-choosing .studio-description{font-size:.93rem}
+ .studio-choosing .studio-pro-access .bk-shell{padding:8px;gap:10px}
+}

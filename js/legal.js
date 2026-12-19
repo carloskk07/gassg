@@ -147,6 +147,9 @@ async function submitPublicRequest(){
     const data=await globalThis.publicRequestSubmit({
       requestKind,privacyAction,contactName,contactChannel,contactValue,message,website,acknowledged
     });
+    if(button?.dataset?.studioInterest&&!(data?.ok===true&&data.accepted===true&&/^[A-F0-9]{8}$/.test(data.protocol))){
+      throw Error('Não foi possível confirmar seu protocolo. Confira os dados e tente novamente.');
+    }
     if(result){
       result.textContent=(data?.message||'Solicitação recebida.')+(data?.protocol?' Protocolo: '+data.protocol+'.':'');
       result.className='lead-result success';
@@ -163,6 +166,10 @@ async function submitPublicRequest(){
 }
 
 function contactPage(){
+  if(globalThis.CHAMA_PORTAL_ROLE==='customer'&&location.hash==='#contact'&&
+     new URLSearchParams(location.search).has('studio_interesse')&&!globalThis.tamaoCartRequestDraft){
+    import('/ferramentas/interesse-v1.mjs').then(m=>m.prepareInterest()).catch(()=>{});
+  }
   return shell(
     legalHero(
       'CONTATO • CANAL OFICIAL',

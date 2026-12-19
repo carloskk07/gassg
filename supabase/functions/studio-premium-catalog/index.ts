@@ -4,6 +4,7 @@ import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
 import {enforceApiQuota} from "../_shared/domain.js";
 import {createStudioPremiumCatalogHandler} from "../_shared/studio-premium-catalog-api-candidate-v1.mjs";
+import {createStudioSectorCommercialAdapter} from "../_shared/studio-sector-commercial-adapter-candidate-v1.mjs";
 const url=Deno.env.get("SUPABASE_URL")||"";
 const keys=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}");
 const secrets=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}");
@@ -13,10 +14,14 @@ if(!url||!pub||!secret)throw Error("Studio catalog configuration unavailable");
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const auth=createClient(url,pub,options),admin=createClient(url,secret,options);
 const enabled=(key:string)=>Deno.env.get(key)==="true";
+const sectorReadEnabled=enabled("STUDIO_SECTOR_CATALOG_READ_ENABLED");
+const sector=createStudioSectorCommercialAdapter({readEnabled:sectorReadEnabled,intentEnabled:false,rpc:async(name:string,args:Record<string,unknown>)=>await admin.rpc(name,args)});
 Deno.serve(createStudioPremiumCatalogHandler({
  enabled:enabled("STUDIO_PREMIUM_CATALOG_ROUTE_ENABLED"),
  historyEnabled:enabled("STUDIO_PREMIUM_HISTORY_ENABLED"),
  intentEnabled:false,
+ sectorReadEnabled,
+ loadSectorOffer:sector.loadApprovedOffer,
  authenticate:async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;},
  quota:async(owner:string)=>{await enforceApiQuota(admin,{userId:owner,actionName:"studio-premium-catalog-v1",limit:30,windowSeconds:60});},
  loadApprovedOffer:async()=>null,

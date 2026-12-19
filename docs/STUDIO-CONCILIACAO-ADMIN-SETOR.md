@@ -1,0 +1,3 @@
+# Studio — conciliação e Admin dos produtos setoriais
+
+Candidato aditivo posterior à instalação financeira. Amplia dois filtros legados, preservando a função de elegibilidade oficial, limites de paginação, contrato JSON, ACL, controles de receita e estorno, exclusão de campanhas e política de rede. Teste PostgreSQL isolado verifica candidato fechado, inclusão na fila de net e realização, Admin autorizado e negado, receita realizada e bloqueio após estorno. Sem alterar taxas, termos, credenciais, scheduler, ou resgate. Não instalar em produção sem homologação e checkpoint atualizado; a aplicação precisa preservar a definição hospedada e aborta se a baseline divergir.

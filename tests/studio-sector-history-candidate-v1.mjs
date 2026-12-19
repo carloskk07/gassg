@@ -1,0 +1,7 @@
+import assert from 'node:assert/strict';
+import {sectorHistoryCursor,sectorHistoryPage,sectorHistoryKeys} from '../supabase/functions/_shared/studio-sector-history-candidate-v1.mjs';
+const rows=Array.from({length:11},(_,i)=>({id:'11111111-1111-4111-8111-'+String(i+1).padStart(12,'0'),createdAt:'2026-12-11T10:00:'+String(59-i).padStart(2,'0')+'.123456Z',productKey:sectorHistoryKeys[i],grossCents:290,durationDays:30,state:'payment_confirmed',providerPaymentId:'private',payload:'private'}));
+assert.equal(new Set(sectorHistoryKeys).size,100);
+const page=sectorHistoryPage(rows,null);assert.equal(page.orders.length,10);assert.equal(page.nextCursor.createdAt,rows[9].createdAt);assert.equal(page.orders[0].currency,'BRL');assert.ok(!JSON.stringify(page).includes('private'));assert.ok(sectorHistoryCursor(page.nextCursor));assert.equal(sectorHistoryPage(rows.slice(10),page.nextCursor).nextCursor,null);
+assert.throws(()=>sectorHistoryPage([...rows].reverse(),null));assert.throws(()=>sectorHistoryPage(rows,page.nextCursor));assert.throws(()=>sectorHistoryPage([{...rows[0],productKey:'studio_campaign_restaurante'}],null));assert.throws(()=>sectorHistoryPage([{...rows[0],grossCents:0}],null));assert.equal(sectorHistoryCursor({...page.nextCursor,ownerId:'foreign'}),false);
+console.log('STUDIO_SECTOR_HISTORY_OK: 100 exact keys, bounded cursor, owner-scoped projection without sensitive fields');

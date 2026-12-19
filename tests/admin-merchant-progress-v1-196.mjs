@@ -186,6 +186,12 @@ for(const readiness of [
  assert.match(ctx.view(mismatched),/Revisão obrigatória/);
  assert.doesNotMatch(ctx.view(mismatched),/Próximo passo:|Ativar manualmente|Ofertável segundo o servidor/);
 }
+for(const identity of [{id:''},{id:'invalid'},{status:undefined},{status:' '}]){
+ const row={...merchant,...identity};
+ row.readiness={...merchant.readiness,merchantId:row.id,merchantStatus:row.status};
+ assert.equal(ctx.snapshot(row,now).ready,false);
+ assert.equal(ctx.snapshot(row,now).conflict,true);
+}
 rt.lastSyncAt=new Date(now-15*60000).toISOString();
 assert.doesNotMatch(ctx.view(serverFalse),/Próximo passo:|Confirmar preço e estoque/);
 rt.lastSyncAt=new Date(now-2000).toISOString();
@@ -200,7 +206,9 @@ assert.ok(read('.github/workflows/audit.yml').includes('node tests/admin-merchan
 assert.ok(!source.includes('admin_finance_merchant_performance_v1_190'));
 // Merchant 360 must take the administrator to the existing authorized
 // controls, not invent an alternate verifier or auto-approve a partner.
-vm.runInContext(fn('adminMerchantReturnToControls')+
+ctx.adminReady=()=>rt.status==='ready';
+ctx.adminAdvancedViewsReady=()=>true;
+vm.runInContext(fn('adminPartnerReviewFocus')+'\n'+fn('adminMerchantReturnToControls')+
  '\nthis.goControls=adminMerchantReturnToControls;',ctx);
 assert.ok(source.includes("adminMerchantReturnToControls('${esc(m.id)}')"),
  '360 includes the correct merchant-specific review action');

@@ -2,6 +2,7 @@
 // A trusted adapter must select ONE explicitly approved, immutable offer by ID.
 // A stored offer alone is not evidence of commercial approval.
 import {readJsonBody,DomainError} from './domain.js';
+import {studioSectorDeliverySpec} from './studio-sector-delivery-registry-candidate-v1.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const version=x=>typeof x==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(x);
 const exact=(x,keys)=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
@@ -31,8 +32,8 @@ function historyPage(rows,cursor){
  const orders=parsed.slice(0,HISTORY_LIMIT),last=orders.at(-1);
  return {source,orders,nextCursor:parsed.length>HISTORY_LIMIT?{createdAt:last.createdAt,id:last.id}:null};
 }
-/** @param {{enabled?:boolean,intentEnabled?:boolean,historyEnabled?:boolean,authenticate?:(token:string)=>Promise<unknown>,quota?:(owner:string)=>Promise<void>,loadApprovedOffer?:()=>Promise<unknown>,createIntent?:(args:{p_owner:string,p_key:string,p_offer:string,p_terms:string})=>Promise<unknown>,loadHistory?:(owner:string,cursor:{createdAt:string,id:string}|null,limit:number)=>Promise<unknown>}} options */
-export function createStudioPremiumCatalogHandler({enabled=false,intentEnabled=false,historyEnabled=false,authenticate,quota,loadApprovedOffer,createIntent,loadHistory}={}){
+/** @param {{enabled?:boolean,intentEnabled?:boolean,historyEnabled?:boolean,sectorReadEnabled?:boolean,loadSectorOffer?:(productKey:string)=>Promise<any>,authenticate?:(token:string)=>Promise<unknown>,quota?:(owner:string)=>Promise<void>,loadApprovedOffer?:()=>Promise<unknown>,createIntent?:(args:{p_owner:string,p_key:string,p_offer:string,p_terms:string})=>Promise<unknown>,loadHistory?:(owner:string,cursor:{createdAt:string,id:string}|null,limit:number)=>Promise<unknown>}} options */
+export function createStudioPremiumCatalogHandler({enabled=false,intentEnabled=false,historyEnabled=false,sectorReadEnabled=false,loadSectorOffer,authenticate,quota,loadApprovedOffer,createIntent,loadHistory}={}){
  return async req=>{
   const origin=req.headers.get('Origin'),allowed=!origin||origins.has(origin);
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','Vary':'Origin','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type'};
@@ -50,6 +51,15 @@ export function createStudioPremiumCatalogHandler({enabled=false,intentEnabled=f
    if(!uuid(u?.id)||u.is_anonymous!==false||!Number.isFinite(confirmed)||confirmed>Date.now()||typeof u.email!=='string'||u.email.length>254||!/^\S+@\S+\.\S+$/.test(u.email))return reply({error:'LOGIN_REQUIRED'},401);
    await quota(u.id);
    const body=await readJsonBody(req,{maxBytes:2048});
+   if(body?.action==='sector-catalog'){
+    if(!exact(body,['action','productKey'])||!studioSectorDeliverySpec(body.productKey))return reply({error:'INVALID_REQUEST'},400);
+    if(sectorReadEnabled!==true)return reply({error:'UNAVAILABLE'},503);
+    const offer=await loadSectorOffer(body.productKey);
+    // No official purchase path until checkout and fulfillment are ready.
+    // Do not expose an approved amount as an actionable offer yet.
+    if(offer!==null&&(!offer||offer.productKey!==body.productKey))throw Error('SECTOR_OFFER_MISMATCH');
+    return reply({source:'studio_sector_catalog_v1',productKey:body.productKey,offer:null,intentAvailable:false});
+   }
    if(exact(body,['action'])&&body.action==='catalog'){
     const offer=approvedOffer(await loadApprovedOffer());
     return reply({source,offer,intentAvailable:offer!==null&&intentEnabled===true});

@@ -24,7 +24,7 @@ const fields=[
  ['Comissões diretas resgatáveis','direct','availableCents',money,'Resgate de comissão Studio desativado']
 ];
 const queues=[['Aguardando líquido','awaitingRelease'],['Aguardando entrega','awaitingDelivery'],['Período em andamento','awaitingCompletion'],['Aguardando nova conferência','awaitingRecheck'],['Em revisão ou bloqueados','reviewOrBlocked']];
-export function mountStudioPremiumAdmin(root,{enabled=false,currentAccount,invoke}={}){
+export function mountStudioPremiumAdmin(root,{enabled=false,providerDiagnosticEnabled=false,currentAccount,invoke}={}){
  if(enabled!==true)return Object.freeze({refresh:async()=>{},dispose(){}});
  const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
  const section=el('section',undefined,'card studio-premium-admin');
@@ -53,13 +53,18 @@ export function mountStudioPremiumAdmin(root,{enabled=false,currentAccount,invok
  for(const [key,name] of Object.entries({checkout:'Checkout',delivery:'Entrega',net:'Conciliação do líquido',realization:'Realização financeira',pool:'Fundo coletivo',redemption:'Resgate Studio',directCommission:'Liberação comercial da comissão direta Studio'})){const li=el('li',name+' —');gates.append(li);gateValues.push({key,name,li});}
  const directPolicy=el('p','','muted');directPolicy.setAttribute('role','status');
  output.append(grid,el('h3','Política de comissão direta'),directPolicy,queueHeading,queueList,gatesHeading,gates);
- section.append(heading,intro,controls,status,output);root.replaceChildren(section);
- let disposed=false,epoch=0;
+ const diagnostic=el('div'),check=el('button','Verificar conta recebedora'),diagnosticStatus=el('p','Verificação ainda não iniciada.','muted');
+ diagnostic.hidden=providerDiagnosticEnabled!==true;check.type='button';diagnosticStatus.setAttribute('role','status');diagnosticStatus.setAttribute('aria-live','polite');
+ Object.assign(diagnostic.style,{padding:'16px',margin:'16px 0',border:'1px solid var(--border, #d7dedc)',borderRadius:'16px'});
+ check.style.minHeight='44px';diagnostic.append(el('h3','Conta recebedora · Mercado Pago'),el('p','Consulta de identidade, sem gerar Pix ou movimentar dinheiro.','muted'),check,diagnosticStatus);
+ section.append(heading,intro,controls,status,diagnostic,output);root.replaceChildren(section);
+ let disposed=false,epoch=0,diagnosticEpoch=0;
+ function clearDiagnostic(){diagnosticEpoch++;check.disabled=false;diagnosticStatus.textContent='Verificação ainda não iniciada.';}
  function clear(){output.hidden=true;directPolicy.textContent='';for(const x of values)x.value.textContent='—';for(const x of queueValues)x.dd.textContent='—';for(const x of gateValues)x.li.textContent=x.name+' —';}
  const actor=()=>{const a=currentAccount?.();return typeof a?.id==='string'&&['finance','superadmin'].includes(a.role)?a.id:null;};
  async function refresh(){
   if(disposed)return;
-  const id=actor(),lease=++epoch,days=Number(select.value);seen=id;clear();button.disabled=true;
+  const id=actor(),lease=++epoch,days=Number(select.value);if(id!==seen)clearDiagnostic();seen=id;clear();button.disabled=true;
   if(!id){status.textContent='Acesso restrito à administração financeira.';button.disabled=false;return;}
   status.textContent='Conferindo indicadores…';
   try{
@@ -78,11 +83,24 @@ export function mountStudioPremiumAdmin(root,{enabled=false,currentAccount,invok
   }catch{if(!disposed&&epoch===lease){clear();status.textContent='Não foi possível confirmar os indicadores. Atualize a consulta.';}}
   finally{if(!disposed&&epoch===lease){button.disabled=false;}}
  }
- button.addEventListener('click',refresh);select.addEventListener('change',refresh);
+ async function checkProvider(){
+  if(disposed||providerDiagnosticEnabled!==true||check.disabled)return;
+  const id=actor();if(id!==seen){seen=id;epoch++;clear();button.disabled=false;clearDiagnostic();status.textContent='Sessão alterada. Atualize a consulta.';}
+  if(!id){diagnosticStatus.textContent='Acesso restrito à administração financeira.';return;}
+  const lease=++diagnosticEpoch;check.disabled=true;diagnosticStatus.textContent='Conferindo identidade da conta…';
+  try{
+   const r=await invoke({days:1,action:'provider-readiness'},id);
+   if(disposed||diagnosticEpoch!==lease||actor()!==id)return;
+   if(!r||Object.keys(r).length!==4||r.source!=='studio_premium_provider_readiness_v1'||r.readOnly!==true||r.moneyMoved!==false||!['verified','disabled','review'].includes(r.state))throw Error('INVALID_DIAGNOSTIC');
+   diagnosticStatus.textContent={verified:'Identidade da conta confirmada. Isso não homologa cobranças, tarifas ou liquidação.',disabled:'Verificação desativada.',review:'Identidade não confirmada. Revise a configuração antes de vender.'}[r.state];
+  }catch{if(!disposed&&diagnosticEpoch===lease&&actor()===id)diagnosticStatus.textContent='Não foi possível confirmar a conta recebedora.';}
+  finally{if(!disposed&&diagnosticEpoch===lease)check.disabled=false;}
+ }
+ check.addEventListener('click',checkProvider);button.addEventListener('click',refresh);select.addEventListener('change',refresh);
  // Host must call refresh on identity/role change; also clear immediately
  // when the next frame observes a changed account, without any network polling.
  let seen=actor();
- function identityChanged(){const id=actor();if(id!==seen){seen=id;epoch++;clear();button.disabled=false;status.textContent='Sessão alterada. Atualize a consulta.';}}
+ function identityChanged(){const id=actor();if(id!==seen){seen=id;epoch++;clear();clearDiagnostic();button.disabled=false;status.textContent='Sessão alterada. Atualize a consulta.';}}
  const timer=setInterval(identityChanged,250);
- return Object.freeze({refresh,identityChanged,dispose(){if(disposed)return;disposed=true;epoch++;clearInterval(timer);clear();section.remove();}});
+ return Object.freeze({refresh,identityChanged,dispose(){if(disposed)return;disposed=true;epoch++;clearInterval(timer);clearDiagnostic();clear();section.remove();}});
 }

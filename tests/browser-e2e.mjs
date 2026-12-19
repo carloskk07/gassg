@@ -412,6 +412,12 @@ assert.match(body,/Compras posteriores também podem gerar comissão/i);
 assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Saque Pix ainda não disponível')&&b.disabled)"),false);
 await evaluate("document.querySelector('#ref-sim-clients').value='25'; document.querySelector('#ref-sim-ticket').value='150'; updateReferralSimulator()");
 assert.match(await evaluate("document.querySelector('#ref-sim-total').textContent"),/75,00/);
+// A route redraw (for example, after a background module loads) must not
+// reset a visitor's simulated values to the default R$ 24,00.
+await evaluate("render()");
+assert.deepEqual(await evaluate("[document.querySelector('#ref-sim-clients').value,document.querySelector('#ref-sim-ticket').value]"),['25','150']);
+assert.match(await evaluate("document.querySelector('#ref-sim-total').textContent"),/75,00/);
+assert.match(await evaluate("document.querySelector('#ref-sim-detail').textContent"),/25 compras elegíveis/);
 await auditDom('refer');
 
 // Commercial merchant acquisition leads to actual authenticated signup.

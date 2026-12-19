@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
 import {
   mercadoPagoConfigured,mercadoPagoFetch,readMercadoPagoJson,
-  safeMercadoPagoUrl,mercadoPagoQrDataUri,moneyToCents,mercadoPagoPixDeadline
+  safeMercadoPagoUrl,mercadoPagoQrDataUri,moneyToCents,mercadoPagoPixDeadline,platformMercadoPagoIssuanceAllowed
 } from "../_shared/mercadopago.js";
 import {validatePixBrCode} from "../_shared/pix-brcode.js";
 import {validateServicePostalCode} from "../_shared/postal-code.js";
@@ -892,6 +892,8 @@ Deno.serve(async(req:Request)=>{
     expiration_time:"P1D"
    }]},payer:{email:user.email}
   };
+  if(!await platformMercadoPagoIssuanceAllowed((key:string)=>Deno.env.get(key),MP_TOKEN))
+    return respond({error:"PLATFORM_RECEIVER_UNVERIFIED",message:"A conta recebedora central ainda precisa ser confirmada. Nenhum novo Pix foi emitido.",pixPayable:false},503,origin);
   const create=await mercadoPagoFetch("/v1/orders",{
     accessToken:MP_TOKEN,method:"POST",idempotencyKey:invoice.id,body:orderRequest
   });

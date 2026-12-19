@@ -9,6 +9,9 @@ on:
       - 'css/**'
       - 'scripts/build-live-portals.mjs'
       - 'scripts/portal-mobile-performance.mjs'
+      - 'scripts/portal-critical-css-comparison.mjs'
+      - 'scripts/portal-perf-gzip-server.py'
+      - 'scripts/portal-transport-comparison.mjs'
       - '.github/workflows/portal-mobile-performance.yml'
   workflow_dispatch:
 
@@ -44,6 +47,8 @@ jobs:
           test -n "$CHROME"
           python3 -m http.server 4186 --bind 127.0.0.1 --directory dist/live-portals >/tmp/tamao-perf-http.log 2>&1 &
           SERVER_PID=$!
+          python3 scripts/portal-perf-gzip-server.py >/tmp/tamao-perf-gzip-http.log 2>&1 &
+          GZIP_PID=$!
           PROFILE="$(mktemp -d /tmp/tamao-perf-chrome.XXXXXX)"
           "$CHROME" --headless=new --no-sandbox --disable-gpu --disable-background-networking --disable-dev-shm-usage \
             --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
@@ -51,7 +56,7 @@ jobs:
             --proxy-bypass-list=127.0.0.1 --host-resolver-rules='MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' \
             about:blank >/tmp/tamao-perf-chrome.log 2>&1 &
           CHROME_PID=$!
-          trap 'kill "$CHROME_PID" "$SERVER_PID" 2>/dev/null || true' EXIT
+          trap 'kill "$CHROME_PID" "$SERVER_PID" "$GZIP_PID" 2>/dev/null || true' EXIT
           export CHROME_DEBUG=http://127.0.0.1:9222
           for attempt in $(seq 1 30); do
             if curl --noproxy '*' -fsS "$CHROME_DEBUG/json/list" >/tmp/tamao-perf-targets.json; then break; fi
@@ -67,10 +72,40 @@ jobs:
             tail -n 40 /tmp/tamao-perf-http.log
             exit 1
           fi
+          node scripts/portal-critical-css-comparison.mjs
+          # Verify content negotiation and byte-for-byte decoded parity.
+          curl --noproxy '*' -fsSI -H 'Accept-Encoding: gzip' http://127.0.0.1:4187/admin/js/admin.js | grep -qi '^Content-Encoding: gzip'
+          curl --noproxy '*' -fsS --compressed http://127.0.0.1:4187/admin/js/admin.js | cmp - dist/live-portals/admin/js/admin.js
+          # Fresh browser/profile for the second transport, not a reused CDP session.
+          kill "$CHROME_PID" 2>/dev/null || true
+          GZIP_PROFILE="$(mktemp -d /tmp/tamao-perf-gzip-chrome.XXXXXX)"
+          "$CHROME" --headless=new --no-sandbox --disable-gpu --disable-background-networking --disable-dev-shm-usage \
+            --remote-debugging-port=9223 --remote-debugging-address=127.0.0.1 \
+            --user-data-dir="$GZIP_PROFILE" --proxy-server=http://127.0.0.1:1 \
+            --proxy-bypass-list=127.0.0.1 --host-resolver-rules='MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' \
+            about:blank >/tmp/tamao-perf-gzip-chrome.log 2>&1 &
+          GZIP_CHROME_PID=$!
+          trap 'kill "$CHROME_PID" "$SERVER_PID" "$GZIP_PID" "$GZIP_CHROME_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --noproxy '*' -fsS http://127.0.0.1:9223/json/list >/tmp/tamao-perf-gzip-targets.json; then break; fi
+            if ! kill -0 "$GZIP_CHROME_PID" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          curl --noproxy '*' -fsS http://127.0.0.1:9223/json/list
+          if ! CHROME_DEBUG=http://127.0.0.1:9223 TAMAO_PERF_BASE=http://127.0.0.1:4187/ TAMAO_PERF_TRANSPORT=gzip TAMAO_PERF_REPORT=dist/portal-mobile-performance-gzip.json node scripts/portal-mobile-performance.mjs; then
+            tail -n 80 /tmp/tamao-perf-gzip-chrome.log
+            tail -n 60 /tmp/tamao-perf-gzip-http.log
+            exit 1
+          fi
+          node scripts/portal-transport-comparison.mjs
       - name: Archive diagnostic report only
         uses: actions/upload-artifact@v4
         with:
           name: tamao-mobile-performance-diagnostic
-          path: dist/portal-mobile-performance.json
+          path: |
+            dist/portal-mobile-performance.json
+            dist/portal-critical-css-comparison.json
+            dist/portal-mobile-performance-gzip.json
+            dist/portal-transport-comparison.json
           if-no-files-found: error
           retention-days: 14

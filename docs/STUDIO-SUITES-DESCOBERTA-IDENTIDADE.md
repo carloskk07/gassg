@@ -1,0 +1,3 @@
+# Studio — descoberta de suítes e identidade reutilizável
+
+50 perfis agrupados em oito categorias, busca local por título, tarefa e sinônimos, sem telemetria. Lista completa permanece disponível; busca mostra até 12 resultados e não altera a escolha automaticamente. Seleção por resultado ou lista completa pede confirmação se há linhas preenchidas e preserva orçamento, custos e marca. Importação/exportação usa schema Minha Marca já homologado, até 16 KiB, revisão explícita e descarte; somente seis campos, sem clientes, custos ou direitos. Aplicação invalida resultados antigos. A confirmação não é autorização comercial. Testes Node e Chromium adicionados, ainda pendentes de CI. Sem publicação, oferta, pagamento ou dados hospedados.

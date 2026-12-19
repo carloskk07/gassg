@@ -848,7 +848,7 @@ function adminMerchantReturnToControls(merchantId){
   adminPartnersWorkspaceTab='verification';
   adminVerificationMerchantId=id;
   render();
-  requestAnimationFrame(()=>{
+  adminPartnerReviewFocus(session,'verification',()=>{
     if(adminRuntime.status!=='ready'||adminRuntime.session!==session||
        !adminRoleCanSection('partners'))return;
     const card=document.getElementById('admin-partner-work-merchant-'+id);
@@ -3962,16 +3962,28 @@ function adminOfficialAreasView(){
 // Release builds defer the advanced operational views; canonical local source retains them.
 let adminAdvancedViewsLoading=null,adminAdvancedViewsError='';
 function adminAdvancedViewsAllowed(section=adminRuntime.section){
- return ['incidents','audit','catalog'].includes(section)&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section);
+ return ['incidents','audit','catalog','discovery','alerts','partners','orders','system'].includes(section)&&
+  (section!=='orders'||['orders','support'].includes(adminOrdersWorkspaceTab))&&
+  (section!=='partners'||['applications','verification'].includes(adminPartnersWorkspaceTab))&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section)&&(section!=='discovery'||adminCurrentRole()==='superadmin');
 }
 function adminAdvancedViewRenderer(section){
  if(section==='incidents'&&typeof adminIncidentCenter==='function')return adminIncidentCenter;
  if(section==='audit'&&typeof adminAuditView==='function')return adminAuditView;
  if(section==='catalog'&&typeof adminProductRegistrySection==='function')return adminProductRegistrySection;
+ if(section==='discovery'&&typeof adminDiscoveryView==='function')return adminDiscoveryView;
+ if(section==='alerts'&&typeof adminOperationalAlertsView==='function')return adminOperationalAlertsView;
+ if(section==='system'&&typeof adminSystemHealthView==='function'&&typeof adminPushReliabilityView==='function')
+  return area=>area==='health'?adminSystemHealthView():area==='notifications'?adminPushReliabilityView():'';
+ if(section==='orders'&&typeof adminSupportQueueView==='function'&&typeof adminControlTower==='function'&&typeof adminOrderDemoView==='function'){
+  if(adminOrdersWorkspaceTab==='support')return d=>adminSupportQueueView(d.supportCases||[])+adminProblemReportsSection(d);
+  return d=>adminControlTower(d)+(adminOrderDemoAllowed()?'<details id="admin-operations-qa" class="admin-operations-recent"><summary>Ferramentas de verificação interna (somente Superadmin)</summary>'+adminOrderDemoView()+'</details>':'');
+ }
+ if(section==='partners'&&typeof adminPartnerApplicationsView==='function'&&typeof adminVerificationMerchantView==='function')
+  return adminPartnersWorkspaceTab==='verification'?adminVerificationMerchantView:adminPartnerApplicationsView;
  return null;
 }
 function adminAdvancedViewsReady(){
- return ['incidents','audit','catalog'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
+ return ['incidents','audit','catalog','discovery','alerts','partners','orders','system'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
 }
 async function adminAdvancedViewsLoad(){
  if(!adminAdvancedViewsAllowed())return false;
@@ -3991,6 +4003,15 @@ async function adminAdvancedViewsLoad(){
    .finally(()=>{adminAdvancedViewsLoading=null;if(adminAdvancedViewsAllowed())render();});
  }
  return adminAdvancedViewsLoading;
+}
+// Wait for the authorized review module before focusing a deep-link target.
+function adminPartnerReviewFocus(session,tab,callback){
+ const current=()=>adminReady()&&adminRuntime.session===session&&adminRuntime.section==='partners'&&
+  adminPartnersWorkspaceTab===tab&&adminRoleCanSection('partners');
+ const focus=()=>requestAnimationFrame(()=>{if(current())callback();});
+ if(!current())return;
+ if(adminAdvancedViewsReady())focus();
+ else adminAdvancedViewsLoad().then(ok=>{if(ok&&current())focus();}).catch(()=>{});
 }
 function adminAdvancedViewsRender(section,data){
  if(!adminAdvancedViewsAllowed(section))return '';
@@ -4526,6 +4547,12 @@ function adminVerificationSelectMerchant(value){
  render();
  requestAnimationFrame(()=>document.getElementById('admin-verification-merchant')?.focus({preventScroll:true}));
 }
+function adminPartnerApplicationsView(d){
+ const pilotPartners=d.pilotPartners||[];
+ return `
+      <section class="section"><div class="section-head"><div><h2>Parceiros em cadastramento</h2><p>Interesses comerciais ainda não são ofertas ativas.</p></div></div>${pilotPartners.length?pilotPartners.map(adminPilotPartnerCard).join(''):'<div class="empty card">Nenhum parceiro aguardando conclusão de cadastro.</div>'}</section>
+      <section class="section"><div class="section-head"><div><h2>Cadastros de parceiros</h2><p>Aprovação vincula owner, mas não coloca a revenda online.</p></div></div>${(d.applications||[]).length?(d.applications||[]).map(adminApplicationCard).join(''):'<div class="empty card">Nenhum cadastro recebido.</div>'}</section>`;
+}
 function adminVerificationMerchantView(d){
  if(!Array.isArray(d?.merchants))return '<section class="section"><h2>Documentos e ativação</h2><div class="notice" role="status">Consulta de revendas indisponível. Atualize o painel antes de conferir documentos.</div><button type="button" class="secondary small" onclick="adminRefresh()">Atualizar consulta</button></section>';
  const merchants=d.merchants;
@@ -4979,7 +5006,7 @@ function adminFocusMerchantOperationsRecord(type,id){
   adminPartnersWorkspaceTab=type==='merchant'?'verification':'applications';
   if(type==='merchant')adminVerificationMerchantId=id;
   render();
-  requestAnimationFrame(()=>{
+  adminPartnerReviewFocus(session,type==='merchant'?'verification':'applications',()=>{
     if(adminRuntime.status!=='ready'||adminRuntime.session!==session||!adminRoleCanSection('partners'))return;
     const card=document.getElementById('admin-partner-work-'+type+'-'+id);
     if(!card){toast('O registro não está visível. Atualize o painel.');return;}
@@ -5205,9 +5232,10 @@ function adminMerchantProgressSnapshot(m,now=Date.now()){
   const cnpjRecorded=status(c.cnpj_status,['verified'],['rejected']);
   const anpRecorded=status(c.anp_status,['verified','not_required'],['rejected']);
   const readiness=m.readiness;
-  const readinessMatches=Boolean(readiness&&typeof m.id==='string'&&readiness.merchantId===m.id&&readiness.merchantStatus===m.status);
-  const cnpjCurrent=readinessMatches?readiness.cnpjVerificationCurrent:undefined;
-  const anpCurrent=readinessMatches?readiness.anpVerificationCurrent:undefined;
+  const readinessMatches=Boolean(readiness&&typeof m.id==='string'&&uuid.test(m.id)&&
+    typeof m.status==='string'&&m.status.trim()&&readiness.merchantId===m.id&&readiness.merchantStatus===m.status);
+  const cnpjCurrent=readinessMatches?m.readiness?.cnpjVerificationCurrent:undefined;
+  const anpCurrent=readinessMatches?m.readiness?.anpVerificationCurrent:undefined;
   const cnpjState=cnpjRecorded==='done'?
     (cnpjCurrent===true?'done':cnpjCurrent===false?'pending':'unknown'):cnpjRecorded;
   const anpState=anpRecorded==='done'?
@@ -5414,7 +5442,7 @@ function adminOpenMerchantNetworkRecord(id){
   adminPartnersWorkspaceTab='verification';
   adminVerificationMerchantId=id;
   render();
-  requestAnimationFrame(()=>{
+  adminPartnerReviewFocus(session,'verification',()=>{
     if(adminRuntime.status!=='ready'||adminRuntime.session!==session||!adminRoleCanSection('partners'))return;
     const target=document.getElementById('admin-partner-work-merchant-'+id);
     if(!target){toast('Cadastro não localizado. Atualize a lista de revendas.');return;}
@@ -6384,7 +6412,7 @@ function adminFinanceManagementView(d){
   </section>`;
 }
 
-// Studio Premium: official read-only finance entry. No provider or payment actions.
+// Studio Premium: official read-only finance entry. Identity diagnostic only; no payment actions.
 function adminStudioPremiumValidate(x,days){
  const integer=x=>Number.isSafeInteger(x)&&x>=0;
  const keys=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===k.length&&k.every(y=>Object.hasOwn(x,y));
@@ -6417,7 +6445,7 @@ function adminStudioPremiumActor(){
  const id=adminRuntime.session?.user?.id,role=adminRuntime.data?.currentAdmin?.admin_role;
  return adminReady()&&adminRuntime.section==='finance'&&adminFinanceWorkspaceCurrent()==='summary'&&
   ['finance','superadmin'].includes(role)&&adminRoleCanSection('finance',role)&&
-  typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)?{id,role}:null;
+  typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)?{id,role,epoch:adminRuntime.refreshSeq}:null;
 }
 function adminStudioPremiumClear(){
  adminRuntime.studioPremiumSummary=null;
@@ -6426,8 +6454,16 @@ function adminStudioPremiumState(){
  const actor=adminStudioPremiumActor();
  if(!actor){adminStudioPremiumClear();return null;}
  let s=adminRuntime.studioPremiumSummary;
- if(!s||s.id!==actor.id||s.role!==actor.role){
-  s={...actor,days:30,data:null,loading:false,error:'',checkedAt:0};
+ if(!s||s.id!==actor.id||s.role!==actor.role||s.epoch!==actor.epoch){
+  // A silent dashboard refresh advances the epoch every 15 s. Only keep
+  // a completed, unexpired receiver check for the same authorized actor.
+  // In-flight responses and financial summaries remain bound to their epoch.
+  const last=adminRuntime.pollPending&&s?.id===actor.id&&s.role===actor.role&&
+   s.epoch+1===actor.epoch&&!s.providerPending?s.provider:null;
+  const age=last?Date.now()-last.checkedAt:NaN;
+  const provider=age>=0&&age<=300000&&['platform_verified','review'].includes(last.state)
+   ?{state:last.state,checkedAt:last.checkedAt}:null;
+  s={...actor,days:30,data:null,loading:false,error:'',checkedAt:0,provider,providerPending:false};
   adminRuntime.studioPremiumSummary=s;
  }
  return s;
@@ -6435,7 +6471,7 @@ function adminStudioPremiumState(){
 async function adminStudioPremiumLoad(days=30){
  if(![7,30,90].includes(days))return;
  const s=adminStudioPremiumState();if(!s||s.loading)return;
- const current=()=>{const a=adminStudioPremiumActor();return adminRuntime.studioPremiumSummary===s&&a?.id===s.id&&a?.role===s.role;};
+ const current=()=>{const a=adminStudioPremiumActor();return adminRuntime.studioPremiumSummary===s&&a?.id===s.id&&a?.role===s.role&&a?.epoch===s.epoch;};
  s.days=days;s.loading=true;s.data=null;s.error='';s.checkedAt=0;render();
  try{
   const token=await adminAccessToken();
@@ -6454,6 +6490,43 @@ async function adminStudioPremiumLoad(days=30){
   s.data=data;s.checkedAt=Date.now();
  }catch{if(current())s.error='Não foi possível confirmar os indicadores. Tente novamente.';}
  finally{if(current()){s.loading=false;render();}}
+}
+// Reuse the canonical platform receiver proof. It is not a commercial release gate.
+function adminStudioPremiumProjectProviderHealth(x,now=Date.now()){
+ if(!x||typeof x!=='object'||Array.isArray(x))return null;
+ const checkedAt=typeof x.checkedAt==='string'?Date.parse(x.checkedAt):NaN;
+ if(!Number.isFinite(checkedAt)||checkedAt>now+10000||now-checkedAt>300000)return null;
+ if(x.source!=='studio_canonical_receiver_read_v1'||x.provider!=='mercadopago'||x.readOnly!==true||x.moneyMoved!==false||x.commercialRelease!==false||!['verified','review'].includes(x.state))return null;
+ // A provider clock up to 10 s ahead was already accepted above. Anchor
+ // only that skew to local receipt time, never renew an older observation.
+ return {state:x.state==='verified'?'platform_verified':'review',checkedAt:Math.min(checkedAt,now)};
+}
+async function adminStudioPremiumCheckProvider(){
+ const s=adminStudioPremiumState();if(!s||s.providerPending)return;
+ const current=()=>{const a=adminStudioPremiumActor();return adminRuntime.studioPremiumSummary===s&&a?.id===s.id&&a?.role===s.role&&a?.epoch===s.epoch;};
+ s.providerPending=true;s.provider=null;render();
+ let session=null;
+ try{
+  const token=await adminAccessToken();
+  if(!current())return;
+  session=adminRuntime.session;
+  const response=await globalThis.chamaFetch(CHAMA_BACKEND.url+'/functions/v1/admin-ops',{
+   method:'POST',headers:{'Content-Type':'application/json','apikey':CHAMA_BACKEND.publishableKey,'Authorization':'Bearer '+token},
+   body:JSON.stringify({action:'billing-provider-health',scope:'studio-central-receiver'}),cache:'no-store'
+  });
+  if(!current()||!adminSensitiveReadCurrent(session,s.role))return;
+  let state='unavailable';
+  if(response.status===401||response.status===403)state='forbidden';
+  else if(response.ok){
+   const x=await response.json();
+   if(!current()||!adminSensitiveReadCurrent(session,s.role))return;
+   const projected=adminStudioPremiumProjectProviderHealth(x);
+   if(!projected)throw Error('STUDIO_INVALID_DIAGNOSTIC');
+   s.provider=projected;return;
+  }
+  s.provider={state,checkedAt:Date.now()};
+ }catch{if(current()&&(!session||adminSensitiveReadCurrent(session,s.role)))s.provider={state:'unavailable',checkedAt:Date.now()};}
+ finally{if(current()){s.providerPending=false;if(session&&!adminSensitiveReadCurrent(session,s.role))s.provider=null;render();}}
 }
 function adminStudioPremiumView(){
  const s=adminStudioPremiumState();if(!s)return '';
@@ -6482,9 +6555,12 @@ function adminStudioPremiumView(){
    '<p class="tiny muted">'+(q.configured?'Percentual configurado: '+esc(new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(q.inviterBps/100))+'%':'Percentual não definido')+' · '+(q.accrualEnabled?'Apuração habilitada':'Apuração desativada')+' · Prazo: '+count(q.maturityDays)+' dias · '+(q.termsApproved?'Termos registrados':'Termos pendentes')+'</p></div></div>'+
    '<div class="card flat"><h3>Controles operacionais</h3><div class="admin-managerial-rows">'+controls.map(([k,label])=>row(label,x.controls[k]?'Habilitado':'Desativado')).join('')+'</div></div>';
  }
+ const providerFresh=s.provider&&Date.now()>=s.provider.checkedAt&&Date.now()-s.provider.checkedAt<=300000;
+ const providerMessage=s.providerPending?'Consultando a integração financeira existente…':!providerFresh?(s.provider?'Consulta anterior expirada. Verifique novamente.':'Integração ainda não consultada.'):{platform_verified:'Recebedor único TAMÃO confirmado para o Studio. A liberação comercial continua independente desta consulta.',other_provider:'O provedor ativo não foi identificado como Mercado Pago. Confira a integração central.',review:'A identidade central ainda não foi confirmada nesta consulta. Nenhuma cobrança foi iniciada.',forbidden:'A sessão não autorizou esta consulta.',unavailable:'Diagnóstico financeiro central indisponível. Nenhuma cobrança foi iniciada.'}[s.provider.state];
+ const diagnostic='<div class="card flat"><h3>Mercado Pago · integração da plataforma</h3><p class="tiny muted">Confere a mesma conta recebedora das receitas próprias do TAMÃO. Não gera Pix, não movimenta dinheiro e não libera cobranças do Studio.</p><button type="button" class="secondary small" '+(s.providerPending?'disabled':'')+' onclick="adminStudioPremiumCheckProvider()">Verificar integração existente</button><p class="muted" role="status">'+esc(providerMessage)+'</p></div>';
  const message=s.loading?'Conferindo indicadores…':s.error||(!x?(s.data?'Consulta anterior expirada. Atualize os indicadores.':'Selecione um período para consultar os indicadores reais.'):'Consulta confirmada pelo serviço oficial.');
  return '<section class="section admin-finance-management" aria-label="Central financeira Studio Premium"><div class="section-head"><div><span class="section-kicker">STUDIO PREMIUM · CONTROLADORIA</span><h2>Receitas e benefícios do Studio</h2><p>Consulta somente leitura. Não representa saldo bancário e não inicia cobranças, repasses ou estornos.</p></div></div>'+
-  '<div class="admin-task-tabs" role="group" aria-label="Período dos pedidos">'+periods+'</div><p class="muted" role="status">'+esc(message)+'</p>'+result+'</section>';
+  '<div class="admin-task-tabs" role="group" aria-label="Período dos pedidos">'+periods+'</div><p class="muted" role="status">'+esc(message)+'</p>'+diagnostic+result+'</section>';
 }
 
 /* V1.192 — source-aware daily finance triage; never approve, charge or settle from navigation. */
@@ -13526,10 +13602,7 @@ function adminPage(){
          aria-pressed="${adminOrdersWorkspaceTab==='support'}" onclick="adminOrdersSetWorkspaceTab('support')">Atendimento e relatos</button>
       </div>
     </section>
-    ${adminOrdersWorkspaceTab==='orders'?
-      adminControlTower(d)+(adminOrderDemoAllowed()?'<details id="admin-operations-qa" class="admin-operations-recent"><summary>Ferramentas de verificação interna (somente Superadmin)</summary>'+adminOrderDemoView()+'</details>':''):''}
-    ${adminOrdersWorkspaceTab==='support'?
-      adminSupportQueueView(supportCases)+adminProblemReportsSection(d):''}`):'';
+    ${adminAdvancedViewsRender('orders',d)}`):'';
 
   const customersContent=(sectionActive('customers'))?(adminCustomersSection(d)):'';
 
@@ -13551,10 +13624,7 @@ function adminPage(){
     </section>
     ${adminPartnersWorkspaceTab==='queue'?
         adminMerchantOperationsQueueView(d)+adminMerchantNetworkView(d)+adminPublicRequestsSection(d):''}
-    ${adminPartnersWorkspaceTab==='applications'?`
-      <section class="section"><div class="section-head"><div><h2>Parceiros em cadastramento</h2><p>Interesses comerciais ainda não são ofertas ativas.</p></div></div>${pilotPartners.length?pilotPartners.map(adminPilotPartnerCard).join(''):'<div class="empty card">Nenhum parceiro aguardando conclusão de cadastro.</div>'}</section>
-      <section class="section"><div class="section-head"><div><h2>Cadastros de parceiros</h2><p>Aprovação vincula owner, mas não coloca a revenda online.</p></div></div>${(d.applications||[]).length?(d.applications||[]).map(adminApplicationCard).join(''):'<div class="empty card">Nenhum cadastro recebido.</div>'}</section>` : ''}
-    ${adminPartnersWorkspaceTab==='verification'?adminVerificationMerchantView(d):''}
+    ${['applications','verification'].includes(adminPartnersWorkspaceTab)?adminAdvancedViewsRender('partners',d):''}
   `):'';
 
   const catalogContent=(sectionActive('catalog'))?(`${adminAdvancedViewsRender('catalog',d)}`):'';
@@ -13630,7 +13700,7 @@ function adminPage(){
     </div>`):'';
 
 
-  const alertsContent=(sectionActive('alerts'))?(adminOperationalAlertsView()):'';
+  const alertsContent=(sectionActive('alerts'))?(adminAdvancedViewsRender('alerts',d)):'';
   const incidentsContent=(sectionActive('incidents'))?(adminAdvancedViewsRender('incidents',d)):'';
   const auditContent=(sectionActive('audit'))?(adminAdvancedViewsRender('audit',d)):'';
 
@@ -13658,11 +13728,11 @@ function adminPage(){
       <button type="button" class="secondary" onclick="adminSystemFocusArea('publication')"><strong>Publicação e prontidão</strong><small>Versão e requisitos</small></button>
       <button type="button" class="secondary" onclick="adminSystemFocusArea('notifications')"><strong>Notificações</strong><small>Confiabilidade dos avisos</small></button>
     </nav>
-    <div id="admin-system-area-health" class="admin-system-area" role="region" aria-label="Saúde do sistema" tabindex="-1">${adminSystemHealthView()}</div>
+    <div id="admin-system-area-health" class="admin-system-area" role="region" aria-label="Saúde do sistema" tabindex="-1">${adminAdvancedViewsRender('system','health')}</div>
     <div id="admin-system-area-governance" class="admin-system-area" role="region" aria-label="Cidades e liberações" tabindex="-1">${adminGovernanceView()}</div>
     ${adminAccessContent?`<div id="admin-system-area-access" class="admin-system-area" role="region" aria-label="Acessos administrativos" tabindex="-1">${adminAccessContent}</div>`:''}
     <section id="admin-system-area-publication" class="admin-system-area" tabindex="-1" aria-label="Publicação e prontidão"><h2>Publicação e prontidão</h2>${adminReleaseHub(d)}${adminLaunchWorklist(d)}</section>
-    <section id="admin-system-area-notifications" class="admin-system-area" tabindex="-1" aria-label="Confiabilidade das notificações"><h2>Confiabilidade das notificações</h2>${adminPushReliabilityView()}</section>
+    <section id="admin-system-area-notifications" class="admin-system-area" tabindex="-1" aria-label="Confiabilidade das notificações"><h2>Confiabilidade das notificações</h2>${adminAdvancedViewsRender('system','notifications')}</section>
   `):'';
 
   const sectionMeta=adminSectionMeta(adminRuntime.section);
@@ -13733,7 +13803,7 @@ function adminPage(){
         ${adminPanel('finance',financeContent)}
         ${adminPanel('ads',adsContent)}
         ${adminPanel('activations',sectionActive('activations')?(typeof adminActivationDeskView==='function'?adminActivationDeskView(d):adminActivationsFallbackView()):'')}
-        ${adminPanel('discovery',sectionActive('discovery')?adminDiscoveryView():'')}
+        ${adminPanel('discovery',sectionActive('discovery')?adminAdvancedViewsRender('discovery',d):'')}
         ${adminPanel('alerts',alertsContent)}
         ${adminPanel('incidents',incidentsContent)}
         ${adminPanel('audit',auditContent)}

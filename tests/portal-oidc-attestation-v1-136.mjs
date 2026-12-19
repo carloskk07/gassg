@@ -1,9 +1,22 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {OFFICIAL_CUSTOMER_TITLE,hasExactPortalTitle} from '../supabase/functions/_shared/portal-title-contract.mjs';
+import {OFFICIAL_CUSTOMER_TITLE as buildTitle,applyOfficialHomeSearch} from '../scripts/official-home-search-v1.mjs';
 
 const read=(path)=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const migration=read('supabase/migrations/20261009210000_oidc_portal_attestation_v1_136.sql');
 const attestor=read('supabase/functions/portal-readiness-attestor/index.ts');
+assert.equal(buildTitle,OFFICIAL_CUSTOMER_TITLE);
+const publishedHome=applyOfficialHomeSearch(read('index.html'),'https://tamao.com.br');
+assert.ok(hasExactPortalTitle(publishedHome,OFFICIAL_CUSTOMER_TITLE));
+assert.ok(attestor.includes('title:OFFICIAL_CUSTOMER_TITLE')&&attestor.includes('hasExactPortalTitle(html,cfg.title)')&&attestor.includes('../_shared/portal-title-contract.mjs'));
+for(const invalid of [
+ '<head><title>TAMÃO — Pediu? Tá na mão.</title></head>',
+ '<head><title>Outro</title></head><body>'+OFFICIAL_CUSTOMER_TITLE+'</body>',
+ '<head><title>'+OFFICIAL_CUSTOMER_TITLE+'</title><title>Duplicado</title></head>',
+ '<body><title>'+OFFICIAL_CUSTOMER_TITLE+'</title></body>'
+])assert.equal(hasExactPortalTitle(invalid,OFFICIAL_CUSTOMER_TITLE),false);
+for(const title of ['TAMÃO Revenda — Operação','TAMÃO Admin — Controle'])assert.ok(hasExactPortalTitle('<head><title>'+title+'</title></head>',title));
 const config=read('supabase/config.toml');
 const workflow=read('.github/workflows/launch-readiness.yml');
 

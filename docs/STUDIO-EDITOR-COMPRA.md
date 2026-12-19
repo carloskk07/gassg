@@ -1,0 +1,3 @@
+# Studio — integração de editores e compra
+
+Prévia continua local. Quando a composição comercial for explicitamente habilitada, suítes e planejadores validam a geração e o limite de 1 MiB antes de abrir a oferta, sem download local pago nessa opção. Snapshot congelado, produto exato, limite de entrada 190 kB, revisão de oferta e termos, pedido não substituído enquanto ativo, sessão atual e download pós-confirmação. Nenhuma mudança no modo legado/interno; nenhuma oferta criada. Ainda falta o hook de build/portal com termos efetivamente aprovados, histórico e recuperação em outro dispositivo, E2E Edge/PSP e implantação. Teste sintético 100 snapshots reais, CI pendente. PR empilhada na #1513.
