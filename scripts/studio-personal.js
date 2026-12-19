@@ -48,6 +48,7 @@ function renderList(target,paths,emptyText){
  for(const href of paths)target.append(link(href));
 }
 function renderLists(){
+ const selectedPaths=new Set(state.favorites);
  renderList(favorites,state.favorites,'Salve uma ferramenta usando o botão de favorito no catálogo.');
  renderList(recent,state.recent,'As ferramentas abertas pelo catálogo aparecerão aqui.');
  const source=state.favorites[0]||state.recent[0];
@@ -57,7 +58,8 @@ function renderLists(){
  clearRecent.disabled=state.recent.length===0;
  for(const [href,t] of tools){
   if(!t.button)continue;
-  const selected=state.favorites.includes(href);
+  const selected=selectedPaths.has(href);
+  if(t.button.getAttribute('aria-pressed')===String(selected))continue;
   t.button.setAttribute('aria-pressed',String(selected));t.button.textContent=selected?'★ Favorito':'☆ Favoritar';
   t.button.setAttribute('aria-label',(selected?'Remover dos favoritos: ':'Favoritar: ')+t.title);
  }
@@ -84,6 +86,10 @@ function render(){
  toggle.hidden=enabled;content.hidden=!enabled;forget.hidden=!enabled;
  if(enabled){mount();renderLists();}else{unmount();favorites.replaceChildren();recent.replaceChildren();suggestions.replaceChildren();}
 }
+document.getElementById('ts-shortcuts')?.addEventListener('click',event=>{
+ const link=event.target.closest('a');
+ if(link)remember(link.getAttribute('href'));
+});
 for(const [href,t] of tools)t.card.addEventListener('click',()=>remember(href));
 toggle.addEventListener('click',()=>{enabled=true;save();render();say('Personalização ativada neste navegador.');forget.focus();});
 forget.addEventListener('click',()=>{

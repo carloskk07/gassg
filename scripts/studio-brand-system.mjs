@@ -24,6 +24,13 @@ body{background:var(--paper);color:var(--ink);margin:0}
 .studio-panel,.panel{background:var(--surface);border-color:var(--border);border-radius:20px;box-shadow:0 7px 22px #13261f08}
 .ts-section{margin:36px 0}.ts-section h2{font-size:clamp(1.6rem,3vw,2.25rem);line-height:1.12;letter-spacing:-.04em;margin-bottom:8px}.ts-section>p{color:var(--muted)}
 .ts-search{display:grid;gap:8px;margin:22px 0}.ts-search label{font-weight:750}.ts-search input{box-sizing:border-box;width:100%;max-width:620px;padding:13px 16px;border:1px solid #a4b8ab;border-radius:12px;background:white;color:var(--ink);font:inherit}
+
+.ts-hero .ts-shortcuts{display:grid;gap:7px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));min-width:0}
+.ts-hero .ts-shortcuts[hidden]{display:none!important}
+.ts-hero .ts-shortcuts a{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;padding:10px 13px;border-radius:12px;background:#edfaf3;color:#123d2d;text-decoration:none;font-size:.94rem;font-weight:740;line-height:1.25;overflow-wrap:anywhere}
+.ts-hero .ts-shortcuts a::after{content:"→";font-size:1.14rem;color:#106849}
+.ts-hero .ts-shortcuts a:hover{background:white;text-decoration:underline}
+.ts-hero .ts-shortcuts a:focus-visible{outline:3px solid #ffdc8d;outline-offset:2px}
 .ts-search input:focus-visible,.ts-nav a:focus-visible,.ts-card:focus-visible,.ts-categories a:focus-visible{outline:3px solid #b78019;outline-offset:3px}
 .ts-categories{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 26px}.ts-categories a{border:1px solid #cfddd1;background:#fffdf8;border-radius:100px;padding:8px 13px;color:var(--green);font-weight:720;font-size:.83rem;text-decoration:none}
 .ts-group{scroll-margin-top:18px;margin:28px 0}.ts-group h3{font-size:1.18rem;letter-spacing:-.02em;margin:0 0 12px}.ts-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
@@ -96,22 +103,79 @@ const goals={
  'criar-curriculo':'arrumar trabalho procurar vaga'
 };
 const extras=new Map(Array.from(document.querySelectorAll('#tp-extra option[data-product]'),o=>[o.value,o.dataset.name]));
+const shortcuts=document.getElementById('ts-shortcuts');
+const groupIndex=groups.map(node=>({node,cards:[...node.querySelectorAll('.ts-card')]}));
+const byId=new Map(groupIndex.map(g=>[g.node.id,g]));
+const categories=links.map(link=>({link,group:byId.get(link.getAttribute('href').slice(1)),label:link.textContent.replace(/\s*·\s*\d+\s*$/,'')}));
 const index=cards.map(card=>{
- const slug=(card.getAttribute('href')||'').split('/').filter(Boolean).pop();
+ const href=card.getAttribute('href')||'';
+ const slug=href.split('/').filter(Boolean).pop();
  const verb=slug.split('-')[0];
  const verbs=create.includes(verb)?create.join(' '):'';
  const hay=normalize([slug,card.textContent,aliases[slug],goals[slug],verbs,extras.get(slug)].join(' '));
- return {card,hay};
+ const label=card.querySelector('strong').textContent.trim();
+ return {card,hay,href,label,title:normalize(label+' '+slug)};
 });
+function hide(node,value){if(node.hidden!==value)node.hidden=value;}
+function label(node,value){if(node.textContent!==value)node.textContent=value;}
+let lastQuery,previousLinks='',single=null;
 function filter(){
  const query=normalize(input.value).replace(/\b(quanto custa|quanto vou gastar) (?:para |com )?(?=.+)/,'');
- const words=query.split(/\s+/).filter(w=>w&&!stop.has(w));
- let count=0;
- for(const {card,hay} of index){card.hidden=!words.every(w=>hay.includes(w));if(!card.hidden)count++;}
- for(const group of groups)group.hidden=![...group.querySelectorAll('.ts-card')].some(c=>!c.hidden);
- for(const link of links){const id=link.getAttribute('href').slice(1);link.hidden=!!groups.find(g=>g.id===id)?.hidden;}
- empty.hidden=count!==0;status.textContent=count===0?'Nenhuma ferramenta encontrada':count===1?'1 ferramenta encontrada':count+' ferramentas encontradas';
+ const words=[...new Set(query.split(/\s+/).filter(w=>w&&!stop.has(w)))];
+ const key=words.join(' ');
+ if(key===lastQuery)return;
+ lastQuery=key;
+ const results=[];
+ for(const entry of index){
+  const matched=words.every(w=>entry.hay.includes(w));
+  hide(entry.card,!matched);
+  if(matched)results.push(entry);
+ }
+ for(const group of groupIndex){
+  group.count=group.cards.reduce((n,c)=>n+Number(!c.hidden),0);
+  hide(group.node,!group.count);
+ }
+ for(const {link,group,label:name} of categories){
+  if(!group)continue;
+  hide(link,!group.count);
+  label(link,name+' · '+group.count);
+ }
+ const count=results.length;
+ single=count===1&&words.length?results[0].card:null;
+ hide(empty,count!==0);
+ label(status,count===0?'Nenhuma ferramenta encontrada':count===1?'1 ferramenta encontrada':count+' ferramentas encontradas');
+ if(!shortcuts)return;
+ const top=[];
+ if(words.length){
+  // Prefer the title or the route, then fall back to descriptions and aliases.
+  for(const direct of [true,false]){
+   for(const entry of results){
+    if(top.length===3)break;
+    if(words.every(w=>entry.title.includes(w))===direct&&/^\/ferramentas\/[a-z0-9-]+\/$/.test(entry.href))top.push(entry);
+   }
+  }
+ }
+ const signature=top.map(t=>t.href).join('|');
+ if(signature===previousLinks)return;
+ previousLinks=signature;
+ shortcuts.replaceChildren(...top.map(t=>{
+  const a=document.createElement('a');
+  a.href=t.href;a.textContent=t.label;
+  return a;
+ }));
+ hide(shortcuts,!top.length);
 }
 function reset(){input.value='';filter();input.focus();}
-input.addEventListener('input',filter);input.addEventListener('keydown',event=>{if(event.key==='Escape'&&input.value){event.preventDefault();reset();}});clear.addEventListener('click',reset);filter();
+input.addEventListener('input',filter);
+input.addEventListener('keydown',event=>{
+ if(event.isComposing||event.keyCode===229)return;
+ if(event.key==='Escape'&&input.value){event.preventDefault();reset();}
+ if(event.key==='Enter'&&!event.repeat&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){
+  filter();
+  if(single){event.preventDefault();single.click();}
+ }
+});
+clear.addEventListener('click',reset);
+window.addEventListener('pageshow',filter);
+filter();
 })();`;
