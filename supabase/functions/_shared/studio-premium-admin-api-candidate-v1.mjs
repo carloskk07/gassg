@@ -37,10 +37,12 @@ export function createStudioPremiumAdminHandler({enabled=false,authenticate,quot
   if(!allowed)return reply({error:'ORIGIN_NOT_ALLOWED'},403);
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(req.method!=='POST')return reply({error:'METHOD_NOT_ALLOWED'},405);
-  if(enabled!==true)return reply({error:'UNAVAILABLE'},503);
   try{
    const token=req.headers.get('Authorization')||'';
    if(token.length>8192||!/^Bearer [A-Za-z0-9._~-]+$/.test(token))return reply({error:'LOGIN_REQUIRED'},401);
+   // A missing session is an authentication error even while closed.
+   // A closed route never reaches Auth, quota, storage or provider calls.
+   if(enabled!==true)return reply({error:'UNAVAILABLE'},503);
    const user=await authenticate(token.slice(7));
    const confirmed=typeof user?.email_confirmed_at==='string'?Date.parse(user.email_confirmed_at):NaN;
    if(!uuid(user?.id)||user.is_anonymous!==false||!Number.isFinite(confirmed)||confirmed>Date.now())return reply({error:'LOGIN_REQUIRED'},401);
