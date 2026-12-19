@@ -440,7 +440,7 @@ try{
  }
  console.log('STUDIO_CALCULATOR_WORKSPACE_OK: ten live calculators, verified values, invalid input and recovery at two widths');
  await testCollection({origin,navigate,evaluate,viewport:width=>send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600})});
- await testCollectionFiles({origin,navigate,evaluate,downloads});
+ await testCollectionFiles({origin,navigate,evaluate,downloads,PNG});
  console.log('STUDIO_DOCUMENT_MODELS_PDF_OK: five tools, three visual models, 15 real Chromium PDFs; content invariant, print isolation, edit invalidation');
 
  for(const width of [360,1280]){

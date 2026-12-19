@@ -5,6 +5,45 @@ import {createRequire} from 'node:module';
 import {validateDocument} from '../scripts/studio-document-v1.mjs';
 const require=createRequire(import.meta.url);
 const {PDFDocument}=require('../scripts/studio-collection/vendor/pdf-lib-1.17.1.min.js');
+// Independent reader of the actual exported PNG. Explicit L/G/R tables,
+// not imported from the generator. The central and end guards locate the symbol.
+function readEAN13(bytes,PNG){
+ const image=PNG.sync.read(bytes),y=30;
+ assert.equal(image.width,476);assert.equal(image.height,256);
+ const black=x=>{const i=(y*image.width+x)*4;
+  assert.equal(image.data[i+3],255,'opaque barcode');
+  assert.equal(image.data[i],image.data[i+1]);assert.equal(image.data[i],image.data[i+2]);
+  assert.ok(image.data[i]===0||image.data[i]===255,'pure black and white');
+  return image.data[i]===0;
+ };
+ const pixels=Array.from({length:image.width},(_,x)=>black(x));
+ const start=pixels.indexOf(true),end=pixels.lastIndexOf(true);
+ assert.ok(start>=44&&image.width-1-end>=28,'quiet zones');
+ assert.equal((end-start+1)%95,0,'integer module width');
+ const module=(end-start+1)/95;
+ assert.ok(module>=1);
+ let bits='';
+ for(let i=0;i<95;i++){
+  const value=pixels[start+i*module];
+  assert.ok(pixels.slice(start+i*module,start+(i+1)*module).every(x=>x===value),'uniform module');
+  bits+=value?'1':'0';
+ }
+ assert.equal(bits.slice(0,3),'101');assert.equal(bits.slice(45,50),'01010');assert.equal(bits.slice(92),'101');
+ const L=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+ const G=['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+ const R=['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'];
+ const patterns=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+ let parity='',left='',right='';
+ for(let i=0;i<6;i++){
+  const block=bits.slice(3+i*7,10+i*7),l=L.indexOf(block),g=G.indexOf(block);
+  assert.ok(l>=0||g>=0,'left digit');parity+=l>=0?'L':'G';left+=String(l>=0?l:g);
+  const r=R.indexOf(bits.slice(50+i*7,57+i*7));assert.ok(r>=0,'right digit');right+=String(r);
+ }
+ const first=patterns.indexOf(parity);assert.ok(first>=0,'first digit parity');
+ const code=String(first)+left+right;
+ const weighted=Array.from(code).reverse().reduce((n,d,i)=>n+Number(d)*(i%2?3:1),0);
+ assert.equal(weighted%10,0,'decoded checksum');return code;
+}
 function entries(bytes){
  const map=new Map();let offset=0;
  while(bytes.readUInt32LE(offset)===0x04034b50){
@@ -15,7 +54,7 @@ function entries(bytes){
  }
  assert.equal(bytes.readUInt32LE(offset),0x02014b50);return map;
 }
-export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
+export async function testCollectionFiles({origin,navigate,evaluate,downloads,PNG}){
  const url=slug=>origin+'/ferramentas/'+slug+'/';
  const poll=async(predicate,label)=>{for(let i=0;i<150;i++){if(await predicate())return;await new Promise(ok=>setTimeout(ok,40));}throw Error(label);};
  async function getDownload(label,chosen){
@@ -27,6 +66,38 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  }
  const submit=()=>evaluate("document.querySelector('#sc-controls form').requestSubmit()");
  const ready=()=>poll(()=>evaluate("!document.querySelector('#sc-output').hidden"),'resultado esperado');
+ await navigate(url('gerar-codigo-de-barras'));
+ const setCode=value=>evaluate("(()=>{const field=document.querySelector('[name=code]');field.value="+JSON.stringify(value)+";field.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ // Pace consecutive saves on this document. A synthetic burst can suppress
+ // the eleventh download even though generation succeeded. Every file must
+ // still arrive on disk and pass the independent reader, including recovery.
+ let lastSave=-Infinity;
+ async function readSavedBarcode(expected){
+  const wait=160-(performance.now()-lastSave);
+  if(wait>0)await new Promise(done=>setTimeout(done,Math.ceil(wait)));
+  lastSave=performance.now();
+  const bytes=await getDownload('Baixar PNG',n=>n==='ean-'+expected+'.png');
+  assert.equal(readEAN13(bytes,PNG),expected);
+ }
+ for(let prefix=0;prefix<10;prefix++){
+  const raw=String(prefix)+'00638133393';
+  // Compute the expected check digit independently from the rightmost payload digit.
+  const sum=Array.from(raw).reverse().reduce((n,d,i)=>n+Number(d)*(i%2?1:3),0);
+  const expected=raw+String((10-sum%10)%10);
+  await setCode(prefix%2?expected:raw);
+  assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true,'edit invalidates previous result');
+  await submit();await ready();
+  await readSavedBarcode(expected);
+ }
+ console.log('STUDIO_EAN13_PREFIXES_OK: ten actual PNGs decoded');
+ await setCode('5901234123458');await submit();
+ await poll(()=>evaluate("document.querySelector('#sc-status').dataset.error==='true'"),'reject wrong checksum');
+ assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true);
+ // Use a new payload so the recovery check never depends on Chromium's filename collision policy.
+ await setCode('5901234123457');await submit();await ready();
+ await readSavedBarcode('5901234123457');
+ console.log('STUDIO_EAN13_PNG_OK: ten leading digits, alternating 12/13-digit inputs, actual PNGs independently decoded, invalid checksum and recovery');
+
  for(const [slug,expected] of [['unir-pdfs',[220,230,120,130]],['separar-pdf',[130,120]],['comprimir-pdf',[120,130]]]){
   await navigate(url(slug));
   await evaluate("(async()=>{const bag=new DataTransfer();for(const w of "+JSON.stringify(slug==='unir-pdfs'?[120,220]:[120])+"){const d=await PDFLib.PDFDocument.create();d.addPage([w,200]);d.addPage([w+10,200]);bag.items.add(new File([await d.save({useObjectStreams:false})],w+'.pdf',{type:'application/pdf'}));}const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const interval=document.querySelector('[name=interval]');if(interval){interval.value='2,1';interval.dispatchEvent(new Event('input',{bubbles:true}));}const up=document.querySelector('ol li button');if(up)up.click();})()");
