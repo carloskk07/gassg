@@ -1,6 +1,25 @@
 -- PostgreSQL real transaction regression: run only after V1.158.1 and V1.158.2.
 -- All synthetic merchants, compliance events, and catalog rows are ROLLED BACK.
 begin;
+-- Disposable comparison functions retain the original query bodies, with
+-- invoker rights only. Every definition and synthetic row is rolled back.
+do $clones$
+begin
+ execute format('create function pg_temp.prior_supply() returns jsonb stable language plpgsql set search_path=pg_catalog as %L',
+   (select prosrc from pg_proc where oid='public.market_supply_status()'::regprocedure));
+ execute format('create function pg_temp.prior_snapshot(p_actor_user_id uuid) returns jsonb stable language plpgsql set search_path=pg_catalog as %L',
+   (select prosrc from pg_proc where oid='public.admin_merchant_readiness_snapshot(uuid)'::regprocedure));
+end
+$clones$;
+\ir ../../scripts/merchant-catalog-readiness-reuse-v1.sql
+\ir ../../scripts/merchant-catalog-readiness-reuse-v1.sql
+create function pg_temp.compare_catalog(actor uuid, stage text) returns void language plpgsql as $compare$
+begin
+ if pg_temp.prior_supply() is distinct from public.market_supply_status()
+    or pg_temp.prior_snapshot(actor) is distinct from public.admin_merchant_readiness_snapshot(actor)
+ then raise exception 'CATALOG_REUSE_MISMATCH %',stage;end if;
+end
+$compare$;
 do $probe$
 declare
   v_id uuid;
@@ -29,6 +48,13 @@ begin
       clock_timestamp()) returning id into v_admin;
   insert into public.platform_admins(user_id,active,admin_role)
     values(v_admin,true,'superadmin');
+  perform pg_temp.compare_catalog(v_admin,'pending');
+  begin
+    perform public.admin_merchant_readiness_snapshot(v_owner);
+    raise exception 'NON_ADMIN_READINESS_ALLOWED';
+  exception when insufficient_privilege then
+    if sqlerrm<>'ADMIN_ACCESS_DENIED' then raise; end if;
+  end;
   insert into public.merchant_members(merchant_id,user_id,member_role,active)
     values(v_id,v_owner,'owner',true);
   if public.merchant_basket_compliance_current(v_id,array['CHARCOAL4']) then
@@ -70,6 +96,7 @@ begin
     merchant_id,product_code,product_name,price_cents,
     min_price_cents,max_price_cents,available_stock,active,price_confirmed_at
   ) values(v_id,'CHARCOAL4','Carvão para teste',3500,3500,3500,2,true,statement_timestamp());
+  perform pg_temp.compare_catalog(v_admin,'verified owner and charcoal');
   if not public.merchant_has_compliant_catalog_item(v_id) then
     raise exception 'FAIL: non-GLP active catalog not commercializable';
   end if;
@@ -95,6 +122,15 @@ begin
     raise exception 'FAIL: valid ANP still blocks GLP';
   end if;
 
+  perform pg_temp.compare_catalog(v_admin,'ANP verified');
+  insert into public.catalog_items(merchant_id,product_code,product_name,price_cents,
+    min_price_cents,max_price_cents,available_stock,active,price_confirmed_at)
+    values(v_id,'P13','GLP teste',12000,12000,12000,1,true,statement_timestamp());
+  perform pg_temp.compare_catalog(v_admin,'two eligible items');
+  update public.catalog_items set available_stock=0 where merchant_id=v_id and product_code='P13';
+  perform pg_temp.compare_catalog(v_admin,'one item out of stock');
+  update public.catalog_items set active=false where merchant_id=v_id and product_code='P13';
+
   update public.merchant_compliance
   set anp_status='pending',anp_verified_at=null
   where merchant_id=v_id;
@@ -106,6 +142,8 @@ begin
     or public.merchant_basket_compliance_current(v_id,array['P13']) then
     raise exception 'FAIL: revoked ANP created cross-category leak';
   end if;
+  perform pg_temp.compare_catalog(v_admin,'revoked ANP');
+  raise notice 'CATALOG_REUSE_OK: both JSON documents unchanged in six states, unauthorized actor denied, replay safe.';
   raise notice 'PASS: merchant activation, non-GLP, GLP, mixed, container, unknown, ANP revocation';
 end;
 $probe$;
