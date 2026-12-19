@@ -133,11 +133,49 @@ function tamaoWelcomeBoot(){
   if(globalThis.__CHAMA_TEST__===true)return;
   const app=document.getElementById('app');
   let banner=null,near=false,timer=null;
+  let lastActivity=Date.now(),paused=false,seenAccount=null;
+  const idleAfter=120000;
+  function stop(){
+    if(timer!==null)clearInterval(timer);
+    timer=null;
+  }
+  function activity(event){
+    if(event?.isTrusted===false||!tamaoCampaignVisible())return;
+    lastActivity=Date.now();
+    if(paused||timer===null){
+      paused=false;
+      resume();
+    }
+  }
+  function lifecycle(){
+    if(!tamaoCampaignVisible()){stop();return}
+    lastActivity=Date.now();
+    paused=false;
+    resume();
+  }
   // The offer and price start hidden. Observe their permanent parent so
   // observing them never depends on a successful response.
   function check(){
     if(!tamaoCampaignVisible())return;
     const pending=tamaoWelcomePendingUser();
+    const now=Date.now();
+    if(now<lastActivity||pending&&pending.user.id!==seenAccount)lastActivity=now;
+    seenAccount=pending?.user.id||null;
+    // During cold start an off-route session can arrive without a redraw.
+    // Keep the local readiness check until the runtime resolves, without I/O.
+    if(!near&&!pending&&(!globalThis.liveRuntime?.status||globalThis.liveRuntime.status==='loading'))return;
+    if(now-lastActivity>=idleAfter){
+      if(tamaoWelcomeBonus.loading||tamaoWelcomeBonus.inflight||tamaoCouponHome.loading)return;
+      paused=true;
+      stop();
+      // No tick will be around to retire a nearly expired response.
+      tamaoWelcomeBonus.status=null;
+      tamaoCouponHome.package=null;
+      tamaoWelcomeBonus.checkedAt=tamaoCouponHome.checkedAt=null;
+      tamaoWelcomeRender();
+      tamaoCouponHomeRender();
+      return;
+    }
     if(near&&tamaoCampaignDue(tamaoCouponHome))tamaoCouponHomeRefresh();
     if(!near&&!pending)return;
     if(tamaoCampaignDue(tamaoWelcomeBonus)){
@@ -145,11 +183,7 @@ function tamaoWelcomeBoot(){
     }else if(pending&&!tamaoWelcomeBonus.loading)tamaoWelcomeClaimVerifiedUser();
   }
   function resume(){
-    if(!tamaoCampaignVisible()){
-      if(timer!==null)clearInterval(timer);
-      timer=null;
-      return;
-    }
+    if(!tamaoCampaignVisible()||paused){stop();return}
     if(timer===null)timer=setInterval(check,2500);
     if(near){
       if(tamaoCampaignDue(tamaoWelcomeBonus))tamaoWelcomeBonus.status=null;
@@ -164,6 +198,11 @@ function tamaoWelcomeBoot(){
     resume();
   },{rootMargin:'480px 0px'}):null;
   function attach(){
+    // A newly restored account may render a non-home route while idle.
+    if(paused){
+      const user=tamaoWelcomePendingUser()?.user;
+      if(user&&user.id!==seenAccount)activity();
+    }
     const next=app?.querySelector?.('.tamao-coupon-banner')||null;
     if(next===banner)return;
     if(banner)observer?.unobserve(banner);
@@ -175,8 +214,11 @@ function tamaoWelcomeBoot(){
   // Route rendering replaces the app's direct children. Text changes inside
   // a card must not reformat the entire storefront or schedule more reads.
   if(app)new MutationObserver(attach).observe(app,{childList:true});
-  document.addEventListener('visibilitychange',resume);
-  for(const name of ['online','offline','pageshow'])globalThis.addEventListener?.(name,resume);
+  document.addEventListener('visibilitychange',lifecycle);
+  for(const name of ['online','offline','pageshow'])globalThis.addEventListener?.(name,lifecycle);
+  for(const name of ['pointerdown','keydown','wheel','touchstart','scroll','focusin'])
+    document.addEventListener(name,activity,{passive:true,capture:true});
+  globalThis.addEventListener?.('focus',activity);
   attach();
   resume();
 }

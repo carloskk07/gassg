@@ -94,6 +94,8 @@ function startup({observer=true,test=false}={}){
   replace(node){const old=banner;banner=node;onDOM();return old},
   advance(ms){now+=ms;interval?.()},
   active:()=>interval!==null,
+  interact(name,isTrusted=true){events[name]({isTrusted})},
+  render(){onDOM()},
   async answer(ok=true){deferred.splice(0).forEach(send=>send(ok));await new Promise(r=>setImmediate(r))},
   login(){box.liveRuntime={status:'ready',session:session(B),client:{rpc:async name=>{
    awards.push(name);return {data:{granted:true,alreadyGranted:true},error:null};
@@ -144,3 +146,32 @@ assert.equal(simple.requests.length,2,'without IntersectionObserver use the actu
 await simple.answer();
 assert.equal(startup({test:true,observer:false}).requests.length,0,'simulation stays local');
 console.log('Campaign polling PASS: viewport, visibility, offline, timeout, stale responses, reconnect and account recovery.');
+
+for(const event of ['pointerdown','keydown','wheel','touchstart','scroll','focusin','focus']){
+ const idle=startup();
+ idle.viewport(true);await idle.answer();
+ idle.advance(62500);await idle.answer();
+ assert.equal(idle.requests.length,4);
+ idle.advance(57500);
+ assert.equal(idle.active(),false,'suspend the interval while idle');
+ assert.equal(idle.requests.length,4,'no reads starting at the idle deadline');
+ assert.ok(idle.offer.hidden&&idle.price.hidden);
+ idle.viewport(true);idle.replace({});idle.viewport(true);idle.advance(3600000);
+ assert.equal(idle.active(),false,'autonomous redraws do not resume idle work');
+ idle.interact(event,false);assert.equal(idle.active(),false);
+ idle.interact(event);idle.interact(event);
+ assert.equal(idle.requests.length,6,'one fresh pair after '+event);
+ await idle.answer();
+ assert.ok(!idle.offer.hidden&&!idle.price.hidden);
+ idle.visibility('hidden');idle.interact(event);
+ assert.equal(idle.active(),false,'background input cannot reactivate a timer');
+}
+const restored=startup();
+restored.box.liveRuntime={status:'guest'};
+restored.replace(null);restored.advance(120000);
+assert.equal(restored.active(),false);
+restored.login();restored.render();await restored.answer();
+restored.advance(2500);await restored.answer();await restored.answer();
+assert.deepEqual(restored.awards,['claim_welcome_bonus_v1_815'],'recover an account restored during idle on a different route');
+assert.equal(restored.requests.filter(([k])=>k.startsWith('clube_')).length,0);
+console.log('CAMPAIGN_IDLE_OK: idle shutdown, no reload on redraw, seven wake events, one pair, restored account.');
