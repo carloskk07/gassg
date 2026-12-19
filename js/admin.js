@@ -4915,9 +4915,13 @@ function adminMerchantOperationsQueue(d,filter='all',page=0,query=''){
     const priority=next==='review_and_convert'?1:['issue_invite','issue_new_invite'].includes(next)?2:['partner_claim_invite','partner_resubmit'].includes(next)?4:3;
     add('pilot',p,priority,p.display_name||'Parceiro em entrada',next?adminPilotNextActionCopy(p):'Confira o convite e o próximo passo operacional.',p.updated_at||p.created_at);
   }
+  const now=Date.now(),sync=Date.parse(String(adminRuntime.lastSyncAt||''));
+  const fresh=Number.isFinite(sync)&&sync<=now+60000&&now-sync<=5*60000;
   for(const m of d.merchants){
-    if(m?.readiness?.offerReady===true)continue;
-    const next=String(m?.readiness?.nextAction||'');
+    if(!m||!uuid.test(String(m.id||'')))continue;
+    const progress=adminMerchantProgressSnapshot(m,now);
+    if(fresh&&progress.ready)continue;
+    const next=fresh?progress.next:'';
     const priority=['verify_compliance','assign_owner','activate_merchant'].includes(next)?1:
       ['confirm_payment','confirm_offer','confirm_logistics'].includes(next)?2:
       m?.status==='suspended'?1:['go_online','refresh_heartbeat'].includes(next)?4:3;
@@ -5231,8 +5235,11 @@ function adminMerchantProgressSnapshot(m,now=Date.now()){
   // and whether the active catalog now requires ANP.
   const cnpjRecorded=status(c.cnpj_status,['verified'],['rejected']);
   const anpRecorded=status(c.anp_status,['verified','not_required'],['rejected']);
-  const cnpjCurrent=m.readiness?.cnpjVerificationCurrent;
-  const anpCurrent=m.readiness?.anpVerificationCurrent;
+  const readiness=m.readiness;
+  const readinessMatches=Boolean(readiness&&typeof m.id==='string'&&uuid.test(m.id)&&
+    typeof m.status==='string'&&m.status.trim()&&readiness.merchantId===m.id&&readiness.merchantStatus===m.status);
+  const cnpjCurrent=readinessMatches?m.readiness?.cnpjVerificationCurrent:undefined;
+  const anpCurrent=readinessMatches?m.readiness?.anpVerificationCurrent:undefined;
   const cnpjState=cnpjRecorded==='done'?
     (cnpjCurrent===true?'done':cnpjCurrent===false?'pending':'unknown'):cnpjRecorded;
   const anpState=anpRecorded==='done'?
@@ -5246,9 +5253,9 @@ function adminMerchantProgressSnapshot(m,now=Date.now()){
     ownerState==='unknown'?'unknown':'pending';
   const activation=status(m.status,['active'],['suspended','rejected']);
   const presence=typeof m.online==='boolean'?(m.online?'done':'pending'):'unknown';
-  const sourceReady=m.readiness?.offerReady;
+  const sourceReady=readinessMatches?readiness.offerReady:undefined;
   const prereqsOk=[ownerState,cnpjState,anpState,repState,activation,presence].every(s=>s==='done');
-  const conflict=sourceReady===true&&!prereqsOk;
+  const conflict=Boolean(readiness&&!readinessMatches)||sourceReady===true&&!prereqsOk;
   const offerState=conflict?'unknown':
     sourceReady===true?'done':sourceReady===false?'pending':'unknown';
   const steps=[
@@ -5269,7 +5276,7 @@ function adminMerchantProgressSnapshot(m,now=Date.now()){
   ];
   const done=steps.filter(x=>x.status==='done').length;
   const unknown=steps.filter(x=>x.status==='unknown').length;
-  const next=String(m.readiness?.nextAction||'');
+  const next=readinessMatches&&!conflict?String(readiness.nextAction||''):'';
   const label=conflict?'Evidências divergentes':
     sourceReady===true&&prereqsOk?'Ofertável segundo o servidor':
     m.status==='suspended'?'Revenda suspensa':
@@ -5289,7 +5296,7 @@ function adminMerchantProgressView(m){
     <div><strong>${esc(step.label)}</strong><small>${esc(step.detail)}</small></div>
     <span class='admin-merchant-progress-tag'>${statusLabel[step.status]}</span>
   </li>`).join('');
-  const next=p.next&&p.next!=='ready'?adminPilotNextActionCopy({onboarding:{nextAction:p.next}}):null;
+  const next=fresh&&!p.conflict&&p.next&&p.next!=='ready'?adminPilotNextActionCopy({onboarding:{nextAction:p.next}}):null;
   return `<section class='admin-merchant-progress' aria-label='Etapas de habilitação da revenda'>
     <div class='admin-merchant-progress-head'>
       <div><strong>Evolução da revenda</strong><small>${p.done} de ${p.total} verificações com evidência positiva
@@ -5327,7 +5334,8 @@ function adminMerchantNetworkSnapshot(d,now=Date.now()){
       .toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''):'';
     const cityKey=validLocation&&normalized?state+':'+normalized:'__unknown__';
     const cityLabel=cityKey==='__unknown__'?'Cidade não informada':city+'/'+state;
-    if(!cities.has(cityKey))cities.set(cityKey,cityLabel);
+    if(!cities.has(cityKey))cities.set(cityKey,{key:cityKey,label:cityLabel,count:0});
+    cities.get(cityKey).count++;
     const progress=adminMerchantProgressSnapshot(m,now);
     const status=String(m?.status||'');
     const blocked=status==='suspended'||status==='rejected'||progress.conflict
@@ -5337,17 +5345,16 @@ function adminMerchantNetworkSnapshot(d,now=Date.now()){
       status==='active'&&m?.readiness?.offerReady===false?'active_no_offer':
       status==='pending'?'pending':'unknown';
     const name=String(m?.name||'Revenda sem nome').trim().slice(0,130);
-    const next=String(m?.readiness?.nextAction||'');
+    const next=fresh?progress.next:'';
     rows.push({id,name,cityKey,cityLabel,status,category,next,
-      offerSource:m?.readiness?.offerReady===true?'ready':m?.readiness?.offerReady===false?'not_ready':'unknown'});
+      offerSource:available?'ready':fresh&&category==='active_no_offer'?'not_ready':'unknown'});
     counts.registered++;
     if(status==='active')counts.active++;
     counts[category]++;
   }
   rows.sort((a,b)=>a.cityLabel.localeCompare(b.cityLabel,'pt-BR')
     ||a.name.localeCompare(b.name,'pt-BR')||a.id.localeCompare(b.id));
-  const cityOptions=Array.from(cities.entries()).map(([key,label])=>({key,label,
-    count:rows.filter(x=>x.cityKey===key).length}))
+  const cityOptions=Array.from(cities.values())
     .sort((a,b)=>a.label.localeCompare(b.label,'pt-BR'));
   return {valid:true,rows,cities:cityOptions,totals:counts,fresh,
     sampled:d.merchants.length>=300,sourceCount:d.merchants.length};

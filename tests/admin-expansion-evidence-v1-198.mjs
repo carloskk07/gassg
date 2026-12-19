@@ -22,12 +22,12 @@ const valid=(n,city,state)=>({
   compliance:{cnpj_status:'verified',anp_status:'verified'},
   representationReview:{owner_user_id:owner,merchant_cnpj:cnpj,revoked_at:null,
     expires_at:new Date(now+7*86400000).toISOString()},
-  readiness:{offerReady:true,nextAction:'ready',cnpjVerificationCurrent:true,anpVerificationCurrent:true}
+  readiness:{merchantId:uuid(n),merchantStatus:'active',offerReady:true,nextAction:'ready',cnpjVerificationCurrent:true,anpVerificationCurrent:true}
 });
 const data={merchants:[
   valid(1,'São Gabriel','RS'),
-  {...valid(2,'Santa Maria','RS'),status:'pending',readiness:{offerReady:false,nextAction:'verify_compliance'}},
-  {...valid(3,'Porto Alegre','RS'),online:false,readiness:{offerReady:false,nextAction:'go_online'}},
+  {...valid(2,'Santa Maria','RS'),status:'pending',readiness:{merchantId:uuid(2),merchantStatus:'pending',offerReady:false,nextAction:'verify_compliance'}},
+  {...valid(3,'Porto Alegre','RS'),online:false,readiness:{merchantId:uuid(3),merchantStatus:'active',offerReady:false,nextAction:'go_online'}},
   {...valid(4,'Bagé','RS'),compliance:{cnpj_status:'rejected',anp_status:'verified'}},
   {...valid(5,'Canguçu','RS'),businessDetails:null,readiness:null}
 ]};
