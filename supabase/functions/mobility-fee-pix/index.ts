@@ -6,7 +6,7 @@ import {mobilityFeeEvidenceHash} from "../_shared/mobility-fee-evidence.js";
 import {
  mercadoPagoConfigured,mercadoPagoFetch,readMercadoPagoJson,
  mercadoPagoPixDeadline,mercadoPagoQrDataUri,
- moneyToCents,safeMercadoPagoUrl
+ moneyToCents,safeMercadoPagoUrl,platformMercadoPagoIssuanceAllowed
 } from "../_shared/mercadopago.js";
 
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")??"";
@@ -250,6 +250,9 @@ Deno.serve(async(req:Request)=>{
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new DomainError(
    "MOBILITY_PAYER_EMAIL_REQUIRED","Atualize o e-mail da conta antes de gerar Pix.",409);
   const amount=(Number(invoice.amount_cents)/100).toFixed(2);
+  if(!await platformMercadoPagoIssuanceAllowed((key:string)=>Deno.env.get(key),TOKEN))
+   throw new DomainError("PLATFORM_RECEIVER_UNVERIFIED",
+    "A conta recebedora central ainda precisa ser confirmada. Nenhum novo Pix foi emitido.",503);
   const response=await mercadoPagoFetch("/v1/orders",{
    accessToken:TOKEN,method:"POST",idempotencyKey:invoice.id,
    body:{type:"online",total_amount:amount,

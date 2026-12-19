@@ -3,6 +3,7 @@
 // intent, and credentials from the verified platform-owned account.
 import {mercadoPagoFetch,readMercadoPagoJson,moneyToCents} from './mercadopago.js';
 import {PREMIUM_CANDIDATES} from './studio-premium-contract-v1.mjs';
+import {studioSectorDeliverySpec} from './studio-sector-delivery-registry-candidate-v1.mjs';
 const keys=new Set(PREMIUM_CANDIDATES.map(x=>x.key));
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const paymentId=x=>{if(typeof x==='number'&&!Number.isSafeInteger(x))return null;const s=typeof x==='number'||typeof x==='string'?String(x):'';return /^[0-9]{5,30}$/.test(s)?s:null;};
@@ -12,14 +13,14 @@ const amount=x=>typeof x==='number'||typeof x==='string'&&/^\d+(?:\.\d{1,2})?$/.
 const refunded=x=>x===0||typeof x==='string'&&/^0(?:\.0{1,2})?$/.test(x)?0:amount(x);
 const review=()=>Object.freeze({kind:'review'});
 const referenceFor=id=>'tamao-studio-premium-'+id.replaceAll('-','');
-function validExpected(o){
- return !!o&&uuid(o.id)&&uuid(o.ownerId)&&keys.has(o.productKey)&&typeof o.policyVersion==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(o.policyVersion)&&
+function validExpected(o,sectorProductKey=null){
+ return !!o&&uuid(o.id)&&uuid(o.ownerId)&&(sectorProductKey===null?keys.has(o.productKey):o.productKey===sectorProductKey&&!!studioSectorDeliverySpec(sectorProductKey))&&typeof o.policyVersion==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(o.policyVersion)&&
  o.reference===referenceFor(o.id)&&o.currency==='BRL'&&Number.isSafeInteger(o.grossCents)&&o.grossCents>0&&o.grossCents<=1_000_000_000&&
  typeof o.sellerId==='string'&&sellerId(o.sellerId)===o.sellerId&&timestamp(o.createdAt)!==null&&
  (o.providerPaymentId===null||typeof o.providerPaymentId==='string'&&paymentId(o.providerPaymentId)===o.providerPaymentId);
 }
-export function selectPremiumPayment(listing,expected){
- if(!validExpected(expected))return review();
+export function selectPremiumPayment(listing,expected,sectorProductKey=null){
+ if(!validExpected(expected,sectorProductKey))return review();
  const p=listing?.paging,rows=listing?.results;
  if(!Number.isSafeInteger(p?.total)||p.total<0||p.offset!==0||!Array.isArray(rows))return review();
  if(p.total===0&&rows.length===0)return Object.freeze({kind:'none'});
@@ -28,8 +29,8 @@ export function selectPremiumPayment(listing,expected){
  if(!id||expected.providerPaymentId&&id!==expected.providerPaymentId)return review();
  return Object.freeze({kind:'single',paymentId:id});
 }
-export async function normalizePremiumPayment(payment,expected,requestedId,observedAt){
- if(!validExpected(expected)||typeof requestedId!=='string'||paymentId(requestedId)!==requestedId||expected.providerPaymentId&&requestedId!==expected.providerPaymentId)return review();
+export async function normalizePremiumPayment(payment,expected,requestedId,observedAt,sectorProductKey=null){
+ if(!validExpected(expected,sectorProductKey)||typeof requestedId!=='string'||paymentId(requestedId)!==requestedId||expected.providerPaymentId&&requestedId!==expected.providerPaymentId)return review();
  const id=paymentId(payment?.id),seller=sellerId(payment?.collector_id),gross=amount(payment?.transaction_amount),observed=timestamp(observedAt),created=timestamp(payment?.date_created);
  if(id!==requestedId||seller!==expected.sellerId||payment?.external_reference!==expected.reference||
  gross!==expected.grossCents||payment?.currency_id!=='BRL'||payment?.payment_method_id!=='pix'||payment?.live_mode!==true||
@@ -61,9 +62,9 @@ export async function normalizePremiumPayment(payment,expected,requestedId,obser
 // defaults false. Never fall back to another seller or create a payment when
 // search returns none. An unbound intent always searches first; notification
 // IDs are hints, never a way to bypass uniqueness.
-export async function readPremiumProviderEvidence({readEnabled,expected,account,observedAt}={},deps={}){
+export async function readPremiumProviderEvidence({readEnabled,expected,account,observedAt,sectorProductKey=null}={},deps={}){
  if(readEnabled!==true)return Object.freeze({kind:'disabled'});
- if(!validExpected(expected)||account?.verifiedPlatform!==true||account.sellerId!==expected.sellerId||
+ if(!validExpected(expected,sectorProductKey)||account?.verifiedPlatform!==true||account.sellerId!==expected.sellerId||
  typeof account.token!=='string'||!/^APP_USR-\S{20,}$/.test(account.token)||!timestamp(observedAt))return review();
  const fetcher=deps.fetchPayment||mercadoPagoFetch,read=deps.readJson||readMercadoPagoJson;
  const get=async path=>{const r=await fetcher(path,{accessToken:account.token,method:'GET'});if(!r.ok)throw Error('PREMIUM_PROVIDER_READ_FAILED');return read(r);};
@@ -71,10 +72,10 @@ export async function readPremiumProviderEvidence({readEnabled,expected,account,
   let id=expected.providerPaymentId;
   if(id===null){
    const list=await get('/v1/payments/search?'+new URLSearchParams({external_reference:expected.reference,limit:'2',offset:'0'}));
-   const selected=selectPremiumPayment(list,expected);
+   const selected=selectPremiumPayment(list,expected,sectorProductKey);
    if(selected.kind!=='single')return selected;
    id=selected.paymentId;
   }
-  return await normalizePremiumPayment(await get('/v1/payments/'+id),expected,id,observedAt);
+  return await normalizePremiumPayment(await get('/v1/payments/'+id),expected,id,observedAt,sectorProductKey);
  }catch{return review();}
 }

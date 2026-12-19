@@ -199,6 +199,52 @@ assert.notEqual(again.body.orderId,cancelId);
 assert.equal(sql('select remaining_cents from public.platform_cashback_source_lots_v1_261 where lot_id='+q(cancelLot)+'::uuid'),'0');
 console.log('PASS #843: cancellation/recredit and second request use exactly once.');
 
+
+ // Real HTTP checkout contention: eight different valid quotes for the same
+ // buyer, mixing ordinary cashback and partner-funded welcome checkout.
+ // Only the disposable local stack and local Auth can be used here.
+ const raceBuyer=await actor('race');
+ const raceLot=issueWelcome(raceBuyer);
+ sql("update public.merchants set last_seen_at=clock_timestamp() where id="+q(merchantId)+"::uuid");
+ sql("update public.catalog_items set price_confirmed_at=clock_timestamp() where merchant_id="+q(merchantId)+"::uuid and product_code='WATER20'");
+ const raceQuotes=Array.from({length:8},()=>quoteFor(raceBuyer));
+ const intents=raceQuotes.map((quoteId,i)=>i%2===0?welcomeIntent(quoteId):{quoteId,paymentMethod:'cash',useCashback:true,customerPhone:'11999999999'});
+ const raceKeys=intents.map(()=> 'ci-cashback-race-'+randomUUID());
+ const outcomes=await Promise.all(intents.map((intent,i)=>call('create-order',raceBuyer,intent,raceKeys[i])));
+ const acceptedRace=outcomes.flatMap((x,i)=>x.status===201?[{i,body:x.body}]:[]);
+ assert.equal(acceptedRace.length,1,'one checkout must win: '+JSON.stringify(outcomes.map(x=>({status:x.status,code:x.body?.code||x.body?.error}))));
+ assert.ok(outcomes.filter(x=>x.status!==201).every(x=>x.status===409),'only controlled conflicts are allowed');
+ const winner=acceptedRace[0];
+ const winningId=winner.body.orderId;
+ const usedWelcome=winner.i%2===0;
+ const expectedReserve=usedWelcome?100:0;
+ assert.equal(winner.body.cashbackReservedCents,expectedReserve);
+ assert.equal(winner.body.totalCents,1990-expectedReserve);
+ assert.equal(sql('select count(*) from public.orders where customer_id='+q(raceBuyer.id)+'::uuid'),'1');
+ assert.equal(sql('select count(*) from public.quotes where customer_id='+q(raceBuyer.id)+'::uuid and consumed_at is not null'),'1');
+ assert.equal(sql('select remaining_cents from public.platform_cashback_source_lots_v1_261 where lot_id='+q(raceLot)+'::uuid'),String(100-expectedReserve));
+ assert.equal(sql('select count(*) from public.wallet_entries where user_id='+q(raceBuyer.id)+"::uuid and entry_type='cashback_reserve'"),usedWelcome?'1':'0');
+ // 8 initial requests + 3 replays + 1 new purchase = 12 requests,
+ // exactly the existing create-order quota (12 per 600 seconds).
+ const raceReplays=await Promise.all(Array.from({length:3},()=>call('create-order',raceBuyer,intents[winner.i],raceKeys[winner.i])));
+ assert.ok(raceReplays.every(r=>r.status===201&&r.body.orderId===winningId&&r.body.cashbackReservedCents===expectedReserve));
+ const raceCurrent=await call('get-order',raceBuyer,{orderId:winningId});
+ const raceCancel=await call('customer-action',raceBuyer,{orderId:winningId,action:'cancel-before-accept',expectedVersion:raceCurrent.body.version},'ci-race-cancel-'+randomUUID());
+ assert.equal(raceCancel.status,200,JSON.stringify(raceCancel.body).slice(0,400));
+ assert.equal(sql('select remaining_cents from public.platform_cashback_source_lots_v1_261 where lot_id='+q(raceLot)+'::uuid'),'100');
+ assert.equal(sql('select count(*) from public.merchant_cashback_reimbursements where order_id='+q(winningId)+'::uuid'),'0');
+ // The winner can be ordinary or welcome. After cancellation prove the
+ // original welcome lot is still usable exactly once with a new quote.
+ const nextRace=await call('create-order',raceBuyer,welcomeIntent(quoteFor(raceBuyer)),'ci-race-after-cancel-'+randomUUID());
+ assert.equal(nextRace.status,201,JSON.stringify(nextRace.body).slice(0,400));
+ assert.equal(nextRace.body.cashbackReservedCents,100);
+ assert.equal(sql('select remaining_cents from public.platform_cashback_source_lots_v1_261 where lot_id='+q(raceLot)+'::uuid'),'0');
+ const finalRace=await call('get-order',raceBuyer,{orderId:nextRace.body.orderId});
+ const release=await call('customer-action',raceBuyer,{orderId:nextRace.body.orderId,action:'cancel-before-accept',expectedVersion:finalRace.body.version},'ci-race-final-cancel-'+randomUUID());
+ assert.equal(release.status,200,JSON.stringify(release.body).slice(0,400));
+ assert.equal(sql('select remaining_cents from public.platform_cashback_source_lots_v1_261 where lot_id='+q(raceLot)+'::uuid'),'100');
+ console.log('CASHBACK_HTTP_CONCURRENCY_OK: eight competing quotes, one order, seven controlled conflicts, three identical replays, exact welcome lot restored, no merchant reimbursement or real charge.');
+
 sql("select public.merchant_benefits_contract_v1_842("+q(ownerId)+"::uuid,"+
  q(merchantId)+"::uuid,'revoke',1,1,"+q(randomUUID())+"::uuid,false)");
 const absentQuote=quoteFor(nonBuyer);

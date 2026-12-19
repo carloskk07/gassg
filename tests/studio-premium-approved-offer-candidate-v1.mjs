@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {createApprovedStudioOfferAdapter} from '../supabase/functions/_shared/studio-premium-approved-offer-candidate-v1.mjs';
+import {createStudioPremiumCatalogHandler} from '../supabase/functions/_shared/studio-premium-catalog-api-candidate-v1.mjs';
+const offer={id:'00000000-0000-4000-8000-000000000001',product_key:'studio_extra_projects',policy_version:'fixture-v1',terms_version:'fixture-terms',price_cents:123,duration_days:30};
+const owner='00000000-0000-4000-8000-000000000002',key='00000000-0000-4000-8000-000000000003',order='00000000-0000-4000-8000-000000000004';
+const args={p_owner:owner,p_key:key,p_offer:offer.id,p_terms:offer.terms_version};
+let reads=0,writes=0,row={...offer},result={data:order,error:null};
+const loadOffer=async id=>{reads++;assert.equal(id,offer.id);return row;};
+const writeIntent=async a=>{writes++;assert.deepEqual(a,args);return result;};
+const closed=createApprovedStudioOfferAdapter({approval:null,intentEnabled:false,loadOffer,writeIntent});
+assert.equal(await closed.loadApprovedOffer(),null);
+await assert.rejects(closed.createIntent(args),/STUDIO_INTENT_DISABLED/);
+assert.equal(reads,0);assert.equal(writes,0);
+assert.throws(()=>createApprovedStudioOfferAdapter({approval:{...offer,price_cents:0},loadOffer,writeIntent}),/APPROVAL_INVALID/);
+const readOnly=createApprovedStudioOfferAdapter({approval:offer,intentEnabled:false,loadOffer,writeIntent});
+assert.deepEqual(await readOnly.loadApprovedOffer(),offer);
+await assert.rejects(readOnly.createIntent(args),/STUDIO_INTENT_DISABLED/);
+assert.equal(writes,0);
+const adapter=createApprovedStudioOfferAdapter({approval:offer,intentEnabled:true,loadOffer,writeIntent});
+for(const changed of [{...offer,price_cents:124},{...offer,duration_days:31},{...offer,terms_version:'changed'},{...offer,policy_version:'changed'},{...offer,product_key:'studio_page_insights'},null]){
+ row=changed;assert.equal(await adapter.loadApprovedOffer(),null);
+ await assert.rejects(adapter.createIntent(args),/APPROVAL_MISMATCH/);
+}
+row={...offer};
+await assert.rejects(adapter.createIntent({...args,p_terms:'changed'}),/APPROVAL_MISMATCH/);
+assert.equal(writes,0);
+assert.equal(await adapter.createIntent(args),order);
+assert.equal(writes,1);
+const handler=createStudioPremiumCatalogHandler({enabled:true,intentEnabled:true,authenticate:async()=>({id:owner,is_anonymous:false,email:'fixture@example.invalid',email_confirmed_at:'2020-01-01T00:00:00Z'}),quota:async()=>{},...adapter});
+const req=()=>new Request('https://example.invalid',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json',Origin:'https://tamao.com.br'},body:JSON.stringify({action:'intent',offerId:offer.id,policyVersion:offer.policy_version,termsVersion:offer.terms_version,requestId:key,termsAccepted:true})});
+result={data:null,error:{code:'P0001',message:'PREMIUM_ORDER_EXISTS'}};
+const duplicate=await handler(req());assert.equal(duplicate.status,409);assert.deepEqual(await duplicate.json(),{error:'ORDER_EXISTS'});
+result={data:null,error:{code:'P0001',message:'PREMIUM_DISABLED'}};
+const disabled=await handler(req());assert.equal(disabled.status,503);assert.deepEqual(await disabled.json(),{error:'UNAVAILABLE'});
+console.log('STUDIO_APPROVED_OFFER_ADAPTER_OK: closed by default, exact approval, no drift, guarded writer, duplicate conflict');

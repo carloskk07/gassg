@@ -199,7 +199,7 @@ assert.equal(ctx.adminRuntime.supportPager.invalidated,true,'short page cannot p
 
 const page=admin.slice(admin.indexOf('function adminPage(){'),
  admin.indexOf('\nfunction adminFilterRegistry(',admin.indexOf('function adminPage(){')));
-assert.match(page,/adminSupportQueueView\(supportCases\)/);
+assert.match(page,/adminAdvancedViewsRender\('orders',d\)/);
 assert.doesNotMatch(source,/adminPerform\(|supabase\.from\(|liveSubmit|window\.open/);
 for(const token of ['.admin-support-queue-kpis',
  '.admin-support-case[hidden]','.admin-support-case-actions',

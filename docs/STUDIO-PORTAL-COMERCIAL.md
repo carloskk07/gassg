@@ -1,0 +1,3 @@
+# Studio — composição comercial privada
+
+Candidato de integração do portal: editores, catálogo e histórico/recuperação na mesma sessão. O build exige `TAMAO_STUDIO_PRO_PREVIEW=1` e `TAMAO_STUDIO_SECTOR_PREVIEW=1` explicitamente. Default fechado, cliente apenas, sem precache. A fronteira do portal permite somente catalog, history, recover e download, sem termos aprovados, emissão, intenção, geração paga ou alteração de dados. O servidor continua fechado. Próximos passos: termos aprovados por oferta, prova real de autenticação e recuperação, fechamento de settlement/admin/extratos e homologação de ativação. Não é autorização de venda ou deploy.

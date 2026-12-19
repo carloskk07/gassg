@@ -1191,10 +1191,142 @@ jobs:
         run: node tests/studio-publication-api-v1.mjs
       - name: Studio Premium candidate evidence contract (no financial writes)
         run: node tests/studio-premium-contract-v1.mjs
+      - name: Studio micro-premium catalog candidate coverage (no commercial activation)
+        run: node tests/studio-micro-premium-catalog-candidate-v1.mjs
+      - name: Studio micro delivery — resource and verified receipt evidence (candidate only)
+        run: node tests/studio-micro-delivery-contract-candidate-v1.mjs
+      - name: Studio sector delivery — 150 exact products and financial evidence
+        run: node tests/studio-sector-delivery-contract-candidate-v1.mjs
+      - name: Studio sector Pix — exact product, receiver and one-shot claim adapter
+        run: node tests/studio-sector-pix-candidate-v1.mjs
+      - name: Studio server package delivery — 100 actual products and exact digest replay
+        run: node tests/studio-sector-server-delivery-candidate-v1.mjs
+      - name: Studio durable package recovery — exact original bytes and consent
+        run: node tests/studio-sector-package-recovery-candidate-v1.mjs
+      - name: Studio grouped original package preparation — 218 products, no delivery
+        run: node tests/studio-bundle-package-preparation-candidate-v1.mjs
+      - name: Studio authenticated commercial boundary — catalog, order and closed checkout
+        run: node tests/studio-sector-commerce-api-candidate-v1.mjs
+      - name: Generate exact closed Studio sector Edge dependency bundle
+        env:
+          TAMAO_DISPOSABLE_SECTOR_EDGE_PACKAGE: '1'
+        run: node scripts/generate-studio-sector-edge-closed.mjs
+      - name: Rehearse closed official Studio sector Edge over HTTP
+        env:
+          TAMAO_DISPOSABLE_SECTOR_EDGE_PACKAGE: '1'
+        run: bash scripts/test-studio-sector-edge-closed.sh
+      - name: Archive verified closed Studio sector Edge source
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-sector-edge-closed
+          path: test-results/studio-sector-edge-closed/
+          if-no-files-found: error
+      - name: Studio sector purchase UI contract — 100 products and exact Pix amount
+        run: node tests/studio-sector-purchase-ui-candidate-v1.mjs
+      - name: Studio delivery UI — original bytes, explicit consent and session isolation
+        run: node tests/studio-sector-delivery-ui-candidate-v1.mjs
+      - name: Studio editor purchase preflight — exact immutable input and package bounds
+        run: node tests/studio-sector-purchase-snapshot-candidate-v1.mjs
+      - name: Studio sector history — bounded cursor and exact private projection
+        run: node tests/studio-sector-history-candidate-v1.mjs
+      - name: Studio history recovery — exact order and read-only action scope
+        run: node tests/studio-sector-history-recovery-candidate-v1.mjs
+      - name: Studio sector portal preview — customer-only read boundary
+        run: node tests/studio-sector-portal-composition-candidate-v1.mjs
+      - name: Studio sector terms — exact offer, digest and closed default
+        run: node tests/studio-sector-terms-resolver-candidate-v1.mjs
+      - name: Studio sector approved catalog — exact manifest and canonical digest
+        run: node tests/studio-sector-approved-catalog-candidate-v1.mjs
+      - name: Studio sector price review — 100 proposals, explicit costs and no activation
+        run: node tests/studio-sector-price-review-candidate-v1.mjs
+      - name: Studio price catalog, commercial review and authenticated order checks
+        run: node tests/studio-money-v1.mjs
+      - name: Studio grouped cron — bounded existing machine authorization
+        run: node tests/studio-bundle-cron-v1.mjs && node tests/studio-bundle-payment-webhook-v3.mjs
+      - name: Studio grouped Edge — authenticated runtime and closed issuance
+        run: node tests/studio-bundle-edge-closed-v1.mjs
+      - name: Studio grouped portal — closed composition and private UI boundaries
+        run: node tests/studio-bundle-panel-candidate-v1.mjs
+      - name: Studio grouped customer session — exact terms, explicit confirmation and no repeat charge
+        run: node tests/studio-bundle-customer-candidate-v1.mjs
+      - name: Studio grouped Pix issuance — synthetic one-shot transport, accepted snapshot and canonical receiver
+        run: node tests/studio-bundle-pix-issuance-candidate-v1.mjs
+      - name: Studio sector commercial adapter — 150 exact canonical RPC contracts
+        run: node tests/studio-sector-commercial-adapter-candidate-v1.mjs
+      - name: Studio micro reservation model — idempotency and balance (synthetic)
+        run: node tests/studio-micro-reservation-model-candidate-v1.mjs
+      - name: Studio micro recovery model — fenced expired reservations (synthetic)
+        run: node tests/studio-micro-recovery-model-candidate-v1.mjs
+      - name: Studio QR vector rendering candidate (no delivery or checkout)
+        run: node tests/studio-qr-vector-candidate-v1.mjs
+      - name: Studio micro-premium batch discount and QR print sheet candidates
+        run: node tests/studio-micro-motors-candidate-v1.mjs
+      - name: Studio optional micro-premium journey kits (internal only)
+        run: node tests/studio-micro-kits-candidate-v1.mjs
+      - name: Studio brand kit and bounded batch export planner candidates
+        run: node tests/studio-brand-and-batch-plan-candidate-v1.mjs
+      - name: Studio portable brand identity — schema and roundtrip
+        run: node tests/studio-portable-brand-candidate-v1.mjs
+      - name: Studio professional reports, certificates and branded quotes (internal)
+        run: node tests/studio-professional-production-candidate-v1.mjs
+      - name: Studio professional themes — real Chromium mobile and SVG rendering
+        run: node tests/studio-professional-styles-browser-candidate.mjs
+      - name: Studio certificate print delivery — archive and independent SHA-256
+        run: node tests/studio-certificate-print-delivery-candidate-v1.mjs
+      - name: Studio business kit — coordinated brand and separate audiences
+        run: node tests/studio-business-kit-candidate-v1.mjs
+      - name: Studio business kit workspace — isolated Chromium and separated downloads
+        run: node tests/studio-business-kit-workspace-browser-candidate.mjs
+      - name: Studio specialized planning kits — fifty profiles and verified files
+        run: node tests/studio-specialized-kits-candidate-v1.mjs
+      - name: Studio specialized planning workspace — fifty browser journeys
+        run: node tests/studio-specialized-kits-workspace-browser-candidate.mjs
+      - name: Studio professional suites — fifty composed deliveries and integrity
+        run: node tests/studio-premium-suites-candidate-v1.mjs
+      - name: Studio professional suites workspace — fifty browser journeys
+        run: node tests/studio-premium-suites-workspace-browser-candidate.mjs
+      - name: Studio campaign factory — fifty sectors and verified creative assets
+        run: node tests/studio-campaign-factory-candidate-v1.mjs
+      - name: Studio campaign factory workspace — local preview and export
+        run: node tests/studio-campaign-factory-workspace-browser-candidate.mjs
+      - name: Studio editorial production — one hundred calendars and dated archives
+        run: node tests/studio-editorial-production-candidate-v1.mjs
+      - name: Studio editorial workspace — monthly planning and PNG weekly block
+        run: node tests/studio-editorial-workspace-browser-candidate.mjs
+      - name: Studio suite discovery — local synonyms and category coverage
+        run: node tests/studio-suite-discovery-candidate-v1.mjs
+      - name: Studio suite identity reuse — reviewed import and browser discovery
+        run: node tests/studio-suite-discovery-brand-browser-candidate.mjs
+      - name: Studio suite project — fifty validated portable roundtrips
+        run: node tests/studio-suite-portable-project-candidate-v1.mjs
+      - name: Studio suite project workspace — private export and reviewed restore
+        run: node tests/studio-suite-portable-project-browser-candidate.mjs
+      - name: Studio Pro workbench — five real editors and session isolation
+        run: node tests/studio-pro-workbench-browser-candidate.mjs
+      - name: Studio certificate print companion — real Chromium and mobile layout
+        run: node tests/studio-certificate-print-browser-candidate.mjs
+      - name: Studio real local file exports — Chromium and ZIP content
+        run: node tests/studio-real-file-exports-candidate.mjs
+      - name: Studio factory workspace — mobile, cancellation and local download
+        run: node tests/studio-factory-workspace-browser-candidate.mjs
       - name: Studio Premium provider evidence candidate (read-only)
         run: node tests/studio-premium-provider-proof-v1.mjs
+      - name: Studio Premium approved offer adapter — closed default and guarded writer
+        run: node tests/studio-premium-approved-offer-candidate-v1.mjs
+      - name: Studio Premium seller anchor adapter — ownership and closed issuance
+        run: node tests/studio-premium-anchor-adapter-candidate-v1.mjs
+      - name: Studio Premium Pix POST candidate — isolated transport
+        run: node tests/studio-premium-pix-post-candidate-v1.mjs
+      - name: Studio Premium scoped checkout candidate — synthetic lifecycle
+        run: node tests/studio-premium-scoped-checkout-candidate-v1.mjs
+      - name: Studio Premium admin provider readiness — authorization and read only
+        run: node tests/studio-premium-admin-provider-readiness-v1.mjs
       - name: Studio Premium checkout client candidate
         run: node tests/studio-premium-checkout-client-candidate.mjs
+      - name: Studio Premium admin provider panel — explicit diagnostic
+        run: node tests/studio-premium-admin-provider-panel-v1.mjs
+      - name: Studio Premium official admin diagnostic — session boundary
+        run: node tests/studio-premium-official-admin-diagnostic-v1.mjs
       - name: Studio Premium candidate provider receipt reconciliation
         run: node tests/studio-premium-reconcile-candidate-v1.mjs
       - name: Studio Premium extra projects private API candidate

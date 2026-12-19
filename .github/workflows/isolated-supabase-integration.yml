@@ -323,6 +323,9 @@ jobs:
         run: node tests/isolated-commercial-activation-evidence.mjs
       - name: V1.882 platform LIVE with zero revendas, physical checkout off (disposable)
         run: node tests/isolated-platform-live-v1-882.mjs
+      - name: Install hardened Ads issuance and claim guards on disposable database only
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f scripts/ads-commercial-issuance-guards-v1.sql
       - name: V1.884 independent no-charge ads campaign and viewability on disposable database
         run: node tests/isolated-ads-independent-delivery-v1-884.mjs
       - name: V1.885 independent Ads reversible pause and irreversible end (disposable)
@@ -410,6 +413,9 @@ jobs:
         run: node tests/isolated-coupon-refund-review-claim-v1-865.mjs
       - name: V1.866 immutable financial triage and refunded coupon history on disposable PostgreSQL
         run: node tests/isolated-coupon-refund-triage-v1-866.mjs
+      - name: Install cross-establishment booking guard on disposable database only
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f scripts/agenda-global-booking-guard-v1.sql
       - name: Agenda concurrent contention and request replay (disposable only)
         env:
           TAMAO_DISPOSABLE_CONCURRENCY: '1'
@@ -432,6 +438,115 @@ jobs:
         env:
           TAMAO_DISPOSABLE_PREMIUM_LEDGER: '1'
         run: node tests/isolated-studio-premium-concurrency.mjs
+      - name: Studio sector one-package transaction — temporary tables and rollback only
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-sector-reservation-transaction-candidate.sql
+      - name: Studio sector reservation — independent PostgreSQL connections and observed lock waits
+        env:
+          TAMAO_DISPOSABLE_SECTOR_RACE: '1'
+        run: node tests/isolated-studio-sector-concurrency.mjs
+      - name: Studio sector commercial intent — existing ledger and receipt bridge (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-sector-commercial-intent-candidate.sql
+      - name: Studio grouped reservation — immutable snapshot and replay isolation (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-bundle-intent-candidate.sql
+      - name: Studio grouped Rede bridge — 10% shared, 2% direct, one origin and atomic hold (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -v BUNDLE_BENEFITS=1 -f tests/sql/studio-bundle-intent-candidate.sql
+      - name: Studio grouped purchases — eight buyers, real PostgreSQL, synthetic PSP, concurrent delivery and exact recovery
+        env:
+          TAMAO_DISPOSABLE_BUNDLE_E2E: '1'
+        run: node tests/isolated-studio-bundle-purchases.mjs
+      - name: Targeted scale indexes — exact keys and idempotent install (disposable only)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/tamao-targeted-fk-indexes-v1.sql
+      - name: Operational retention — preview, bounded cleanup and preservation proof (ROLLBACK)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/tamao-operational-retention-v1.sql
+      - name: Generate and verify closed Studio grouped installation
+        env:
+          TAMAO_DISPOSABLE_BUNDLE_PACKAGE: '1'
+        run: bash scripts/generate-studio-bundle-closed-install.sh
+      - name: Archive closed Studio grouped installation candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-bundle-closed-install-candidate
+          path: test-results/studio-bundle-closed/
+          if-no-files-found: error
+          retention-days: 5
+      - name: Generate closed Studio sector installation package over historical releases
+        env:
+          TAMAO_DISPOSABLE_SECTOR_PACKAGE: '1'
+        run: bash scripts/generate-studio-sector-commercial-intent.sh
+      - name: Archive closed Studio sector installation candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-sector-commercial-intent-candidate
+          path: test-results/studio-sector-commercial-intent/
+          if-no-files-found: error
+      - name: Studio sector Pix claim — canonical ledger and closed issuance gate (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-sector-pix-claim-candidate.sql
+      - name: Studio sector package delivery — canonical receipt and exact grant commit (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-sector-package-delivery-candidate.sql
+      - name: Generate closed Studio Pix and delivery installation over historical releases
+        env:
+          TAMAO_DISPOSABLE_SECTOR_DELIVERY_PACKAGE: '1'
+        run: bash scripts/generate-studio-sector-delivery.sh
+      - name: Archive closed Studio Pix and delivery installation
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-sector-delivery-candidate
+          path: test-results/studio-sector-delivery/
+          if-no-files-found: error
+      - name: Studio sector durable recovery — atomic original bytes and owner-scoped read (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-sector-package-recovery-candidate.sql
+      - name: Generate closed Studio recovery installation over historical releases
+        env:
+          TAMAO_DISPOSABLE_SECTOR_RECOVERY_PACKAGE: '1'
+        run: bash scripts/generate-studio-sector-recovery.sh
+      - name: Archive closed Studio recovery installation
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-sector-recovery-candidate
+          path: test-results/studio-sector-recovery/
+          if-no-files-found: error
+      - name: Studio sector finance — canonical net, realization and network source (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-sector-finance-candidate.sql
+      - name: Studio sector atomic terms — locked exact approval and legacy writer fence
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-sector-atomic-terms-candidate.sql
+      - name: Studio pricing, approval text, ownership and immutable order evidence
+        run: |
+          set -eu
+          seed_file="$(mktemp)"
+          trap 'rm -f "$seed_file"' EXIT
+          node tests/studio-money-consent-fixture.mjs > "$seed_file"
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -v seed_file="$seed_file" -f tests/sql/studio-money-consent-v1.sql
+      - name: Generate closed Studio finance installation over historical releases
+        env:
+          TAMAO_DISPOSABLE_SECTOR_FINANCE_PACKAGE: '1'
+        run: bash scripts/generate-studio-sector-finance.sh
+      - name: Archive closed Studio finance installation
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-sector-finance-candidate
+          path: test-results/studio-sector-finance/
+          if-no-files-found: error
+      - name: Generate coordinated closed Studio final installation
+        env:
+          TAMAO_DISPOSABLE_SECTOR_FINAL_PACKAGE: '1'
+        run: bash scripts/generate-studio-sector-final.sh
+      - name: Archive coordinated closed Studio installation
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-sector-final-candidate
+          path: test-results/studio-sector-final/
+          if-no-files-found: error
       - name: Studio Premium receipt bridge — disposable rollback only
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc -v ON_ERROR_STOP=1 -f tests/sql/studio-premium-receipt-bridge-candidate.sql
@@ -473,6 +588,10 @@ jobs:
         env:
           TAMAO_DISPOSABLE_EXTRA_EDGE: '1'
         run: node tests/isolated-studio-extra-edge-candidate.mjs
+      - name: Mobility and manual withdrawals — independent concurrent PostgreSQL sessions (disposable only)
+        env:
+          TAMAO_DISPOSABLE_MOBILITY_NETWORK_RACE: '1'
+        run: node tests/isolated-mobility-network-contention.mjs
       - name: Destroy disposable local containers even on test failure
         if: always()
         run: supabase stop --no-backup || true

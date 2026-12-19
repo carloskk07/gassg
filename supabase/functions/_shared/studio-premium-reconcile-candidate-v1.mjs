@@ -16,7 +16,7 @@ async function eventId(e,observationId){
 // readEnabled defaults false. Ambiguous results are not a provider refund.
 // A previously confirmed, bound payment may be conservatively held for review.
 // This is a deliberate no-auto-reactivation policy; operator recovery needed.
-export async function reconcilePremiumReceiptCandidate({readEnabled,expected,account,observedAt,observationId,receiptState}={},deps={}){
+export async function reconcilePremiumReceiptCandidate({readEnabled,expected,account,observedAt,observationId,receiptState,sectorProductKey=null}={},deps={}){
  if(readEnabled!==true)return state('disabled');
  if(!validBinding(expected)||!uuid(observationId)||!['absent','pending','confirmed','held','revoked'].includes(receiptState)||((receiptState!=='absent')!==payment(expected.providerPaymentId)))return state('review');
  const boundConfirmed=receiptState==='confirmed';
@@ -30,7 +30,7 @@ export async function reconcilePremiumReceiptCandidate({readEnabled,expected,acc
  // Credential mismatch is configuration error; do not mutate based on an
  // unverified account. No confirmation can be recorded in that case.
  if(account?.verifiedPlatform!==true||account.sellerId!==expected.sellerId)return state('review');
- const evidence=await readPremiumProviderEvidence({readEnabled:true,expected,account,observedAt},deps.provider);
+ const evidence=await readPremiumProviderEvidence({readEnabled:true,expected,account,observedAt,sectorProductKey},deps.provider);
  if(evidence.kind==='none')return boundConfirmed?review():state('none');
  if(evidence.kind!=='evidence'||!match(evidence.receipt,expected))return review();
  const r=evidence.receipt;
@@ -52,7 +52,7 @@ export async function reconcilePremiumReceiptCandidate({readEnabled,expected,acc
 // All financial bindings and receipt state are loaded together by the
 // restricted context RPC. No client-controlled payment or offer fields.
 // An account is freshly verified by the server adapter before use.
-export async function reconcilePersistedPremiumCandidate({readEnabled,orderId,ownerId}={},deps={}){
+export async function reconcilePersistedPremiumCandidate({readEnabled,orderId,ownerId,sectorProductKey=null}={},deps={}){
  if(readEnabled!==true)return state('disabled');
  if(!uuid(orderId)||!uuid(ownerId))return state('review');
  if(typeof deps.loadContext!=='function'||typeof deps.verifyAccount!=='function')throw Error('PREMIUM_CONTEXT_UNAVAILABLE');
@@ -63,7 +63,7 @@ export async function reconcilePersistedPremiumCandidate({readEnabled,orderId,ow
  if(verified?.kind!=='verified'||verified.account?.verifiedPlatform!==true||verified.account.sellerId!==context.expected.sellerId)return state('review');
  // Observation generated here, never accepted from a webhook or caller.
  return reconcilePremiumReceiptCandidate({readEnabled:true,expected:context.expected,account:verified.account,
-  observedAt:new Date().toISOString(),observationId:crypto.randomUUID(),receiptState:context.receiptState},deps);
+  observedAt:new Date().toISOString(),observationId:crypto.randomUUID(),receiptState:context.receiptState,sectorProductKey},deps);
 }
 
 // Server-only composition; caller gates must originate from trusted server

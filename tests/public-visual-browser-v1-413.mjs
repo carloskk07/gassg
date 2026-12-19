@@ -30,8 +30,34 @@ await new Promise((resolve,reject)=>{
 });
 let seq=0;
 const pending=new Map();
+const requests=new Map(),diagnostics=[];
+let recording=false;
+function safeResource(raw){
+ try{
+  const u=new URL(raw);
+  if(!['http:','https:'].includes(u.protocol))return null;
+  const local=u.origin===origin;
+  // Never log query strings, fragments, credentials, request headers or bodies.
+  return {host:local?'same-origin':u.hostname,asset:local&&/^\/(?:js|css|assets|images|icons)\/[A-Za-z0-9._/-]{1,160}$/.test(u.pathname)?u.pathname:local&&u.pathname==='/'?'/':'other'};
+ }catch{return null;}
+}
+function recordNetwork(m){
+ if(!recording||!m.params)return;
+ const p=m.params;
+ if(m.method==='Network.requestWillBeSent'){
+  const resource=safeResource(p.request.url);
+  if(resource)requests.set(p.requestId,{...resource,type:p.type||'Other',started:p.timestamp,state:'pending'});
+ }else if(m.method==='Network.responseReceived'){
+  const r=requests.get(p.requestId);if(r){r.status=p.response.status;r.responseMs=Math.round((p.timestamp-r.started)*1000);}
+ }else if(m.method==='Network.loadingFinished'||m.method==='Network.loadingFailed'){
+  const r=requests.get(p.requestId);if(r){r.state=m.method==='Network.loadingFinished'?'finished':'failed';r.elapsedMs=Math.round((p.timestamp-r.started)*1000);}
+ }
+ if(requests.size>500)requests.delete(requests.keys().next().value);
+}
+
 ws.addEventListener('message',event=>{
  const message=JSON.parse(String(event.data));
+ recordNetwork(message);
  const request=pending.get(message.id);
  if(!request)return;
  pending.delete(message.id);clearTimeout(request.timeout);
@@ -62,6 +88,8 @@ async function readDOM(){
   compactPerks:document.querySelectorAll('.tamao-value-compact .tamao-perks-panel').length,
   campaignBanners:document.querySelectorAll('.tamao-coupon-banner').length,
   visibleCatalogue:document.querySelectorAll('.home-discover-tile:not([hidden])').length,
+  activeStudioShortcut:!!document.querySelector('.tamao-home-shortcuts a[href="/ferramentas/gerar-orcamento/"]'),
+  suspendedStudioShortcut:!!document.querySelector('.tamao-home-shortcuts a[href="/ferramentas/criar-post/"]'),
   merchantPremium:!!document.querySelector('.merchant-landing-v1112 .merchant-v1112-window'),
   merchantStyleLoaded:!!document.getElementById('merchant-executive-styles')?.sheet,
   merchantSignup:!!document.querySelector('.merchant-v1112-primary[onclick="openMerchantPortal(true)"]'),
@@ -92,12 +120,18 @@ async function awaitReady(label){
    "JSON.stringify({href:location.href,ready:document.readyState,title:document.title,body:document.body?.innerText?.slice(0,500),error:window.__lastRenderError||null})",
    returnByValue:true});
   console.error('VISUAL_DIAGNOSTIC',label,state.result?.value||state.exceptionDetails||'no result');
+  const perf=await send('Runtime.evaluate',{expression:
+   "JSON.stringify((()=>{const n=performance.getEntriesByType('navigation')[0];return {elapsedMs:Math.round(performance.now()),navigation:n?{responseStart:Math.round(n.responseStart),responseEnd:Math.round(n.responseEnd),domInteractive:Math.round(n.domInteractive),domContentLoadedEventEnd:Math.round(n.domContentLoadedEventEnd),loadEventEnd:Math.round(n.loadEventEnd)}:null,scriptCount:document.scripts.length,bootstrapPresent:[...document.scripts].some(s=>s.src.includes('/js/bootstrap.js')),renderDefined:typeof window.render==='function'}})())",returnByValue:true});
+  const record={label,timing:JSON.parse(perf.result?.value||'null'),resources:[...requests.values()].sort((a,b)=>(b.state==='pending')-(a.state==='pending')||(b.elapsedMs||0)-(a.elapsedMs||0)).slice(0,40).map(({started,...resource})=>resource)};
+  diagnostics.push(record);
+  console.error('VISUAL_LOAD_TIMING',JSON.stringify(record));
+
  }catch(e){console.error('VISUAL_DIAGNOSTIC_ERROR',String(e?.message||e))}
  throw new Error(label+': heading did not appear in 12 seconds');
 }
 const results=[],issues=[];
 try{
- await send('Page.enable');await send('Runtime.enable');
+ await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
  for(const [name,route] of cases){
   // Candidate-only: production read-only verification runs before main is published.
   if(name==='merchants-app'&&new URL(origin).hostname==='tamao.com.br')continue;
@@ -106,8 +140,10 @@ try{
     width:size.width,height:size.height,deviceScaleFactor:1,mobile:size.width<800,
     screenWidth:size.width,screenHeight:size.height
    });
+   requests.clear();recording=true;
    await send('Page.navigate',{url:origin+route});
    await awaitReady(name+' '+size.width);
+   recording=false;
    await sleep(400);
    const data=await readDOM();
    const file=name+'-'+size.width+'.png';
@@ -125,10 +161,11 @@ try{
    if(name==='home'&&data.campaignBanners!==1)issues.push(name+' '+size.width+': expected one Club campaign banner');
    if(name==='home'&&data.benefitPanels!==0)issues.push(name+' '+size.width+': redundant benefit panels remain');
    if(name==='home'&&data.visibleCatalogue===0)issues.push(name+' '+size.width+': catalogue missing');
+   if(name==='home'&&new URL(origin).hostname!=='tamao.com.br'&&(!data.activeStudioShortcut||data.suspendedStudioShortcut))issues.push(name+' '+size.width+': incorrect Studio shortcut in candidate');
   }
  }
 }finally{
- fs.writeFileSync(path.join(out,'audit.json'),JSON.stringify({testedAt:new Date().toISOString(),results,issues},null,2)+'\n');
+ fs.writeFileSync(path.join(out,'audit.json'),JSON.stringify({testedAt:new Date().toISOString(),results,issues,diagnostics},null,2)+'\n');
  ws.close();
 }
 for(const problem of issues)console.error('VISUAL: '+problem);

@@ -1,27 +1,152 @@
 import assert from 'node:assert/strict';
+import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from '../scripts/studio-collection/catalog.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {validateDocument,renderDocument,safeLink,MAX_BLOCKS} from '../scripts/studio-document-v1.mjs';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
+import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
+import {isStudioDocument,withStudioDocumentModels} from '../scripts/studio-document-models.mjs';
 
+const coverage=spawnSync(process.execPath,[fileURLToPath(new URL('./studio-catalog-coverage.mjs',import.meta.url)),'107'],{stdio:'inherit',timeout:120000});
+if(coverage.error)throw coverage.error;
+assert.equal(coverage.status,0,'Independent Studio catalog coverage failed');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-studio-'));
 try{
  const urls=writeStudioToolPages(root,{origin:'https://tamao.com.br',indexing:true});
- assert.deepEqual(urls,['https://tamao.com.br/ferramentas/','https://tamao.com.br/ferramentas/gerar-qr-code/','https://tamao.com.br/ferramentas/criar-cartao-digital/','https://tamao.com.br/ferramentas/criar-pagina/']);
- assert.equal(new Set(STUDIO_TOOL_SLUGS).size,4);
+ assert.deepEqual(urls,['https://tamao.com.br/ferramentas/','https://tamao.com.br/ferramentas/gerar-qr-code/','https://tamao.com.br/ferramentas/criar-cartao-digital/','https://tamao.com.br/ferramentas/criar-pagina/',...EXPANDED_SLUGS.map(s=>'https://tamao.com.br/'+s+'/'),...PUBLIC_COLLECTION.map(t=>'https://tamao.com.br/ferramentas/'+t.slug+'/')]);
+ assert.equal(new Set(STUDIO_TOOL_SLUGS).size,108);
  for(const slug of STUDIO_TOOL_SLUGS){
   const html=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
   assert.match(html,/<html lang="pt-BR">/);
   assert.match(html,/<meta name="robots" content="index,follow">/);
   assert.ok(html.includes('<link rel="canonical" href="https://tamao.com.br/'+slug+'/">'));
-  assert.equal((html.match(/<h1>/g)||[]).length,1);
+  assert.ok(html.includes('data-studio-brand="tamao-studio-brand-v1"'),slug);
+  assert.ok(html.includes('class="ts-trust"'),slug);
+  assert.ok(html.includes('class="ts-footer"'),slug);
+  if(slug!=='ferramentas'){
+   const links=[...html.matchAll(/data-related-tool="([a-z0-9-]+)"/g)].map(m=>m[1]);
+   assert.equal(links.length,3,slug);
+   assert.equal(new Set(links).size,3,slug);
+   assert.ok(links.every(x=>'ferramentas/'+x!==slug&&STUDIO_TOOL_SLUGS.includes('ferramentas/'+x)),slug);
+   assert.ok(html.includes('id="ts-next-title"'),slug);
+  }
+  const breadcrumb=[...html.matchAll(/<nav class="ts-breadcrumb"[^>]*>([\s\S]*?)<\/nav>/g)];
+  assert.equal(breadcrumb.length,1,slug+' breadcrumb');
+  assert.match(breadcrumb[0][0],/itemtype="https:\/\/schema\.org\/BreadcrumbList"/);
+  const trail=breadcrumb[0][1];
+  const positions=[...trail.matchAll(/itemprop="position" content="(\d+)"/g)].map(m=>Number(m[1]));
+  assert.deepEqual(positions,slug==='ferramentas'?[1,2]:[1,2,3],slug);
+  const links=[...trail.matchAll(/<a itemprop="item" href="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(links,slug==='ferramentas'?['/']:['/','/ferramentas/'],slug);
+  const current=[...trail.matchAll(/<span itemprop="name" aria-current="page">([^<]+)<\/span>/g)];
+  assert.equal(current.length,1,slug);
+  assert.equal(current[0][1],slug==='ferramentas'?'Ferramentas':html.match(/<h1(?:\s[^>]*)?>([^<]+)<\/h1>/)[1].trim(),slug);
+  assert.equal((html.match(/id="ts-share-link" hidden/g)||[]).length,1,slug+' share control');
+  assert.equal((html.match(/src="\/ferramentas\/share-link\.js"/g)||[]).length,1,slug+' share runtime');
+  assert.match(html,/<input type="text" aria-label="Endereço público para copiar" readonly hidden>/);
+  assert.equal((html.match(/<h1(?:\s[^>]*)?>/g)||[]).length,1);
   assert.doesNotMatch(html,/<script[^>]*src="https?:/);
+  for(const withdrawn of STUDIO_SUSPENDED_SLUGS)assert.ok(!html.includes('href="/ferramentas/'+withdrawn+'/"'),slug+' must not recommend suspended '+withdrawn);
  }
+
+ // Search-intent guides retain canonical URLs, original tool and privacy gates.
+ const intentPages={
+ 'criar-cartao-digital':['para WhatsApp','Um cartão digital para compartilhar pelo celular','id="card-canvas"'],
+ 'criar-pagina':['página HTML grátis','Crie uma página HTML sem começar do código','id="page-preview"'],
+ 'redimensionar-imagem':['largura e altura','Como alterar o tamanho de uma imagem em pixels','id="tool-workspace"']
+ };
+ const seoTitles=new Set();
+ for(const [slug,[fragment,heading,control]] of Object.entries(intentPages)){
+  const html=fs.readFileSync(path.join(root,'ferramentas',slug,'index.html'),'utf8');
+  const title=html.match(/<title>([^<]+)<\/title>/)[1];
+  assert.ok(title.includes(fragment),slug);
+  assert.ok(html.includes(control),slug);
+  assert.equal((html.match(/data-studio-search-intent="v1"/g)||[]).length,1,slug);
+  assert.ok(html.includes(heading),slug);
+  assert.ok(html.includes('href="https://tamao.com.br/ferramentas/'+slug+'/"'),slug);
+  assert.ok(!seoTitles.has(title));seoTitles.add(title);
+  assert.equal((html.match(/<meta name="description"/g)||[]).length,1);
+ }
+ console.log('STUDIO_SEARCH_INTENT_OK: three distinct existing routes, original controls, unique titles, canonical and visible guidance.');
+ // Rendered cross-tool discovery: retain the three core suggestions and
+ // independently verify every tool has an incoming recommendation.
+ const discovered=new Set(), supplemental=new Set();
+ for(const route of STUDIO_TOOL_SLUGS.filter(s=>s!=='ferramentas')){
+  const html=fs.readFileSync(path.join(root,route,'index.html'),'utf8');
+  const primary=[...html.matchAll(/data-related-tool="([a-z0-9-]+)"/g)].map(m=>m[1]);
+  primary.forEach(s=>discovered.add(s));
+  for(const m of html.matchAll(/href="\/ferramentas\/([a-z0-9-]+)\/" data-studio-discovery-target="([a-z0-9-]+)"/g)){
+   assert.equal(m[1],m[2]);assert.ok(!primary.includes(m[1]));assert.notEqual('ferramentas/'+m[1],route);
+   assert.ok(STUDIO_TOOL_SLUGS.includes('ferramentas/'+m[1]));supplemental.add(m[1]);discovered.add(m[1]);
+  }
+ }
+ assert.equal(supplemental.size,24);
+ assert.deepEqual([...discovered].sort(),STUDIO_TOOL_SLUGS.filter(s=>s!=='ferramentas').map(s=>s.split('/').pop()).sort());
+ console.log('STUDIO_DISCOVERY_GRAPH_OK: 107/107 tools receive a contextual incoming recommendation; 24 supplemental paths; all 321 active core links preserved.');
  const hub=fs.readFileSync(path.join(root,'ferramentas/index.html'),'utf8');
  assert.ok(hub.includes('href="/ferramentas/gerar-qr-code/"'));
  assert.ok(hub.includes('href="/ferramentas/criar-cartao-digital/"'));
+ for(const slug of EXPANDED_SLUGS){
+  assert.ok(hub.includes('href="/'+slug+'/"'));
+  const html=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
+  assert.doesNotMatch(html,/<script>/i);
+  assert.doesNotMatch(html,/Revisão privada|id="premium-title"/);
+  assert.match(html,/script-src 'self'/);
+  assert.match(html,/connect-src 'none'/);
+  const scripts=[...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map(m=>fs.readFileSync(path.join(root,m[1]),'utf8'));
+  for(const script of scripts)new vm.Script(script);
+  assert.equal(scripts.filter(s=>s.includes("style.id = 'ts-document-model'")).length,isStudioDocument(slug.split('/').pop())?1:0,slug);
+  assert.equal(html.includes('.ts-document-style{display:grid'),isStudioDocument(slug.split('/').pop()),slug);
+ }
+ assert.equal((hub.match(/class="ts-card"/g)||[]).length,107);
+ assert.equal((hub.match(/class="ts-journey"/g)||[]).length,12);
+ assert.equal((hub.match(/data-journey-step="/g)||[]).length,36);
+ assert.equal((hub.match(/data-mission="/g)||[]).length,8);
+ assert.equal((hub.match(/src="\/ferramentas\/mission-search\.js"/g)||[]).length,1);
+ new vm.Script(fs.readFileSync(path.join(root,'ferramentas/mission-search.js'),'utf8'));
+ const missionMarkup=hub.match(/<div class="ts-mission-grid">[\s\S]*?<\/div><\/section>/)[0];
+ const missionLinks=[...missionMarkup.matchAll(/href="\/(ferramentas\/[a-z0-9-]+)\/"/g)];
+ assert.equal(missionLinks.length,31);
+ assert.ok(missionLinks.every(m=>STUDIO_TOOL_SLUGS.includes(m[1])));
+ assert.equal((hub.match(/src="\/ferramentas\/journey-progress\.js"/g)||[]).length,1);
+ new vm.Script(fs.readFileSync(path.join(root,'ferramentas/journey-progress.js'),'utf8'));
+ assert.equal((hub.match(/href="#ts-journeys-title"/g)||[]).length,1);
+ assert.equal((hub.match(/id="ts-journeys-title"/g)||[]).length,1);
+ assert.ok(hub.indexOf('href="#ts-journeys-title"')<hub.indexOf('class="ts-card"'));
+ const journeySteps=[...hub.matchAll(/href="\/(ferramentas\/[a-z0-9-]+)\/" data-journey-step="([123])"/g)];
+ assert.equal(journeySteps.length,36);
+ assert.ok(journeySteps.every(m=>STUDIO_TOOL_SLUGS.includes(m[1])));
+ for(let i=0;i<journeySteps.length;i+=3){
+  const triplet=journeySteps.slice(i,i+3);
+  assert.deepEqual(triplet.map(m=>m[2]),['1','2','3']);
+  assert.equal(new Set(triplet.map(m=>m[1])).size,3);
+ }
+ assert.ok(hub.includes('id="ts-tool-search"'));
+ assert.ok(hub.includes('id="ts-empty-search" class="ts-empty-search" hidden'));
+ assert.ok(hub.includes('id="ts-clear-search"'));
+ assert.equal(new Set([...hub.matchAll(/data-tool-icon="([a-z0-9-]+)"/g)].map(m=>m[1])).size,107);
+ assert.ok(hub.indexOf('id="ts-tool-search"')<hub.indexOf('id="expanded-tools-title"'));
+ const catalogRuntime=fs.readFileSync(path.join(root,'ferramentas/catalog.js'),'utf8');
+ new vm.Script(catalogRuntime);
+ const aliasMatch=catalogRuntime.match(/const aliases=(\{[^\n]+\});/);
+ assert.ok(aliasMatch,'Missing local search vocabulary');
+ const aliases=JSON.parse(aliasMatch[1]);
+ const expectedAliases=STUDIO_TOOL_SLUGS.filter(s=>s!=='ferramentas').map(s=>s.split('/').pop()).sort();
+ assert.deepEqual(Object.keys(aliases).filter(slug=>!STUDIO_SUSPENDED_SLUGS.includes(slug)).sort(),expectedAliases,'All active tools must have search vocabulary');
+ assert.ok(Object.values(aliases).every(v=>typeof v==='string'&&v.trim().length>0),'Empty search vocabulary');
+ assert.equal(STUDIO_SUSPENDED_SLUGS.length,11);
+ for(const slug of STUDIO_SUSPENDED_SLUGS){
+  const route='ferramentas/'+slug;
+  assert.ok(!STUDIO_TOOL_SLUGS.includes(route)&&!urls.includes('https://tamao.com.br/'+route+'/'));
+  const held=fs.readFileSync(path.join(root,route,'index.html'),'utf8');
+  assert.match(held,/data-studio-suspended="true"/);assert.match(held,/<meta name="robots" content="noindex,nofollow/);
+  assert.doesNotMatch(held,/<script\b|<form\b|<canvas\b|id="sc-controls"/i);
+ }
+ assert.ok(!fs.existsSync(path.join(root,'ferramentas/colecao/design.js'))&&!fs.existsSync(path.join(root,'ferramentas/colecao/illustration.js')));
  const card=fs.readFileSync(path.join(root,'ferramentas/criar-cartao-digital/index.html'),'utf8');
  assert.ok(card.includes('id="card-canvas"')&&card.includes('src="/ferramentas/card.js"'));
  const cardRuntime=fs.readFileSync(path.join(root,'ferramentas/card.js'),'utf8');
@@ -50,6 +175,13 @@ try{
  const preview=path.join(root,'preview');
  writeStudioToolPages(preview,{origin:'https://preview.example.com'});
  assert.match(fs.readFileSync(path.join(preview,'ferramentas/index.html'),'utf8'),/noindex,nofollow/);
+ for(const slug of STUDIO_TOOL_SLUGS){
+  const html=fs.readFileSync(path.join(preview,slug,'index.html'),'utf8');
+  assert.equal((html.match(/class="ts-breadcrumb"/g)||[]).length,1,slug+' preview breadcrumb');
+  assert.match(html,/<meta name="robots" content="noindex,nofollow/);
+  assert.doesNotMatch(html.match(/<nav class="ts-breadcrumb"[\s\S]*?<\/nav>/)[0],/href="https?:/);
+ }
+
  assert.throws(()=>writeStudioToolPages(root,{origin:'http://example.com'}));
  assert.throws(()=>writeStudioToolPages(root,{origin:'https://example.com/path'}));
  const nodes=new Map(),rects=[];

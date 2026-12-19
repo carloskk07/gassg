@@ -19,7 +19,7 @@ const match={paging:{total:1,offset:0},results:[{id:paymentId,external_reference
 const basePayment={id:paymentId,external_reference:reference,collector_id:seller,live_mode:true,
  payment_method_id:'pix',transaction_amount:19.90,currency_id:'BRL',status:'approved',status_detail:'accredited'};
 const factName='ads_credit_apply_payment_v1_1101';
-function fixture({initial='reserved',listing=empty,payment=basePayment,attached=null}={}){
+function fixture({initial='reserved',listing=empty,payment=basePayment,attached=null,receiverAllowed=true}={}){
  let handler;
  const trace=[],facts=[],row={id:topupId,request_id:requestId,owner_user_id:owner,amount_cents:1990,
   external_reference:reference,status:initial,provider_payment_id:attached,created_at:new Date().toISOString()};
@@ -64,6 +64,7 @@ function fixture({initial='reserved',listing=empty,payment=basePayment,attached=
   independentAdsCredentialConfig:()=>({checkoutConfigured:true,webhookConfigured:true,tokenConfigured:true,
    sellerConfigured:true,signedWebhookConfigured:true}),
   independentAdsProviderReadiness:async()=>({readyForFinancialHomologation:true}),
+  assertAdsIssuanceReceiver:async(getEnv,credentials)=>{trace.push('canonical-receiver');assert.equal(credentials.token,'fixture');assert.equal(credentials.sellerId,seller);if(!receiverAllowed)throw Error('ADS_CANONICAL_RECEIVER_UNVERIFIED');},
   verifyIndependentAdsSeller:async()=>({token:'fixture',sellerId:seller})
  };
  vm.runInNewContext(js,context);
@@ -83,6 +84,18 @@ const fresh=fixture();
 assert.equal((await fresh.send()).body.status,'approved');
 assert.equal(fresh.facts.length,1);assert.equal(posts(fresh),1);
 assert.equal((await fresh.send()).body.status,'approved');assert.equal(posts(fresh),1);
+assert(fresh.trace.indexOf('canonical-receiver')<fresh.trace.indexOf('ads_credit_topup_claim_v1_1097'));
+const wrongReceiver=fixture({receiverAllowed:false});
+const denied=await wrongReceiver.send();
+assert.equal(denied.status,503);assert.equal(denied.body.error,'ADS_CANONICAL_RECEIVER_UNVERIFIED');
+assert.equal(wrongReceiver.row.status,'reserved');assert.equal(posts(wrongReceiver),0);
+assert(!wrongReceiver.trace.includes('ads_credit_topup_claim_v1_1097'));
+const historic=fixture({receiverAllowed:false,initial:'creating',listing:match});
+assert.equal((await historic.send('reconcile')).body.status,'approved');
+assert(!historic.trace.includes('canonical-receiver'));assert.equal(posts(historic),0);
+const found=fixture({receiverAllowed:false,listing:match});
+assert.equal((await found.send()).body.status,'approved');assert.equal(posts(found),0);
+assert(!found.trace.includes('canonical-receiver'));
 const transient=fixture({listing:Error('Search unavailable')});
 assert.equal((await transient.send()).status,503);assert.equal(transient.row.status,'reserved');
 assert.equal(posts(transient),0);

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {OFFICIAL_CUSTOMER_TITLE,hasExactPortalTitle} from '../scripts/official-home-search-v1.mjs';
 
 const PORTALS={
-  customer:{origin:'https://tamao.com.br',title:'TAMÃO — Pediu? Tá na mão.'},
+  customer:{origin:'https://tamao.com.br',title:OFFICIAL_CUSTOMER_TITLE},
   merchant:{origin:'https://parceiro.tamao.com.br',title:'TAMÃO Revenda — Operação'},
   admin:{origin:'https://admin.tamao.com.br',title:'TAMÃO Admin — Controle'}
 };
@@ -218,7 +219,7 @@ async function verifyPortal(role,cfg){
     if(htmlResponse.status===200){
       const html=await htmlResponse.text();
       check(html.includes('data-chama-portal="'+role+'"'),'HTML remoto não é bundle isolado de '+role);
-      check(html.includes(cfg.title),'HTML remoto não carrega título esperado de '+role);
+      check(hasExactPortalTitle(html,cfg.title),'HTML remoto não carrega título esperado de '+role);
     }else{
       check(false,'HTML HTTP '+htmlResponse.status);
     }

@@ -54,6 +54,7 @@ async function adminIndependentAdsRefresh(){
   if(adminCurrentRole()==='superadmin')adminInstitutionalAdsRefresh().catch(()=>{});
  }catch(e){toast(String(e?.message||'Erro ao consultar Ads independente.'))}
  finally{adminIndependentAdsBusy=false}
+ if(adminIndependentAdsState.loadedFor===actor)void adminIndependentAdsAutoCheckProvider();
 }
 // A checked option is mandatory: a form render or refresh cannot authorize any action.
 function adminIndependentAdsMarked(group){
@@ -128,12 +129,37 @@ async function adminIndependentAdsAction(decision,campaignId='',version=0){
  finally{adminIndependentAdsBusy=false}
  await adminIndependentAdsRefresh();
 }
-async function adminIndependentAdsCheckProvider(){
+function adminIndependentAdsProviderScope(){
  const actor=String(adminRuntime?.session?.user?.id||'');
- if(!actor||adminCurrentRole()!=='superadmin'||adminIndependentAdsBusy)return;
+ if(!actor||!adminReady()||adminCurrentRole()!=='superadmin'||
+   adminRuntime.section!=='ads'||adminAdsWorkspaceTab!=='campaigns'||
+   adminIndependentAdsPane!=='finance')return null;
+ return {actor,epoch:adminRuntime.refreshSeq,client:adminRuntime.client};
+}
+function adminIndependentAdsProviderScopeCurrent(scope){
+ const now=adminIndependentAdsProviderScope();
+ return !!now&&now.actor===scope.actor&&now.epoch===scope.epoch&&now.client===scope.client;
+}
+let adminIndependentAdsProviderAttempt=null;
+async function adminIndependentAdsAutoCheckProvider(){
+ const scope=adminIndependentAdsProviderScope();
+ if(!scope||adminIndependentAdsBusy||adminIndependentAdsState.loadedFor!==scope.actor)return;
+ const previous=adminIndependentAdsProviderAttempt;
+ if(previous&&previous.actor===scope.actor&&previous.epoch===scope.epoch&&
+   previous.client===scope.client&&Date.now()-previous.at>=0&&Date.now()-previous.at<300000)return;
+ await adminIndependentAdsCheckProvider({silent:true});
+}
+async function adminIndependentAdsCheckProvider({silent=false}={}){
+ const scope=adminIndependentAdsProviderScope();
+ if(!scope||adminIndependentAdsBusy)return;
+ const current=()=>adminIndependentAdsProviderScopeCurrent(scope);
+ adminIndependentAdsProviderAttempt={...scope,at:Date.now()};
+ adminIndependentAdsProviderPreflight=null;
  adminIndependentAdsBusy=true;
+ render();
  try{
   const data=await adminInvoke({action:'ads-independent-psp-preflight'});
+  if(!current())return;
   if(data?.source!=='ads_independent_psp_preflight_v1_890'||
     data?.readOnly!==true||data?.paymentsCreated!==0||
     typeof data?.sellerVerified!=='boolean'||
@@ -144,18 +170,24 @@ async function adminIndependentAdsCheckProvider(){
     data?.adsPaymentWebhookVerified!==false||
     !Number.isSafeInteger(data?.adsApprovedPaymentEventCount)||
     !Number.isSafeInteger(data?.adsReversalEventCount)||
-    data.adsApprovedPaymentEventCount<0||data.adsReversalEventCount<0)
+    data.adsApprovedPaymentEventCount<0||data.adsReversalEventCount<0||
+    !['same_receiver','configured_receiver_conflict','platform_unverified','ads_unverified','unavailable'].includes(data.canonicalReceiverState)||
+    !['historical_receiver_confirmed','no_history','history_unverified','current_identity_unverified','payment_unavailable','payment_unverified','unavailable'].includes(data.historicalReceiverState)||
+    (data.readyForFinancialHomologation&&data.canonicalReceiverState!=='same_receiver'))
    throw Error('A checagem financeira não foi confirmada.');
-  if(actor!==String(adminRuntime?.session?.user?.id||''))return;
-  adminIndependentAdsProviderPreflight={actor,data};
-  toast(data.readyForFinancialHomologation?
+  adminIndependentAdsProviderPreflight={...scope,data,at:Date.now()};
+  if(!silent)toast(data.readyForFinancialHomologation?
    'A configuração de recebimento está apta para homologação financeira.':'A configuração de pagamento exige revisão.');
  }catch(e){
-  adminIndependentAdsProviderPreflight=null;
-  toast(String(e?.message||'Não foi possível conferir o gateway.'));
+  if(current()){
+   adminIndependentAdsProviderPreflight=null;
+   if(!silent)toast('Não foi possível conferir o gateway.');
+  }
  }finally{
   adminIndependentAdsBusy=false;
-  render();
+  // Clear the loading state even if a legitimate session refresh invalidated the read.
+  // Scope guards still prevent rendering a result from another actor or epoch.
+  if(adminIndependentAdsProviderScope())render();
  }
 }
 async function adminIndependentAdsHomologationAction(enabled){
@@ -294,6 +326,7 @@ function adminIndependentAdsOpenPane(pane){
  adminRuntime.adsExplicitPaneActor=String(adminRuntime.session?.user?.id||'');
  render();
  if(pane==='credit')adminCreditAdsLoad();
+ if(pane==='finance')void adminIndependentAdsAutoCheckProvider();
 }
 
 // Finance V1.919: expose the SAME marked Ads authorization within the
@@ -363,8 +396,9 @@ function adminAdsIndependentSection(){
  const canAct=role==='superadmin';
  const delivery=v?.deliveryEnabled===true;
  const sales=v?.fixedFeeSalesEnabled===true;
- const provider=adminIndependentAdsProviderPreflight?.actor===actor?
-   adminIndependentAdsProviderPreflight.data:null;
+ const proof=adminIndependentAdsProviderPreflight;
+ const provider=proof&&adminIndependentAdsProviderScopeCurrent(proof)&&
+   Date.now()-proof.at>=0&&Date.now()-proof.at<300000?proof.data:null;
  const testExpires=Date.parse(String(v?.homologationExpiresAt||''));
  const testActive=Boolean(v?.homologationCampaignId&&Number.isFinite(testExpires)&&
    testExpires>Date.now());
@@ -508,12 +542,14 @@ function adminAdsIndependentSection(){
     (delivery?'Interromper entrega imediatamente':'Habilitar exibição de anúncios')+'</button>'+
     '<p class="tiny muted">'+(delivery?'Interrompe a entrega das campanhas. Não desfaz pagamentos já realizados.':'Habilita a exibição das campanhas aprovadas. Cada publicação exige sua decisão.')+' Esta ação não gera Pix ou outra cobrança.</p></div>':'')+
   (canAct&&v?'<div class="card flat"><h4>Conferência segura do Mercado Pago</h4>'+
-    '<p>Consulta somente leitura. Não emite Pix, pagamento ou reembolso.</p>'+
+    '<p>Consulta automática ao abrir esta área, somente leitura. Não emite Pix, pagamento ou reembolso.</p>'+
     '<button type="button" class="secondary small" onclick="adminIndependentAdsCheckProvider()" '+
       (adminIndependentAdsBusy?'disabled':'')+'>Conferir conta e webhook do TAMÃO Ads</button>'+
     (provider?
       '<p>Token de produção: '+(provider.tokenConfigured?'Configurado':'Pendente')+
       ' · Conta recebedora: '+(provider.sellerVerified?'Confirmada':'Não confirmada')+'</p>'+
+      '<p><strong>Recebedor único TAMÃO:</strong> '+(provider.canonicalReceiverState==='same_receiver'?'Mesma conta confirmada':provider.canonicalReceiverState==='configured_receiver_conflict'?'Configuração divergente — não emita novas cobranças':provider.canonicalReceiverState==='platform_unverified'?'Conta central ainda não comprovada':provider.canonicalReceiverState==='ads_unverified'?'Conta Ads ainda não comprovada':'Alinhamento não confirmado')+'</p>'+
+      '<p><strong>Pix histórico com a credencial central:</strong> '+(provider.historicalReceiverState==='historical_receiver_confirmed'?'Mesmo recebedor confirmado em pagamento anterior, sem novo Pix':provider.historicalReceiverState==='no_history'?'Nenhuma recarga aprovada encontrada':provider.historicalReceiverState==='current_identity_unverified'?'Identidade atual não confirmada para o histórico':provider.historicalReceiverState==='payment_unverified'?'O pagamento anterior exige revisão': 'Prova histórica não confirmada')+'. Esta consulta não habilita novas cobranças.</p>'+
       '<p>Checkout: '+(provider.checkoutConfigured?'Configurado':'Pendente')+
       ' · Webhook: '+(provider.webhookConfigured?'Habilitado':'Pendente')+
       ' · Assinatura: '+(provider.signedWebhookConfigured?'Configurada':'Pendente')+'</p>'+
@@ -532,7 +568,7 @@ function adminAdsIndependentSection(){
       '<p><strong>Para finalizar a homologação Ads:</strong> conta recebedora verificada, Checkout Pro, webhook de pagamento '+
         'com assinatura e conciliação da própria campanha. A devolução só pode ser considerada concluída com confirmação do provedor.</p>'+
       '<p>Configuração apta para homologação: '+(provider.readyForFinancialHomologation?'Sim':'Não')+'</p>'
-      :'<p class="muted">Utilize a conferência para localizar o que impede o recebimento. Nenhuma credencial é exibida.</p>')+
+      :'<p class="muted">A conferência é realizada ao abrir esta área. Se não houver resultado, use o botão para tentar novamente. Nenhuma credencial é exibida.</p>')+
     '</div>':'')+
   (canAct&&v&&!sales?'<div class="card flat"><h4>Homologação financeira controlada</h4>'+
     '<p>Autorize apenas uma campanha aprovada de R$ 19,90 por 7 dias para um pagamento <strong>real</strong>. '+

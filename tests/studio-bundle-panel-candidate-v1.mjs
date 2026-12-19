@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {mountStudioBundlePanel} from '../scripts/studio-bundle-panel-candidate-v1.mjs';
+import fs from 'node:fs';
+const closed=mountStudioBundlePanel(null);
+assert.equal(closed.mounted,false);
+assert.equal(closed.add({productKey:'studio_planner_barbearia'}),false);
+const panel=fs.readFileSync(new URL('../scripts/studio-bundle-panel-candidate-v1.mjs',import.meta.url),'utf8');
+assert.doesNotMatch(panel,/innerHTML|localStorage|sessionStorage|\.fetch\(/);
+for(const action of ['client.quote()','client.reserve({confirmed:true})','client.accept({confirmed:true})','client.prepare(','client.request({confirmed:true})','client.recover()','client.deliver()','client.download(','client.resume('])assert.ok(panel.includes(action),action);
+console.log('STUDIO_BUNDLE_PANEL_CLOSED_OK: opt-in composition, explicit consent and no direct provider or storage');
