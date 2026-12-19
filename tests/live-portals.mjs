@@ -70,6 +70,16 @@ for(const [start,end] of [['function adminControlOrderCard(','function adminOrde
  const a=canonicalAdmin.indexOf(start),b=canonicalAdmin.indexOf(end,a);
  assert.ok(a>=0&&b>a&&operational.deferred.includes(canonicalAdmin.slice(a,b)),start+' exact source retained');
 }
+for(const name of ['adminPushReliabilityView','adminSystemHealthView']){
+ assert.ok(operational.deferred.includes('function '+name+'('),name+' deferred');
+ assert.ok(!operational.startup.includes('function '+name+'('),name+' absent at startup');
+}
+assert.ok(operational.startup.includes('function adminSystemFocusArea('));
+assert.ok(operational.startup.includes('function adminGovernanceView('));
+for(const [start,end] of [['function adminPushReliabilityView(','// In-page navigation only: no rerender, no form reset, no new request or write.'],['function adminSystemHealthView(','function adminRoleLabel(']]){
+ const a=canonicalAdmin.indexOf(start),b=canonicalAdmin.indexOf(end,a);
+ assert.ok(a>=0&&b>a&&operational.deferred.includes(canonicalAdmin.slice(a,b)),start+' exact source retained');
+}
 const advancedStart=canonicalAdmin.indexOf('let adminAdvancedViewsLoading=null');
 const advancedEnd=canonicalAdmin.indexOf('let adminBusinessNavOpenGroup=',advancedStart);
 const attempts=[],queued=[];
@@ -112,6 +122,8 @@ advanced.adminProblemReportsSection=()=>':reports';
 advanced.adminControlTower=()=> 'deliveries';
 advanced.adminOrderDemoView=()=> 'demo';
 advanced.adminOrderDemoAllowed=()=>false;
+advanced.adminSystemHealthView=()=> 'health';
+advanced.adminPushReliabilityView=()=> 'notifications';
 section='overview';const before=redraws;
 attempts[1].tag.onload();
 assert.equal(await retry,true);
@@ -144,6 +156,15 @@ permitted=true;ready=false;
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
 ready=true;
 assert.equal(advanced.adminAdvancedViewsRender(section,{supportCases:[{}]}),'support:1:reports');
+assert.equal(attempts.length,2);
+section='system';
+assert.equal(advanced.adminAdvancedViewsRender('system','health'),'health');
+assert.equal(advanced.adminAdvancedViewsRender('system','notifications'),'notifications');
+assert.equal(advanced.adminAdvancedViewsRender('system','invalid'),'');
+permitted=false;
+assert.equal(advanced.adminAdvancedViewsRender('system','health'),'');
+permitted=true;section='overview';
+assert.equal(advanced.adminAdvancedViewsRender('system','notifications'),'');
 assert.equal(attempts.length,2);
 section='partners';
 // Deep links must wait for the actual module and abandon stale session/tab focus.
