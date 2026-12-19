@@ -110,3 +110,36 @@ const atomicOwner=randomUUID(),atomicSlug='ci-atomic-'+randomUUID();
  assert.equal(sql(`select count(*) from public.agenda_appointments where customer_id='${replayBuyer}';`),'1');
  console.log('AGENDA_GLOBAL_CAP_OK: nine sessions across nine establishments, eight bookings, one cap rejection, cross-page replay recovered, no live payments.');
 }
+
+// Review the exact delta in the disposable stack only. The baseline migration
+// test ran before applying the booking guard, whose new bodies require review.
+{
+ const {readFileSync}=await import('node:fs');
+ const review=readFileSync(new URL('../scripts/agenda-booking-readiness-v1.sql',import.meta.url),'utf8');
+ const read=()=>JSON.parse(sql('select public.platform_launch_readiness()'));
+ const before=read();
+ assert.ok(before.securityBlockers.includes('admin_rpc_browser_exposure'));
+ const control=()=>sql('select to_jsonb(c) from public.platform_launch_control c where singleton');
+ const original=control();
+ const guardPrivileges=()=>sql("select proacl from pg_proc where oid='public.platform_launch_readiness()'::regprocedure");
+ const unchanged=guardPrivileges();
+ const inventory=()=>sql("select public.tamao_launch_acl_posture_v1()");
+ const reviewed=inventory();
+ sql(review);
+ const after=read();
+ assert.deepEqual(after.securityBlockers,before.securityBlockers.filter(c=>c!=='admin_rpc_browser_exposure'));
+ assert.deepEqual(after.warnings,before.warnings);
+ assert.equal(after.commerceEnabled,before.commerceEnabled);
+ assert.equal(after.operationMode,before.operationMode);
+ assert.equal(control(),original);
+ assert.equal(guardPrivileges(),unchanged);
+ assert.equal(inventory(),reviewed);
+ sql(review);
+ assert.equal(control(),original);
+ const drift="REVOKE EXECUTE ON FUNCTION public.agenda_book_slot(uuid,timestamptz,text,text,uuid) FROM authenticated;";
+ assert.equal(sql("begin; "+drift+" select (public.platform_launch_readiness()->'securityBlockers') ? 'admin_rpc_browser_exposure'; rollback;"),'t');
+ assert.throws(()=>sql("begin; "+drift+review+" rollback;"),e=>String(e.stderr).includes('AGENDA_REVIEW_UNEXPECTED_INVENTORY'));
+ assert.equal(inventory(),reviewed);
+ assert.equal(control(),original);
+ console.log('AGENDA_REVIEW_OK: only booking source delta accepted, replay safe, unrelated drift refused, no grant or commerce change.');
+}
