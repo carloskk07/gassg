@@ -3962,7 +3962,7 @@ function adminOfficialAreasView(){
 // Release builds defer the advanced operational views; canonical local source retains them.
 let adminAdvancedViewsLoading=null,adminAdvancedViewsError='';
 function adminAdvancedViewsAllowed(section=adminRuntime.section){
- return ['incidents','audit','catalog','discovery','alerts','partners','orders'].includes(section)&&
+ return ['incidents','audit','catalog','discovery','alerts','partners','orders','system'].includes(section)&&
   (section!=='orders'||['orders','support'].includes(adminOrdersWorkspaceTab))&&
   (section!=='partners'||['applications','verification'].includes(adminPartnersWorkspaceTab))&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section)&&(section!=='discovery'||adminCurrentRole()==='superadmin');
 }
@@ -3972,6 +3972,8 @@ function adminAdvancedViewRenderer(section){
  if(section==='catalog'&&typeof adminProductRegistrySection==='function')return adminProductRegistrySection;
  if(section==='discovery'&&typeof adminDiscoveryView==='function')return adminDiscoveryView;
  if(section==='alerts'&&typeof adminOperationalAlertsView==='function')return adminOperationalAlertsView;
+ if(section==='system'&&typeof adminSystemHealthView==='function'&&typeof adminPushReliabilityView==='function')
+  return area=>area==='health'?adminSystemHealthView():area==='notifications'?adminPushReliabilityView():'';
  if(section==='orders'&&typeof adminSupportQueueView==='function'&&typeof adminControlTower==='function'&&typeof adminOrderDemoView==='function'){
   if(adminOrdersWorkspaceTab==='support')return d=>adminSupportQueueView(d.supportCases||[])+adminProblemReportsSection(d);
   return d=>adminControlTower(d)+(adminOrderDemoAllowed()?'<details id="admin-operations-qa" class="admin-operations-recent"><summary>Ferramentas de verificação interna (somente Superadmin)</summary>'+adminOrderDemoView()+'</details>':'');
@@ -3981,7 +3983,7 @@ function adminAdvancedViewRenderer(section){
  return null;
 }
 function adminAdvancedViewsReady(){
- return ['incidents','audit','catalog','discovery','alerts','partners','orders'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
+ return ['incidents','audit','catalog','discovery','alerts','partners','orders','system'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
 }
 async function adminAdvancedViewsLoad(){
  if(!adminAdvancedViewsAllowed())return false;
@@ -13723,11 +13725,11 @@ function adminPage(){
       <button type="button" class="secondary" onclick="adminSystemFocusArea('publication')"><strong>Publicação e prontidão</strong><small>Versão e requisitos</small></button>
       <button type="button" class="secondary" onclick="adminSystemFocusArea('notifications')"><strong>Notificações</strong><small>Confiabilidade dos avisos</small></button>
     </nav>
-    <div id="admin-system-area-health" class="admin-system-area" role="region" aria-label="Saúde do sistema" tabindex="-1">${adminSystemHealthView()}</div>
+    <div id="admin-system-area-health" class="admin-system-area" role="region" aria-label="Saúde do sistema" tabindex="-1">${adminAdvancedViewsRender('system','health')}</div>
     <div id="admin-system-area-governance" class="admin-system-area" role="region" aria-label="Cidades e liberações" tabindex="-1">${adminGovernanceView()}</div>
     ${adminAccessContent?`<div id="admin-system-area-access" class="admin-system-area" role="region" aria-label="Acessos administrativos" tabindex="-1">${adminAccessContent}</div>`:''}
     <section id="admin-system-area-publication" class="admin-system-area" tabindex="-1" aria-label="Publicação e prontidão"><h2>Publicação e prontidão</h2>${adminReleaseHub(d)}${adminLaunchWorklist(d)}</section>
-    <section id="admin-system-area-notifications" class="admin-system-area" tabindex="-1" aria-label="Confiabilidade das notificações"><h2>Confiabilidade das notificações</h2>${adminPushReliabilityView()}</section>
+    <section id="admin-system-area-notifications" class="admin-system-area" tabindex="-1" aria-label="Confiabilidade das notificações"><h2>Confiabilidade das notificações</h2>${adminAdvancedViewsRender('system','notifications')}</section>
   `):'';
 
   const sectionMeta=adminSectionMeta(adminRuntime.section);
