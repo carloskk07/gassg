@@ -59,6 +59,11 @@ rollback;
 -- Same source of idle history. Isolated pg_cron only. No change to the
 -- switch is ever committed, so no notification can be enqueued by this test.
 begin;
+-- The disposable migrations create an empty keyring. Model only the
+-- disabled row required by the installer. No Vault insert, secret or sender.
+insert into public.merchant_push_keyring(id,public_key,subject,enrollment_enabled,sender_enabled)
+ values(true,repeat('X',87),'https://tamao.com.br',false,false)
+ on conflict (id) do nothing;
 create temp table before_push_jobs on commit drop as
  select jobid,active,schedule,command from cron.job;
 \ir ../../scripts/merchant-push-idle-schedule-v1.sql
