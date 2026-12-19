@@ -4915,9 +4915,13 @@ function adminMerchantOperationsQueue(d,filter='all',page=0,query=''){
     const priority=next==='review_and_convert'?1:['issue_invite','issue_new_invite'].includes(next)?2:['partner_claim_invite','partner_resubmit'].includes(next)?4:3;
     add('pilot',p,priority,p.display_name||'Parceiro em entrada',next?adminPilotNextActionCopy(p):'Confira o convite e o próximo passo operacional.',p.updated_at||p.created_at);
   }
+  const now=Date.now(),sync=Date.parse(String(adminRuntime.lastSyncAt||''));
+  const fresh=Number.isFinite(sync)&&sync<=now+60000&&now-sync<=5*60000;
   for(const m of d.merchants){
-    if(m?.readiness?.offerReady===true)continue;
-    const next=String(m?.readiness?.nextAction||'');
+    if(!m||!uuid.test(String(m.id||'')))continue;
+    const progress=adminMerchantProgressSnapshot(m,now);
+    if(fresh&&progress.ready)continue;
+    const next=fresh?progress.next:'';
     const priority=['verify_compliance','assign_owner','activate_merchant'].includes(next)?1:
       ['confirm_payment','confirm_offer','confirm_logistics'].includes(next)?2:
       m?.status==='suspended'?1:['go_online','refresh_heartbeat'].includes(next)?4:3;
@@ -5330,7 +5334,8 @@ function adminMerchantNetworkSnapshot(d,now=Date.now()){
       .toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''):'';
     const cityKey=validLocation&&normalized?state+':'+normalized:'__unknown__';
     const cityLabel=cityKey==='__unknown__'?'Cidade não informada':city+'/'+state;
-    if(!cities.has(cityKey))cities.set(cityKey,cityLabel);
+    if(!cities.has(cityKey))cities.set(cityKey,{key:cityKey,label:cityLabel,count:0});
+    cities.get(cityKey).count++;
     const progress=adminMerchantProgressSnapshot(m,now);
     const status=String(m?.status||'');
     const blocked=status==='suspended'||status==='rejected'||progress.conflict
@@ -5340,17 +5345,16 @@ function adminMerchantNetworkSnapshot(d,now=Date.now()){
       status==='active'&&m?.readiness?.offerReady===false?'active_no_offer':
       status==='pending'?'pending':'unknown';
     const name=String(m?.name||'Revenda sem nome').trim().slice(0,130);
-    const next=String(m?.readiness?.nextAction||'');
+    const next=fresh?progress.next:'';
     rows.push({id,name,cityKey,cityLabel,status,category,next,
-      offerSource:m?.readiness?.offerReady===true?'ready':m?.readiness?.offerReady===false?'not_ready':'unknown'});
+      offerSource:available?'ready':fresh&&category==='active_no_offer'?'not_ready':'unknown'});
     counts.registered++;
     if(status==='active')counts.active++;
     counts[category]++;
   }
   rows.sort((a,b)=>a.cityLabel.localeCompare(b.cityLabel,'pt-BR')
     ||a.name.localeCompare(b.name,'pt-BR')||a.id.localeCompare(b.id));
-  const cityOptions=Array.from(cities.entries()).map(([key,label])=>({key,label,
-    count:rows.filter(x=>x.cityKey===key).length}))
+  const cityOptions=Array.from(cities.values())
     .sort((a,b)=>a.label.localeCompare(b.label,'pt-BR'));
   return {valid:true,rows,cities:cityOptions,totals:counts,fresh,
     sampled:d.merchants.length>=300,sourceCount:d.merchants.length};

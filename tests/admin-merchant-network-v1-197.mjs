@@ -20,17 +20,17 @@ const complete=(n,city,uf)=>({
  compliance:{cnpj_status:'verified',anp_status:'verified'},
  representationReview:{owner_user_id:owner,merchant_cnpj:'12345678000199',
    revoked_at:null,expires_at:new Date(now+30*86400000).toISOString()},
- readiness:{offerReady:true,nextAction:'ready',cnpjVerificationCurrent:true,anpVerificationCurrent:true}
+ readiness:{merchantId:id(n),merchantStatus:'active',offerReady:true,nextAction:'ready',cnpjVerificationCurrent:true,anpVerificationCurrent:true}
 });
 let role='operations',rendered=0,focused=0,scrolled=0;
 const data={merchants:[
  complete(1,'São Gabriel','RS'),
- {...complete(2,'sao gabriel','rs'),name:'Gás Dois',online:false,readiness:{offerReady:false,nextAction:'go_online'}},
- {...complete(3,'São Gabriel','SP'),name:'Gás três',status:'pending',readiness:{offerReady:false,nextAction:'verify_compliance'}},
- {...complete(4,'Porto Alegre','RS'),name:'Mercado <quatro>',status:'suspended',readiness:{offerReady:false,nextAction:'verify_compliance'}},
+ {...complete(2,'sao gabriel','rs'),name:'Gás Dois',online:false,readiness:{merchantId:id(2),merchantStatus:'active',offerReady:false,nextAction:'go_online'}},
+ {...complete(3,'São Gabriel','SP'),name:'Gás três',status:'pending',readiness:{merchantId:id(3),merchantStatus:'pending',offerReady:false,nextAction:'verify_compliance'}},
+ {...complete(4,'Porto Alegre','RS'),name:'Mercado <quatro>',status:'suspended',readiness:{merchantId:id(4),merchantStatus:'suspended',offerReady:false,nextAction:'verify_compliance'}},
  {...complete(5,'Pelotas','RS'),name:'Revenda sem prova',readiness:null},
  {...complete(6,'Bagé','RS'),name:'Prova divergente',compliance:{cnpj_status:'rejected',anp_status:'verified'}},
- {...complete(7,'Santa Maria','RS'),name:'Revenda sem localização',businessDetails:null,readiness:{offerReady:false,nextAction:'confirm_offer'}},
+ {...complete(7,'Santa Maria','RS'),name:'Revenda sem localização',businessDetails:null,readiness:{merchantId:id(7),merchantStatus:'active',offerReady:false,nextAction:'confirm_offer'}},
  {id:'invalid" onfocus="alert(1)',name:'Injected',status:'active',businessDetails:{city:'Test',state:'RS'}}
 ]};
 const rt={status:'ready',session:{user:'A'},data,lastSyncAt:new Date(now-1000).toISOString(),
@@ -62,6 +62,12 @@ assert.ok(r.cities.some(x=>x.key==='RS:sao-gabriel'&&x.count===2));
 assert.ok(r.cities.some(x=>x.key==='SP:sao-gabriel'&&x.count===1));
 assert.ok(r.cities.some(x=>x.key==='__unknown__'));
 assert.equal(r.fresh,true);
+const cross={...data.merchants[0],readiness:{...data.merchants[0].readiness,merchantId:id(501),nextAction:'go_online'}};
+const wrong=ctx.snap({merchants:[cross]},now);
+assert.equal(wrong.totals.review,1);
+assert.equal(wrong.rows[0].offerSource,'unknown');
+assert.equal(wrong.rows[0].next,'');
+assert.doesNotMatch(ctx.view({merchants:[cross]}),/Colocar online/);
 let html=ctx.view(data);
 for(const needle of ['Como está nossa rede de revendas?','Cadastradas na amostra',
  'Ativas no cadastro','Ofertáveis verificadas','Aguardando ativação',
@@ -119,6 +125,7 @@ assert.ok(ctx.view({}).includes('Rede indisponível'));
 rt.lastSyncAt=new Date(now-12*60000).toISOString();
 r=ctx.snap(data,now);
 assert.equal(r.fresh,false);
+assert.ok(r.rows.every(x=>!x.next&&x.offerSource==='unknown'));
 assert.equal(r.totals.available,0,'Old evidence cannot claim available');
 assert.equal(r.totals.unknown,2,'Old ready row is unknown until verified');
 html=ctx.view(data);
@@ -128,10 +135,15 @@ assert.ok(html.includes('>—</strong>'),'Current availability must not be shown
 rt.lastSyncAt=new Date(now+120000).toISOString();
 assert.equal(ctx.snap(data,now).fresh,false,'Future clock not treated fresh');
 rt.lastSyncAt=new Date(now).toISOString();
-const big={merchants:Array.from({length:300},(_,i)=>({...complete(i+100,'Cidade Grande','RS'),readiness:{offerReady:false,nextAction:'confirm_offer'}}))};
+const big={merchants:Array.from({length:300},(_,i)=>({...complete(i+100,'Cidade Grande','RS'),readiness:{merchantId:id(i+100),merchantStatus:'active',offerReady:false,nextAction:'confirm_offer'}}))};
 r=ctx.snap(big,now);
 assert.equal(r.rows.length,300);
 assert.equal(r.sampled,true);
+assert.equal(r.cities[0].count,300);
+const distinct=big.merchants.map((m,i)=>({...m,businessDetails:{city:'Cidade '+i,state:'RS'}}));
+const manyCities=ctx.snap({merchants:[...distinct,distinct[0]]},now);
+assert.equal(manyCities.cities.length,300);
+assert.ok(manyCities.cities.every(city=>city.count===1),'duplicates never inflate a city count');
 html=ctx.view(big);
 assert.equal((html.match(/>Abrir revenda<\/button>/g)||[]).length,40);
 assert.ok(html.includes('atingiu 300 registros'));

@@ -25,9 +25,12 @@ const data={
   {id:uid(13),onboarding_status:'cancelled',display_name:'Cancelado'}
  ],
  merchants:[
-  {id:uid(20),status:'pending',name:'Revenda C',readiness:{offerReady:false,nextAction:'verify_compliance'}},
-  {id:uid(21),status:'active',name:'Revenda D',readiness:{offerReady:false,nextAction:'go_online'}},
-  {id:uid(22),status:'active',name:'Revenda pronta',readiness:{offerReady:true,nextAction:'ready'}},
+  {id:uid(20),status:'pending',name:'Revenda C',readiness:{merchantId:uid(20),merchantStatus:'pending',offerReady:false,nextAction:'verify_compliance'}},
+  {id:uid(21),status:'active',name:'Revenda D',readiness:{merchantId:uid(21),merchantStatus:'active',offerReady:false,nextAction:'go_online'}},
+  {id:uid(22),status:'active',name:'Revenda pronta',online:true,activeOwnerUserId:uid(50),cnpj:'12345678000199',
+   compliance:{cnpj_status:'verified',anp_status:'verified'},
+   representationReview:{owner_user_id:uid(50),merchant_cnpj:'12345678000199',expires_at:new Date(Date.now()+86400000).toISOString()},
+   readiness:{merchantId:uid(22),merchantStatus:'active',offerReady:true,nextAction:'ready',cnpjVerificationCurrent:true,anpVerificationCurrent:true}},
   {id:uid(23),status:'suspended',name:'Revenda sob análise',readiness:null}
  ]
 };
@@ -45,7 +48,7 @@ const ctx=vm.createContext({
  document:{getElementById:id=>dom[id]||null},
  toast:x=>messages.push(x)
 });
-vm.runInContext(['adminMerchantOperationsQueue','adminMerchantWorklistSelection','adminMerchantWorklistChoose','adminMerchantWorklistSearch','adminMerchantOperationsQueueView','adminPartnerReviewFocus','adminFocusMerchantOperationsRecord'].map(fn).join('\n')+
+vm.runInContext(['adminMerchantProgressSnapshot','adminMerchantOperationsQueue','adminMerchantWorklistSelection','adminMerchantWorklistChoose','adminMerchantWorklistSearch','adminMerchantOperationsQueueView','adminPartnerReviewFocus','adminFocusMerchantOperationsRecord'].map(fn).join('\n')+
  '\nthis.queue=adminMerchantOperationsQueue;this.view=adminMerchantOperationsQueueView;this.focus=adminFocusMerchantOperationsRecord;this.choose=adminMerchantWorklistChoose;this.search=adminMerchantWorklistSearch;',ctx);
 const result=ctx.queue(data);
 assert.equal(result.valid,true);
@@ -55,6 +58,10 @@ assert.equal(result.items[0].id,uid(1));
 assert.ok(result.items.some(x=>x.type==='pilot'&&x.id===uid(10)));
 assert.ok(result.items.some(x=>x.type==='merchant'&&x.id===uid(23)));
 assert.ok(!result.items.some(x=>x.id===uid(22)));
+const wrong={...data.merchants[2],readiness:{...data.merchants[2].readiness,merchantId:uid(20),nextAction:'go_online'}};
+const review=ctx.queue({...data,merchants:[wrong]},'merchant');
+assert.equal(review.filteredTotal,1,'foreign readiness must not hide an outstanding merchant');
+assert.doesNotMatch(review.items[0].why,/Colocar online/);
 assert.ok(!result.items.some(x=>x.id===uid(12)||x.id===uid(13)));
 let html=ctx.view(data);
 assert.ok(html.includes('Parceiros que precisam de atenção'));
@@ -94,6 +101,8 @@ assert.equal(ctx.queue(data,'all',0,'x'.repeat(120)).query.length,100);
 assert.match(ctx.view(many),/Página 1 de 38/);
 rt.lastSyncAt=new Date(Date.now()-12*60000).toISOString();
 assert.ok(ctx.view(data).includes('Dados desatualizados'));
+assert.doesNotMatch(ctx.view(data),/Validar CNPJ|Colocar online/);
+assert.ok(ctx.queue(data).items.some(item=>item.id===uid(22)),'refresh stale readiness');
 assert.ok(ctx.view(data).includes('Atualize os dados'));
 rt.lastSyncAt=new Date().toISOString();
 role='finance';assert.equal(ctx.view(data),'');
