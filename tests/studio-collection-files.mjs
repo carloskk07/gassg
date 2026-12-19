@@ -68,6 +68,17 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
  const ready=()=>poll(()=>evaluate("!document.querySelector('#sc-output').hidden"),'resultado esperado');
  await navigate(url('gerar-codigo-de-barras'));
  const setCode=value=>evaluate("(()=>{const field=document.querySelector('[name=code]');field.value="+JSON.stringify(value)+";field.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ // Pace consecutive saves on this document. A synthetic burst can suppress
+ // the eleventh download even though generation succeeded. Every file must
+ // still arrive on disk and pass the independent reader, including recovery.
+ let lastSave=-Infinity;
+ async function readSavedBarcode(expected){
+  const wait=160-(performance.now()-lastSave);
+  if(wait>0)await new Promise(done=>setTimeout(done,Math.ceil(wait)));
+  lastSave=performance.now();
+  const bytes=await getDownload('Baixar PNG',n=>n==='ean-'+expected+'.png');
+  assert.equal(readEAN13(bytes,PNG),expected);
+ }
  for(let prefix=0;prefix<10;prefix++){
   const raw=String(prefix)+'00638133393';
   // Compute the expected check digit independently from the rightmost payload digit.
@@ -76,7 +87,7 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
   await setCode(prefix%2?expected:raw);
   assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true,'edit invalidates previous result');
   await submit();await ready();
-  assert.equal(readEAN13(await getDownload('Baixar PNG',n=>n==='ean-'+expected+'.png'),PNG),expected);
+  await readSavedBarcode(expected);
  }
  console.log('STUDIO_EAN13_PREFIXES_OK: ten actual PNGs decoded');
  await setCode('5901234123458');await submit();
@@ -84,7 +95,7 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
  assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true);
  // Use a new payload so the recovery check never depends on Chromium's filename collision policy.
  await setCode('5901234123457');await submit();await ready();
- assert.equal(readEAN13(await getDownload('Baixar PNG',n=>n==='ean-5901234123457.png'),PNG),'5901234123457');
+ await readSavedBarcode('5901234123457');
  console.log('STUDIO_EAN13_PNG_OK: ten leading digits, alternating 12/13-digit inputs, actual PNGs independently decoded, invalid checksum and recovery');
 
  for(const [slug,expected] of [['unir-pdfs',[220,230,120,130]],['separar-pdf',[130,120]],['comprimir-pdf',[120,130]]]){
