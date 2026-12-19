@@ -78,12 +78,13 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
   await submit();await ready();
   assert.equal(readEAN13(await getDownload('Baixar PNG',n=>n==='ean-'+expected+'.png'),PNG),expected);
  }
- await setCode('4006381333932');await submit();
+ console.log('STUDIO_EAN13_PREFIXES_OK: ten actual PNGs decoded');
+ await setCode('5901234123458');await submit();
  await poll(()=>evaluate("document.querySelector('#sc-status').dataset.error==='true'"),'reject wrong checksum');
  assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true);
- fs.rmSync(path.join(downloads,'ean-4006381333931.png'),{force:true});
- await setCode('4006381333931');await submit();await ready();
- assert.equal(readEAN13(await getDownload('Baixar PNG',n=>n==='ean-4006381333931.png'),PNG),'4006381333931');
+ // Use a new payload so the recovery check never depends on Chromium's filename collision policy.
+ await setCode('5901234123457');await submit();await ready();
+ assert.equal(readEAN13(await getDownload('Baixar PNG',n=>n==='ean-5901234123457.png'),PNG),'5901234123457');
  console.log('STUDIO_EAN13_PNG_OK: ten leading digits, alternating 12/13-digit inputs, actual PNGs independently decoded, invalid checksum and recovery');
 
  for(const [slug,expected] of [['unir-pdfs',[220,230,120,130]],['separar-pdf',[130,120]],['comprimir-pdf',[120,130]]]){
