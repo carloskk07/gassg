@@ -3963,7 +3963,7 @@ function adminOfficialAreasView(){
 let adminAdvancedViewsLoading=null,adminAdvancedViewsError='';
 function adminAdvancedViewsAllowed(section=adminRuntime.section){
  return ['incidents','audit','catalog','discovery','alerts','partners','orders'].includes(section)&&
-  (section!=='orders'||adminOrdersWorkspaceTab==='support')&&
+  (section!=='orders'||['orders','support'].includes(adminOrdersWorkspaceTab))&&
   (section!=='partners'||['applications','verification'].includes(adminPartnersWorkspaceTab))&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section)&&(section!=='discovery'||adminCurrentRole()==='superadmin');
 }
 function adminAdvancedViewRenderer(section){
@@ -3972,7 +3972,10 @@ function adminAdvancedViewRenderer(section){
  if(section==='catalog'&&typeof adminProductRegistrySection==='function')return adminProductRegistrySection;
  if(section==='discovery'&&typeof adminDiscoveryView==='function')return adminDiscoveryView;
  if(section==='alerts'&&typeof adminOperationalAlertsView==='function')return adminOperationalAlertsView;
- if(section==='orders'&&typeof adminSupportQueueView==='function')return d=>adminSupportQueueView(d.supportCases||[])+adminProblemReportsSection(d);
+ if(section==='orders'&&typeof adminSupportQueueView==='function'&&typeof adminControlTower==='function'&&typeof adminOrderDemoView==='function'){
+  if(adminOrdersWorkspaceTab==='support')return d=>adminSupportQueueView(d.supportCases||[])+adminProblemReportsSection(d);
+  return d=>adminControlTower(d)+(adminOrderDemoAllowed()?'<details id="admin-operations-qa" class="admin-operations-recent"><summary>Ferramentas de verificação interna (somente Superadmin)</summary>'+adminOrderDemoView()+'</details>':'');
+ }
  if(section==='partners'&&typeof adminPartnerApplicationsView==='function'&&typeof adminVerificationMerchantView==='function')
   return adminPartnersWorkspaceTab==='verification'?adminVerificationMerchantView:adminPartnerApplicationsView;
  return null;
@@ -13594,10 +13597,7 @@ function adminPage(){
          aria-pressed="${adminOrdersWorkspaceTab==='support'}" onclick="adminOrdersSetWorkspaceTab('support')">Atendimento e relatos</button>
       </div>
     </section>
-    ${adminOrdersWorkspaceTab==='orders'?
-      adminControlTower(d)+(adminOrderDemoAllowed()?'<details id="admin-operations-qa" class="admin-operations-recent"><summary>Ferramentas de verificação interna (somente Superadmin)</summary>'+adminOrderDemoView()+'</details>':''):''}
-    ${adminOrdersWorkspaceTab==='support'?
-      adminAdvancedViewsRender('orders',d):''}`):'';
+    ${adminAdvancedViewsRender('orders',d)}`):'';
 
   const customersContent=(sectionActive('customers'))?(adminCustomersSection(d)):'';
 

@@ -60,6 +60,16 @@ for(const name of ['adminSupportPagerState','adminSupportLoadMore','adminSetSupp
  assert.ok(operational.startup.includes('function '+name+'('),name+' remains in startup');
 const supportStart=canonicalAdmin.indexOf('function adminSupportCaseDate('),supportEnd=canonicalAdmin.indexOf('function adminProductionRequirementLabel(',supportStart);
 assert.ok(operational.deferred.includes(canonicalAdmin.slice(supportStart,supportEnd)),'Exact support renderer source retained');
+for(const name of ['adminControlOrderCard','adminOrderDemoView','adminControlTower']){
+ assert.ok(operational.deferred.includes('function '+name+'('),name+' deferred');
+ assert.ok(!operational.startup.includes('function '+name+'('),name+' absent at startup');
+}
+for(const name of ['adminOrderDemoAllowed','adminOrderDemoForget','adminOrderDemoAction'])
+ assert.ok(operational.startup.includes('function '+name+'('),name+' remains in startup');
+for(const [start,end] of [['function adminControlOrderCard(','function adminOrderDemoAllowed('],['function adminOrderDemoView(','function adminBpsPct(']]){
+ const a=canonicalAdmin.indexOf(start),b=canonicalAdmin.indexOf(end,a);
+ assert.ok(a>=0&&b>a&&operational.deferred.includes(canonicalAdmin.slice(a,b)),start+' exact source retained');
+}
 const advancedStart=canonicalAdmin.indexOf('let adminAdvancedViewsLoading=null');
 const advancedEnd=canonicalAdmin.indexOf('let adminBusinessNavOpenGroup=',advancedStart);
 const attempts=[],queued=[];
@@ -99,6 +109,9 @@ advanced.adminPartnerApplicationsView=()=> 'applications';
 advanced.adminVerificationMerchantView=()=> 'verification';
 advanced.adminSupportQueueView=cases=>'support:'+cases.length;
 advanced.adminProblemReportsSection=()=>':reports';
+advanced.adminControlTower=()=> 'deliveries';
+advanced.adminOrderDemoView=()=> 'demo';
+advanced.adminOrderDemoAllowed=()=>false;
 section='overview';const before=redraws;
 attempts[1].tag.onload();
 assert.equal(await retry,true);
@@ -124,7 +137,7 @@ advanced.adminPartnersWorkspaceTab='verification';
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'verification');
 assert.equal(attempts.length,2);
 section='orders';
-assert.equal(advanced.adminAdvancedViewsRender(section,{}),'','delivery tab does not render support');
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'deliveries','delivery tab does not render support');
 advanced.adminOrdersWorkspaceTab='support';permitted=false;
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
 permitted=true;ready=false;

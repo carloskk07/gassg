@@ -98,8 +98,8 @@ function orderPart(tab,owner=true,permitted=true,moduleReady=true){
   adminRuntime:{section:'orders'},adminReady:()=>true,adminRoleCanSection:k=>permitted&&k==='orders',
   queueMicrotask:()=>emitted.push('defer'),
   adminOrderDemoAllowed:()=>owner,
-  adminOrderDemoView:()=>{emitted.push('demo');return 'DEMO'},
-  adminControlTower:()=>{emitted.push('orders');return 'ORDERS'},
+  adminOrderDemoView:moduleReady?()=>{emitted.push('demo');return 'DEMO'}:undefined,
+  adminControlTower:moduleReady?()=>{emitted.push('orders');return 'ORDERS'}:undefined,
   adminSupportQueueView:moduleReady?()=>{emitted.push('support');return 'SUPPORT'}:undefined,
   adminProblemReportsSection:()=>{emitted.push('reports');return 'REPORTS'}
  };
@@ -120,7 +120,8 @@ assert.deepEqual(orderPart('support',true,false).emitted,[],'Unauthorized suppor
 const deferred=orderPart('support',true,true,false);
 assert.deepEqual(deferred.emitted,['defer'],'Missing module schedules only deferred load');
 assert.match(deferred.html,/Carregando área administrativa/);
-assert.deepEqual(orderPart('orders',false,true,false).emitted,['orders'],'Deliveries must not request deferred support');
+assert.deepEqual(orderPart('orders',false,true,false).emitted,['defer'],'Deliveries request the shared presentation module only when needed');
+assert.deepEqual(orderPart('orders',true,false).emitted,[],'Unauthorized deliveries cannot render');
 
 const ordersSetter=take('function adminOrdersSetWorkspaceTab(tab){',
  'function adminVerificationSelectMerchant(value){');
