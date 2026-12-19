@@ -36,8 +36,8 @@ async function tamaoLoadCustomerRegistration(){
 globalThis.tamaoLoadCustomerRegistration=tamaoLoadCustomerRegistration;
 /* Welcome bonus #815: server is sole authority for the promotion and wallet.
    Absence of an authoritative response is not an available promotion. */
-const tamaoWelcomeBonus={status:null,lastUser:null,lastClaimTryAt:0,inflight:false};
-const tamaoCouponHome={package:null,loading:false};
+const tamaoWelcomeBonus={status:null,lastUser:null,lastClaimTryAt:0,inflight:false,loading:false,checkedAt:null};
+const tamaoCouponHome={package:null,loading:false,checkedAt:null};
 function tamaoWelcomeRender(){
   const status=tamaoWelcomeBonus.status;
   const active=status?.active===true &&
@@ -54,12 +54,21 @@ function tamaoWelcomeRender(){
     }
   });
 }
+function tamaoCampaignVisible(){
+  return document.visibilityState!=='hidden'&&globalThis.navigator?.onLine!==false;
+}
+function tamaoCampaignDue(resource){
+  const age=Date.now()-resource.checkedAt;
+  return resource.checkedAt===null||age<0||age>=60000;
+}
 async function tamaoWelcomeRefreshStatus(){
+  if(tamaoWelcomeBonus.loading||!tamaoCampaignVisible())return;
   const config=typeof CHAMA_BACKEND!=='undefined'?CHAMA_BACKEND:null;
   if(!config?.url||!config?.publishableKey)return;
+  tamaoWelcomeBonus.loading=true;
   try{
     const response=await fetch(config.url+'/rest/v1/rpc/welcome_bonus_status_v1_815',{
-      method:'POST',cache:'no-store',
+      method:'POST',cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(10000),
       headers:{'apikey':config.publishableKey,'Content-Type':'application/json'},
       body:'{}'
     });
@@ -68,17 +77,26 @@ async function tamaoWelcomeRefreshStatus(){
     tamaoWelcomeBonus.status=data;
   }catch{
     tamaoWelcomeBonus.status=null;
+  }finally{
+    tamaoWelcomeBonus.checkedAt=Date.now();
+    tamaoWelcomeBonus.loading=false;
+    tamaoWelcomeRender();
   }
-  tamaoWelcomeRender();
 }
-async function tamaoWelcomeClaimVerifiedUser(){
-  if(tamaoWelcomeBonus.inflight)return;
+function tamaoWelcomePendingUser(){
   const runtime=globalThis.liveRuntime;
   const session=runtime?.session;
   const user=session?.user;
   if(!runtime?.client||runtime.status!=='ready'||!session?.access_token||
      !user?.id||user.is_anonymous===true||!user.email||
-     !user.email_confirmed_at||tamaoWelcomeBonus.lastUser===user.id)return;
+     !user.email_confirmed_at||tamaoWelcomeBonus.lastUser===user.id)return null;
+  return {runtime,session,user};
+}
+async function tamaoWelcomeClaimVerifiedUser(){
+  if(tamaoWelcomeBonus.inflight||!tamaoCampaignVisible())return;
+  const pending=tamaoWelcomePendingUser();
+  if(!pending)return;
+  const {runtime,session,user}=pending;
   if(tamaoWelcomeBonus.status?.active!==true ||
      Date.now()-tamaoWelcomeBonus.lastClaimTryAt<60000)return;
   tamaoWelcomeBonus.lastClaimTryAt=Date.now();
@@ -101,7 +119,10 @@ async function tamaoWelcomeClaimVerifiedUser(){
     }
     // Failed/ineligible/paused claims must not permanently mark the user as
     // granted; later eligibility or a resumed campaign may be retried.
-    if(sameAccount())await tamaoWelcomeRefreshStatus();
+    if(sameAccount()){
+      tamaoWelcomeBonus.checkedAt=null;
+      await tamaoWelcomeRefreshStatus();
+    }
   }catch{
     // Fail closed and allow retry on next page load; never credit locally.
   }finally{
@@ -109,14 +130,55 @@ async function tamaoWelcomeClaimVerifiedUser(){
   }
 }
 function tamaoWelcomeBoot(){
+  if(globalThis.__CHAMA_TEST__===true)return;
   const app=document.getElementById('app');
-  if(app)new MutationObserver(()=>{tamaoWelcomeRender();tamaoCouponHomeRender();}).observe(app,{childList:true,subtree:true});
-  tamaoWelcomeRefreshStatus();
-  tamaoCouponHomeRefresh();
-  // Auth can be restored or converted from an anonymous visitor asynchronously.
-  setInterval(tamaoWelcomeClaimVerifiedUser,2500);
-  setInterval(tamaoWelcomeRefreshStatus,60000);
-  setInterval(tamaoCouponHomeRefresh,60000);
+  let banner=null,near=false,timer=null;
+  // The offer and price start hidden. Observe their permanent parent so
+  // observing them never depends on a successful response.
+  function check(){
+    if(!tamaoCampaignVisible())return;
+    const pending=tamaoWelcomePendingUser();
+    if(near&&tamaoCampaignDue(tamaoCouponHome))tamaoCouponHomeRefresh();
+    if(!near&&!pending)return;
+    if(tamaoCampaignDue(tamaoWelcomeBonus)){
+      if(!tamaoWelcomeBonus.inflight)tamaoWelcomeRefreshStatus();
+    }else if(pending&&!tamaoWelcomeBonus.loading)tamaoWelcomeClaimVerifiedUser();
+  }
+  function resume(){
+    if(!tamaoCampaignVisible()){
+      if(timer!==null)clearInterval(timer);
+      timer=null;
+      return;
+    }
+    if(timer===null)timer=setInterval(check,2500);
+    if(near){
+      if(tamaoCampaignDue(tamaoWelcomeBonus))tamaoWelcomeBonus.status=null;
+      if(tamaoCampaignDue(tamaoCouponHome))tamaoCouponHome.package=null;
+      tamaoWelcomeRender();
+      tamaoCouponHomeRender();
+    }
+    check();
+  }
+  const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    for(const entry of entries)if(entry.target===banner)near=entry.isIntersecting;
+    resume();
+  },{rootMargin:'480px 0px'}):null;
+  function attach(){
+    const next=app?.querySelector?.('.tamao-coupon-banner')||null;
+    if(next===banner)return;
+    if(banner)observer?.unobserve(banner);
+    banner=next;
+    near=!!banner&&!observer;
+    if(banner)observer?.observe(banner);
+    resume();
+  }
+  // Route rendering replaces the app's direct children. Text changes inside
+  // a card must not reformat the entire storefront or schedule more reads.
+  if(app)new MutationObserver(attach).observe(app,{childList:true});
+  document.addEventListener('visibilitychange',resume);
+  for(const name of ['online','offline','pageshow'])globalThis.addEventListener?.(name,resume);
+  attach();
+  resume();
 }
 if(document.readyState==='loading'){
   document.addEventListener('DOMContentLoaded',tamaoWelcomeBoot,{once:true});
@@ -151,13 +213,13 @@ function tamaoCouponHomeRender(){
   });
 }
 async function tamaoCouponHomeRefresh(){
-  if(tamaoCouponHome.loading)return;
+  if(tamaoCouponHome.loading||!tamaoCampaignVisible())return;
   const config=typeof CHAMA_BACKEND!=='undefined'?CHAMA_BACKEND:null;
   if(!config?.url||!config?.publishableKey)return;
   tamaoCouponHome.loading=true;
   try{
     const response=await fetch(config.url+'/rest/v1/rpc/clube_coupon_home_prices_v1_820',{
-      method:'POST',cache:'no-store',
+      method:'POST',cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(10000),
       headers:{apikey:config.publishableKey,'Content-Type':'application/json'},
       body:'{}'
     });
@@ -170,6 +232,7 @@ async function tamaoCouponHomeRefresh(){
   }catch{
     tamaoCouponHome.package=null;
   }finally{
+    tamaoCouponHome.checkedAt=Date.now();
     tamaoCouponHome.loading=false;
     tamaoCouponHomeRender();
   }
