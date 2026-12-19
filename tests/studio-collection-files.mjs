@@ -5,10 +5,9 @@ import {createRequire} from 'node:module';
 import {validateDocument} from '../scripts/studio-document-v1.mjs';
 const require=createRequire(import.meta.url);
 const {PDFDocument}=require('../scripts/studio-collection/vendor/pdf-lib-1.17.1.min.js');
-const {PNG}=require('pngjs');
 // Independent reader of the actual exported PNG. Explicit L/G/R tables,
 // not imported from the generator. The central and end guards locate the symbol.
-function readEAN13(bytes){
+function readEAN13(bytes,PNG){
  const image=PNG.sync.read(bytes),y=30;
  assert.equal(image.width,476);assert.equal(image.height,256);
  const black=x=>{const i=(y*image.width+x)*4;
@@ -55,7 +54,7 @@ function entries(bytes){
  }
  assert.equal(bytes.readUInt32LE(offset),0x02014b50);return map;
 }
-export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
+export async function testCollectionFiles({origin,navigate,evaluate,downloads,PNG}){
  const url=slug=>origin+'/ferramentas/'+slug+'/';
  const poll=async(predicate,label)=>{for(let i=0;i<150;i++){if(await predicate())return;await new Promise(ok=>setTimeout(ok,40));}throw Error(label);};
  async function getDownload(label,chosen){
@@ -77,14 +76,14 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
   await setCode(prefix%2?expected:raw);
   assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true,'edit invalidates previous result');
   await submit();await ready();
-  assert.equal(readEAN13(await getDownload('Baixar PNG',n=>n==='ean-'+expected+'.png')),expected);
+  assert.equal(readEAN13(await getDownload('Baixar PNG',n=>n==='ean-'+expected+'.png'),PNG),expected);
  }
  await setCode('4006381333932');await submit();
  await poll(()=>evaluate("document.querySelector('#sc-status').dataset.error==='true'"),'reject wrong checksum');
  assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true);
  fs.rmSync(path.join(downloads,'ean-4006381333931.png'),{force:true});
  await setCode('4006381333931');await submit();await ready();
- assert.equal(readEAN13(await getDownload('Baixar PNG',n=>/^ean-4006381333931(?: \\(\\d+\\))?\\.png$/.test(n))),'4006381333931');
+ assert.equal(readEAN13(await getDownload('Baixar PNG',n=>n==='ean-4006381333931.png'),PNG),'4006381333931');
  console.log('STUDIO_EAN13_PNG_OK: ten leading digits, alternating 12/13-digit inputs, actual PNGs independently decoded, invalid checksum and recovery');
 
  for(const [slug,expected] of [['unir-pdfs',[220,230,120,130]],['separar-pdf',[130,120]],['comprimir-pdf',[120,130]]]){
