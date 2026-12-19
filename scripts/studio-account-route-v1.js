@@ -2,6 +2,42 @@
 // No account contents in URL, browser storage, analytics or server-rendered HTML.
 (function(){
  let currentRoot=null,currentOwner='',loadEpoch=0,pending=false,dirtyGuard=false,active=false;
+ const requested=new URLSearchParams(location.search).getAll('pacote');
+ const buying=requested.length===1&&/^studio_(micro|suite|planner)_[a-z0-9_]{1,90}$/.test(requested[0]);
+ const loadSelection=null;
+ // The link identifies a product only. Never trust a title, amount or consent
+ // from URL parameters. This summary cannot initiate an order or grant access.
+ async function describeSelection(intro){
+  if(!loadSelection)return;
+  if(!document.getElementById('studio-selection-style')){
+   const style=document.createElement('link');style.id='studio-selection-style';
+   style.rel='stylesheet';style.href='/js/studio-selection-v1.css';document.head.append(style);
+  }
+  let offer;
+  try{offer=(await loadSelection()).selectionFor(requested[0]);}catch{return;}
+  if(!intro.isConnected||!allowed()||route()!=='studio')return;
+  const title=intro.querySelector('h1'),lead=intro.querySelector('.studio-lead');
+  const description=intro.querySelector('.studio-description'),back=intro.querySelector('.studio-tools-link');
+  if(!offer){
+   title.textContent='Pacote indisponível';
+   lead.textContent='Escolha outra opção do Studio.';
+   description.textContent='';back.href='/ferramentas/#premium';back.textContent='Ver pacotes disponíveis';return;
+  }
+  const type={extra:'Extra',suite:'Suíte',planner:'Planejador'}[offer.kind];
+  intro.querySelector('.studio-kicker').textContent='STUDIO PREMIUM · '+type.toUpperCase();
+  title.textContent=offer.title;
+  lead.textContent='R$ '+(offer.cents/100).toFixed(2).replace('.',',')+' · Pix único · Sem assinatura';
+  description.textContent=offer.benefit;
+  if(offer.slug){
+   back.href='/ferramentas/'+offer.slug+'/#studio-premium';
+   back.textContent='Ver a ferramenta gratuita';
+  }else{
+   back.href='/ferramentas/#premium-'+offer.sector;
+   back.textContent='Comparar os dois pacotes';
+  }
+ }
+ let returning=false;
+ const signIn=()=>{returning=buying;go('club');};
  const allowed=()=>globalThis.CHAMA_PORTAL_ROLE==='customer'&&
   globalThis.adminPortalRequested?.()!==true&&globalThis.merchantPortalRequested?.()!==true&&
   typeof customerOriginSafe==='function'&&customerOriginSafe();
@@ -34,10 +70,10 @@
   if(!verified()){
    if(typeof liveRuntime!=='undefined'&&liveRuntime.status==='loading'){show(root,'Conectando à sua conta TAMÃO…');return;}
    if(typeof liveRuntime!=='undefined'&&liveRuntime.status==='guest'){
-    show(root,'Entre na sua conta e confirme seu e-mail para abrir suas criações privadas.',()=>go('club'),'Acessar minha conta');return;
+    show(root,buying?'Entre com seu e-mail confirmado para continuar. Você confere as condições e o valor antes de gerar o Pix.':'Entre na sua conta e confirme seu e-mail para abrir suas criações privadas.',signIn,buying?'Entrar e continuar':'Acessar minha conta');return;
    }
    if(typeof liveReady==='function'&&liveReady()){
-    show(root,'Confirme o e-mail da sua conta antes de continuar.',()=>go('club'),'Minha conta');return;
+    show(root,'Confirme o e-mail da sua conta antes de continuar.',signIn,'Minha conta');return;
    }
    const lease=++loadEpoch;pending=true;
    show(root,'Conectando à sua conta TAMÃO…');
@@ -66,6 +102,10 @@
  }
  globalThis.tamaoStudioPrivateRender=function(app,r){
   if(!allowed()){if(currentRoot)close();return false;}
+  if(returning&&r==='club'&&verified()){
+   returning=false;go('studio');return true;
+  }
+  if(r!=='club')returning=false;
   if(r!=='studio'){
    if(currentRoot&&dirtyGuard&&!shouldDiscard()){
     history.replaceState(history.state,'',location.pathname+location.search+'#studio');return true;
@@ -79,7 +119,18 @@
    close();
    app.innerHTML=shell('<section class="page studio-page"><div class="studio-intro"><div class="studio-intro-copy"><p class="studio-kicker">TAMÃO STUDIO <span>•</span> SEU ESPAÇO CRIATIVO</p><h1>Minhas criações</h1><p class="studio-lead">Crie uma página com a sua identidade, no seu ritmo.</p><p class="studio-description">Seu espaço privado para criar e editar uma página por conta, com cinco modelos e exportação de projetos. Nesta etapa, nenhuma criação é publicada na internet.</p><div class="studio-hero-actions"><button type="button" class="studio-hero-cta" data-studio-access>Acessar meu Studio <span aria-hidden="true">→</span></button><a class="studio-tools-link" href="/ferramentas/">Ferramentas gratuitas <span aria-hidden="true">→</span></a></div></div><aside class="studio-intro-aside" aria-label="Recursos do Studio"><p class="studio-aside-label">DO SEU JEITO</p><div><span class="studio-step">01</span><div><strong>Personalize</strong><p>Textos, links e estilos visuais.</p></div></div><div><span class="studio-step">02</span><div><strong>Salve com segurança</strong><p>Seu projeto editável na sua conta.</p></div></div><div><span class="studio-step">03</span><div><strong>Decida o que compartilhar</strong><p>Você controla suas criações.</p></div></div></aside></div><div id="studio-account-root" class="studio-account-surface"></div></section>');
    root=app.querySelector('#studio-account-root');
-   app.querySelector('[data-studio-access]')?.addEventListener('click',()=>{if(!verified()){go('club');return;}root.scrollIntoView({block:'start'});root.querySelector('button:not([disabled])')?.focus({preventScroll:true});});
+   if(buying){
+    const intro=app.querySelector('.studio-intro');
+    intro.closest('.studio-page').classList.add('studio-choosing');
+    intro.querySelector('.studio-kicker').textContent='TAMÃO STUDIO · PREMIUM';
+    intro.querySelector('h1').textContent='Seu pacote Premium';
+    intro.querySelector('.studio-lead').textContent='Confira o produto antes de pagar.';
+    intro.querySelector('.studio-description').textContent='Compra avulsa por Pix. Você pode reabrir o pacote em Minhas compras por 30 dias após a liberação.';
+    intro.querySelector('.studio-intro-aside')?.remove();
+    intro.querySelector('[data-studio-access]')?.remove();
+    describeSelection(intro);
+   }
+   app.querySelector('[data-studio-access]')?.addEventListener('click',()=>{if(!verified()){signIn();return;}root.scrollIntoView({block:'start'});root.querySelector('button:not([disabled])')?.focus({preventScroll:true});});
   }
   updatePublicPageIdentity('studio');
   if(root)start(root);

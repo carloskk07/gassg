@@ -1,7 +1,9 @@
 // Static editorial navigation, adapted from archived map 1b71c40d41a077a598a22be3524f723d08b52d25.
 // No user data, persistence, tracking or automatic cross-tool transfer.
 import {studioToolIcon} from './studio-tool-icons.mjs';
+import { PUBLIC_COLLECTION } from './studio-collection/catalog.mjs';
 const labels=Object.freeze({
+  ...Object.fromEntries(PUBLIC_COLLECTION.map(t=>[t.slug,t.title])),
   "calcular-churrasco": "Calculadora de churrasco",
   "calcular-combustivel": "Calculadora de combustível",
   "calcular-consumo-energia-eletrica": "Calculadora de energia elétrica",
@@ -37,6 +39,7 @@ const labels=Object.freeze({
   "criar-pagina": "Criador de páginas"
 });
 const descriptions=Object.freeze({
+  ...Object.fromEntries(PUBLIC_COLLECTION.map(t=>[t.slug,t.description])),
   "calcular-churrasco": "Estime as quantidades para reunir sua turma.",
   "calcular-combustivel": "Planeje o gasto de combustível de um deslocamento.",
   "calcular-consumo-energia-eletrica": "Estime o consumo elétrico dos aparelhos.",
@@ -72,6 +75,7 @@ const descriptions=Object.freeze({
   "criar-pagina": "Monte uma página e baixe o HTML para uso local."
 });
 const graph=Object.freeze({
+  ...Object.fromEntries(PUBLIC_COLLECTION.map(t=>[t.slug,t.related])),
   "calcular-churrasco": [
     "organizar-lista-de-compras",
     "calcular-desconto",
@@ -238,6 +242,105 @@ const graph=Object.freeze({
     "gerar-qr-code"
   ]
 });
+// Targeted discovery of tools with no inbound recommendation in the base graph.
+const discoveryLinks=Object.freeze({
+  "editar-fotografia": [
+    "remover-fundo",
+    "Precisa destacar o assunto? Experimente separar o fundo da imagem."
+  ],
+  "redimensionar-imagem": [
+    "melhorar-resolucao",
+    "Para ampliar uma foto, conheça a ferramenta de interpolação e nitidez."
+  ],
+  "converter-imagem": [
+    "editar-imagens-em-lote",
+    "Tem várias imagens? Redimensione e converta um conjunto de arquivos."
+  ],
+  "criar-vitrine": [
+    "criar-cardapio",
+    "Se você vende alimentos, organize pratos e preços em um cardápio."
+  ],
+  "criar-cartao-digital": [
+    "criar-pagina-comercial",
+    "Para apresentar ofertas além do contato, monte uma página comercial exportável."
+  ],
+  "registrar-vendas": [
+    "gerenciar-entregas",
+    "Organize as entregas dos pedidos registrados em sua própria lista."
+  ],
+  "calcular-combustivel": [
+    "registrar-despesas-veiculo",
+    "Acompanhe também os gastos do veículo além do combustível."
+  ],
+  "editar-documento": [
+    "resumir-documento",
+    "Antes de editar um documento longo, organize suas principais informações."
+  ],
+  "gerenciar-clientes": [
+    "assistente-atendimento",
+    "Prepare respostas para as dúvidas comuns de clientes."
+  ],
+  "revisar-texto": [
+    "traduzir-texto",
+    "Se precisar de outra língua, consulte os recursos de tradução disponíveis."
+  ],
+  "controlar-metas": [
+    "assistente-planejamento",
+    "Organize os próximos passos para alcançar uma meta."
+  ],
+  "organizar-tarefas": [
+    "assistente-produtividade",
+    "Organize prioridades e próximos passos com o assistente de produtividade."
+  ],
+  "baixar-modelos-documentos": [
+    "explorar-produtos-digitais",
+    "Conheça também a coleção de materiais digitais para outras tarefas."
+  ],
+  "planejar-estudos": [
+    "materiais-educativos",
+    "Encontre atividades e materiais educativos para complementar seus estudos."
+  ],
+  "criar-portfolio": [
+    "servicos-remotos",
+    "Prepare sua apresentação para oferecer serviços a distância."
+  ],
+  "criar-curriculo": [
+    "trabalhos-pontuais",
+    "Conheça os recursos para preparar propostas de trabalhos pontuais."
+  ],
+  "criar-proposta-comercial": [
+    "contribuicoes-remuneradas",
+    "Organize chamadas e propostas de contribuições com escopo e condições."
+  ],
+  "indicacoes-comerciais": [
+    "prosperidade-coletiva",
+    "Consulte as regras do fundo e os registros de benefícios da Rede."
+  ],
+  "calcular-porcentagem": [
+    "regra-de-tres",
+    "Para resolver uma relação proporcional entre valores, use a regra de três."
+  ],
+  "calcular-margem-lucro": [
+    "calcular-ponto-equilibrio",
+    "Estime também o volume necessário para cobrir seus custos."
+  ],
+  "calcular-desconto": [
+    "ratear-desconto",
+    "Se o desconto pertence a vários itens, distribua-o proporcionalmente."
+  ],
+  "contar-dias": [
+    "calcular-idade",
+    "Para calcular anos, meses e dias desde um nascimento, use a calculadora de idade."
+  ],
+  "gerar-link-whatsapp": [
+    "criar-contato-vcf",
+    "Para salvar um contato no celular, gere um arquivo vCard separado."
+  ],
+  "criar-pagina": [
+    "gerar-senha",
+    "Se precisar criar uma conta para hospedar o arquivo, gere uma senha exclusiva e guarde-a em local seguro. Nunca coloque senhas na página."
+  ]
+});
 const journeys=Object.freeze([
   {
     "title": "Vender com mais clareza",
@@ -283,7 +386,167 @@ const journeys=Object.freeze([
       "organizar-lista-de-compras",
       "calcular-desconto"
     ]
+  },
+  {
+    "title": "Organizar documentos em PDF",
+    "desc": "Reúna arquivos, extraia as páginas necessárias e compare o tamanho final.",
+    "steps": [
+      "unir-pdfs",
+      "separar-pdf",
+      "comprimir-pdf"
+    ]
+  },
+  {
+    "title": "Criar uma presença comercial",
+    "desc": "Monte uma vitrine, prepare uma oferta e facilite o contato.",
+    "steps": [
+      "criar-vitrine",
+      "gerar-descricao-comercial",
+      "gerar-link-whatsapp"
+    ]
+  },
+  {
+    "title": "Planejar as finanças da família",
+    "desc": "Registre o orçamento, acompanhe contas e organize suas metas.",
+    "steps": [
+      "planejar-orcamento-familiar",
+      "controlar-contas",
+      "controlar-metas"
+    ]
+  },
+  {
+    "title": "Organizar produtos e vendas",
+    "desc": "Prepare códigos de barras, registre o estoque e acompanhe as vendas.",
+    "steps": [
+      "gerar-codigo-de-barras",
+      "controlar-estoque",
+      "registrar-vendas"
+    ]
+  },
+  {
+    "title": "Preparar uma publicação",
+    "desc": "Planeje o conteúdo, edite uma foto e escreva a legenda.",
+    "steps": [
+      "planejar-conteudo",
+      "editar-fotografia",
+      "criar-legenda"
+    ]
+  },
+  {
+    "title": "Organizar uma viagem",
+    "desc": "Planeje o roteiro, estime combustível e registre os gastos do veículo.",
+    "steps": [
+      "planejar-viagem",
+      "calcular-combustivel",
+      "registrar-despesas-veiculo"
+    ]
+  },
+  {
+    "title": "Preparar um evento",
+    "desc": "Organize as tarefas, prepare um evento no calendário e reúna informações em uma página.",
+    "steps": [
+      "organizar-evento",
+      "criar-evento-ics",
+      "criar-pagina-evento"
+    ]
   }
+]);
+const missions=Object.freeze([
+  [
+    "primeira-venda",
+    "Preparar minha primeira venda",
+    "vender venda começar negócio loja produto preço margem lucro empreendedor",
+    "Preço calculado, vitrine e proposta para apresentar ao cliente.",
+    [
+      "calcular-preco-venda",
+      "criar-vitrine",
+      "criar-proposta-comercial",
+      "gerar-link-whatsapp"
+    ]
+  ],
+  [
+    "novo-cliente",
+    "Atender um novo cliente",
+    "cliente atendimento orçamento serviço profissional autônomo contrato",
+    "Orçamento, ordem de serviço e recibo quando houver pagamento.",
+    [
+      "gerar-orcamento",
+      "emitir-ordem-servico",
+      "gerar-recibo",
+      "gerenciar-clientes"
+    ]
+  ],
+  [
+    "negocio-digital",
+    "Colocar meu negócio na internet",
+    "internet site digital comércio cardápio divulgação presença negócio online",
+    "Página comercial, cartão de contato e QR para divulgação.",
+    [
+      "criar-pagina-comercial",
+      "criar-cartao-digital",
+      "gerar-link-whatsapp",
+      "gerar-qr-code"
+    ]
+  ],
+  [
+    "emprego",
+    "Preparar minha candidatura",
+    "emprego vaga currículo entrevista trabalho carreira candidatura",
+    "Currículo, carta e apresentação revisada.",
+    [
+      "criar-curriculo",
+      "criar-carta-apresentacao",
+      "organizar-texto",
+      "contar-palavras"
+    ]
+  ],
+  [
+    "economia-casa",
+    "Organizar as despesas de casa",
+    "casa família orçamento economia contas luz gás gastos despesas energia",
+    "Orçamento doméstico e estimativas de consumo.",
+    [
+      "planejar-orcamento-familiar",
+      "calcular-consumo-energia-eletrica",
+      "calcular-consumo-gas",
+      "controlar-contas"
+    ]
+  ],
+  [
+    "evento",
+    "Organizar uma festa ou evento",
+    "festa aniversário casamento confraternização convite evento churrasco",
+    "Plano do evento, página do evento e lista de compras.",
+    [
+      "organizar-evento",
+      "criar-pagina-evento",
+      "calcular-churrasco",
+      "organizar-lista-de-compras"
+    ]
+  ],
+  [
+    "conteudo",
+    "Preparar uma campanha digital",
+    "marketing campanha instagram post anúncio conteúdo publicidade redes social",
+    "Planejamento, foto, legenda e link de campanha.",
+    [
+      "planejar-conteudo",
+      "editar-fotografia",
+      "criar-legenda",
+      "gerar-link-utm"
+    ]
+  ],
+  [
+    "documentos",
+    "Montar um pacote de documentos",
+    "documento documentos pdf arquivo digitalizar fotos juntar comprimir páginas",
+    "Documentos convertidos, reunidos e compactados.",
+    [
+      "converter-imagens-para-pdf",
+      "unir-pdfs",
+      "comprimir-pdf"
+    ]
+  ]
 ]);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function validateStudioJourneys(routes){
@@ -295,15 +558,44 @@ export function validateStudioJourneys(routes){
   const related=graph[source];if(!labels[source]||!descriptions[source]||!Array.isArray(related)||related.length!==3||new Set(related).size!==3||related.some(x=>x===source||!known.has(x)))throw Error('Invalid related tools '+source);
   links+=related.length;
  }
+ // All tools must be reachable from at least one other tool, not only from the hub.
+ const incoming=new Set([...known].flatMap(slug=>graph[slug]));
+ for(const [slug,[target,reason]] of Object.entries(discoveryLinks)){
+  if(!known.has(slug)||!known.has(target)||slug===target||graph[slug].includes(target)||typeof reason!=='string'||!reason.trim())throw Error('Invalid contextual discovery '+slug);
+  incoming.add(target);
+ }
+ if([...known].some(slug=>!incoming.has(slug)))throw Error('Missing incoming Studio discovery link');
  for(const j of journeys){if(j.steps.length!==3||new Set(j.steps).size!==3||j.steps.some(x=>!known.has(x)))throw Error('Invalid Studio journey '+j.title);}
+ for(const [id,title,keywords,outcome,steps] of missions){if(!id||!title||!keywords||!outcome||steps.length<3||steps.length>5||new Set(steps).size!==steps.length||steps.some(x=>!known.has(x)))throw Error('Invalid Studio mission '+id);}
  return {tools:known.size,links,journeys:journeys.length};
+}
+// Only services with an existing public route; no automatic upload or account changes.
+const publicationPath=Object.freeze({href:'/#studio',title:'Quer publicar no TAMÃO?',description:'Gere a página, baixe o projeto editável quando disponível e importe em Minhas criações. Entre na sua conta e solicite a publicação. A página pública depende de aprovação. O HTML com fotos continua disponível para download.',action:'Abrir Minhas criações'});
+const bookingPath=Object.freeze({href:'/agenda/',title:'Precisa receber agendamentos?',description:'Conheça a Agenda TAMÃO para atender seus clientes. Os registros desta ferramenta ficam separados; nenhuma informação é enviada automaticamente.',action:'Conhecer a Agenda TAMÃO'});
+const servicePaths=Object.freeze({
+ ...Object.fromEntries(PUBLIC_COLLECTION.filter(t=>t.engine==='presence').map(t=>[t.slug,publicationPath])),
+ 'gerenciar-clientes':bookingPath,
+ 'emitir-ordem-servico':bookingPath
+});
+function studioServiceHtml(slug){
+ const service=servicePaths[slug];
+ if(!service)return '';
+ return '<aside class="ts-service-path" aria-label="Serviço complementar TAMÃO"><div><p class="ts-eyebrow">SERVIÇOS TAMÃO</p><h3>'+esc(service.title)+'</h3><p>'+esc(service.description)+'</p></div><a class="ts-all" data-studio-service="'+esc(slug)+'" href="'+esc(service.href)+'">'+esc(service.action)+' ↗</a></aside>';
+}
+function studioDiscoveryHtml(slug){
+ const link=discoveryLinks[slug];if(!link)return '';
+ const [target,reason]=link;
+ return '<p class="ts-discovery-link" data-studio-discovery="v1">'+esc(reason)+' <a href="/ferramentas/'+esc(target)+'/" data-studio-discovery-target="'+esc(target)+'">'+esc(labels[target])+' ↗</a></p>';
 }
 export function studioRelatedHtml(source){
  const slug=source.replace(/^ferramentas\//,'');
  const related=graph[slug];if(!related)throw Error('Unknown Studio tool '+slug);
  const notice=slug==='gerar-senha'?'Nunca copie senhas para listas, mensagens, códigos QR ou documentos. As sugestões abaixo servem apenas para organizar outras atividades.':'Cada ferramenta funciona separadamente. Seus dados e arquivos não são enviados automaticamente para a próxima.';
- return '<section class="ts-next" aria-labelledby="ts-next-title"><div class="ts-next-head"><div><p class="ts-eyebrow">CONTINUE COM O TAMÃO</p><h2 id="ts-next-title">O próximo passo está na mão.</h2><p>'+esc(notice)+'</p></div><a href="/ferramentas/" class="ts-all">Ver todas as ferramentas ↗</a></div><nav class="ts-next-grid" aria-label="Ferramentas complementares">'+related.map(target=>'<a class="ts-next-card" href="/ferramentas/'+target+'/" data-related-tool="'+target+'"><span class="ts-art" aria-hidden="true">'+studioToolIcon(target)+'</span><span><strong>'+esc(labels[target])+'</strong><small>'+esc(descriptions[target])+'</small></span><span class="ts-next-arrow" aria-hidden="true">↗</span></a>').join('')+'</nav></section>';
+ return '<section class="ts-next" aria-labelledby="ts-next-title"><div class="ts-next-head"><div><p class="ts-eyebrow">CONTINUE COM O TAMÃO</p><h2 id="ts-next-title">O próximo passo está na mão.</h2><p>'+esc(notice)+'</p></div><a href="/ferramentas/" class="ts-all">Ver todas as ferramentas ↗</a></div><nav class="ts-next-grid" aria-label="Ferramentas complementares">'+related.map(target=>'<a class="ts-next-card" href="/ferramentas/'+target+'/" data-related-tool="'+target+'"><span class="ts-art" aria-hidden="true">'+studioToolIcon(target)+'</span><span><strong>'+esc(labels[target])+'</strong><small>'+esc(descriptions[target])+'</small></span><span class="ts-next-arrow" aria-hidden="true">↗</span></a>').join('')+'</nav>'+studioDiscoveryHtml(slug)+studioServiceHtml(slug)+'</section>';
+}
+function studioMissionHtml(){
+ return '<section class="ts-mission" aria-labelledby="ts-mission-title"><p class="ts-eyebrow">TAMÃO · PLANO DE AÇÃO</p><h2 id="ts-mission-title">O que você precisa realizar hoje?</h2><p>Encontre um plano com ferramentas reais. Escolha um objetivo ou descreva sua necessidade. As sugestões usam combinações prontas de ferramentas, sem enviar seu texto a um servidor.</p><div id="ts-mission-search" hidden><label for="ts-mission-query">Descreva seu objetivo</label><input id="ts-mission-query" type="search" maxlength="160" placeholder="Ex.: quero divulgar minha loja"><p id="ts-mission-status" role="status"></p><button type="button" id="ts-mission-clear">Mostrar todos os planos</button></div><div class="ts-mission-grid">'+missions.map(([id,title,keywords,outcome,steps])=>'<article class="ts-mission-card" data-mission="'+esc(id)+'" data-keywords="'+esc(keywords)+'"><h3>'+esc(title)+'</h3><p>'+esc(outcome)+'</p><details><summary>Ver plano de '+steps.length+' etapas</summary><ol>'+steps.map(slug=>'<li><a href="/ferramentas/'+slug+'/">'+esc(labels[slug])+'</a></li>').join('')+'</ol></details></article>').join('')+'</div></section>';
 }
 export function studioJourneyHtml(){
- return '<section class="ts-journeys" aria-labelledby="ts-journeys-title"><p class="ts-eyebrow">DO COMEÇO AO FIM</p><h2 id="ts-journeys-title">O que você quer resolver?</h2><p>Escolha um objetivo e siga as ferramentas no seu ritmo. Não é preciso criar conta, e você decide o que inserir em cada etapa.</p><div class="ts-journey-grid">'+journeys.map(j=>'<article class="ts-journey"><h3>'+esc(j.title)+'</h3><p>'+esc(j.desc)+'</p><ol>'+j.steps.map((slug,i)=>'<li><a href="/ferramentas/'+slug+'/" data-journey-step="'+(i+1)+'"><span class="ts-step-num" aria-hidden="true">'+(i+1)+'</span><span>'+esc(labels[slug])+'</span><span aria-hidden="true">↗</span></a></li>').join('')+'</ol></article>').join('')+'</div></section>';
+ return studioMissionHtml()+'<section class="ts-journeys" aria-labelledby="ts-journeys-title"><p class="ts-eyebrow">DO COMEÇO AO FIM</p><h2 id="ts-journeys-title">O que você quer resolver?</h2><p>Escolha um objetivo e siga as ferramentas no seu ritmo. Você decide o que inserir em cada etapa. Algumas ações vinculadas à conta exigem identificação.</p><div class="ts-journey-grid">'+journeys.map(j=>'<article class="ts-journey"><h3>'+esc(j.title)+'</h3><p>'+esc(j.desc)+'</p><ol>'+j.steps.map((slug,i)=>'<li><a href="/ferramentas/'+slug+'/" data-journey-step="'+(i+1)+'"><span class="ts-step-num" aria-hidden="true">'+(i+1)+'</span><span>'+esc(labels[slug])+'</span><span aria-hidden="true">↗</span></a></li>').join('')+'</ol></article>').join('')+'</div></section>';
 }

@@ -1,0 +1,3 @@
+# Índices seletivos para escala
+
+12 relacionamentos sinalizados pelo Advisor e confirmados no catálogo de produção em 15/12/2026. Seleção: Agenda, Mobilidade, Rede e Ads. Todas as tabelas selecionadas estavam pequenas durante a inspeção; não remover índices existentes nem alterar políticas RLS. Bloqueio máximo de aquisição: 2s; instalação aborta se ocupada. Benefício esperado: buscas e verificações referenciais com crescimento de dados, não uma alegação de ganho medido hoje. Conferir tamanho e locks novamente antes da implantação; medir planos com volume representativo depois. O script prova definição de cada índice e é reaplicável. Os demais alertas do Advisor não foram aprovados para mudança indiscriminada.

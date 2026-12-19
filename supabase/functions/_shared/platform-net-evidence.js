@@ -11,18 +11,22 @@ const validDate=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
 const directPayment=kind=>kind==='advertising'||kind==='studio_premium';
 const empty=reason=>({eligible:false,reason,netCents:null,readOnly:true,moneyMoved:false,merchantPayoutVerified:false});
 
-export function platformReleasedNetEvidence({receipt,sellerId,order=null,payments,reports,nowMs=Date.now()}){
- if(!['billing','advertising','mobility','studio_premium'].includes(receipt?.kind)||receipt?.reversed!==false||
+export function platformReleasedNetEvidence(args){return releasedNetEvidence(args,false);}
+// Explicit, candidate-only entrypoint. Existing callers do not admit this receipt kind.
+export function studioBundleReleasedNetEvidence(args){return releasedNetEvidence(args,true);}
+function releasedNetEvidence({receipt,sellerId,order=null,payments,reports,nowMs=Date.now()},bundle){
+ const strictStudio=bundle||receipt?.kind==='studio_premium';
+ if(!(bundle?receipt?.kind==='studio_bundle':['billing','advertising','mobility','studio_premium'].includes(receipt?.kind))||receipt?.reversed!==false||
    !Number.isSafeInteger(receipt?.gross_cents)||receipt.gross_cents<=0||
    !validDate(receipt?.paid_at)||Date.parse(receipt.paid_at)>nowMs||
    typeof receipt?.external_reference!=='string'||!receipt.external_reference||
    !numericId(sellerId)||!Array.isArray(payments)||payments.length<1||payments.length>3||
    !Array.isArray(reports)||reports.length<1||reports.length>10)
   return empty('PLATFORM_RELEASE_LOCAL_PROOF_INCOMPLETE');
- const hasOrder=!directPayment(receipt.kind);
+ const hasOrder=!bundle&&!directPayment(receipt.kind);
  // Studio receives only its own bound Payments API Pix. Never accept a
  // merchant order or a mismatched local reference as Studio evidence.
- if(receipt.kind==='studio_premium'&&(receipt.provider_order_id!==null||!numericId(receipt.provider_payment_id)||!/^tamao-studio-premium-[a-f0-9]{32}$/.test(receipt.external_reference)))return empty('PLATFORM_RELEASE_LOCAL_PROOF_INCOMPLETE');
+ if(strictStudio&&(receipt.provider_order_id!==null||!numericId(receipt.provider_payment_id)||!(bundle?/^tamao-studio-bundle-[a-f0-9]{32}$/:/^tamao-studio-premium-[a-f0-9]{32}$/).test(receipt.external_reference)))return empty('PLATFORM_RELEASE_LOCAL_PROOF_INCOMPLETE');
  let pix=null;
  if(hasOrder){
   const ps=order?.transactions?.payments;
@@ -52,7 +56,7 @@ export function platformReleasedNetEvidence({receipt,sellerId,order=null,payment
     p?.status!=='approved'||p?.status_detail!=='accredited'||p?.money_release_status!=='released'||
     !validDate(p?.money_release_date)||Date.parse(p.money_release_date)>nowMs+300000||
     !validDate(p?.date_approved)||Date.parse(p.date_approved)>nowMs+300000||
-    receipt.kind==='studio_premium'&&(Date.parse(p.date_approved)!==Date.parse(receipt.paid_at)||Date.parse(p.money_release_date)<Date.parse(receipt.paid_at)||Date.parse(p.money_release_date)>nowMs)||
+    strictStudio&&(Date.parse(p.date_approved)!==Date.parse(receipt.paid_at)||Date.parse(p.money_release_date)<Date.parse(receipt.paid_at)||Date.parse(p.money_release_date)>nowMs)||
     cents(p?.transaction_amount)!==receipt.gross_cents||
     cents(p?.transaction_details?.total_paid_amount)!==receipt.gross_cents||
     cents(p?.transaction_amount_refunded)!==0||!Array.isArray(p?.refunds)||p.refunds.length||
@@ -83,7 +87,7 @@ export function platformReleasedNetEvidence({receipt,sellerId,order=null,payment
    r.CURRENCY&&r.CURRENCY!=='BRL'||releasedMoneyCents(r.GROSS_AMOUNT)!==receipt.gross_cents||
    releasedMoneyCents(r.NET_DEBIT_AMOUNT)!==0||net!==verified.get(r.SOURCE_ID)||
    !validDate(r.DATE)||Date.parse(r.DATE)>nowMs+300000||Date.parse(r.DATE)<approvedAt.get(r.SOURCE_ID)-300000||
-   receipt.kind==='studio_premium'&&(r.CURRENCY!=='BRL'||Date.parse(r.DATE)<Date.parse(receipt.paid_at)||Date.parse(r.DATE)>nowMs))
+   strictStudio&&(r.CURRENCY!=='BRL'||Date.parse(r.DATE)<Date.parse(receipt.paid_at)||Date.parse(r.DATE)>nowMs))
    return empty('PLATFORM_RELEASE_VALUES_UNVERIFIED');
   const reference='mp-release:'+report.fileName+':'+r.SOURCE_ID;
   if(reference.length>240)return empty('PLATFORM_RELEASE_REFERENCE_TOO_LONG');

@@ -1,5 +1,8 @@
 // Fixed, decorative local glyphs; no external icon service or user input.
+import { COLLECTION } from './studio-collection/catalog.mjs';
+import { collectionPaths } from './studio-collection/icons.mjs';
 const icons=Object.freeze({
+  ...Object.fromEntries(COLLECTION.map(t=>{const d=collectionPaths[t.id]; if(!d)throw Error('Missing collection icon '+t.slug);return [t.slug,'<path d="'+d+'"/>'];})),
   "calcular-churrasco": "<path d=\"M3 10h18a9 9 0 0 1-18 0ZM8 18l-2 4m10-4 2 4M8 3c-3 3 3 3 0 6m5-6c-3 3 3 3 0 6m5-6c-3 3 3 3 0 6\"/>",
   "calcular-combustivel": "<path d=\"M3 21h13M5 21V4h9v17M5 10h9m0 3h3v5a2 2 0 0 0 4 0V9l-3-3\"/><path d=\"M7 6h5\"/>",
   "calcular-consumo-energia-eletrica": "<path d=\"m13 2-9 12h7l-1 8 10-13h-7l1-7Z\"/>",

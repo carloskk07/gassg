@@ -206,7 +206,7 @@ for(const rejected of [
     'invalid committed QR must be blocked');
 }
 const publicStart=edge.indexOf('function publicCharge(');
-const publicEnd=edge.indexOf('function chargeComment(',publicStart);
+const publicEnd=edge.indexOf('Deno.serve(',publicStart);
 assert.ok(publicStart>0&&publicEnd>publicStart);
 const publicSource=edge.slice(publicStart,publicEnd).replace('row:any','row');
 const safePublic=new Function(publicSource+';return publicCharge;')();

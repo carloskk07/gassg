@@ -1,3 +1,5 @@
+import {validatePublicSitemap} from './validate-public-sitemap.mjs';
+import {applyOfficialHomeSearch} from './official-home-search-v1.mjs';
 import {tamaoPagesFunctionsRouting,studioPublicEnabled} from './cloudflare-functions-routes-v1-1074.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from './cloudflare-native-routes-v1-1073.mjs';
 import fs from 'node:fs';
@@ -9,7 +11,10 @@ import {writeBackupBrandingPages} from './build-backup-branding-pages.mjs';
 import {writePublicLandingPages,PUBLIC_LANDING_SLUGS} from './build-public-landing-pages.mjs';
 import {writeDiscoveryLandingPages,DISCOVERY_LANDING_SLUGS} from './build-discovery-landings.mjs';
 import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from './build-studio-tool-pages.mjs';
-import {studioPrivateEnabled,studioExtraUiEnabled,writeStudioAccountAssets} from './build-studio-account-assets.mjs';
+import {writeStudioMoneyAssets} from './build-studio-money-v1.mjs';
+import {releasedStudioTerms} from './build-studio-store-index-v1.mjs';
+import {writeStudioShowcase} from './build-studio-showcase-v1.mjs';
+import {studioPrivateEnabled,studioExtraUiEnabled,studioProPreviewEnabled,studioSectorPreviewEnabled,writeStudioAccountAssets} from './build-studio-account-assets.mjs';
 import {stripAdminOnlyCss,publicAdminClassReferences} from './strip-admin-css.mjs';
 
 const ROOT=path.resolve(new URL('..',import.meta.url).pathname);
@@ -99,7 +104,7 @@ export function splitAdminOwnerFinanceCore(core){
  // authorization, and canonical source are preserved.
 export function splitAdminOperationalViews(source){
  if(typeof source!=='string')throw new TypeError('Expected canonical admin source');
- const markers=[["function adminIncidentCard(","function adminAuditChoiceChanged("],["function adminAuditView(","/* V1.208 — one fresh, scoped, read-only diagnostic request per consultation. */"],["function adminProductRegistrySection(","function adminCommercialPolicySection("]];
+ const markers=[["function adminPushReliabilityView(","// In-page navigation only: no rerender, no form reset, no new request or write."],["function adminSystemHealthView(","function adminRoleLabel("],["function adminIncidentCard(","function adminAuditChoiceChanged("],["function adminAuditView(","/* V1.208 — one fresh, scoped, read-only diagnostic request per consultation. */"],["function adminOperationalAlertsView(","/* TAMÃO Discovery: one moderation workspace"],["function adminDiscoveryView(","async function adminDiscoveryChangeLive("],["function adminPartnerApplicationsView(","function adminPartnersSetWorkspaceTab("],["function adminApplicationCard(","function adminProductName("],["function adminPilotPartnerCard(","/* V1.196 — evidence-specific"],["function adminMerchantCard(","function adminReferralReasonLabel("],["function adminSupportCaseDate(","function adminProductionRequirementLabel("],["function adminControlOrderCard(","function adminOrderDemoAllowed("],["function adminOrderDemoView(","function adminBpsPct("],["function adminProductRegistrySection(","function adminCommercialPolicySection("]];
  let cursor=0,startup='',deferred='';
  for(const [start,end] of markers){
   const a=source.indexOf(start),b=source.indexOf(end,a);
@@ -138,7 +143,7 @@ export function splitAdminFinanceTestViews(source){
 
 export function splitAdminBillingClubViews(source){
  if(typeof source!=='string')throw new TypeError('Expected canonical admin source');
- const markers=[["function adminClubeReleaseReportsView(","/* A genuine one-time commercial release, approved by the signed-in founder."],["function adminMobilityBillingSection(","function adminReceivableRow("]];
+ const markers=[["function adminBillingPlanCard(","/* V1.194 — guided financial evidence review"],["function adminBillingPaymentRequestCard(","function adminBillingPaymentEventLabel("],["function adminBillingPaymentEventCard(","/* V1.188 — database-wide historical numbers"],["function adminClubeReleaseReportsView(","/* A genuine one-time commercial release, approved by the signed-in founder."],["function adminBillingMetricsView(","function adminBillingReconciliationMessage("],["function adminBillingReconciliationView(","function adminBillingRefundReasonLabel("],["function adminBillingRefundCard(","function adminBillingProviderChargeRow("],["function adminMerchantPaymentPreflightView(","function adminMerchantPilotIssueLabel("],["function adminMerchantPspPilotCenter(","/* V1.183 — age is derived"],["function adminMerchantSaleVerificationSection(","function adminMobilityBillingSection("],["function adminMobilityBillingSection(","function adminReceivableRow("]];
  let cursor=0,startup='',deferred='';
  for(const [start,end] of markers){
   const a=source.indexOf(start),b=source.indexOf(end,a);
@@ -147,7 +152,7 @@ export function splitAdminBillingClubViews(source){
   startup+=source.slice(cursor,a);deferred+=source.slice(a,b);cursor=b;
  }
  startup+=source.slice(cursor);
- if(startup.length+deferred.length!==source.length||Buffer.byteLength(deferred)<50000)
+ if(startup.length+deferred.length!==source.length||Buffer.byteLength(deferred)<110000)
   throw new Error('Admin billing view split contract changed');
  validateClassicScriptSyntax(startup,'admin.js (startup)');
  validateClassicScriptSyntax(deferred,'admin-billing-club-views.js (deferred)');
@@ -239,6 +244,27 @@ function patchIndex(html,portal,sourceSha){
   patched=replaceMeta(patched,'property','og:description',identity.description);
   patched=replaceMeta(patched,'name','twitter:title',identity.socialTitle);
   patched=replaceMeta(patched,'name','twitter:description',identity.description);
+  // The static first paint must identify the real portal, before JS or
+  // network authentication completes. Never imply an authenticated session.
+  if(role!=='customer'){
+    const copy=role==='admin'?[
+      'Administração TAMÃO','AMBIENTE ADMINISTRATIVO','Preparando a administração',
+      'Iniciando o ambiente protegido. Seu acesso será verificado.',
+      'Ative o JavaScript para acessar a administração protegida do TAMÃO.'
+    ]:[
+      'TAMÃO Parceiro','GESTÃO DA SUA REVENDA','Preparando o painel da revenda',
+      'Iniciando o painel de pedidos e produtos. Seu acesso será verificado.',
+      'Ative o JavaScript para acessar o painel da revenda.'
+    ];
+    const start=patched.indexOf('<section class="tamao-preboot"'),end=patched.indexOf('</section>',start);
+    if(start<0||end<=start)throw Error('Missing static portal startup screen');
+    let screen=patched.slice(start,end);
+    for(const [i,original] of ['Pediu? Tá na mão.','COTAÇÕES E SERVIÇOS DA SUA CIDADE','Preparando o TAMÃO','Carregando preços, serviços e vantagens disponíveis.','Ative o JavaScript no navegador para consultar produtos, fazer pedidos ou cadastrar sua empresa.'].entries()){
+      if(screen.split(original).length!==2)throw Error('Static portal startup copy changed');
+      screen=screen.replace(original,copy[i]);
+    }
+    patched=patched.slice(0,start)+screen+patched.slice(end);
+  }
   // Each deployed portal runs only its own operations. The public landing
   // remains in growth.js, while merchant.js belongs to the merchant portal.
   if(role!=='merchant'){
@@ -283,7 +309,7 @@ function writePortalRobots(target,role){
       'utf8'
     );
     const landingUrls=role==='customer'
-      ?[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).map(slug=>'  <url><loc>'+origin+'/'+slug+'/</loc></url>\n').join('')
+      ?[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).concat('agenda').map(slug=>'  <url><loc>'+origin+'/'+slug+'/</loc></url>\n').join('')
       :'';
     fs.writeFileSync(
       path.join(target,'sitemap.xml'),
@@ -372,6 +398,23 @@ function patchServiceWorker(raw,sourceSha,role){
 
 // Production-only stylesheet compaction: comments remain in canonical source for
 // historical audits; shipped CSS omits non-license comments without touching strings.
+// Copy a bounded, canonical subset of late Home/header styles into the
+// existing customer stylesheet. Retain deferred rules in original order:
+// the final cascade is not changed and local source remains authoritative.
+export function customerCriticalLayoutCss(source){
+ const ranges=[["/* Storefront: one canvas, products within reach, regional facts kept explicit. */",".tamao-club-visitor-focus .tamao-club-visitor-hero>.eyebrow"],["@media(max-width:1099px){.tamao-storefront","/* V1.1065 — readable, read-only participant benefits statement. */"]];
+ let previousEnd=0;
+ const chunks=ranges.map(([start,end])=>{
+  const a=source.indexOf(start),b=source.indexOf(end,a);
+  if(a<previousEnd||b<=a||source.indexOf(start,a+1)!==-1||source.indexOf(end,b+1)!==-1)
+   throw Error('Missing or ambiguous critical layout CSS boundary: '+start);
+  previousEnd=b;
+  return source.slice(a,b);
+ });
+ const critical=chunks.join('\n');
+ if(Buffer.byteLength(critical)>12000)throw Error('Customer critical CSS exceeds bounded size');
+ return critical;
+}
 export function compactReleasedCssComments(css){
   if(typeof css!=='string')throw new TypeError('Expected CSS source');
   let out='',quote='',comment=false;
@@ -512,6 +555,81 @@ export function compactReleasedMerchantComments(source){
   return released;
 }
 
+// Released partner only: retain the canonical catalog implementation and
+// action handlers, moving its presentation out of the login/startup bundle.
+// Commercial prospect presentation is not required to open the storefront
+// or to operate an existing revenda. Only its renderer is split.
+export function splitGrowthMerchantLanding(source){
+ const start='function merchantsLanding(){',end='function currentMerchantPilotInviteToken(';
+ const a=source.indexOf(start),b=source.indexOf(end,a);
+ if(a<0||b<=a||source.indexOf(start,a+1)!==-1||source.indexOf(end,b+1)!==-1)
+  throw Error('Missing or ambiguous commercial landing boundary');
+ const original=source.slice(a,b);
+ const deferred=original.replace(start,'function merchantsLandingDeferred(){');
+ const wrapper=`
+let merchantLandingModuleState='idle';
+function retryMerchantLandingModule(){
+ if(merchantLandingModuleState!=='error'||route()!=='merchants')return;
+ merchantLandingModuleState='idle';render();
+}
+function merchantsLanding(){
+ if(typeof globalThis.merchantsLandingDeferred==='function')return globalThis.merchantsLandingDeferred();
+ if(merchantLandingModuleState==='idle'&&route()==='merchants'&&
+    !globalThis.adminPortalRequested?.()){
+  merchantLandingModuleState='loading';
+  const script=document.createElement('script');
+  const source=document.querySelector('script[src*="/js/growth.js"]')?.src||'';
+  let version='';
+  try{version=new URL(source,location.href).searchParams.get('v')||'';}catch{}
+  script.src='./js/merchant-commercial-landing.js'+(/^[A-Za-z0-9._-]{1,120}$/.test(version)?'?v='+encodeURIComponent(version):'');
+  script.onload=()=>{merchantLandingModuleState='ready';if(route()==='merchants')render();};
+  script.onerror=()=>{merchantLandingModuleState='error';if(route()==='merchants')render();};
+  tamaoAppendPublicRouteScript(script,()=>typeof globalThis.merchantsLandingDeferred==='function');
+ }
+ const error=merchantLandingModuleState==='error';
+ const back=globalThis.merchantPortalRequested?.()?'merchant':'home';
+ return shell('<section class="page tamao-module-state"><div class="empty card" '+(error?'role="alert"':'role="status"')+'><span class="eyebrow">TAMÃO PARA REVENDAS</span><h1 class="page-title">Sua empresa no TAMÃO</h1><p>'+
+ (error?'Não foi possível abrir a apresentação. Nenhum cadastro ou cobrança foi criado.':'Preparando as condições e informações para sua empresa.')+'</p>'+
+ (error?'<button type="button" class="primary" onclick="retryMerchantLandingModule()">Tentar novamente</button>':'')+
+ '<button type="button" class="secondary" onclick="go(&quot;'+back+'&quot;)">Voltar</button></div></section>');
+}
+`;
+ const startup=source.slice(0,a)+wrapper+source.slice(b);
+ if(Buffer.byteLength(original)-Buffer.byteLength(wrapper)<20000)throw Error('Commercial landing savings below minimum');
+ validateClassicScriptSyntax(startup,'growth startup');
+ validateClassicScriptSyntax(deferred,'commercial landing deferred');
+ return {startup,deferred};
+}
+
+export function splitMerchantCatalogView(source){
+ const start='function merchantLiveCatalog(){',end='function merchantNewProductValues(';
+ const a=source.indexOf(start),b=source.indexOf(end,a);
+ const guardEnd=source.indexOf('const safeCatalogCode=',a);
+ if(a<0||b<=a||guardEnd<=a||guardEnd>=b||source.indexOf(start,a+1)!==-1||source.indexOf(end,b+1)!==-1)
+  throw Error('Missing or ambiguous partner catalog boundary');
+ const original=source.slice(a,b);
+ const deferred=original.replace(start,'function merchantLiveCatalogDeferred(){');
+ const wrapper=source.slice(a,guardEnd)+`
+ if(typeof globalThis.merchantLiveCatalogDeferred==='function')return globalThis.merchantLiveCatalogDeferred();
+ const state=merchantDeferredBenefitModule('catalog');
+ return shell('<section class="page"><button class="back" onclick="go(&quot;merchant&quot;)">← Operação</button><h1 class="page-title">Produtos da revenda</h1><div class="notice" role="status">'+
+ (state==='error'?'Não foi possível carregar o catálogo. <button type="button" class="secondary small" onclick="merchantRetryBenefitModule(&quot;catalog&quot;)">Tentar novamente</button>':'Carregando catálogo…')+'</div></section>');
+}
+`;
+ let startup=source.slice(0,a)+wrapper+source.slice(b);
+ const spec="receipt:['merchant-order-benefits.js','merchantOrderBenefitDisclosureImpl']";
+ const gate="const spec=Object.hasOwn(modules,key)?modules[key]:null;";
+ for(const token of [spec,gate])if(startup.split(token).length!==2)throw Error('Partner deferred loader contract shifted');
+ startup=startup.replace(spec,spec+",catalog:['merchant-catalog-view.js','merchantLiveCatalogDeferred']");
+ startup=startup.replace(gate,`if(key==='catalog'&&(typeof route!=='function'||route()!=='catalog'||
+  globalThis.merchantRuntime?.status!=='ready'||!['owner','manager'].includes(String(globalThis.merchantRuntime?.merchant?.memberRole||''))))return 'unavailable';
+ `+gate);
+ if(Buffer.byteLength(original)-Buffer.byteLength(wrapper)<15000)throw Error('Partner catalog savings below minimum');
+ validateClassicScriptSyntax(startup,'emitted merchant startup');
+ validateClassicScriptSyntax(deferred,'emitted merchant catalog view');
+ return {startup,deferred};
+}
+
 export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OUTPUT||path.join(ROOT,'dist','live-portals')}={}){
   assertProductionTurnstile(env);
   validateAllPublicScripts();
@@ -607,6 +725,10 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       fs.writeFileSync(cssPath,optimized.css,'utf8');
     }
 
+    if(role==='customer'){
+      const critical=customerCriticalLayoutCss(fs.readFileSync(path.join(target,'css','public-ux.css'),'utf8'));
+      fs.appendFileSync(path.join(target,'css','marketing-premium.css'),'\n'+critical,'utf8');
+    }
     // Compact only the isolated release copy, preserving audit markers in source.
     for(const name of ['components.css','marketing-premium.css']){
       const filename=path.join(target,'css',name);
@@ -658,8 +780,9 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     }
     if(role==='merchant'){
       const merchantFile=path.join(target,'js','merchant.js');
-      fs.writeFileSync(merchantFile,
-        compactReleasedMerchantComments(fs.readFileSync(merchantFile,'utf8')),'utf8');
+      const parts=splitMerchantCatalogView(compactReleasedMerchantComments(fs.readFileSync(merchantFile,'utf8')));
+      fs.writeFileSync(merchantFile,parts.startup,'utf8');
+      fs.writeFileSync(path.join(target,'js','merchant-catalog-view.js'),parts.deferred,'utf8');
     }
     // All three portals ship the shared growth module; compact each identical
     // release copy so customer, merchant and admin budgets remain unchanged.
@@ -678,6 +801,11 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
         growthContent=growthContent.slice(0,start)+growthContent.slice(end);
       }
     }
+    if(role!=='admin'){
+      const parts=splitGrowthMerchantLanding(growthContent);
+      growthContent=parts.startup;
+      fs.writeFileSync(path.join(target,'js','merchant-commercial-landing.js'),parts.deferred,'utf8');
+    }
     fs.writeFileSync(growthFile,growthContent,'utf8');
     const runtimeEnv={...env,CHAMA_PORTAL_ROLE:role};
     fs.writeFileSync(
@@ -685,7 +813,8 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       buildRuntimeConfig(runtimeEnv,{requirePortalRole:true}),
       'utf8'
     );
-    fs.writeFileSync(path.join(target,'index.html'),patchIndex(indexRaw,role,sourceSha),'utf8');
+    const portalIndex=patchIndex(indexRaw,role,sourceSha);
+    fs.writeFileSync(path.join(target,'index.html'),role==='customer'?applyOfficialHomeSearch(portalIndex,'https://tamao.com.br'):portalIndex,'utf8');
     fs.writeFileSync(path.join(target,'manifest.webmanifest'),patchManifest(manifestRaw,role),'utf8');
     fs.writeFileSync(path.join(target,'sw.js'),patchServiceWorker(serviceWorkerRaw,sourceSha,role),'utf8');
     writePortalRobots(target,role);
@@ -693,8 +822,14 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     if(role==='customer')writePublicLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
     if(role==='customer')writeDiscoveryLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
     if(role==='customer')writeStudioToolPages(target,{origin:'https://tamao.com.br',indexing:true});
-    // Versioned activation, with an explicit build-time off switch.
-    if(role==='customer'&&studioPrivateEnabled(env))writeStudioAccountAssets(target,{publicationEnabled:studioPublicEnabled(env),extraEnabled:studioExtraUiEnabled(env)});
+    if(role==='customer'){
+      const account=studioPrivateEnabled(env);
+      const approvedPackages=account?releasedStudioTerms(env):null;
+      writeStudioShowcase(target,approvedPackages);
+      if(account)writeStudioAccountAssets(target,{approvedPackages,publicationEnabled:studioPublicEnabled(env),extraEnabled:studioExtraUiEnabled(env),proPreviewEnabled:studioProPreviewEnabled(env),sectorPreviewEnabled:studioSectorPreviewEnabled(env),bundlePreviewEnabled:approvedPackages!==null&&env.TAMAO_STUDIO_BUNDLE_UI!=='0'});
+    }
+    if(role==='customer')validatePublicSitemap(target,'https://tamao.com.br',['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda']);
+    if(role==='merchant')validatePublicSitemap(target,'https://parceiro.tamao.com.br',['']);
     // Admin-only moderation assets are never shipped in customer/merchant or
     // default-disabled builds. Lazy import uses the existing Admin session.
     if(role==='admin'&&studioPublicEnabled(env)){
@@ -707,11 +842,12 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       const hook='      if(couponForm)adminCouponCommercialAfterRender(couponForm);';
       if(source.split(hook).length!==2)throw Error('Studio moderation Admin render hook changed');
       const adapter=fs.readFileSync(path.join(ROOT,'scripts','studio-moderation-admin-portal-v1.js'),'utf8');
-      fs.writeFileSync(bootstrap,source.replace(hook,hook+'\n      globalThis.tamaoStudioAdminSync?.(app);')+'\n'+adapter,'utf8');
+      const moneyAdapter=writeStudioMoneyAssets(dir);
+      fs.writeFileSync(bootstrap,source.replace(hook,hook+'\n      globalThis.tamaoStudioAdminSync?.(app);\n      globalThis.tamaoStudioMoneySync?.(app);')+'\n'+adapter+'\n'+moneyAdapter,'utf8');
     }
     fs.writeFileSync(path.join(target,'_headers'),headers(role),'utf8');
     fs.writeFileSync(path.join(target,'_redirects'),
-      role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:'/* /index.html 200\n','utf8');
+      role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:role==='merchant'?'/agenda https://tamao.com.br/agenda/ 301\n/agenda/ https://tamao.com.br/agenda/ 301\n/* /index.html 200\n':'/* /index.html 200\n','utf8');
     fs.writeFileSync(path.join(target,'_routes.json'),tamaoPagesFunctionsRouting(role,{studioPublic:studioPublicEnabled(env)}),'utf8');
     fs.writeFileSync(path.join(target,'portal-build.json'),JSON.stringify({
       schemaVersion:1,

@@ -15,11 +15,29 @@ const authenticate=async(token:string)=>{const {data,error}=await auth.auth.getU
 import {createStudioPremiumCheckoutHandler} from "../_shared/studio-premium-checkout-api-candidate-v1.mjs";
 import {verifyPremiumPlatformAccount} from "../_shared/studio-premium-platform-account-candidate-v1.mjs";
 import {readMercadoPagoJson} from "../_shared/mercadopago.js";
+import {createStudioPremiumAnchorAdapter} from "../_shared/studio-premium-anchor-adapter-candidate-v1.mjs";
 async function rpc(name:string,args:Record<string,unknown>){
  const {data,error}=await admin.rpc(name,args);
  if(error)throw Error("STUDIO_CHECKOUT_RPC_FAILED");
  return data;
 }
+const prepareAnchor=createStudioPremiumAnchorAdapter({
+ enabled:false,
+ loadOrder:async(args)=>{
+  const {data,error}=await admin.from("studio_premium_orders_candidate_v1")
+   .select("id,owner_id,created_at,studio_premium_offers_candidate_v1!inner(product_key)")
+   .eq("id",args.p_order).eq("owner_id",args.p_owner)
+   .eq("studio_premium_offers_candidate_v1.product_key","studio_extra_projects").maybeSingle();
+  if(error)throw Error("STUDIO_ORDER_UNAVAILABLE");
+  if(!data)return null;
+  const offer:unknown=data.studio_premium_offers_candidate_v1;
+  if(!offer||typeof offer!=="object"||Array.isArray(offer)||!("product_key" in offer))return null;
+  return {id:data.id,ownerId:data.owner_id,createdAt:data.created_at,productKey:offer.product_key};
+ },
+ verifyAccount:()=>verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key)),
+ anchor:args=>rpc("studio_premium_anchor_candidate_v1",args),
+ loadContext:args=>rpc("studio_premium_context_candidate_v1",args)
+});
 // Initial hosted release is read-only recovery; there is deliberately no
 // PSP POST or receipt/grant transition even if an environment flag is set.
 // A later reviewed intent + issuance release must explicitly replace this.
@@ -30,6 +48,8 @@ Deno.serve(createStudioPremiumCheckoutHandler({
  authenticate,
  quota:async(owner:string)=>{await enforceApiQuota(admin,{userId:owner,actionName:"studio-premium-checkout-v1",limit:30,windowSeconds:60});},
  adapters:{
+  prepareAnchor,
+  claim:(args:Record<string,unknown>)=>rpc("studio_premium_claim_issuance_candidate_v1",args),
   loadStatus:(args:Record<string,unknown>)=>rpc("studio_premium_checkout_status_candidate_v1",args),
   loadContext:(args:Record<string,unknown>)=>rpc("studio_premium_context_candidate_v1",args),
   verifyAccount:()=>verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key)),

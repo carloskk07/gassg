@@ -1,0 +1,3 @@
+# Studio — vínculo transacional de condições e pedido
+
+Candidato SQL sobre releases históricos e pacote financeiro. Com os mesmos locks da rotina existente, confere oferta, preço, prazo, versões e SHA-256 antes de criar o pedido canônico. Exclui campanhas, bloqueia o caminho legado de seis argumentos para service_role, mantém idempotência e gates fechados na instalação. Teste isolado de alteração de preço, prazo, digest, replay e aprovação modificada. Nenhuma transação real. NÃO instalar isoladamente: antes, integrar o adaptador de servidor e o consentimento da UI ao novo contrato, confirmar o significado de approval_sha256 como digest do texto aprovado, revisar ACL e fazer checkpoint pós-instalação financeira. Não aprova termos, preços ou vendas.

@@ -58,6 +58,12 @@ export function measurePortalBundle(dir,{limits,strict=true,warningUtilization=0
       violations.push(role+' unexpectedly eager or precached: '+name);
     if(exists)out.deferredAdminBytes+=fs.statSync(file).size;
   }
+  const lazyPartner='merchant-catalog-view.js';
+  const partnerView=path.join(dir,'js',lazyPartner);
+  const partnerUrl='./js/'+lazyPartner+'?v='+sha;
+  if(fs.existsSync(partnerView)!==(role==='merchant'))violations.push(role+' role leakage: '+lazyPartner);
+  if(source.js.includes(partnerUrl)||sw.includes("'"+partnerUrl+"'"))
+    violations.push(role+' unexpectedly eager or precached: '+lazyPartner);
   if(role==='customer'&&fs.existsSync(path.join(dir,'js','merchant.js')))
     violations.push('Customer contains merchant operations');
   if(role!=='admin'&&['admin.js','admin-acquisition.js'].some(name=>

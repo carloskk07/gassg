@@ -60,6 +60,8 @@ Deno.serve(async(req:Request)=>{
  }catch(error){
   if(error instanceof DomainError)return json({error:error.code,message:error.message},error.status,origin);
   const code=String((error as any)?.message||"");
+  if(code==="ADS_CANONICAL_RECEIVER_UNVERIFIED")return json({error:code,
+   message:"A conta recebedora central ainda precisa ser confirmada. Nenhum novo Pix foi emitido."},503,origin);
   const messages:Record<string,string>={
    ADS_PIX_PREPARING:"O Pix original está sendo recuperado. Consulte novamente; a cobrança não será duplicada.",
    ADS_PIX_LEGACY_STILL_PAYABLE:"O checkout anterior ainda precisa ser encerrado pelo provedor antes do Pix integrado.",

@@ -252,7 +252,7 @@ assert.ok(!growth.includes('disabled>Saque Pix ainda não disponível')&&growth.
 assert.ok(growth.includes('Você controla preços, estoque, pagamentos e entregas.')||growth.includes('Você decide preços, estoque, formas de pagamento, disponibilidade e entrega.')||growth.includes('continua no comando')&&growth.includes('Você decide'),'landing de revenda deve enfatizar autonomia operacional');
 assert.ok(core.includes("['earn','🤝','Indicar','go']"),'navegação móvel precisa dar acesso direto à rede de indicações');
 assert.ok(!growth.includes('inputmode="numeric" maxlength="18"'),'campo CNPJ não pode forçar teclado somente numérico após adoção do CNPJ alfanumérico');
-assert.ok(sw.includes("CACHE='tamao-sg-v1.1123'")&&sw.includes("'./css/marketing-premium.css'")&&sw.includes("'./js/home-showcase.js'"),'cache do service worker precisa refletir a geração PWA e os novos assets públicos');
+assert.ok(Number(/\bconst CACHE='tamao-sg-v1\.(\d+)'/.exec(sw)?.[1]||0)>=1123&&sw.includes("'./css/marketing-premium.css'")&&sw.includes("'./js/home-showcase.js'"),'cache do service worker precisa refletir a geração PWA e os novos assets públicos');
 assert.ok(sw.includes("fetch(req,{cache:'no-store'})")&&sw.includes("contentType.includes('text/html')"),'service worker deve renovar rede sem cache HTTP e separar navegação HTML de recursos não-HTML');
 assert.ok(!sw.includes("req.mode==='navigate'?'./index.html':req"),'navegação não-HTML não pode envenenar a chave do app shell');
 assert.ok(admin.includes('offerable_supply_required')&&admin.includes('offerReadyMerchantCount'),'painel admin precisa expor oferta real como gate de lançamento');
@@ -2000,6 +2000,61 @@ for(const entry of fs.readdirSync(functionRoot,{withFileTypes:true})){
         source.includes('fetch("https://api.mercadopago.com"+path'),
         'Studio checkout oficial inicial deve manter emissão, conciliação e entrega bloqueadas');
     }
+  }else if(entry.name==='studio-sector-commerce'){
+    const handler=read('supabase/functions/_shared/studio-sector-commerce-api-candidate-v1.mjs');
+    assert.ok(source.includes('import {createStudioSectorCommerceHandler} from "../_shared/studio-sector-commerce-api-candidate-v1.mjs"')&&
+      source.includes('Deno.serve(createStudioSectorCommerceHandler({')&&source.includes('auth.auth.getUser(token)')&&
+      source.includes('enforceApiQuota(admin,{userId:owner,actionName:"studio-sector-commerce-v1",limit:30,windowSeconds:60})')&&
+      source.includes('const releaseApproved=reviewedTerms.length===218&&releaseHash===studioReleaseDigest;')&&
+      source.includes('enabled:releaseApproved&&enabled("STUDIO_SECTOR_COMMERCE_ROUTE_ENABLED")')&&
+      source.includes('!enabled("STUDIO_SECTOR_SALES_ENABLED")||!await fulfillmentAvailable()')&&
+      source.includes('!enabled("STUDIO_SECTOR_FULFILLMENT_ENABLED")')&&
+      source.includes('eligible.data!==true')&&source.includes('f.data?.checkout_enabled!==true')&&
+      source.includes('f.data?.delivery_enabled!==true')&&source.includes('s.data?.checkout_ready!==true')&&
+      source.includes('d.data.inviter_bps!==200')&&source.includes('f.data.pool_maturity_days!==7')&&
+      source.includes('return receiver.kind==="verified";'),
+      'Studio exige titular autenticado, quota, manifesto aprovado, entrega, controles financeiros e recebedor verificado');
+    const {reviewedTerms,studioReleaseDigest}=await import('../supabase/functions/_shared/studio-reviewed-terms-v1.mjs');
+    const {createHash}=await import('node:crypto');
+    assert.equal(reviewedTerms.length,218);
+    const entries=reviewedTerms.map(({offer,sha256,...extra})=>{
+      assert.deepEqual(extra,{});
+      assert.equal(offer.durationDays,30);
+      assert.equal(offer.currency,'BRL');
+      assert.match(sha256,/^[a-f0-9]{64}$/);
+      return [offer.productKey,offer.id,offer.grossCents,sha256];
+    });
+    assert.equal(createHash('sha256').update(JSON.stringify(entries)).digest('hex'),studioReleaseDigest);
+    assert.equal(new Set(entries.map(row=>row[0])).size,218);
+    assert.equal(new Set(entries.map(row=>row[1])).size,218);
+    assert.ok(handler.includes("import {readJsonBody,DomainError} from './domain.js'")&&
+      handler.includes('await readJsonBody(req,{maxBytes:262144})')&&handler.includes('await quota(u.id)')&&
+      handler.indexOf('await quota(u.id)')<handler.indexOf('await readJsonBody(req,{maxBytes:262144})')&&
+      !/\breq\.(?:json|text|arrayBuffer)\s*\(/.test(handler)&&handler.includes("'Cache-Control':'private, no-store'")&&
+      handler.includes("const orderId=b.orderId,ownerId=u.id")&&handler.includes("order.ownerId!==ownerId")&&
+      handler.includes("studio_sector_package_recoverable_commit_candidate_v1")&&handler.includes("studio_sector_package_recover_candidate_v1"),
+      'Studio sector commerce exige leitura limitada, quota prévia, titular autenticado e recuperação privada');
+  }else if(entry.name==='studio-bundle-commerce'){
+    const handler=read('supabase/functions/_shared/studio-bundle-commerce-api-candidate-v1.mjs');
+    assert.ok(source.includes('Deno.serve(createStudioBundleCommerceHandler({')&&source.includes('auth.auth.getUser(token)')&&
+      source.includes('enforceApiQuota(admin,{userId:owner,actionName:"studio-bundle-commerce-v1",limit:30,windowSeconds:60})')&&
+      source.includes('const releaseApproved=reviewedTerms.length===218&&releaseHash===studioReleaseDigest;')&&
+      source.includes('.eq("id",reservationId).eq("owner_id",ownerId)')&&
+      source.includes('studio_bundle_operational_ready_v1')&&source.includes('STUDIO_BUNDLE_READ_ENABLED')&&
+      source.includes('STUDIO_BUNDLE_SALES_ENABLED')&&source.includes('STUDIO_BUNDLE_CRON_ENABLED')&&
+      source.includes('verifyPlatformMercadoPagoReceiver(getEnv)')&&source.includes('opts.method!=="GET"')&&
+      source.includes('input!=="https://api.mercadopago.com/v1/payments"')&&source.includes('!await commercialReady()')&&
+      source.includes('h.get("Authorization")!=="Bearer "+account.account.token')&&source.includes('X-Idempotency-Key')&&
+      source.includes('redirect:"error"'),
+      'Studio grouped: real Auth, owner-bound context, quota, pinned release, DB gate and exact canonical receiver');
+    assert.ok(handler.includes('await readJsonBody(req,{maxBytes:262144})')&&
+      handler.indexOf('await quota(owner)')<handler.indexOf('await readJsonBody(req,{maxBytes:262144})')&&
+      handler.includes('u.is_anonymous!==false')&&handler.includes('email_confirmed_at')&&
+      handler.includes("'Cache-Control':'private, no-store'")&&handler.includes("'X-Robots-Tag':'noindex, nofollow'")&&
+      handler.includes("req.method!=='POST'")&&handler.includes("error:'ORIGIN_NOT_ALLOWED'")&&
+      handler.includes('args.p_owner!==owner')&&handler.includes('args.p_reservation!==reservationId')&&
+      !/\breq\.(?:json|text|arrayBuffer)\s*\(/.test(handler),
+      'Studio grouped: bounded body after Auth and quota, scoped RPCs, no public cache');
   }else if(entry.name==='studio-private'){
     // The Edge adapter delegates bounded parsing to a versioned shared handler.
     // Validate the actual imported module and its canonical source, not a comment

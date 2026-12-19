@@ -100,7 +100,7 @@ console.log('Admin Business: growth queue ordering, history, evidence scope and 
 // An explicit selected review reason avoids mandatory typing, but wrong
 // decisions and money-changing actions retain all existing server gates.
 const a0=ads.indexOf('function adminIndependentAdsMarked(group){');
-const a1=ads.indexOf('\nasync function adminIndependentAdsCheckProvider()',a0);
+const a1=ads.indexOf('\nfunction adminIndependentAdsProviderScope()',a0);
 assert.ok(a0>=0&&a1>a0);
 const action=ads.slice(a0,a1);
 const events=[];
@@ -217,12 +217,15 @@ assert.ok(sys0>=0&&sys1>sys0);
 const systemSource=admin.slice(sys0,sys1);
 const sc=vm.createContext({
  sectionActive:s=>s==='system',currentRole:'superadmin',d:{},platformAdmins:[],
+ adminRuntime:{section:'system'},adminReady:()=>true,adminRoleCanSection:k=>k==='system',queueMicrotask:()=>{},
  esc:s=>String(s),adminRoleLabel:s=>s,adminRoleOptions:()=>'<option>Perfil</option>',
  adminSystemHealthView:()=>'<p>HEALTH</p>',adminGovernanceView:()=>'<p>GOVERNANCE</p>',
  adminReleaseHub:()=>'<p>RELEASE</p>',adminLaunchWorklist:()=>'<p>LAUNCH</p>',
  adminPushReliabilityView:()=>'<p>PUSH</p>'
 });
-vm.runInContext('this.view=()=>{'+systemSource+'return systemContent;}',sc);
+const loader0=admin.indexOf('let adminAdvancedViewsLoading=null'),loader1=admin.indexOf('// The protected financial test views',loader0);
+assert.ok(loader0>=0&&loader1>loader0);
+vm.runInContext(admin.slice(loader0,loader1)+'\nthis.view=()=>{'+systemSource+'return systemContent;}',sc);
 let systemHtml=sc.view();
 assert.ok(systemHtml.indexOf('HEALTH')<systemHtml.indexOf('GOVERNANCE'));
 assert.ok(systemHtml.indexOf('GOVERNANCE')<systemHtml.indexOf('Consulta de administradores indisponível'));
@@ -244,6 +247,11 @@ for(const area of ['health','governance','access','publication','notifications']
  assert.ok(systemHtml.includes("adminSystemFocusArea('"+area+"')"));
 }
 assert.match(systemHtml,/aria-label="Acesso rápido às configurações"/);
+const healthRenderer=sc.adminSystemHealthView;sc.adminSystemHealthView=undefined;
+const loadingHtml=sc.view();assert.match(loadingHtml,/Carregando área administrativa/);
+assert.match(loadingHtml,/GOVERNANCE/);assert.match(loadingHtml,/admin-system-area-health/);
+assert.match(loadingHtml,/admin-system-area-notifications/);assert.doesNotMatch(loadingHtml,/<p>PUSH<\/p>/);
+sc.adminSystemHealthView=healthRenderer;
 assert.match(css,/\.admin-page \.admin-system-shortcuts\{display:grid/);
 assert.match(css,/\.admin-page \.admin-system-area:focus/);
 const focusStart=admin.indexOf('function adminSystemFocusArea(');

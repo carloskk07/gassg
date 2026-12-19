@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {buildLivePortals,compactReleasedMerchantComments} from '../scripts/build-live-portals.mjs';
+import {buildLivePortals,compactReleasedMerchantComments,splitMerchantCatalogView} from '../scripts/build-live-portals.mjs';
 import {auditPortalBudgets,measurePortalBundle,readBudgets,ROLES} from '../scripts/portal-performance-budget.mjs';
 
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-perf-'));
@@ -42,8 +42,16 @@ try{
   }
   const merchantSource=fs.readFileSync(new URL('../js/merchant.js',import.meta.url),'utf8');
   const merchantBuilt=fs.readFileSync(path.join(dir,'merchant','js','merchant.js'),'utf8');
-  assert.equal(merchantBuilt,compactReleasedMerchantComments(merchantSource),
-    'production merchant JavaScript must be the compacted canonical source');
+  const compactedMerchant=compactReleasedMerchantComments(merchantSource);
+  const split=splitMerchantCatalogView(compactedMerchant);
+  assert.equal(merchantBuilt,split.startup,
+    'production merchant startup must be the audited compacted and split canonical source');
+  const merchantDeferred=fs.readFileSync(path.join(dir,'merchant','js','merchant-catalog-view.js'),'utf8');
+  assert.equal(merchantDeferred,split.deferred,'deferred catalog must match its canonical presentation');
+  assert.ok(Buffer.byteLength(compactedMerchant)-Buffer.byteLength(merchantBuilt)>15000,
+    'catalog extraction must save at least 15 KB without weakening budget');
+  for(const role of ['customer','admin'])assert.ok(!fs.existsSync(path.join(dir,role,'js','merchant-catalog-view.js')));
+
   assert.ok(Buffer.byteLength(merchantSource)-Buffer.byteLength(merchantBuilt)>3000,
     'merchant release must save enough bytes without raising startup limits');
   for(const contract of ['function merchantDriverLivePage(',
@@ -88,5 +96,11 @@ try{
   assert.throws(()=>measurePortalBundle(path.join(dir,'admin'),{limits}),
     /unexpectedly eager or precached/);
   fs.writeFileSync(sw,oldSw);
+  const partnerSw=path.join(dir,'merchant','sw.js'),oldPartnerSw=fs.readFileSync(partnerSw,'utf8');
+  fs.writeFileSync(partnerSw,oldPartnerSw.replace('const ASSETS=[',
+    "const ASSETS=['./js/merchant-catalog-view.js?v=perf-fixture',"));
+  assert.throws(()=>measurePortalBundle(path.join(dir,'merchant'),{limits}),
+    /unexpectedly eager or precached: merchant-catalog-view\.js/);
+  fs.writeFileSync(partnerSw,oldPartnerSw);
   console.log('TAMÃO startup budgets PASS: 3 roles, raw and compressed limits, preventive warnings, cache parity, lazy module isolation');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}

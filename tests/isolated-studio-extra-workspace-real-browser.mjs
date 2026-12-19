@@ -82,6 +82,7 @@ const server=createServer(async(req,res)=>{
  if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(html);}
  const file=req.url?.split('/').at(-1);
  if(req.url==='/scripts/'+file&&allowed.has(file)){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync('scripts/'+file));}
+ if(req.url==='/supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync('supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs'));}
  res.writeHead(404);res.end();
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -169,6 +170,19 @@ try{
  assert.ok(commercialReads.every(r=>r.action==='history'||r.action==='recover'));
  await ev('commercialDispose()');assert.equal(await ev('document.querySelector("#app").children.length'),0);
  console.log('STUDIO_PREMIUM_REAL_HISTORY_BROWSER_OK: actual local gateway, two real sessions of same owner, other owner, persisted orders, terminal refund, recovery only');
-}finally{ws?.close();child.kill('SIGTERM');await Promise.race([new Promise(ok=>child.once('exit',ok)),sleep(2000)]);if(child.exitCode===null)child.kill('SIGKILL');await new Promise(ok=>server.close(ok));fs.rmSync(root,{recursive:true,force:true});}
+ }finally{
+ ws?.close();
+ const stopped=()=>child.exitCode!==null||child.signalCode!==null;
+ if(!stopped()){
+  const exited=new Promise(ok=>child.once('exit',ok));
+  child.kill('SIGTERM');
+  await Promise.race([exited,sleep(2000)]);
+  if(!stopped()){child.kill('SIGKILL');await Promise.race([exited,sleep(2000)]);}
+ }
+ await new Promise(ok=>server.close(ok));
+ // Chrome helpers can briefly retain or recreate files after the parent exits.
+ // Retry only within Node's bounded recursive removal; persistent failures still fail CI.
+ fs.rmSync(root,{recursive:true,force:true,maxRetries:8,retryDelay:150});
+}
 
 }

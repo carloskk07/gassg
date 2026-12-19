@@ -1,0 +1,3 @@
+# Studio — consentimento vinculado à transação
+
+O fluxo setorial envia preço, prazo e SHA-256 do texto exibido e aceito. O servidor valida formato e oferta atual e chama apenas a RPC transacional de #1520, que confere o digest contra a aprovação sob locks. A confirmação de mudança de oferta limpa a intenção antiga; repetição mantém os mesmos campos e chave. Projetos adicionais preservam o contrato anterior. Campanhas permanecem inelegíveis. O portal ainda usa resolver vazio e transporte somente leitura; nenhuma ativação. Antes de instalação: homologar em conjunto, verificar semântica de approval_sha256 no registro operacional e manifesto, preparar manifesto revisado, testar E2E e checkpoint pós-financeiro. Nenhum preço aprovado ou pagamento real.

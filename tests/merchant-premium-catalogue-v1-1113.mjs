@@ -48,6 +48,7 @@ for(const style of ['.merchant-landing-v1113','.merchant-v1113-products','.merch
  '.merchant-v1113-positioning','.merchant-v1113-controlbar','@media(max-width:520px)',
  'prefers-reduced-motion:reduce'])
  assert.ok(css.includes(style),'Missing V1.1113 style '+style);
-assert.match(sw,/CACHE='tamao-sg-v1\.1123'/);
+const cacheVersion=/\bconst CACHE='tamao-sg-v1\.(\d+)'/.exec(sw);
+assert.ok(cacheVersion&&Number(cacheVersion[1])>=1123,'service worker must retain a numeric cache version no older than 1123');
 assert.match(sw,/\.\/assets\/tamao-products-sprite\.webp/);
 console.log('V1.1113 PASS: visual catalogue, dynamic rate, real signup, accurate trust claims and responsive styles.');

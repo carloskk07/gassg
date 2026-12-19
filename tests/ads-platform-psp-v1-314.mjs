@@ -114,3 +114,21 @@ assert.match(section,/rel="noopener noreferrer"/);
 assert.match(section,/não prova o recebimento/);
 rt.merchant.memberRole='support';assert.equal(ctx.showCheckout(rt.merchant),'');
 console.log('V1.314 PASS — platform-only provider checkout; account/amount checks, founder gate, no callback-based paid state.');
+
+
+const legacyAction=a.slice(a.indexOf('if(action==="ads-psp-action")'),a.indexOf('if(action==="ads-psp-action")')+22000);
+const creation=legacyAction.slice(legacyAction.indexOf('if(operation==="create")'),legacyAction.indexOf('const paymentId=String(body.paymentId||"").trim();'));
+assert.match(creation,/await assertAdsIssuanceReceiver\(\(key:string\)=>Deno.env.get\(key\),\{token,sellerId\}\)/);
+assert(creation.indexOf('await assertAdsIssuanceReceiver')<creation.indexOf('p_operation:"reserve"'));
+assert(creation.indexOf('p_operation:"reserve"')<creation.indexOf('mercadoPagoFetch("/checkout/preferences"'));
+const historical=legacyAction.slice(legacyAction.indexOf('const paymentId=String(body.paymentId||"").trim();'));
+assert(!historical.slice(0,historical.indexOf('mercadoPagoFetch("/v1/payments/"+paymentId')).includes('assertAdsIssuanceReceiver'));
+const preflight=a.slice(a.indexOf('if(action==="ads-independent-psp-preflight")'),a.indexOf('if(action==="ads-independent-refund-provider")'));
+assert.match(preflight,/inspectAdsReceiverAlignment/);
+assert.match(preflight,/canonicalReceiverState:receiverAlignment.state/);
+assert.match(preflight,/readyForFinancialHomologation:receiverAlignment.state==="same_receiver"/);
+const independentUi=read('js/admin-ads-independent.js');
+assert.doesNotThrow(()=>new vm.Script(independentUi));
+assert.match(independentUi,/Recebedor único TAMÃO/);
+assert.match(independentUi,/canonicalReceiverState==='same_receiver'/);
+console.log('PASS: legacy issuance guarded before reservation; read-only alignment and historical reconciliation separated.');

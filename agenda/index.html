@@ -6,6 +6,15 @@
  <meta name="theme-color" content="#116b49">
  <meta name="description" content="TAMÃO Agenda: agende serviços com profissionais e crie sua própria página com horários disponíveis.">
  <meta name="robots" content="index,follow,max-image-preview:large">
+ <meta property="og:type" content="website">
+ <meta property="og:site_name" content="TAMÃO">
+ <meta property="og:locale" content="pt_BR">
+ <meta property="og:title" content="TAMÃO Agenda — Agendamentos para profissionais">
+ <meta property="og:description" content="Consulte horários de atendimento e conheça a agenda online para profissionais que atendem com hora marcada.">
+ <meta property="og:url" content="https://tamao.com.br/agenda/">
+ <meta name="twitter:card" content="summary">
+ <meta name="twitter:title" content="TAMÃO Agenda — Agendamentos para profissionais">
+ <meta name="twitter:description" content="Consulte horários de atendimento e conheça a agenda online para profissionais.">
  <link rel="canonical" href="https://tamao.com.br/agenda/">
  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
  <link rel="stylesheet" href="/css/agenda.css">
@@ -40,9 +49,23 @@
    <a href="/agenda/" onclick="if(location.pathname.replace(/\/+$/,'')==='/agenda'&amp;&amp;typeof agendaStartOwner==='function'){event.preventDefault();agendaStartOwner()}">Minha agenda</a>
   </nav>
  </header>
- <div id="app"><main class="agenda"><p role="status">Preparando os agendamentos…</p></main></div>
+ <div id="app"><main id="tamao-main" class="agenda">
+  <section class="agenda-hero" aria-labelledby="agenda-discovery-title">
+   <div><span class="section-kicker">TAMÃO AGENDA</span>
+    <h1 id="agenda-discovery-title">Agenda online para profissionais e clientes</h1>
+    <p>Consulte serviços e horários de atendimento ou crie uma página para organizar sua agenda profissional, apresentar seus serviços e receber reservas online.</p>
+   </div>
+   <a href="/profissionais/">Explorar profissionais</a>
+  </section>
+  <section class="agenda-panel" aria-labelledby="agenda-discovery-use">
+   <h2 id="agenda-discovery-use">Como funciona o agendamento online?</h2>
+   <p>Clientes consultam as agendas publicadas e escolhem o serviço e um horário disponível. Profissionais que atendem com hora marcada podem organizar serviços, horários e equipe em uma página própria.</p>
+   <p>Barbearias, salões de beleza e outros prestadores de serviços podem começar pela agenda gratuita. As disponibilidades e condições de atendimento dependem de cada profissional.</p>
+   <p role="status">Preparando os agendamentos…</p>
+  </section>
+ </main></div>
  <footer class="agenda-site-footer"><a href="/#terms">Termos</a> <a href="/#privacy">Privacidade</a> <a href="/#contact">Ajuda e contato</a></footer>
- <noscript>Ative o JavaScript para consultar horários e organizar seus atendimentos.</noscript>
+ <noscript><p>Ative o JavaScript para consultar horários, fazer reservas e organizar seus atendimentos. Você também pode conhecer a <a href="/profissionais/">vitrine de profissionais</a> e as <a href="/ferramentas/">ferramentas gratuitas do TAMÃO Studio</a>.</p></noscript>
  <script src="/js/runtime-config.js"></script>
  <script src="/js/backend.js"></script>
  

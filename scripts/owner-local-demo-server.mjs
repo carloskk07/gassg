@@ -43,7 +43,8 @@ export async function startOwnerLocalDemo({api,anon,customer,merchant,admin,
   );
   const cspIndex=exactReplace(index,PRODUCTION_CSP,api)
     .replace('content="index,follow,max-image-preview:large"','content="noindex,nofollow,noarchive"');
-  assert.ok(cspIndex.includes('<script src="./js/runtime-config.js"></script>'));
+  const runtimeTag='<script defer src="./js/runtime-config.js"></script>';
+  assert.equal(cspIndex.split(runtimeTag).length,2,'Ordered deferred runtime entry required');
   // The local SQL harness deliberately uses operation_mode=LIVE to test
   // canonical business actions. Never allow that internal test flag to look
   // like real commercial availability in a human-facing rehearsal.
@@ -56,8 +57,8 @@ export async function startOwnerLocalDemo({api,anon,customer,merchant,admin,
     '<strong>🧪 DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS</strong>'+
     ' <span>Pedidos, revenda, preços e indicadores são testes. '+
     'NENHUMA VENDA, COBRANÇA OU PIX REAL.</span></aside>';
-  const html=cspIndex.replace('<script src="./js/runtime-config.js"></script>',
-    '<script src="./js/owner-local-session.js"></script>\n  <script src="./js/runtime-config.js"></script>')
+  const html=exactReplace(cspIndex,runtimeTag,
+    '<script defer src="./js/owner-local-session.js"></script>\n  '+runtimeTag)
     .replace('<body>','<body>\n  '+demoRibbon);
   const roles=[
     {role:'customer',port:ports[0],actor:customer,route:'/#home',
