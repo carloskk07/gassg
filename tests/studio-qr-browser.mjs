@@ -49,7 +49,7 @@ try{
 
  assert.equal(await evaluate("document.querySelector('.ts-breadcrumb a').getAttribute('href')"),'/');
  assert.equal(await evaluate("document.querySelector('a[href=\"/ferramentas/gerar-qr-code/\"]').getAttribute('href')"),'/ferramentas/gerar-qr-code/');
- assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),118);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),107);
  assert.equal(await evaluate("document.querySelectorAll('.ts-journey').length"),12);
  assert.equal(await evaluate("document.querySelectorAll('[data-journey-step]').length"),36);
  await until(()=>evaluate("!document.getElementById('ts-mission-search').hidden"),'Mission planner unavailable');
@@ -96,7 +96,7 @@ try{
  await evaluate("document.querySelector('.ts-journey-toggle').click()");
  assert.equal(await evaluate("document.querySelector('.ts-journey progress').value"),0);
 
- assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),118);
+ assert.equal(await evaluate("new Set([...document.querySelectorAll('.ts-card svg[data-tool-icon]')].map(x=>x.getAttribute('data-tool-icon'))).size"),107);
  assert.equal(await evaluate("document.querySelector('.ts-hero #ts-tool-search')!==null"),true);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),1);
@@ -121,7 +121,6 @@ try{
   ['cronograma estudo','planejar-estudos'],
   ['roteiro turístico','planejar-viagem'],
   ['site negócio','criar-pagina-comercial'],
-  ['arte vetorial svg','baixar-artes-digitais'],
   ['atividade escolar gabarito','materiais-educativos'],
   ['rachar conta','dividir-conta'],
   ['preço quilo','comparar-embalagens'],
@@ -146,16 +145,16 @@ try{
   await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value="+JSON.stringify(query)+";i.dispatchEvent(new Event('input'));})()");
   const visible=await evaluate("[...document.querySelectorAll('.ts-card:not([hidden])')].map(a=>a.getAttribute('href'))");
   assert.ok(visible.includes('/ferramentas/'+slug+'/'),query+': '+visible.join(', '));
-  assert.ok(visible.length<118,query+': busca não pode retornar tudo');
+  assert.ok(visible.length<107,query+': busca não pode retornar tudo');
  }
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='';i.dispatchEvent(new Event('input'));})()");
- assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),118);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),107);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='zzzzsemresultado';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),0);
  assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),false);
  assert.equal(await evaluate("document.querySelectorAll('.ts-categories a:not([hidden])').length"),0);
  await evaluate("document.getElementById('ts-clear-search').click()");
- assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),118);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),107);
  assert.equal(await evaluate("document.getElementById('ts-empty-search').hidden"),true);
  assert.equal(await evaluate("document.activeElement.id"),'ts-tool-search');
  // Personalization is voluntary and persists only explicit choices and tool routes.
@@ -164,7 +163,7 @@ try{
  assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(personalKey)+")"),null);
  assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),0);
  await evaluate("document.getElementById('ts-personal-toggle').click()");
- assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),118);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),107);
  const favoriteSelector='.ts-card[href="/ferramentas/criar-curriculo/"]';
  await evaluate("document.querySelector("+JSON.stringify(favoriteSelector)+").parentElement.querySelector('button').click()");
  assert.equal(await evaluate("document.querySelector('#ts-favorites a').getAttribute('href')"),'/ferramentas/criar-curriculo/');
@@ -174,7 +173,7 @@ try{
  const savedPersonal=await evaluate("JSON.parse(localStorage.getItem("+JSON.stringify(personalKey)+"))");
  assert.deepEqual(savedPersonal,{enabled:true,favorites:['/ferramentas/criar-curriculo/'],recent:['/ferramentas/criar-curriculo/']});
  await navigate(origin+'/ferramentas/');
- await until(()=>evaluate("document.querySelectorAll('.ts-favorite-button').length===118"),'Favorites did not restore');
+ await until(()=>evaluate("document.querySelectorAll('.ts-favorite-button').length===107"),'Favorites did not restore');
  assert.equal(await evaluate("document.querySelector('#ts-favorites a').getAttribute('href')"),'/ferramentas/criar-curriculo/');
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='curriculo';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("[...document.querySelectorAll('.ts-personal-card')].filter(x=>getComputedStyle(x).display!=='none').length"),1);
@@ -187,7 +186,7 @@ try{
  await evaluate("document.getElementById('ts-personal-forget').click()");
  assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(personalKey)+")"),null);
  assert.equal(await evaluate("document.querySelectorAll('.ts-favorite-button').length"),0);
- assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),118);
+ assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),107);
  // Use a second same-origin browsing context to generate genuine storage events.
  await evaluate("(()=>{const f=document.createElement('iframe');f.id='ts-test-context';f.hidden=true;document.body.append(f);})()");
  const peer="document.getElementById('ts-test-context').contentWindow.localStorage";
@@ -315,13 +314,36 @@ try{
   }
  }
  console.log('STUDIO_EXPANDED_CHROME_MOUNT_OK: 30 tools x 2 widths, local examples and canonical policy');
+ for(const width of [360,1280]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
+  for(const slug of ['redimensionar-imagem','cortar-imagem','comprimir-imagem','converter-imagem','gerar-marca-dagua']){
+   await navigate(origin+'/ferramentas/'+slug+'/');
+   await until(()=>evaluate("!!document.getElementById('image-live')"),'Image editor mounted '+slug);
+   assert.ok(await evaluate("document.querySelector('.ts-image-empty').getBoundingClientRect().height>0"));
+   await evaluate("document.getElementById('image-example').click()");
+   assert.ok(await evaluate("!document.getElementById('image-live').hidden && !document.getElementById('image-original').hidden && document.getElementById('image-download').hidden"),slug+' visual preview before export');
+   if(slug==='redimensionar-imagem')await evaluate("(()=>{const n=document.getElementById('image-width');n.value=320;n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+   if(slug==='cortar-imagem')await evaluate("(()=>{const n=document.getElementById('image-width');n.value=320;n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+   if(['redimensionar-imagem','cortar-imagem'].includes(slug))assert.equal(await evaluate("document.getElementById('image-live').width"),320,slug+' immediate dimension preview');
+   await evaluate("document.getElementById('image-apply').click()");
+   await until(()=>evaluate("!document.getElementById('image-download').hidden"),'Actual image export '+slug);
+   assert.ok(await evaluate("!document.getElementById('image-result').hidden && document.getElementById('image-live').hidden"),slug+' actual exported preview');
+   assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),slug+' responsive workspace');
+   await evaluate("document.getElementById('image-clear').click()");
+   assert.ok(await evaluate("document.getElementById('image-live').hidden && document.getElementById('image-result').hidden && document.getElementById('image-download').hidden"),slug+' cleared result');
+  }
+ }
+ console.log('STUDIO_IMAGE_WORKSPACE_OK: five editors, live geometry, actual encoded preview, 360 and 1280 px');
  const documents=['criar-curriculo','gerar-orcamento','gerar-recibo','criar-proposta-comercial','criar-carta-apresentacao'];
  let pdfCount=0;
  for(const slug of documents){
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:950,deviceScaleFactor:1,mobile:false});
   await navigate(origin+'/ferramentas/'+slug+'/');
   await until(()=>evaluate("Boolean(document.getElementById('ts-document-model'))"),'Document model unavailable '+slug);
+  assert.ok(await evaluate("document.querySelector('.ts-document-empty').getBoundingClientRect().height>0 && document.querySelector('.print-sheet').hidden"),slug+' initial preview area');
   await evaluate("document.getElementById('load-example').click()");
+  await until(()=>evaluate("!document.querySelector('.print-sheet').hidden"),'Automatic document example preview '+slug);
+  assert.equal(await evaluate("document.querySelector('.ts-document-empty').hidden"),true,slug+' initial preview replaced');
   await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
   assert.equal(await evaluate("document.querySelector('.print-sheet').hidden"),false,slug+' document generation');
   const original=await evaluate("document.querySelector('.print-sheet').textContent");
@@ -347,12 +369,76 @@ try{
    await send('Emulation.setEmulatedMedia',{media:'screen'});
   }
   assert.equal(new Set(colors).size,3,slug+' model colors');
+  if(['gerar-orcamento','gerar-recibo','criar-proposta-comercial'].includes(slug)){
+   await evaluate("(()=>{for(const [id,value] of [['ts-commercial-reference','2026/017 & revisão'],['ts-commercial-issuer-id','Empresa <teste>']]){const n=document.getElementById(id);n.value=value;n.dispatchEvent(new Event('input',{bubbles:true}));}})()");
+   assert.equal(await evaluate("document.getElementById('ts-commercial-download').hidden"),true,slug+' no stale export');
+   await until(()=>evaluate("!document.getElementById('ts-commercial-download').hidden && document.querySelector('.ts-commercial-identity').textContent.includes('2026/017 & revisão')"),slug+' reference in live preview');
+   const expectedText=await evaluate("document.querySelector('.print-sheet').textContent");
+   const dest=path.join(downloads,slug+'.html');fs.rmSync(dest,{force:true});
+   await evaluate("document.getElementById('ts-commercial-download').click()");
+   await until(()=>fs.existsSync(dest)&&fs.statSync(dest).size>100,slug+' actual standalone HTML download');
+   const html=fs.readFileSync(dest,'utf8');
+   assert.match(html,/2026\/017 &amp; revisão/);assert.match(html,/Empresa &lt;teste&gt;/);
+   const exported=await evaluate("(()=>{const d=new DOMParser().parseFromString("+JSON.stringify(html)+",'text/html');const s=d.querySelector('.print-sheet');return {text:s.textContent,model:s.dataset.documentModel,scripts:d.querySelectorAll('script').length,remote:d.querySelectorAll('link,iframe,script').length};})()");
+   assert.deepEqual(exported,{text:expectedText,model:'navy',scripts:0,remote:0},slug+' standalone content fidelity');
+   await evaluate("(()=>{const n=document.getElementById('ts-commercial-reference');n.value='';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+   assert.equal(await evaluate("document.getElementById('ts-commercial-download').hidden"),true);
+   await until(()=>evaluate("!document.getElementById('ts-commercial-download').hidden&&!document.querySelector('.ts-commercial-identity').textContent.includes('2026/017')"),slug+' cleared reference');
+  }
+
   await send('Emulation.setDeviceMetricsOverride',{width:360,height:950,deviceScaleFactor:1,mobile:true});
   assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),slug+' document overflow');
   await evaluate("(()=>{const i=document.querySelector('#tool-workspace form input');i.value+=' editado';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
   assert.equal(await evaluate("document.querySelector('.print-sheet').hidden"),true,slug+' stale preview');
+  await until(()=>evaluate("!document.querySelector('.print-sheet').hidden && document.querySelector('.print-sheet').textContent.includes('editado')"),'Updated automatic document preview '+slug);
  }
  assert.equal(pdfCount,15);
+ // Explicit cross-tool reuse: never auto-populate or store customer/identifier fields.
+ const profileKey='tamao.studio.commercial.issuer.v1';
+ await navigate(origin+'/ferramentas/gerar-orcamento/');
+ await until(()=>evaluate("!!document.getElementById('ts-commercial-save-issuer')"),'Issuer profile available');
+ await evaluate("localStorage.removeItem("+JSON.stringify(profileKey)+");");
+ assert.equal(await evaluate("document.getElementById('quote-issuer').value"),'');
+ await evaluate("(()=>{document.getElementById('quote-issuer').value='Empresa de teste';document.getElementById('quote-client').value='Cliente privado';document.getElementById('ts-commercial-issuer-id').value='Identificador privado';document.getElementById('ts-commercial-save-issuer').click();})()");
+ assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem("+JSON.stringify(profileKey)+"))"),{version:1,name:'Empresa de teste'});
+ for(const [slug,issuer] of [['criar-proposta-comercial','proposal-issuer'],['gerar-recibo','receipt-recipient']]){
+  await navigate(origin+'/ferramentas/'+slug+'/');
+  await until(()=>evaluate("!!document.getElementById('ts-commercial-use-issuer')"),'Issuer reuse '+slug);
+  assert.equal(await evaluate("document.getElementById("+JSON.stringify(issuer)+").value"),'',slug+' no automatic insertion');
+  await evaluate("document.getElementById('ts-commercial-use-issuer').click()");
+  assert.equal(await evaluate("document.getElementById("+JSON.stringify(issuer)+").value"),'Empresa de teste');
+  assert.equal(await evaluate("document.getElementById('ts-commercial-issuer-id').value"),'');
+ }
+ await evaluate("document.getElementById('ts-commercial-forget-issuer').click()");
+ assert.equal(await evaluate("localStorage.getItem("+JSON.stringify(profileKey)+")"),null);
+ assert.equal(await evaluate("document.getElementById('receipt-recipient').value"),'Empresa de teste','delete storage does not change current document');
+ await navigate(origin+'/ferramentas/gerar-orcamento/');
+ await until(()=>evaluate("!!document.getElementById('ts-commercial-use-issuer')"),'Issuer removal propagated');
+ assert.equal(await evaluate("document.getElementById('ts-commercial-use-issuer').disabled"),true);
+ console.log('STUDIO_COMMERCIAL_PROFILE_OK: opt-in name reuse across three tools, no customer or identifier persistence, deletion');
+
+ console.log('STUDIO_COMMERCIAL_DOCUMENT_EXPORT_OK: three actual HTML files, exact preview content, reference, issuer, selected model and stale-export protection');
+ for(const width of [360,1280]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
+  for(const [slug,prefix,expected] of [
+   ['calcular-churrasco','barbecue','4,2 kg'],['calcular-combustivel','fuel','125,00'],['calcular-consumo-energia-eletrica','energy','85,50'],['calcular-consumo-gas','gas','26 dias'],['calcular-custo-por-quilometro','kmcost','0,80'],['calcular-desconto','discount','102,00'],['calcular-margem-lucro','margin','20%'],['calcular-preco-venda','price','100,00'],['calcular-quantidade-revestimento','materials','44 unidades'],['converter-unidades','unit','1.500 m']
+  ]){
+   await navigate(origin+'/ferramentas/'+slug+'/');
+   await until(()=>evaluate("!!document.querySelector('.ts-calc-workspace')"),'Calculator mounted '+slug);
+   assert.ok(await evaluate("document.querySelector('.ts-calc-empty').getBoundingClientRect().height>0"),slug+' initial result panel');
+   await evaluate("document.getElementById('load-example').click()");
+   const resultId=JSON.stringify(prefix+'-result');
+   await until(()=>evaluate("document.getElementById("+resultId+").value.includes("+JSON.stringify(expected)+")"),'Live calculation '+slug);
+   assert.ok(await evaluate("document.querySelector('.ts-calc-empty').hidden && document.querySelector('.ts-calc-result .tool-message').textContent.length>0"),slug+' explanation');
+   assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),slug+' result overflow');
+   await evaluate("(()=>{const n=document.querySelector('.ts-calc-fields input');n.value='invalid';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+   assert.equal(await evaluate("document.getElementById("+resultId+").value"),'',slug+' stale value cleared');
+   await until(()=>evaluate("document.querySelector('.ts-calc-result .tool-message').dataset.error==='true'"),'Invalid input reported '+slug);
+   await evaluate("document.getElementById('load-example').click()");
+   await until(()=>evaluate("document.getElementById("+resultId+").value.includes("+JSON.stringify(expected)+")"),'Calculator recovered '+slug);
+  }
+ }
+ console.log('STUDIO_CALCULATOR_WORKSPACE_OK: ten live calculators, verified values, invalid input and recovery at two widths');
  await testCollection({origin,navigate,evaluate,viewport:width=>send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600})});
  await testCollectionFiles({origin,navigate,evaluate,downloads});
  console.log('STUDIO_DOCUMENT_MODELS_PDF_OK: five tools, three visual models, 15 real Chromium PDFs; content invariant, print isolation, edit invalidation');

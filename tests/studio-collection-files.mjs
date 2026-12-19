@@ -29,17 +29,108 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  const ready=()=>poll(()=>evaluate("!document.querySelector('#sc-output').hidden"),'resultado esperado');
  for(const [slug,expected] of [['unir-pdfs',[220,230,120,130]],['separar-pdf',[130,120]],['comprimir-pdf',[120,130]]]){
   await navigate(url(slug));
-  await evaluate("(async()=>{const bag=new DataTransfer();for(const w of "+JSON.stringify(slug==='unir-pdfs'?[120,220]:[120])+"){const d=await PDFLib.PDFDocument.create();d.addPage([w,200]);d.addPage([w+10,200]);bag.items.add(new File([await d.save({useObjectStreams:false})],w+'.pdf',{type:'application/pdf'}));}const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const interval=document.querySelector('[name=interval]');if(interval)interval.value='2,1';const up=document.querySelector('ol li button');if(up)up.click();})()");
-  await submit();await ready();const doc=await PDFDocument.load(await getDownload('Baixar PDF',n=>n.endsWith('.pdf')));assert.deepEqual(doc.getPages().map(p=>p.getWidth()),expected,slug);
+  await evaluate("(async()=>{const bag=new DataTransfer();for(const w of "+JSON.stringify(slug==='unir-pdfs'?[120,220]:[120])+"){const d=await PDFLib.PDFDocument.create();d.addPage([w,200]);d.addPage([w+10,200]);bag.items.add(new File([await d.save({useObjectStreams:false})],w+'.pdf',{type:'application/pdf'}));}const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const interval=document.querySelector('[name=interval]');if(interval){interval.value='2,1';interval.dispatchEvent(new Event('input',{bubbles:true}));}const up=document.querySelector('ol li button');if(up)up.click();})()");
+  await poll(()=>evaluate("document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length>0"),slug+' preflight before generation');
+  const predicted=await evaluate("Array.from(document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li'),n=>({source:Number(n.dataset.sourcePage),dimension:n.querySelector('small').textContent}))");
+  assert.deepEqual(predicted.map(n=>Number(n.dimension.split(' × ')[0])),expected,slug+' previsão da ordem');
+  assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true,'no download before generation');
+  await submit();await ready();
+  const map=await evaluate("Array.from(document.querySelectorAll('#sc-output .sc-pdf-pages li'),n=>({source:Number(n.dataset.sourcePage),dimension:n.querySelector('small').textContent}))");
+  assert.deepEqual(map,predicted,slug+' previsão igual ao mapa final');
+  assert.deepEqual(map.map(n=>Number(n.dimension.split(' × ')[0])),expected,slug+' mapa do resultado');
+  assert.deepEqual(map.map(n=>n.source),slug==='unir-pdfs'?[1,2,1,2]:slug==='separar-pdf'?[2,1]:[1,2],slug+' ordem do mapa');
+  const doc=await PDFDocument.load(await getDownload('Baixar PDF',n=>n.endsWith('.pdf')));assert.deepEqual(doc.getPages().map(p=>p.getWidth()),expected,slug);
+  if(slug==='comprimir-pdf'){
+    await evaluate("(()=>{const bag=new DataTransfer();bag.items.add(new File(['invalid'],'errado.txt',{type:'text/plain'}));const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));})()");
+    await submit();assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true,'old PDF cannot be reused after invalid selection');
+    assert.equal(await evaluate("document.querySelector('#sc-status').dataset.error"),'true');
+    await evaluate("(async()=>{const d=await PDFLib.PDFDocument.create();d.addPage([240,300]);const bag=new DataTransfer();bag.items.add(new File([await d.save()],'recuperado.pdf',{type:'application/pdf'}));const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));})()");
+    await submit();await ready();assert.equal(await evaluate("document.querySelector('.sc-pdf-pages li small').textContent"),'240 × 300 pt','valid PDF restores operation');
+  }
  }
- await navigate(url('baixar-planilhas'));await evaluate("document.querySelector('#sc-controls article button').click()");
- const sheet=entries(await getDownload('Baixar XLSX',n=>n.endsWith('.xlsx')));assert.equal(sheet.size,5);
- const xml=sheet.get('xl/worksheets/sheet1.xml').toString();assert.ok(xml.includes('SUM(C$2:C2)-SUM(D$2:D2)'));assert.ok(xml.includes('r="E101"'));
+ // Repeated extraction, rotated page and stale/invalid interval handling.
+ await navigate(url('separar-pdf'));
+ await evaluate("(async()=>{const doc=await PDFLib.PDFDocument.create();doc.addPage([100,200]);const rotated=doc.addPage([150,250]);rotated.setRotation(PDFLib.degrees(90));const bag=new DataTransfer();bag.items.add(new File([await doc.save()],'rotacao.pdf',{type:'application/pdf'}));const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const n=document.querySelector('[name=interval]');n.value='2,1,2';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ await poll(()=>evaluate("document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length===3"),'rotated repeated preflight');
+ assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li small'),n=>n.textContent)"),['250 × 150 pt','100 × 200 pt','250 × 150 pt']);
+ await evaluate("(()=>{const n=document.querySelector('[name=interval]');n.value='9';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ await poll(()=>evaluate("!!document.querySelector('.sc-pdf-preflight [role=alert]')"),'invalid interval identified before generation');
+ assert.equal(await evaluate("document.querySelector('#sc-output').hidden&&document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length===0"),true);
+ await evaluate("(()=>{const n=document.querySelector('[name=interval]');n.value='2,1,2';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ await poll(()=>evaluate("document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length===3"),'valid interval restores preflight');
+ await submit();await ready();
+ // The first extraction used the same canonical filename; Chromium may overwrite it.
+ fs.rmSync(path.join(downloads,'paginas-extraidas.pdf'),{force:true});
+ const rotatedPdf=await PDFDocument.load(await getDownload('Baixar PDF',n=>n==='paginas-extraidas.pdf'));
+ assert.deepEqual(rotatedPdf.getPages().map(p=>[p.getWidth(),p.getHeight(),p.getRotation().angle]),[[150,250,90],[100,200,0],[150,250,90]]);
+ console.log('STUDIO_PDF_PREFLIGHT_OK: three tools, real page order and dimensions, repeated rotated pages, invalid range and recovery');
+ // Verify the image-to-PDF preview against the actual downloaded document.
+ await navigate(url('converter-imagens-para-pdf'));
+ const attachImages=()=>evaluate("(async()=>{const bag=new DataTransfer();for(const [w,h,color] of [[80,40,'#d00000'],[40,80,'#0000d0']]){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,w,h);bag.items.add(new File([await new Promise(ok=>c.toBlob(ok))],w+'.png',{type:'image/png'}));}const p=document.getElementById('pdf-files');p.files=bag.files;p.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ const submitImages=()=>evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
+ await attachImages();await submitImages();
+ await poll(()=>evaluate("!document.getElementById('pdf-download').hidden"),'image PDF generated');
+ const visual=await evaluate("Array.from(document.querySelectorAll('.ts-image-pdf-page canvas'),c=>({w:c.width,h:c.height,center:Array.from(c.getContext('2d').getImageData(Math.floor(c.width/2),Math.floor(c.height/2),1,1).data),margin:Array.from(c.getContext('2d').getImageData(1,1,1,1).data)}))");
+ assert.equal(visual.length,2);assert.ok(visual[0].w>visual[0].h&&visual[1].h>visual[1].w);
+ assert.ok(visual[0].center[0]>180&&visual[0].center[2]<30&&visual[1].center[2]>180&&visual[1].center[0]<30);
+ assert.ok(visual.every(v=>v.margin.slice(0,3).every(x=>x===255)),'white page margins');
+ const imagePdfFile=path.join(downloads,'imagens-tamao.pdf');fs.rmSync(imagePdfFile,{force:true});
+ await evaluate("document.getElementById('pdf-download').click()");
+ await poll(()=>fs.existsSync(imagePdfFile)&&fs.statSync(imagePdfFile).size>100,'actual image PDF downloaded');
+ const imageDoc=await PDFDocument.load(fs.readFileSync(imagePdfFile));
+ assert.deepEqual(imageDoc.getPages().map(p=>[p.getWidth(),p.getHeight()]),[[842,595],[595,842]]);
+ await evaluate("(()=>{const bag=new DataTransfer();bag.items.add(new File(['invalid'],'invalid.png',{type:'image/png'}));const p=document.getElementById('pdf-files');p.files=bag.files;p.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate("document.getElementById('pdf-download').hidden&&document.querySelectorAll('.ts-image-pdf-page').length===0"),true);
+ await submitImages();await poll(()=>evaluate("document.querySelector('#tool-workspace .tool-message[data-error=true]')!==null"),'invalid image error');
+ await attachImages();await submitImages();await poll(()=>evaluate("!document.getElementById('pdf-download').hidden&&document.querySelectorAll('.ts-image-pdf-page').length===2"),'image PDF recovery');
+ console.log('STUDIO_IMAGE_PDF_PREVIEW_OK: real JPEG page previews, orientation, white margins, PDF download and recovery');
+ await navigate(url('baixar-planilhas'));
+ for(const [index,filename,formula,style] of [[0,'fluxo-de-caixa.xlsx','SUM(C$2:C2)-SUM(D$2:D2)',7],[1,'saldo-de-estoque.xlsx','B2+C2-D2',6],[2,'orcamento-de-itens.xlsx','B2*C2-D2',7]]){
+  await evaluate("document.querySelectorAll('#sc-controls article button')["+index+"].click()");
+  assert.equal(await evaluate("document.querySelectorAll('.sc-workbook-preview tbody tr').length"),2);
+  const sheet=entries(await getDownload('Baixar XLSX',n=>n===filename));assert.equal(sheet.size,6);
+  const xml=sheet.get('xl/worksheets/sheet1.xml').toString();
+  assert.ok(xml.includes(formula)&&xml.includes('r="E101"'));
+  assert.match(xml,/<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/);
+  assert.match(xml,/<autoFilter ref="A1:E101"/);
+  assert.ok(xml.includes('r="E2" s="'+style+'"'));
+  assert.equal((xml.match(/<f>/g)||[]).length,100);
+  assert.ok(!xml.includes('Produto A')&&!xml.includes('Recebimento')&&!xml.includes('Serviço A'));
+  const styles=sheet.get('xl/styles.xml').toString();assert.match(styles,/numFmtId="164"/);assert.match(styles,/cellXfs count="8"/);
+  const rel=sheet.get('xl/_rels/workbook.xml.rels').toString();assert.match(rel,/Target="styles.xml"/);
+  const types=sheet.get('[Content_Types].xml').toString();assert.match(types,/PartName="\/xl\/styles.xml"/);
+  for(const content of sheet.values()){
+   const valid=await evaluate("(()=>{const d=new DOMParser().parseFromString("+JSON.stringify(content.toString('utf8'))+",'application/xml');return !d.querySelector('parsererror');})()");
+   assert.ok(valid,filename+' well-formed XML');
+  }
+ }
+ console.log('STUDIO_WORKBOOK_QUALITY_OK: three real XLSX downloads, 100 formulas each, styles, filters, frozen headers and no example data');
+
+ // Verify the downloaded PNG itself, not only the canvas shown in the editor.
+ for(const [slug,w,h] of [['remover-fundo',50,30],['editar-fotografia',50,30],['melhorar-resolucao',100,60],['criar-colagem',876,444]]){
+  await navigate(url(slug));
+  const count=slug==='criar-colagem'?2:1;
+  await evaluate("(async()=>{const bag=new DataTransfer();for(let i=0;i<"+count+";i++){const c=document.createElement('canvas');c.width=50;c.height=30;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,50,30);ctx.fillStyle=i?'#0030c0':'#c80000';ctx.fillRect(12,8,20,12);bag.items.add(new File([await new Promise(ok=>c.toBlob(ok))],i+'.png',{type:'image/png'}));}const p=document.querySelector('[name=photos]');p.files=bag.files;p.dispatchEvent(new Event('input',{bubbles:true}));p.dispatchEvent(new Event('change',{bubbles:true}));const b=document.querySelector('[name=brightness]');if(b){b.value='50';b.dispatchEvent(new Event('input',{bubbles:true}));}})()");
+  await poll(()=>evaluate("(()=>{const p=document.querySelectorAll('.sc-image-live')[1];return !!p&&!p.hidden;})()"),slug+' live preview');
+  assert.ok((await evaluate("document.querySelectorAll('.sc-image-live')[1].textContent")).includes(w+' × '+h+' px'),slug+' output dimensions in preview');
+  await submit();await ready();
+  const png=await getDownload('Baixar PNG',n=>n===slug+'.png');
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a',slug+' actual PNG');
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[w,h],slug+' downloaded dimensions');
+  const decoded=await evaluate("(async()=>{const img=new Image();img.src='data:image/png;base64,"+png.toString('base64')+"';await img.decode();const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);const actual=ctx.getImageData(0,0,c.width,c.height).data,visible=document.querySelector('#sc-output canvas').getContext('2d').getImageData(0,0,c.width,c.height).data;let identical=actual.length===visible.length;for(let i=0;identical&&i<actual.length;i++)if(actual[i]!==visible[i])identical=false;const point=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);return {identical,corner:point(1,1),subject:point(15,12)};})()");
+  assert.equal(decoded.identical,true,slug+' downloaded pixels match final canvas');
+  if(slug==='remover-fundo'){assert.equal(decoded.corner[3],0);assert.equal(decoded.subject[3],255);}
+  if(slug==='editar-fotografia')assert.ok(decoded.subject[0]>=96&&decoded.subject[0]<=104);
+ }
+ console.log('STUDIO_IMAGE_EXPORT_QUALITY_OK: four real PNG downloads, exact dimensions and rendered pixels, transparency and brightness');
  await navigate(url('editar-imagens-em-lote'));
- await evaluate("(async()=>{const c=document.createElement('canvas');c.width=40;c.height=25;c.getContext('2d').fillRect(0,0,40,25);const png=await new Promise(ok=>c.toBlob(ok));const bag=new DataTransfer();for(const name of ['frente','verso'])bag.items.add(new File([png],name+'.png',{type:'image/png'}));document.querySelector('[type=file]').files=bag.files;document.querySelector('[name=format]').value='image/png';})()");
- await submit();await ready();const zip=entries(await getDownload('Baixar imagens em ZIP',n=>n.endsWith('.zip')));assert.deepEqual([...zip.keys()],['01-frente.png','02-verso.png']);for(const png of zip.values()){assert.equal(png.readUInt32BE(16),40);assert.equal(png.readUInt32BE(20),25);}
+ await evaluate("(async()=>{const bag=new DataTransfer();for(const [name,w,h] of [['frente',80,40],['verso',40,80]]){const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').fillRect(0,0,w,h);bag.items.add(new File([await new Promise(ok=>c.toBlob(ok))],name+'.png',{type:'image/png'}));}const p=document.querySelector('[type=file]');p.files=bag.files;document.querySelector('[name=format]').value='image/png';document.querySelector('[name=edge]').value='64';p.dispatchEvent(new Event('input',{bubbles:true}));p.dispatchEvent(new Event('change',{bubbles:true}));})()");
+ await poll(()=>evaluate("(()=>{const p=document.querySelectorAll('.sc-image-live')[1];return !!p&&!p.hidden;})()"),'batch live preview');
+ const batchSizes=await evaluate("Array.from(document.querySelectorAll('.sc-image-dimensions small'),n=>n.textContent)");
+ assert.ok(batchSizes[0].includes('64 × 32 px')&&batchSizes[1].includes('32 × 64 px'),'batch predicted dimensions');
+ await submit();await ready();const zip=entries(await getDownload('Baixar imagens em ZIP',n=>n.endsWith('.zip')));assert.deepEqual([...zip.keys()],['01-frente.png','02-verso.png']);assert.deepEqual([...zip.values()].map(png=>[png.readUInt32BE(16),png.readUInt32BE(20)]),[[64,32],[32,64]],'batch ZIP dimensions match preview');
  await navigate(url('criar-cardapio'));await evaluate("(()=>{const f=document.querySelector('form');for(const [k,v] of Object.entries({title:'Cardápio local',name:'Prato da casa',group:'Almoço',price:'12,50',detail:'Arroz & feijão'}))f.elements[k].value=v;})()");await submit();await ready();
- const html=(await getDownload('Baixar página HTML',n=>n.endsWith('.html'))).toString('utf8');assert.match(html,/Arroz &amp; feijão/);assert.match(html,/12,50/);assert.match(html,/Almoço/);
+ const html=(await getDownload('Baixar página HTML',n=>n==='criar-cardapio.html')).toString('utf8');assert.match(html,/Arroz &amp; feijão/);assert.match(html,/12,50/);assert.match(html,/Almoço/);assert.match(html,/<div class="studio-page-cards">/);await evaluate("(()=>{const n=document.querySelector('[name=layout]');n.value='list';n.dispatchEvent(new Event('input',{bubbles:true}));})()");await submit();await ready();fs.rmSync(path.join(downloads,'criar-cardapio.html'),{force:true});const editorial=(await getDownload('Baixar página HTML',n=>n==='criar-cardapio.html')).toString('utf8');assert.match(editorial,/<div class="studio-page-list">/);assert.match(editorial,/Arroz &amp; feijão/);
  await evaluate("document.querySelector('#sc-output details').open=true");
  const projectDoc=validateDocument(JSON.parse((await getDownload('Baixar projeto para Minhas criações',n=>n.endsWith('-studio.json'))).toString()));
  assert.equal(projectDoc.title,'Cardápio local');assert.equal(projectDoc.blocks[0].heading,'Prato da casa');assert.match(projectDoc.blocks[0].body,/Arroz & feijão/);
@@ -55,7 +146,7 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
   await navigate(url(slug));
   const attach=(selector,values)=>evaluate("(()=>{const q=document.querySelector("+JSON.stringify(selector)+"),bag=new DataTransfer();for(const [i,v] of "+JSON.stringify(values)+".entries())bag.items.add(new File([JSON.stringify(v)],i+'.json',{type:'application/json'}));q.files=bag.files;q.dispatchEvent(new Event('change'));})()");
   await attach('[name=project]',[project]);await ready();await attach('[name=answers]',[response,response]);await poll(()=>evaluate("document.querySelector('#sc-output').innerText.includes('1 resposta(s)')"),'importação idempotente');
-  if(slug==='criar-pesquisa-satisfacao')assert.match(await evaluate("document.querySelector('#sc-output').innerText"),/Média: 5 \/ 5/);
+  if(slug==='criar-pesquisa-satisfacao'){assert.match(await evaluate("document.querySelector('#sc-output').innerText"),/Média: 5 \/ 5/);const bars=await evaluate("Array.from(document.querySelectorAll('.sc-survey-distribution progress'),n=>[n.value,n.max])");assert.deepEqual(bars,[[1,1],[0,1],[0,1],[0,1],[0,1],[0,1],[0,1],[1,1],[0,1],[0,1]]);}
  }
  for(const slug of ['trabalhos-pontuais','contribuicoes-remuneradas']){
   await navigate(url(slug));await evaluate("(()=>{const f=document.querySelector('form');for(const [key,v] of Object.entries({title:'Edição de fotos',issuer:'Organização local',description:'Editar vinte fotos',criteria:'Apresentar portfólio',pay:'140,00',closes:'2099-12-31',email:'contato@example.org'}))f.elements[key].value=v;})()");await submit();await ready();
@@ -95,6 +186,73 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads}){
  await submit();await ready();
  assert.equal((await getDownload('Baixar CSS',n=>n==='extrair-paleta.css')).toString(),':root {\n  --cor-1: #004422;\n}\n');
  assert.match((await getDownload('Baixar TXT',n=>n==='extrair-paleta.txt')).toString(),/#004422 · 100%/);
+ // Download the formatted document and verify actual content and safe markup.
+ await navigate(url('editar-documento'));
+ const documentData={title:'Relatório & revisão',subtitle:'Resultados <dezembro>',author:'Equipe TAMÃO',body:'Primeira seção.\n\n# Indicadores\n\n<script>alert(1)</script> & análise.',font:'Clássica',align:'Justificado',fontSize:'18',accent:'#17335a'};
+ await evaluate("(()=>{const f=document.querySelector('#sc-controls form');for(const [key,value] of Object.entries("+JSON.stringify(documentData)+")){f.elements[key].value=value;f.elements[key].dispatchEvent(new Event('input',{bubbles:true}));}})()");
+ assert.equal(await evaluate("document.querySelector('.sc-document-live h1').textContent"),documentData.title);
+ assert.equal(await evaluate("document.querySelector('.sc-document-live article script')===null"),true);
+ await submit();await ready();
+ const documentHtml=(await getDownload('Baixar documento HTML',n=>n==='documento.html')).toString('utf8');
+ assert.match(documentHtml,/&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; análise/);
+ assert.match(documentHtml,/font-size:18px/);assert.match(documentHtml,/text-align:justify/);assert.match(documentHtml,/#17335a/);
+ const exported=await evaluate("(()=>{const d=new DOMParser().parseFromString("+JSON.stringify(documentHtml)+",'text/html');return {title:d.querySelector('h1').textContent,subtitle:d.querySelector('.subtitle').textContent,author:d.querySelector('.author').textContent,blocks:Array.from(d.querySelectorAll('main>h2, main>p'),n=>n.textContent),scripts:d.querySelectorAll('script').length};})()");
+ assert.deepEqual(exported,{title:documentData.title,subtitle:documentData.subtitle,author:documentData.author,blocks:['Primeira seção.','Indicadores','<script>alert(1)</script> & análise.'],scripts:0});
+ await evaluate("(()=>{const n=document.querySelector('[name=title]');n.value='Versão atualizada';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate("document.querySelector('#sc-output').hidden&&document.querySelector('.sc-document-live h1').textContent==='Versão atualizada'"),true);
+ console.log('STUDIO_DOCUMENT_EXPORT_OK: real HTML download, safe text, heading hierarchy, typography and stale output invalidation');
+ // Complete the functional checks for the remaining legacy utilities.
+ await navigate(url('calcular-porcentagem'));
+ await evaluate("document.getElementById('load-example').click()");
+ assert.equal(await evaluate("document.getElementById('percent-result').textContent"),'31');
+ await evaluate("(()=>{const n=document.getElementById('percent-rate');n.value='invalido';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.ok(await evaluate("document.getElementById('percent-result').hidden&&document.querySelector('.ts-percent-panel [data-error=true]')!==null"));
+ await evaluate("document.getElementById('load-example').click()");
+ assert.equal(await evaluate("document.getElementById('percent-result').textContent"),'31');
+ await navigate(url('contar-palavras'));
+ await evaluate("document.getElementById('load-example').click()");
+ assert.deepEqual(await evaluate("['count-0','count-2'].map(id=>document.getElementById(id).textContent)"),['4','2']);
+ await navigate(url('gerar-link-whatsapp'));
+ await evaluate("document.getElementById('load-example').click()");
+ await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
+ const wa=await evaluate("document.getElementById('wa-result').value");
+ assert.equal(new URL(wa).hostname,'wa.me');assert.equal(new URL(wa).pathname,'/5511900000000');assert.equal(new URL(wa).searchParams.get('text'),'Olá! Gostaria de saber mais.');
+ for(const [slug,id,expected] of [['gerar-listas','list-result','1. Revisar proposta\n2. Confirmar prazo'],['organizar-texto','text-result','pão\nAção']]){
+   await navigate(url(slug));await evaluate("document.getElementById('load-example').click()");await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
+   assert.equal(await evaluate("document.getElementById("+JSON.stringify(id)+").value"),expected,slug);
+ }
+ await navigate(url('gerar-senha'));
+ await evaluate("document.getElementById('load-example').click()");await evaluate("document.querySelector('#tool-workspace form').requestSubmit()");
+ assert.ok(await evaluate("(()=>{const s=document.getElementById('password-result').value;return s.length===20&&/[a-z]/.test(s)&&/[A-Z]/.test(s)&&/\\d/.test(s)&&/[^a-zA-Z0-9]/.test(s)})()"),'password composition; secret not logged');
+ for(const [slug,kind] of [['organizar-lista-de-compras','shopping'],['organizar-tarefas','tasks'],['planejar-estudos','study']]){
+   await navigate(url(slug));await evaluate("document.getElementById('load-example').click()");
+   await evaluate("Array.from(document.querySelectorAll('#tool-workspace button')).find(b=>b.textContent==='Adicionar itens do texto').click()");
+   assert.equal(await evaluate("document.querySelectorAll('.organizer-row').length"),3,slug);
+   await evaluate("document.querySelector('.organizer-row input[type=checkbox]').click()");
+   assert.match(await evaluate("document.querySelector('.organizer-summary').textContent"),/1 de 3 concluídos/);
+   assert.ok(await evaluate("document.getElementById("+JSON.stringify(kind+'-result')+").value.includes('[x]')"));
+   await evaluate("(()=>{document.querySelector('.organizer-row button').click();const n=document.getElementById("+JSON.stringify(kind+'-label')+");n.value='Item revisado';document.querySelector('#tool-workspace form').requestSubmit()})()");
+   assert.ok(await evaluate("document.getElementById("+JSON.stringify(kind+'-result')+").value.includes('Item revisado')"));
+   await evaluate("document.querySelector('.organizer-row button[aria-label^=Excluir]').click()");
+   assert.equal(await evaluate("document.querySelectorAll('.organizer-row').length"),2,slug);
+ }
+ // Financial dashboards must reflect filters and actual CSV bytes.
+ await navigate(url('registrar-vendas'));
+ const sale=async data=>{await evaluate("(()=>{const f=document.querySelector('#sc-controls form');for(const [k,v] of Object.entries("+JSON.stringify(data)+"))f.elements[k].value=v;f.requestSubmit();})()");await ready();};
+ await sale({date:'2026-11-01',subject:'=1+1',quantity:'2',amount:'12,35',category:'Loja'});
+ await sale({date:'2026-12-01',subject:'Venda balcão',quantity:'3',amount:'10,10',category:'Balcão'});
+ const kpis=()=>evaluate("Array.from(document.querySelectorAll('.sc-ledger-kpi'),n=>[n.querySelector('small').textContent,n.querySelector('b').textContent])");
+ const all=await kpis();assert.equal(all[0][1].replace(/\s/g,''),'R$55,00');assert.equal(all[2][1],'5');
+ assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sc-ledger-bar progress'),p=>[p.value,p.max])"),[[3030,5500],[2470,5500]]);
+ await evaluate("(()=>{const n=document.querySelector('[name=period]');n.value='2026-11';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal((await kpis())[0][1].replace(/\s/g,''),'R$24,70');
+ const salesCsv=(await getDownload('Baixar consulta CSV',n=>n==='registrar-vendas-consulta.csv')).toString('utf8');
+ assert.ok(salesCsv.startsWith('\ufeff'));assert.match(salesCsv,/"'=1\+1"/);assert.match(salesCsv,/;2;12,35;"Loja";24,70\r\n/);
+ assert.ok(!salesCsv.includes('Venda balcão'));
+ await evaluate("(()=>{const n=document.querySelector('[name=filter]');n.value='inexistente';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate("document.querySelector('.sc-ledger-insights')===null&&!Array.from(document.querySelectorAll('#sc-output button')).some(b=>b.textContent==='Baixar consulta CSV')"),true);
+ console.log('STUDIO_LEDGER_DASHBOARD_OK: exact cents, category distribution, filtered CSV and spreadsheet injection defense');
+ console.log('STUDIO_LEGACY_UTILITIES_OK: nine actual results, live percentage, list editing and password composition');
  console.log('STUDIO_EVERYDAY_FILES_OK: VCF, ICS, CSS e TXT verificados.');
  console.log('STUDIO_COLLECTION_FILES_OK: PDFs reabertos e ordem conferida; ZIP/PNG e XLSX verificados; HTML, importação de pesquisas e candidaturas por convite verificadas.');
 }

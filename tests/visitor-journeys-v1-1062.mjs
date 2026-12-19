@@ -53,7 +53,7 @@ const shortcuts=html.match(/<div class="tamao-home-shortcuts">([\s\S]*?)<\/div>/
 for(const [href,label] of [
   ['/ferramentas/gerar-qr-code/','QR Code'],
   ['/ferramentas/unir-pdfs/','Unir PDFs'],
-  ['/ferramentas/criar-post/','Criar post'],
+  ['/ferramentas/gerar-orcamento/','Criar orçamento'],
   ['/ferramentas/#ts-tool-search','Buscar ferramenta'],
   ['/ferramentas/#premium','Extras e kits'],
   ['/ferramentas/#ts-personal','Favoritos e recentes'],
@@ -64,6 +64,7 @@ for(const [href,label] of [
   assert.ok(shortcuts.includes('href="'+href+'"'),href);
   assert.ok(shortcuts.includes(label),label);
 }
+assert.ok(!shortcuts.includes('/ferramentas/criar-post/'),'atalho suspenso não deve reaparecer');
 assert.equal((shortcuts.match(/<nav /g)||[]).length,3);
 assert.match(shortcuts,/<span>Seu Studio:<\/span>/);
 assert.doesNotMatch(shortcuts,/<form|<input|\?pacote=|href="#studio"/i);

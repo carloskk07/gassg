@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import './studio-offline-v1.mjs';
 import {writeStudioToolPages} from '../scripts/build-studio-tool-pages.mjs';
 import {writeStudioShowcase} from '../scripts/build-studio-showcase-v1.mjs';
-import {studioStoreIndex,releasedStudioTerms} from '../scripts/build-studio-store-index-v1.mjs';
+import {studioStoreIndex,releasedStudioTerms,publicStudioStoreIndex,studioProductOnQualityHold} from '../scripts/build-studio-store-index-v1.mjs';
 import {writeStudioAccountAssets} from '../scripts/build-studio-account-assets.mjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -23,6 +23,8 @@ import {createStudioSectorCommercialAdapter} from '../supabase/functions/_shared
 import {createStudioSectorCommerceHandler} from '../supabase/functions/_shared/studio-sector-commerce-api-candidate-v1.mjs';
 
 assert.equal(catalog.length,218);
+const heldCatalog=catalog.filter(p=>studioProductOnQualityHold(p.key)),publicCatalog=catalog.filter(p=>!studioProductOnQualityHold(p.key));
+assert.equal(heldCatalog.length,11);assert.equal(publicCatalog.length,207);
 assert.equal(catalog.filter(p=>p.kind!=='extra'&&p.delivery==='server').length,100);
 assert.equal(catalog.filter(p=>p.kind==='extra'&&p.delivery==='server').length,118);
 assert.equal(catalog.filter(p=>p.delivery==='pending').length,0);
@@ -110,6 +112,7 @@ const batch=await exportReviewedStudioBatch(plan,details,review.digest);
 assert.equal(releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'0'}),null);
 const published=releasedStudioTerms({});
 assert.equal(studioStoreIndex(published).length,218);
+assert.equal(publicStudioStoreIndex(published).length,207);
 assert.equal(releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'1'}),published);
 assert.throws(()=>releasedStudioTerms({TAMAO_STUDIO_PAID_PACKAGES:'yes'}),/RELEASE_REQUIRED/);
 for(const {offer,sha256} of published){
@@ -170,7 +173,8 @@ try{
  const {selectionFor}=await import(pathToFileURL(selectionFile).href);
  assert.equal(selectionFor('studio_micro_missing'),undefined);
  assert.doesNotMatch(fs.readFileSync(selectionFile,'utf8'),/example\.invalid|approval_sha256|terms_body|sessionKey|evidenceReference|\.fetch\(/);
- for(const p of catalog){
+ for(const p of heldCatalog)assert.equal(selectionFor(p.key),undefined,p.key);
+ for(const p of publicCatalog){
   const selected=selectionFor(p.key);
   assert.deepEqual([selected.title,selected.kind,selected.cents],[p.title,p.kind,p.cents],p.key);
   assert.ok(selected.benefit&&selected.benefit.length>10,p.key);
@@ -181,15 +185,21 @@ try{
  for(const manifest of [null,[batch.manifest[0],batch.manifest[118]],batch.manifest]){
   const target=path.join(dir,'tools-'+(manifest?.length||0));
   writeStudioToolPages(target,{indexing:true});
-  const active=new Set((manifest||[]).map(a=>a.offer.productKey));
-  assert.deepEqual(writeStudioShowcase(target,manifest),{products:218,available:active.size});
+  const active=new Set((manifest||[]).map(a=>a.offer.productKey).filter(k=>!studioProductOnQualityHold(k)));
+  assert.deepEqual(writeStudioShowcase(target,manifest),{products:207,available:active.size});
   const hub=fs.readFileSync(path.join(target,'ferramentas','index.html'),'utf8');
   const contacts=fs.readFileSync(path.join(target,'ferramentas','interesse-v1.mjs'),'utf8');
-  assert.equal(hub.match(/class="tp-tag"/g)?.length,118);
+  assert.equal(hub.match(/class="tp-tag"/g)?.length,107);
   assert.equal(hub.match(/ data-product="/g)?.length||0,catalog.filter(p=>p.kind==='extra'&&active.has(p.key)).length);
   assert.equal(hub.match(/class="tp-pair"/g)?.length,50);
   assert.equal(hub.match(/class="tp-go"/g)?.length,100);
-  for(const p of catalog){
+  for(const p of heldCatalog){
+   const retired=fs.readFileSync(path.join(target,'ferramentas',p.slug,'index.html'),'utf8');
+   assert.match(retired,/data-studio-suspended="true"/);
+   assert.doesNotMatch(retired,/class="tp-|\?pacote=|studio_interesse=/);
+   assert.ok(!hub.includes(p.key)&&!contacts.includes(p.key),p.key+' hidden from premium discovery');
+  }
+  for(const p of publicCatalog){
    const page=p.kind==='extra'?fs.readFileSync(path.join(target,'ferramentas',p.slug,'index.html'),'utf8'):hub;
    const card=page.match(/<(?:details|section) id="(?:studio-)?premium" class="tp-box[\s\S]*?<\/details>/)?.[0];
    assert.ok(card&&card.includes(p.title)&&card.includes('R$ '+(p.cents/100).toFixed(2).replace('.',',')),p.key);
@@ -231,8 +241,8 @@ try{
    for(const label of ['Planejamento em HTML','Planilha CSV','Manifesto de integridade','Kit de divulgação (ZIP)','Kit para o cliente (ZIP)','Kit de controle interno (ZIP)','Kit de operações (ZIP)','Guia HTML',profile.task,...profile.outputs])assert.ok(body.includes(escapeText(label)),sector+' '+label);
    assert.equal((body.match(/class="tp-go"/g)||[]).length,2,sector);
   }
-  const contextualPages=catalog.filter(p=>p.kind==='extra').map(p=>({slug:p.slug,html:fs.readFileSync(path.join(target,'ferramentas',p.slug,'index.html'),'utf8')})).map(p=>({...p,block:p.html.match(/<aside class="tp-contextual"[\s\S]*?<\/aside>/)?.[0]})).filter(p=>p.block);
-  assert.equal(contextualPages.length,71);
+  const contextualPages=publicCatalog.filter(p=>p.kind==='extra').map(p=>({slug:p.slug,html:fs.readFileSync(path.join(target,'ferramentas',p.slug,'index.html'),'utf8')})).map(p=>({...p,block:p.html.match(/<aside class="tp-contextual"[\s\S]*?<\/aside>/)?.[0]})).filter(p=>p.block);
+  assert.equal(contextualPages.length,60);
   const knownSectors=new Set(catalog.filter(p=>p.kind==='suite').map(p=>p.sector));
   for(const {slug,html,block} of contextualPages){
    const destinations=[...block.matchAll(/href="\/ferramentas\/#premium-([a-z0-9-]+)"/g)].map(m=>m[1]);
@@ -241,13 +251,14 @@ try{
    assert.ok(html.indexOf('id="usar-gratis"')<html.indexOf(block)&&html.indexOf(block)<html.indexOf('id="ts-next-title"'),slug);
    assert.doesNotMatch(block,/\?pacote=|studio_interesse=|<script|<form|<input|localStorage/i);
   }
-  for(const [slug,sector] of [['emitir-ordem-servico','laboratorio-protese'],['organizar-agenda','barbearia'],['criar-cardapio','restaurante'],['controlar-estoque','comercio'],['criar-cartao-de-visita','grafica'],['gerar-qr-code','restaurante'],['redimensionar-imagem','fotografia'],['criar-pagina','freelancer'],['gerar-link-utm','marketing'],['materiais-educativos','educacao'],['registrar-despesas-veiculo','transportadora']])assert.ok(contextualPages.find(p=>p.slug===slug)?.block.includes('#premium-'+sector),slug);
+  for(const [slug,sector] of [['emitir-ordem-servico','laboratorio-protese'],['organizar-agenda','barbearia'],['criar-cardapio','restaurante'],['controlar-estoque','comercio'],['gerar-qr-code','restaurante'],['redimensionar-imagem','fotografia'],['criar-pagina','freelancer'],['gerar-link-utm','marketing'],['materiais-educativos','educacao'],['registrar-despesas-veiculo','transportadora']])assert.ok(contextualPages.find(p=>p.slug===slug)?.block.includes('#premium-'+sector),slug);
   assert.ok(!contextualPages.some(p=>p.slug==='gerar-senha'||p.slug==='calcular-idade'));
   assert.throws(()=>writeStudioShowcase(target,manifest),/LINK_TARGET/);
  }
  assert.ok(!fs.readdirSync(path.join(dir,'js','studio-pro')).some(name=>name.startsWith('studio-offline-')));
  const asset=fs.readFileSync(path.join(dir,'js','studio-pro','studio-money-entry-v1.mjs'),'utf8');
  assert.doesNotMatch(asset,/Exemplo|example\.invalid|approval_sha256|terms_body|evidenceReference/);
+ for(const p of heldCatalog)assert.ok(!asset.includes(p.key),p.key+' excluded from authenticated store');
  assert.match(asset,/publicRequestSubmit/);
  assert.doesNotMatch(asset,/mountStudioBundlePanel/);
  assert.equal(fs.existsSync(path.join(dir,'js','studio-pro','studio-bundle-panel-candidate-v1.mjs')),false);
@@ -293,9 +304,16 @@ const handler=createStudioSectorCommerceHandler({enabled:true,authenticate:async
 const call=async body=>handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer fixture','content-type':'application/json'},body:JSON.stringify(body)}));
 for(const {offer:o,sha256} of batch.manifest){
  const c=await (await call({action:'catalog',productKey:o.productKey})).json();
- assert.deepEqual(c.offer,o);assert.equal(c.terms.sha256,sha256);assert.equal(c.intentAvailable,true);
+ 
  const req={action:'intent',productKey:o.productKey,offerId:o.id,policyVersion:o.policyVersion,termsVersion:o.termsVersion,requestId:crypto.randomUUID(),termsAccepted:true,grossCents:o.grossCents,durationDays:o.durationDays,approvalSha256:sha256};
- assert.equal((await call({...req,grossCents:1})).status,409);
+ if(studioProductOnQualityHold(o.productKey)){
+   assert.equal(c.offer,null);assert.equal(c.terms,null);assert.equal(c.intentAvailable,false);
+   const before=intents;
+   assert.equal((await call(req)).status,503);assert.equal(intents,before);
+   continue;
+  }
+  assert.deepEqual(c.offer,o);assert.equal(c.terms.sha256,sha256);assert.equal(c.intentAvailable,true);
+  assert.equal((await call({...req,grossCents:1})).status,409);
  assert.equal((await call({...req,approvalSha256:'0'.repeat(64)})).status,409);
  assert.equal((await call({...req,termsAccepted:false})).status>=400,true);
  assert.equal((await (await call(req)).json()).orderId,order);
@@ -329,7 +347,7 @@ assert.match(finderSource,/basket\.set\(key,approvedList\.get\(key\)\)/);
 assert.match(finderSource,/basket\.clear\(\);saveComparison\(\)/);
 assert.doesNotMatch(finderSource,/localStorage|\bfetch\s*\(|sendBeacon/);
 assert.match(finderSource,/Soma dos preços individuais/);
-assert.equal(intents,218);revoked=true;
+assert.equal(intents,207);revoked=true;
 const original=batch.manifest[0],proof={order_id:order,product_key:original.offer.productKey,
  terms_body:original.text,approval_sha256:original.sha256,price_cents:original.offer.grossCents,duration_days:30,registered_at:'2026-12-01T00:00:00Z'};
 const requestTerms=async(body,rows)=>{

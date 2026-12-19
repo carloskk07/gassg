@@ -122,6 +122,7 @@ try{
  assert.match(read('js/agenda-boot.js'),/app\.innerHTML=agendaPage\(\);/);
  const live=read('scripts/build-live-portals.mjs');
  const publicBuild=read('scripts/build-public-site.mjs');
+ assert.ok(publicBuild.includes(`'<meta property="og:url" content="'+publicOrigin+'/agenda/">'`),'Agenda social URL must follow configured canonical origin');
  const core=read('js/core.js');
  const css=read('css/landing-editorial.css');
  const marketing=read('css/marketing-premium.css');

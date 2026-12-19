@@ -80,13 +80,14 @@ export function plainPage(title,body,extraCss=''){
 export function previewHtml(title,html,name,color='#124a36'){
   const preview=el('div',null,{class:'sc-page-preview','aria-label':'Prévia de '+title});
   preview.style.setProperty('--sc-preview-color',color);
-  const allowed=new Set(['HEADER','SECTION','ARTICLE','P','H1','H2','STRONG','A','IMG']);
+  const allowed=new Set(['HEADER','SECTION','ARTICLE','P','H1','H2','STRONG','A','IMG','DIV']);
   function append(parent,node){
     if(node.nodeType===Node.TEXT_NODE){parent.append(document.createTextNode(node.textContent));return;}
     if(!allowed.has(node.tagName))return;
     const tag=node.tagName==='H1'?'h3':node.tagName==='H2'?'h4':node.tagName==='HEADER'?'section':node.tagName.toLowerCase();
     const child=el(tag);
     if(node.tagName==='HEADER')child.className='sc-page-heading';
+    if(tag==='div'&&['studio-page-cards','studio-page-list'].includes(node.className))child.className=node.className;
     if(tag==='img'){const src=node.getAttribute('src')||'';if(!/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(src))return;child.src=src;child.alt=node.getAttribute('alt')||'';}
     if(tag==='a'){child.href=safeUrl(node.getAttribute('href'));child.rel='noopener noreferrer';child.target='_blank';}
     for(const next of node.childNodes)append(child,next);

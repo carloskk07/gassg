@@ -10,7 +10,7 @@ assert.ok(begin>=0&&end>begin,'demo must stay within existing Admin Orders secti
 const demo=src.slice(begin,end);
 assert.doesNotMatch(demo,/adminInvoke\s*\(|\.rpc\s*\(|\bfetch\s*\(|localStorage|\.from\s*\(|create-order|merchant_action|complete-delivery/,
  'visual simulator must make ZERO actual order, payment or backend requests');
-assert.match(src,/adminOrdersWorkspaceTab==='orders'\?\s*adminControlTower\(d\)\+\(adminOrderDemoAllowed\(\)\?/,
+assert.match(src,/if\(adminOrdersWorkspaceTab==='support'\)return d=>adminSupportQueueView\(d.supportCases\|\|\[\]\)\+adminProblemReportsSection\(d\);\s*return d=>adminControlTower\(d\)\+\(adminOrderDemoAllowed\(\)\?/,
  'simulation must remain in the existing Orders workspace, never in Support');
 assert.match(src,/adminOrderDemoForget\(\); \/\/ also purge the only in-tab synthetic order state/,
  'logout must erase synthetic state');

@@ -1,9 +1,9 @@
 // Static editorial navigation, adapted from archived map 1b71c40d41a077a598a22be3524f723d08b52d25.
 // No user data, persistence, tracking or automatic cross-tool transfer.
 import {studioToolIcon} from './studio-tool-icons.mjs';
-import { COLLECTION } from './studio-collection/catalog.mjs';
+import { PUBLIC_COLLECTION } from './studio-collection/catalog.mjs';
 const labels=Object.freeze({
-  ...Object.fromEntries(COLLECTION.map(t=>[t.slug,t.title])),
+  ...Object.fromEntries(PUBLIC_COLLECTION.map(t=>[t.slug,t.title])),
   "calcular-churrasco": "Calculadora de churrasco",
   "calcular-combustivel": "Calculadora de combustível",
   "calcular-consumo-energia-eletrica": "Calculadora de energia elétrica",
@@ -39,7 +39,7 @@ const labels=Object.freeze({
   "criar-pagina": "Criador de páginas"
 });
 const descriptions=Object.freeze({
-  ...Object.fromEntries(COLLECTION.map(t=>[t.slug,t.description])),
+  ...Object.fromEntries(PUBLIC_COLLECTION.map(t=>[t.slug,t.description])),
   "calcular-churrasco": "Estime as quantidades para reunir sua turma.",
   "calcular-combustivel": "Planeje o gasto de combustível de um deslocamento.",
   "calcular-consumo-energia-eletrica": "Estime o consumo elétrico dos aparelhos.",
@@ -75,7 +75,7 @@ const descriptions=Object.freeze({
   "criar-pagina": "Monte uma página e baixe o HTML para uso local."
 });
 const graph=Object.freeze({
-  ...Object.fromEntries(COLLECTION.map(t=>[t.slug,t.related])),
+  ...Object.fromEntries(PUBLIC_COLLECTION.map(t=>[t.slug,t.related])),
   "calcular-churrasco": [
     "organizar-lista-de-compras",
     "calcular-desconto",
@@ -256,10 +256,6 @@ const discoveryLinks=Object.freeze({
     "editar-imagens-em-lote",
     "Tem várias imagens? Redimensione e converta um conjunto de arquivos."
   ],
-  "organizar-evento": [
-    "criar-certificado",
-    "Depois de uma atividade, prepare certificados personalizados."
-  ],
   "criar-vitrine": [
     "criar-cardapio",
     "Se você vende alimentos, organize pratos e preços em um cardápio."
@@ -291,10 +287,6 @@ const discoveryLinks=Object.freeze({
   "controlar-metas": [
     "assistente-planejamento",
     "Organize os próximos passos para alcançar uma meta."
-  ],
-  "criar-post": [
-    "gerar-imagem",
-    "Explore recursos de criação de ilustrações para suas publicações."
   ],
   "organizar-tarefas": [
     "assistente-produtividade",
@@ -343,10 +335,6 @@ const discoveryLinks=Object.freeze({
   "gerar-link-whatsapp": [
     "criar-contato-vcf",
     "Para salvar um contato no celular, gere um arquivo vCard separado."
-  ],
-  "planejar-conteudo": [
-    "gerar-link-utm",
-    "Identifique a origem de campanhas com parâmetros UTM nos seus links."
   ],
   "criar-pagina": [
     "gerar-senha",
@@ -413,7 +401,7 @@ const journeys=Object.freeze([
     "desc": "Monte uma vitrine, prepare uma oferta e facilite o contato.",
     "steps": [
       "criar-vitrine",
-      "criar-anuncio",
+      "gerar-descricao-comercial",
       "gerar-link-whatsapp"
     ]
   },
@@ -428,19 +416,19 @@ const journeys=Object.freeze([
   },
   {
     "title": "Organizar produtos e vendas",
-    "desc": "Prepare etiquetas, registre o estoque e acompanhe as vendas.",
+    "desc": "Prepare códigos de barras, registre o estoque e acompanhe as vendas.",
     "steps": [
-      "criar-etiquetas",
+      "gerar-codigo-de-barras",
       "controlar-estoque",
       "registrar-vendas"
     ]
   },
   {
     "title": "Preparar uma publicação",
-    "desc": "Planeje o conteúdo, crie uma arte e escreva a legenda.",
+    "desc": "Planeje o conteúdo, edite uma foto e escreva a legenda.",
     "steps": [
       "planejar-conteudo",
-      "criar-post",
+      "editar-fotografia",
       "criar-legenda"
     ]
   },
@@ -455,10 +443,10 @@ const journeys=Object.freeze([
   },
   {
     "title": "Preparar um evento",
-    "desc": "Organize as tarefas, crie o convite e reúna informações em uma página.",
+    "desc": "Organize as tarefas, prepare um evento no calendário e reúna informações em uma página.",
     "steps": [
       "organizar-evento",
-      "criar-convite",
+      "criar-evento-ics",
       "criar-pagina-evento"
     ]
   }
@@ -528,10 +516,10 @@ const missions=Object.freeze([
     "evento",
     "Organizar uma festa ou evento",
     "festa aniversário casamento confraternização convite evento churrasco",
-    "Plano do evento, convite e lista de compras.",
+    "Plano do evento, página do evento e lista de compras.",
     [
       "organizar-evento",
-      "criar-convite",
+      "criar-pagina-evento",
       "calcular-churrasco",
       "organizar-lista-de-compras"
     ]
@@ -540,12 +528,12 @@ const missions=Object.freeze([
     "conteudo",
     "Preparar uma campanha digital",
     "marketing campanha instagram post anúncio conteúdo publicidade redes social",
-    "Planejamento, arte, legenda e anúncio.",
+    "Planejamento, foto, legenda e link de campanha.",
     [
       "planejar-conteudo",
-      "criar-post",
+      "editar-fotografia",
       "criar-legenda",
-      "criar-anuncio"
+      "gerar-link-utm"
     ]
   ],
   [
@@ -585,7 +573,7 @@ export function validateStudioJourneys(routes){
 const publicationPath=Object.freeze({href:'/#studio',title:'Quer publicar no TAMÃO?',description:'Gere a página, baixe o projeto editável quando disponível e importe em Minhas criações. Entre na sua conta e solicite a publicação. A página pública depende de aprovação. O HTML com fotos continua disponível para download.',action:'Abrir Minhas criações'});
 const bookingPath=Object.freeze({href:'/agenda/',title:'Precisa receber agendamentos?',description:'Conheça a Agenda TAMÃO para atender seus clientes. Os registros desta ferramenta ficam separados; nenhuma informação é enviada automaticamente.',action:'Conhecer a Agenda TAMÃO'});
 const servicePaths=Object.freeze({
- ...Object.fromEntries(COLLECTION.filter(t=>t.engine==='presence').map(t=>[t.slug,publicationPath])),
+ ...Object.fromEntries(PUBLIC_COLLECTION.filter(t=>t.engine==='presence').map(t=>[t.slug,publicationPath])),
  'gerenciar-clientes':bookingPath,
  'emitir-ordem-servico':bookingPath
 });

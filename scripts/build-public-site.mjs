@@ -150,7 +150,7 @@ writeStudioToolPages(out,{origin:publicOrigin,indexing:cloudflare&&indexing});
 if(cloudflare){
   patchCloudflareIndex();
   const agendaFile=path.join(out,'agenda','index.html');
-  const agendaHtml=fs.readFileSync(agendaFile,'utf8').replace('<link rel="canonical" href="https://tamao.com.br/agenda/">','<link rel="canonical" href="'+publicOrigin+'/agenda/">').replace(/<meta name="robots" content="[^"]*">/,'<meta name="robots" content="'+(indexing?'index,follow,max-image-preview:large':'noindex,nofollow,noarchive,nosnippet')+'">');
+  const agendaHtml=fs.readFileSync(agendaFile,'utf8').replace('<link rel="canonical" href="https://tamao.com.br/agenda/">','<link rel="canonical" href="'+publicOrigin+'/agenda/">').replace('<meta property="og:url" content="https://tamao.com.br/agenda/">','<meta property="og:url" content="'+publicOrigin+'/agenda/">').replace(/<meta name="robots" content="[^"]*">/,'<meta name="robots" content="'+(indexing?'index,follow,max-image-preview:large':'noindex,nofollow,noarchive,nosnippet')+'">');
   fs.writeFileSync(agendaFile,agendaHtml,'utf8');
   patchCloudflareManifest();
   writeSeoPolicy();

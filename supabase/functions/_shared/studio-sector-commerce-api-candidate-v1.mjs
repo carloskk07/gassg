@@ -1,6 +1,7 @@
 // Authenticated commercial boundary for the first 100 server-renderable products.
 // A single order, canonical receiver, durable claim and canonical receipt.
 // No public deployment or gate activation. All flags and owner come from server.
+import {studioProductOnQualityHold} from './studio-quality-hold-v1.mjs';
 import {sectorHistoryCursor,sectorHistoryPage} from './studio-sector-history-candidate-v1.mjs';
 import {readJsonBody,DomainError} from './domain.js';
 import {studioSectorDeliverySpec} from './studio-sector-delivery-registry-candidate-v1.mjs';
@@ -39,12 +40,12 @@ export function createStudioSectorCommerceHandler({enabled=false,authenticate,qu
    }
    if(b?.action==='catalog'){
     if(!exact(b,['action','productKey'])||!supported(b.productKey))return reply({error:'INVALID_REQUEST'},400);
-    const presentation=await ready(b.productKey)===true?await catalog.loadApprovedPresentation(b.productKey):null;
+    const presentation=!studioProductOnQualityHold(b.productKey)&&await ready(b.productKey)===true?await catalog.loadApprovedPresentation(b.productKey):null;
     return reply({source:'studio_sector_commerce_v1',productKey:b.productKey,offer:presentation?.offer??null,terms:presentation?.terms??null,intentAvailable:!!presentation});
    }
    if(b?.action==='intent'){
     if(!exact(b,['action','productKey','offerId','policyVersion','termsVersion','requestId','termsAccepted','grossCents','durationDays','approvalSha256'])||!supported(b.productKey)||!Number.isSafeInteger(b.grossCents)||b.grossCents<1||b.grossCents>1e9||!Number.isSafeInteger(b.durationDays)||b.durationDays<1||b.durationDays>366||typeof b.approvalSha256!=='string'||!/^[a-f0-9]{64}$/.test(b.approvalSha256))return reply({error:'INVALID_REQUEST'},400);
-    if(await ready(b.productKey)!==true)return reply({error:'UNAVAILABLE'},503);
+    if(studioProductOnQualityHold(b.productKey)||await ready(b.productKey)!==true)return reply({error:'UNAVAILABLE'},503);
     const {action,...body}=b,result=await catalog.createIntent(u.id,body);
     if(!uuid(result?.orderId))throw Error('INVALID_ORDER');
     return reply({source:'studio_sector_commerce_v1',state:'intent_created',orderId:result.orderId});
@@ -87,6 +88,8 @@ export function createStudioSectorCommerceHandler({enabled=false,authenticate,qu
     await fulfillment.decode(sectorProductKey,saved.sha256,saved.payload);
     return reply({source:'studio_sector_commerce_v1',state:result.kind,orderId,productKey:sectorProductKey,sha256:saved.sha256,payload:saved.payload});
    }
+   // A hold prevents new issuance, not read-only recovery or fulfillment of past purchases.
+   if(b.action==='request'&&studioProductOnQualityHold(sectorProductKey))return state('disabled');
    const issue=await ready(sectorProductKey)===true;
    if(b.action==='request'){
     if(!issue)return state('disabled');
