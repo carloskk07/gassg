@@ -21,6 +21,7 @@ begin;
 \ir ../../scripts/studio-bundle-rede-bridge-candidate.sql
 \ir ../../scripts/studio-bundle-cron-bridge-v1.sql
 \ir ../../scripts/studio-bundle-fast-delivery-v2.sql
+\ir studio-bundle-delivery-idle-v1.sql
 \ir ../../scripts/studio-bundle-payment-webhook-v3.sql
 \endif
 do $$
