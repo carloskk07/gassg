@@ -55,3 +55,50 @@ begin
  raise notice 'TAMAO_OPERATIONAL_RETENTION_OK: dry run, bounded cleanup, errors and active runs retained, verified advertising evidence preserved, live rate limits retained, private ACL';
 end $proof$;
 rollback;
+
+-- Same source of idle history. Isolated pg_cron only. No change to the
+-- switch is ever committed, so no notification can be enqueued by this test.
+begin;
+-- The disposable migrations create an empty keyring. Model only the
+-- disabled row required by the installer. No Vault insert, secret or sender.
+insert into public.merchant_push_keyring(id,public_key,subject,enrollment_enabled,sender_enabled)
+ values(true,repeat('X',87),'https://tamao.com.br',false,false)
+ on conflict (id) do nothing;
+create temp table before_push_jobs on commit drop as
+ select jobid,active,schedule,command from cron.job;
+\ir ../../scripts/merchant-push-idle-schedule-v1.sql
+do $idle$
+declare
+ target bigint;
+ observed jsonb;
+begin
+ select jobid into strict target from cron.job where jobname='tamao-merchant-push-v1-288';
+ if (select active from cron.job where jobid=target) or
+    (select enabled from public.merchant_push_cron_config where id) then
+  raise exception 'PUSH_IDLE_EXPECTED_PAUSE';
+ end if;
+ select to_jsonb(c)-'enabled' into observed from public.merchant_push_cron_config c where id;
+ update public.merchant_push_cron_config set enabled=true where id;
+ if not exists(select from cron.job where jobid=target and active and schedule='15 seconds')
+ then raise exception 'PUSH_EXPECTED_RESUME';end if;
+ update public.merchant_push_cron_config set enabled=false where id;
+ if (select active from cron.job where jobid=target)
+    or (select to_jsonb(c)-'enabled' from public.merchant_push_cron_config c where id) is distinct from observed
+    or exists(select from before_push_jobs b full join cron.job j using(jobid)
+       where b.jobid is null or j.jobid is null or b.schedule<>j.schedule or b.command<>j.command
+          or (j.jobid<>target and b.active<>j.active))
+ then raise exception 'PUSH_SCHEDULE_ISOLATION';end if;
+ -- A changed scheduler must never be accidentally enabled.
+ perform cron.alter_job(target,schedule:='45 seconds');
+ begin
+   update public.merchant_push_cron_config set enabled=true where id;
+   raise exception 'PUSH_SCHEDULE_DRIFT_ACCEPTED';
+ exception when raise_exception then
+   if sqlerrm<>'PUSH_SCHEDULER_CHANGED' then raise;end if;
+ end;
+ if exists(select from cron.job where jobid=target and active)
+    or exists(select from public.merchant_push_cron_config where enabled)
+ then raise exception 'PUSH_SCHEDULE_DRIFT_STATE';end if;
+ raise notice 'PUSH_IDLE_SCHEDULE_OK: disabled, resume 15 s, disabled again, drift rejected, unrelated jobs unchanged';
+end $idle$;
+rollback;
