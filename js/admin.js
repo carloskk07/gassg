@@ -3962,7 +3962,8 @@ function adminOfficialAreasView(){
 // Release builds defer the advanced operational views; canonical local source retains them.
 let adminAdvancedViewsLoading=null,adminAdvancedViewsError='';
 function adminAdvancedViewsAllowed(section=adminRuntime.section){
- return ['incidents','audit','catalog','discovery','alerts','partners'].includes(section)&&
+ return ['incidents','audit','catalog','discovery','alerts','partners','orders'].includes(section)&&
+  (section!=='orders'||adminOrdersWorkspaceTab==='support')&&
   (section!=='partners'||['applications','verification'].includes(adminPartnersWorkspaceTab))&&section===adminRuntime.section&&adminReady()&&adminRoleCanSection(section)&&(section!=='discovery'||adminCurrentRole()==='superadmin');
 }
 function adminAdvancedViewRenderer(section){
@@ -3971,12 +3972,13 @@ function adminAdvancedViewRenderer(section){
  if(section==='catalog'&&typeof adminProductRegistrySection==='function')return adminProductRegistrySection;
  if(section==='discovery'&&typeof adminDiscoveryView==='function')return adminDiscoveryView;
  if(section==='alerts'&&typeof adminOperationalAlertsView==='function')return adminOperationalAlertsView;
+ if(section==='orders'&&typeof adminSupportQueueView==='function')return d=>adminSupportQueueView(d.supportCases||[])+adminProblemReportsSection(d);
  if(section==='partners'&&typeof adminPartnerApplicationsView==='function'&&typeof adminVerificationMerchantView==='function')
   return adminPartnersWorkspaceTab==='verification'?adminVerificationMerchantView:adminPartnerApplicationsView;
  return null;
 }
 function adminAdvancedViewsReady(){
- return ['incidents','audit','catalog','discovery','alerts','partners'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
+ return ['incidents','audit','catalog','discovery','alerts','partners','orders'].every(section=>typeof adminAdvancedViewRenderer(section)==='function');
 }
 async function adminAdvancedViewsLoad(){
  if(!adminAdvancedViewsAllowed())return false;
@@ -13595,7 +13597,7 @@ function adminPage(){
     ${adminOrdersWorkspaceTab==='orders'?
       adminControlTower(d)+(adminOrderDemoAllowed()?'<details id="admin-operations-qa" class="admin-operations-recent"><summary>Ferramentas de verificação interna (somente Superadmin)</summary>'+adminOrderDemoView()+'</details>':''):''}
     ${adminOrdersWorkspaceTab==='support'?
-      adminSupportQueueView(supportCases)+adminProblemReportsSection(d):''}`):'';
+      adminAdvancedViewsRender('orders',d):''}`):'';
 
   const customersContent=(sectionActive('customers'))?(adminCustomersSection(d)):'';
 
