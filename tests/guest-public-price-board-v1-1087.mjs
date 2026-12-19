@@ -147,3 +147,36 @@ result=await edgeHandler(request());
 assert.equal(result.status,503,'Corrupt aggregate must fail closed');
 
 console.log('PASS V1.1087: rate-limited public Edge, strict aggregate projection, guests browse without Auth or DB grants.');
+
+{
+ const pending=[];
+ runtime.cityPriceSnapshot=null;
+ selected={city:'São Gabriel',state:'RS'};
+ ctx.AbortSignal={timeout:ms=>({ms})};
+ ctx.fetch=(_url,options)=>new Promise(resolve=>{
+  assert.equal(options.signal.ms,10000);
+  pending.push(data=>resolve({ok:true,json:async()=>data}));
+ });
+ const base=renders;
+ const first=Array.from({length:12},()=>ctx.tamaoGuestCityPriceBoard());
+ assert.equal(pending.length,1,'initial render and route updates share the same guest request');
+ selected={city:'Outra Cidade',state:'RS'};
+ const latest=ctx.tamaoGuestCityPriceBoard();
+ pending[1]({...board,city:selected.city});await latest;
+ pending[0](board);
+ assert.ok((await Promise.all(first)).every(v=>v===null));
+ assert.equal(runtime.cityPriceSnapshot.city,'Outra Cidade');
+ assert.equal(renders,base+1,'only current city repaints');
+ selected={city:'São Gabriel',state:'RS'};
+ const prior=ctx.tamaoGuestCityPriceBoard();
+ runtime.authGeneration=4;
+ pending[2](board);
+ assert.equal(await prior,null,'signed out again after auth change');
+ const retry=ctx.tamaoGuestCityPriceBoard();
+ pending[3](board);await retry;
+ runtime.lastCityPriceBoardAt=Date.now()+60000;
+ const fresh=ctx.tamaoGuestCityPriceBoard();
+ assert.equal(pending.length,5,'future timestamp must not keep stale prices');
+ pending[4](board);await fresh;
+ console.log('CITY_GUEST_OK: twelve guest callers share one fetch, stale city and session ignored, future cache retried.');
+}
