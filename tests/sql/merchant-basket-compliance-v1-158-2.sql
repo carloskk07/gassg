@@ -148,3 +148,6 @@ begin
 end;
 $probe$;
 rollback;
+
+-- The order watchdog also evaluates merchant_basket_compliance_current.
+\ir order-timeouts-idle-v1.sql
