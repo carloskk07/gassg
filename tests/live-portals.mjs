@@ -52,12 +52,20 @@ for(const [start,end] of [["function adminApplicationCard(","function adminProdu
  assert.ok(a>=0&&b>a);
  assert.ok(operational.deferred.includes(canonicalAdmin.slice(a,b)),'exact review renderer '+start);
 }
+for(const name of ['adminSupportCaseDate','adminSupportQueueSort','adminSupportCaseCard','adminSupportQueueApplyFilter','adminSupportQueueMatches','adminSupportQueueView']){
+ assert.ok(operational.deferred.includes('function '+name+'('),name+' deferred');
+ assert.ok(!operational.startup.includes('function '+name+'('),name+' absent at startup');
+}
+for(const name of ['adminSupportPagerState','adminSupportLoadMore','adminSetSupportStatus'])
+ assert.ok(operational.startup.includes('function '+name+'('),name+' remains in startup');
+const supportStart=canonicalAdmin.indexOf('function adminSupportCaseDate('),supportEnd=canonicalAdmin.indexOf('function adminProductionRequirementLabel(',supportStart);
+assert.ok(operational.deferred.includes(canonicalAdmin.slice(supportStart,supportEnd)),'Exact support renderer source retained');
 const advancedStart=canonicalAdmin.indexOf('let adminAdvancedViewsLoading=null');
 const advancedEnd=canonicalAdmin.indexOf('let adminBusinessNavOpenGroup=',advancedStart);
 const attempts=[],queued=[];
 let section='overview',ready=true,permitted=true,redraws=0,advancedRole='readonly';
 const advanced=vm.createContext({URL,adminActivationModuleUrl:'https://admin.tamao.com.br/js/admin-activations.js?v=test-sha',
- adminRuntime:{get section(){return section}},adminReady:()=>ready,adminRoleCanSection:()=>permitted,adminCurrentRole:()=>advancedRole,adminPartnersWorkspaceTab:'queue',
+ adminRuntime:{get section(){return section}},adminReady:()=>ready,adminRoleCanSection:()=>permitted,adminCurrentRole:()=>advancedRole,adminPartnersWorkspaceTab:'queue',adminOrdersWorkspaceTab:'orders',
  esc:String,queueMicrotask:fn=>queued.push(fn),render:()=>redraws++,
  document:{createElement:()=>({remove(){this.removed=true;}})},
  adminAppendDeferredModule:(tag,reject)=>attempts.push({tag,reject})});
@@ -89,6 +97,8 @@ advanced.adminDiscoveryView=()=> 'discovery';
 advanced.adminOperationalAlertsView=()=> 'alerts';
 advanced.adminPartnerApplicationsView=()=> 'applications';
 advanced.adminVerificationMerchantView=()=> 'verification';
+advanced.adminSupportQueueView=cases=>'support:'+cases.length;
+advanced.adminProblemReportsSection=()=>':reports';
 section='overview';const before=redraws;
 attempts[1].tag.onload();
 assert.equal(await retry,true);
@@ -113,6 +123,16 @@ assert.equal(advanced.adminAdvancedViewsRender(section,{}),'applications');
 advanced.adminPartnersWorkspaceTab='verification';
 assert.equal(advanced.adminAdvancedViewsRender(section,{}),'verification');
 assert.equal(attempts.length,2);
+section='orders';
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'','delivery tab does not render support');
+advanced.adminOrdersWorkspaceTab='support';permitted=false;
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
+permitted=true;ready=false;
+assert.equal(advanced.adminAdvancedViewsRender(section,{}),'');
+ready=true;
+assert.equal(advanced.adminAdvancedViewsRender(section,{supportCases:[{}]}),'support:1:reports');
+assert.equal(attempts.length,2);
+section='partners';
 // Deep links must wait for the actual module and abandon stale session/tab focus.
 const frames=[],session={};
 advanced.adminRuntime.session=session;
