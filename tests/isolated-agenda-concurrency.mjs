@@ -143,3 +143,26 @@ const atomicOwner=randomUUID(),atomicSlug='ci-atomic-'+randomUUID();
  assert.equal(control(),original);
  console.log('AGENDA_REVIEW_OK: only booking source delta accepted, replay safe, unrelated drift refused, no grant or commerce change.');
 }
+
+// Keep the same release criteria. A single catalog read must see every
+// change on the next invocation, including changes in the same transaction.
+{
+ const {readFileSync}=await import('node:fs');
+ const install=readFileSync(new URL('../scripts/launch-readiness-single-inspection-v1.sql',import.meta.url),'utf8');
+ const read=()=>sql("select public.platform_launch_readiness()");
+ const before=read();
+ const inspectorCount=()=>sql("select regexp_count(prosrc,'public.tamao_launch_acl_posture_v1') from pg_proc where oid='public.platform_launch_readiness()'::regprocedure");
+ assert.equal(inspectorCount(),'2');
+ sql(install);
+ assert.equal(inspectorCount(),'1');
+ assert.equal(read(),before);
+ sql(install);
+ assert.equal(read(),before);
+ const probe=(change,code)=>assert.equal(sql("begin; "+change+
+   " select (public.platform_launch_readiness()->'securityBlockers') ? '"+code+"'; rollback;"),'t');
+ probe('revoke execute on function public.agenda_book_slot(uuid,timestamptz,text,text,uuid) from authenticated;', 'admin_rpc_browser_exposure');
+ probe('create table public.inspection_fixture(id int); alter table public.inspection_fixture enable row level security; grant select on public.inspection_fixture to authenticated;', 'browser_sensitive_table_acl');
+ probe('create table public.inspection_fixture(id int);', 'sensitive_table_rls_disabled');
+ assert.equal(read(),before);
+ console.log('SINGLE_INSPECTION_OK: identical full response, one local inspection, privilege, table and RLS drift still blocked, replay safe.');
+}
