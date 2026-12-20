@@ -1,11 +1,12 @@
 import fs from 'node:fs';
+import {editorialPaths} from './public-editorial-paths-v1.mjs';
 import path from 'node:path';
 
 // Public explanatory pages. Never synthesize inventory, bookings, ratings or prices.
 // Every CTA uses the existing moderated discovery flows; no direct payment API.
 const content={
  professionals:{
-  pt:{slug:'profissionais',title:'Encontre profissionais pelo TAMÃO | Serviços e orçamentos',
+  pt:{slug:'profissionais',title:'Profissionais por cidade e tipo de serviço | TAMÃO',
    description:'Pesquise profissionais por região e especialidade no TAMÃO. Consulte anúncios publicados e solicite orçamento direto, sem pagamento antecipado pela plataforma.',
    kicker:'TAMÃO PROFISSIONAIS',heading:'Encontre quem pode ajudar na sua região.',
    intro:'Pesquise profissionais, leia especialidades e condições declaradas no anúncio. Entre em contato direto e peça um orçamento antes de combinar o serviço.',
@@ -21,7 +22,7 @@ const content={
    action:'Ver profesionales',other:'Publicar un servicio',notice:'La disponibilidad depende de anuncios publicados y habilitados por localidad.'}
  },
  rides:{
-  pt:{slug:'caronas',title:'Caronas entre cidades | Consulte trajetos no TAMÃO',
+  pt:{slug:'caronas',title:'Caronas entre cidades por origem, destino e data | TAMÃO',
    description:'Procure caronas anunciadas por origem, destino, data e vagas. Converse com quem oferece o trajeto e confirme condições diretamente, sem reserva ou pagamento no TAMÃO.',
    kicker:'TAMÃO CARONAS',heading:'Encontre caronas para seu próximo trajeto.',
    intro:'Pesquise origem, destino e horários declarados. Verifique se ainda há vagas e combine detalhes da viagem diretamente com o anunciante.',
@@ -64,6 +65,7 @@ function pageHTML(kind,locale,origin,indexing){
   :'Esta categoría está suspendida. No se pueden publicar ni reservar alojamientos por TAMÃO.';
  const heading=paused?pausedTitle:p.heading,notice=paused?pausedNotice:p.notice;
  const intro=paused?pausedNotice:p.intro;
+ const paths=paused?{trail:'',tools:''}:editorialPaths(p.slug);
  const pageTitle=paused?pausedTitle+' | TAMÃO':p.title;
  const action=paused?(locale==='pt'?'Voltar ao TAMÃO':'Volver a TAMÃO'):p.action;
  const canonical=origin+'/'+p.slug+'/',alternative=origin+'/'+counterpart.slug+'/';
@@ -88,7 +90,7 @@ function pageHTML(kind,locale,origin,indexing){
  '<header class="ed-header"><div class="ed-shell ed-header-inner"><a class="ed-brand" href="/"><strong>TAMÃO</strong></a>'+
  '<nav class="ed-nav" aria-label="'+(locale==='pt'?'Idiomas e modalidades':'Idiomas y categorías')+'">'+
  '<a href="'+esc(alternative)+'" hreflang="'+(locale==='pt'?'es-AR':'pt-BR')+'">'+(locale==='pt'?'Español (AR)':'Português (BR)')+'</a>'+
- '</nav></div></header><main id="conteudo">'+
+ '</nav></div></header><main id="conteudo">'+paths.trail+
  '<section class="ed-hero"><div class="ed-shell ed-hero-grid"><div class="ed-hero-copy">'+
  '<span class="ed-eyebrow">'+esc(p.kicker)+'</span><h1>'+esc(heading)+'</h1><p>'+esc(intro)+'</p>'+
  '<div class="ed-actions"><a class="ed-btn ed-btn-primary" href="'+esc(direct)+'">'+esc(action)+' →</a>'+
@@ -101,7 +103,7 @@ function pageHTML(kind,locale,origin,indexing){
  '<section class="ed-shell ed-section ed-faq" aria-labelledby="perguntas"><h2 id="perguntas">'+
  (locale==='pt'?'Perguntas frequentes':'Preguntas frecuentes')+'</h2>'+
  '<div class="ed-faq-items">'+faq+'</div></section>'+
- '<section class="ed-shell ed-last"><h2>'+esc(heading)+'</h2><a class="ed-btn ed-btn-primary" href="'+esc(direct)+'">'+esc(action)+' →</a></section>'+
+ paths.tools+'<section class="ed-shell ed-last"><h2>'+esc(heading)+'</h2><a class="ed-btn ed-btn-primary" href="'+esc(direct)+'">'+esc(action)+' →</a></section>'+
  '</main><footer class="ed-footer"><div class="ed-shell ed-footer-inner"><a href="/">TAMÃO</a>'+
  '<small>'+esc(notice)+'</small></div></footer></body></html>';
 }

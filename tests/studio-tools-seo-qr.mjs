@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {guides} from '../scripts/studio-editorial-guides-v1.mjs';
+import {SEARCH_INTENT_ROUTES,applyStudioSearchIntent} from '../scripts/studio-search-intent-v1.mjs';
 import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from '../scripts/studio-collection/catalog.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -95,7 +97,31 @@ try{
   assert.ok(!seoTitles.has(title));seoTitles.add(title);
   assert.equal((html.match(/<meta name="description"/g)||[]).length,1);
  }
- console.log('STUDIO_SEARCH_INTENT_OK: three distinct existing routes, original controls, unique titles, canonical and visible guidance.');
+ const examples=new Set(),questions=new Set();
+ assert.ok(SEARCH_INTENT_ROUTES.length>=31);
+ for(const route of SEARCH_INTENT_ROUTES){
+  assert.ok(STUDIO_TOOL_SLUGS.includes(route),route);
+  const guide=guides[route.split('/')[1]],html=fs.readFileSync(path.join(root,route,'index.html'),'utf8');
+  const sections=[...html.matchAll(/<section class="ts-guide"[^>]*>([\s\S]*?)<\/section>/g)];
+  assert.equal(sections.length,1,route);
+  assert.ok(sections[0].index<html.indexOf('<section class="ts-next"'));
+  const body=sections[0][1];
+  for(const key of ['heading','answer','example','tip'])assert.ok(guide[key]?.trim()&&body.includes(guide[key]),route+' '+key);
+  assert.equal((body.match(/<a href=/g)||[]).length,guide.links.length);
+  for(const [slug,label] of guide.links){
+   assert.ok(body.includes('<a href="/ferramentas/'+slug+'/">'+label+'</a>'));
+   assert.ok(STUDIO_TOOL_SLUGS.includes('ferramentas/'+slug)&&route!=='ferramentas/'+slug);
+  }
+  assert.doesNotMatch(body,/<script|<form|onclick|data-nosnippet|hidden|target="_blank"/i);
+  assert.throws(()=>applyStudioSearchIntent(html,route,STUDIO_TOOL_SLUGS),/Unexpected SEO page/);
+  examples.add(guide.example);questions.add(guide.heading);
+ }
+ assert.equal(examples.size,SEARCH_INTENT_ROUTES.length);
+ assert.equal(questions.size,SEARCH_INTENT_ROUTES.length);
+ assert.ok(guides['gerar-codigo-de-barras'].example.includes('4006381333931'));
+ assert.ok(guides['criar-portfolio'].tip.includes('aprovação'));
+ assert.ok(guides['calcular-consumo-gas'].tip.includes('metros cúbicos'));
+ console.log('STUDIO_SEARCH_INTENT_OK '+examples.size+' practical examples and distinct questions with verified destinations.');
  // Rendered cross-tool discovery: retain the three core suggestions and
  // independently verify every tool has an incoming recommendation.
  const discovered=new Set(), supplemental=new Set();

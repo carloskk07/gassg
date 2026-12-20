@@ -17,6 +17,12 @@ try{
   assert.match(html,new RegExp('<html lang="'+lang+'">'));
   assert.match(html,/meta name="robots" content="index,follow,max-image-preview:large"/);
   assert.match(html,/<main id="conteudo">/);
+  assert.equal((html.match(/itemtype="https:\/\/schema\.org\/BreadcrumbList"/g)||[]).length,1);
+  assert.deepEqual([...html.matchAll(/itemprop="position" content="([0-9]+)"/g)].map(m=>m[1]),['1','2']);
+  assert.match(html,/<a itemprop="item" href="\/"><span itemprop="name">/);
+  assert.match(html,/<span itemprop="name" aria-current="page">[^<]+<\/span>/);
+  assert.match(html,/id="ed-tools-title"/);
+  assert.match(html,/href="\/ferramentas\/[a-z0-9-]+\/" hreflang="pt-BR"/);
   assert.match(html,/<a class="ed-skip"/);
   assert.match(html,/href="\/css\/landing-editorial\.css"/);
   assert.match(html,/rel="alternate" hreflang="pt-BR"/);
@@ -43,6 +49,7 @@ try{
  for(const [slug,locale] of [['hospedagens','pt'],['ar/alojamientos','es']]){
   const paused=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
   assert.match(paused,/noindex,nofollow,noarchive,nosnippet/);
+  assert.doesNotMatch(paused,/BreadcrumbList|ed-tools-title/);
   assert.match(paused,locale==='pt'?/Hospedagens temporariamente indisponíveis/:/Alojamientos temporalmente no disponibles/);
   assert.doesNotMatch(paused,/href="https:\/\/tamao\.com\.br\/#(?:stays|advertise)"/);
   assert.match(paused,/href="https:\/\/tamao\.com\.br\/"/);

@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
-  <meta name="description" content="Calcule o consumo de energia elétrica em kWh e o custo em reais pela potência em watts, horas de uso, dias e tarifa da sua conta. Grátis, sem cadastro.">
+  <meta name="description" content="Converta kWh em reais pela tarifa da sua conta ou calcule o consumo de um aparelho pela potência em watts, horas por dia e dias de uso.">
   <meta name="theme-color" content="#f7f4ee">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>Calcular consumo de energia elétrica em kWh e reais | TAMÃO Studio</title>
+  <title>Calculadora de energia elétrica em kWh e reais | TAMÃO</title>
   <style>:root{color-scheme:light;--paper:#f7f4ee;--surface:#fffdf8;--ink:#13261f;--muted:#52655b;--deep:#0a3e2d;--green:#0d6b4b;--gold:#f4c868;--border:#e2dfd6;--line:#ebe8df;--radius:22px;font:16px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;color:var(--ink);background:var(--paper)}
@@ -305,7 +305,7 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
       <div class="studio-hero-copy">
         <div class="studio-context"><span>Calculadoras</span><span>Grátis · sem conta</span></div>
         <h1 id="tool-title">Calculadora de energia elétrica</h1>
-        <p>Calcule consumo em kWh e custo estimado de um aparelho.</p>
+        <p>Estime o consumo de um aparelho pela potência em watts. <a href="#custo-kwh">Já sabe os kWh? Calcule direto em reais.</a></p>
       </div>
     </section>
     <div class="studio-layout">
@@ -330,6 +330,13 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
         </section>
       </aside>
     </div>
+    <section id="custo-kwh" class="studio-panel studio-editor" aria-labelledby="kwh-title" style="margin:20px 0;scroll-margin-top:20px">
+      <h2 id="kwh-title">Quanto custa o consumo em kWh?</h2>
+      <p>Multiplique os kWh do período pela tarifa variável em reais por kWh. Informe a tarifa que aparece na sua conta, com até seis casas decimais. Use vírgula ou ponto decimal, sem separador de milhar.</p>
+      <div id="kwh-workspace"></div>
+      <p>Por exemplo, 54 kWh a R$ 0,95 por kWh custam R$ 51,30. A tarifa é ilustrativa. Se o consumo for de 30 kWh por dia, em 30 dias o total a informar é 900 kWh.</p>
+      <p>O cálculo mostra a parte variável do consumo. A fatura pode incluir parcelas fixas e outros valores.</p>
+    </section>
     <section class="studio-panel" aria-labelledby="energy-guide-title">
       <h2 id="energy-guide-title">Como calcular o consumo de energia elétrica em kWh?</h2>
       <p>Divida a potência em watts (W) por 1.000 para obter quilowatts (kW). Multiplique pela quantidade de horas de uso por dia e pelo número de dias.</p>
@@ -338,7 +345,7 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
       <ul><li>Lâmpada de 10 W, 5 horas por dia por 30 dias: 1,5 kWh.</li><li>Aparelho de 100 W, 8 horas por dia por 30 dias: 24 kWh.</li><li>Aparelho de 1.500 W, 2 horas por dia por 30 dias: 90 kWh; com tarifa ilustrativa de R$ 0,95/kWh, o custo variável estimado é R$ 85,50.</li></ul>
       <h3>Por que o resultado pode diferir da conta?</h3>
       <p>A potência real pode variar ao longo do uso, especialmente em aparelhos com termostato ou compressor. A estimativa não inclui parcelas fixas, tributos não embutidos na tarifa, iluminação pública ou outros encargos. Use os dados do seu aparelho e da sua conta, não a tarifa ilustrativa.</p>
-      <p>Se você quer comparar unidades de potência e energia, também pode usar o <a href="/ferramentas/converter-unidades/">conversor de unidades</a>.</p>
+      <p>Watts indicam potência. Quilowatts-hora indicam energia consumida durante um intervalo. Para incluir esse gasto no orçamento do mês, use o <a href="/ferramentas/planejar-orcamento-familiar/">planejador de orçamento familiar</a>.</p>
     </section>
     <nav class="related" aria-label="Outras ferramentas gratuitas"><a href="../calcular-consumo-gas/index.html">Calculadora de consumo de gás <span aria-hidden="true">↗</span></a><a href="../converter-unidades/index.html">Conversor de unidades <span aria-hidden="true">↗</span></a></nav>
   </main>
@@ -767,6 +774,11 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
  const result=(text,message)=>({text,message});
  switch(kind){
   case 'fuel':{const v=read([['distance',0,1000000,3],['efficiency',0.001,10000,3],['price',0,10000,3]]);if(v.error)return v;return cost(v.distance*v.price,v.efficiency*S,'Consumo estimado: '+qty(v.distance,v.efficiency)+' L. Distância ÷ rendimento × preço por litro. Inclua ida e volta, se necessário.');}
+  case 'kwh':{
+   const v=read([['usage',0,100000000,6],['tariff',0,100,6]]);
+   if(v.error)return v;
+   return cost(v.usage*v.tariff,S*S,qty(v.usage,S)+' kWh × R$ '+qty(v.tariff,S)+' por kWh. Estimativa da parcela variável.');
+  }
   case 'energy':{const v=read([['watts',0,100000,3],['hours',0,24,3],['days',1,366,0],['tariff',0,100,6]]);if(v.error)return v;const n=v.watts*v.hours*v.days,d=1000n*S*S*S;return cost(n*v.tariff,d*S,'Consumo estimado: '+qty(n,d)+' kWh. Potência em kW × horas × dias. Não inclui parcelas fixas nem tributos não embutidos na tarifa.');}
   case 'gas':{const v=read([['stock',0,100000,3],['daily',0.001,100000,3]]);if(v.error)return v;return result(qty(v.stock,v.daily)+' dias','Gás disponível ÷ consumo diário informado. Estimativa de duração, não de vazamentos ou segurança.');}
   case 'kmcost':{const v=read([['distance',0.001,1000000,3],['fuel',0,10000000,2],['other',0,10000000,2]]);if(v.error)return v;const m=cost(v.fuel+v.other,v.distance,'Custo total: '+money(v.fuel+v.other,S).value+'. Divida as despesas pela distância do mesmo período.');return {...m,text:m.text+' / km'};}
@@ -775,7 +787,7 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
   default:return {error:'unknown'};
  }
 }
-  const planningSpecs = {"fuel":[["distance","Distância total (km)","240"],["efficiency","Rendimento (km/L)","12"],["price","Preço por litro (R$)","6,25"]],"energy":[["watts","Potência (W)","1500"],["hours","Horas por dia","2"],["days","Dias de uso (inteiro)","30"],["tariff","Tarifa variável (R$/kWh)","0,95"]],"gas":[["stock","Gás disponível (kg)","13"],["daily","Consumo médio (kg/dia)","0,5"]],"kmcost":[["distance","Distância percorrida (km)","500"],["fuel","Combustível (R$)","250"],["other","Outros gastos (R$)","150"]],"materials":[["area","Área total (m²)","20"],["piece","Área útil por peça (m²)","0,5"],["extra","Sobra (%)","10"]],"barbecue":[["people","Convidados (inteiro)","12"],["grams","Porção por convidado (g)","350"]]};
+  const planningSpecs = {"kwh":[["usage","Consumo no período (kWh)","54"],["tariff","Tarifa variável (R$/kWh)","0,95"]],"fuel":[["distance","Distância total (km)","240"],["efficiency","Rendimento (km/L)","12"],["price","Preço por litro (R$)","6,25"]],"energy":[["watts","Potência (W)","1500"],["hours","Horas por dia","2"],["days","Dias de uso (inteiro)","30"],["tariff","Tarifa variável (R$/kWh)","0,95"]],"gas":[["stock","Gás disponível (kg)","13"],["daily","Consumo médio (kg/dia)","0,5"]],"kmcost":[["distance","Distância percorrida (km)","500"],["fuel","Combustível (R$)","250"],["other","Outros gastos (R$)","150"]],"materials":[["area","Área total (m²)","20"],["piece","Área útil por peça (m²)","0,5"],["extra","Sobra (%)","10"]],"barbecue":[["people","Convidados (inteiro)","12"],["grams","Porção por convidado (g)","350"]]};
   function planningTool(kind,target) {
     const controls = planningSpecs[kind].map(([key,label,placeholder]) => ({key,label,input:decimalInput(kind+'-'+key,placeholder)}));
     mount(target,{
@@ -929,6 +941,7 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
     shopping:target=>organizer('shopping',target),tasks:target=>organizer('tasks',target),study:target=>organizer('study',target),
     fuel:target=>planningTool('fuel',target),
     energy:target=>planningTool('energy',target),
+    kwh:target=>planningTool('kwh',target),
     gas:target=>planningTool('gas',target),
     kmcost:target=>planningTool('kmcost',target),
     materials:target=>planningTool('materials',target),
@@ -1235,6 +1248,7 @@ function mountStudioExample(setup, doc, workspace, EventClass) {
 }
   const setup = {"tool":"energy","example":{"energy-watts":"1500","energy-hours":"2","energy-days":"30","energy-tariff":"0,95"}};
   mountStudioExample(setup,document,window.TAMAO_TOOL_WORKSPACE,Event);
+  window.TAMAO_TOOL_WORKSPACE.mount('kwh',document.getElementById('kwh-workspace'));
 })();</script>
 </body>
 </html>

@@ -37,6 +37,12 @@ try{
   assert.match(html,/<!doctype html>/i);
   assert.match(html,/lang="pt-BR"/);
   assert.match(html,/<main id="conteudo">/);
+  assert.equal((html.match(/itemtype="https:\/\/schema\.org\/BreadcrumbList"/g)||[]).length,1);
+  assert.deepEqual([...html.matchAll(/itemprop="position" content="([0-9]+)"/g)].map(m=>m[1]),['1','2']);
+  assert.match(html,/<a itemprop="item" href="\/"><span itemprop="name">/);
+  assert.match(html,/<span itemprop="name" aria-current="page">[^<]+<\/span>/);
+  assert.match(html,/id="ed-tools-title"/);
+  assert.match(html,/href="\/ferramentas\/[a-z0-9-]+\/" hreflang="pt-BR"/);
   assert.match(html,/Pular para o conteúdo/);
   assert.match(html,/name="robots" content="index,follow,max-image-preview:large"/);
   assert.match(html,new RegExp('rel="canonical" href="https://tamao\\.com\\.br/'+slug+'/"'));

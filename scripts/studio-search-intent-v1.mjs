@@ -1,75 +1,26 @@
-// Curated guidance for four existing search intents; no new URLs, scripts or tracking.
-const entries=Object.freeze({
-  "ferramentas/criar-cartao-digital": {
-    "title": "Criar cartão digital grátis para WhatsApp em PNG | TAMÃO",
-    "description": "Crie uma imagem de apresentação pessoal ou profissional de 1200 × 675 px, com nome e contato. Baixe em PNG e envie pelo WhatsApp.",
-    "heading": "Um cartão digital para compartilhar pelo celular",
-    "steps": [
-      "Escolha nome, apresentação e um contato que possa ser divulgado.",
-      "Selecione um estilo e verifique a leitura na prévia.",
-      "Baixe o PNG de 1200 × 675 px e anexe a imagem na conversa."
-    ],
-    "note": "O cartão é uma imagem, não uma página com botões clicáveis. Para links clicáveis, crie uma página HTML.",
-    "links": [
-      [
-        "criar-pagina",
-        "Criar página HTML com links"
-      ]
-    ]
-  },
-  "ferramentas/criar-pagina": {
-    "title": "Criar página HTML grátis online com textos e links | TAMÃO",
-    "description": "Monte uma página pessoal ou profissional com até oito blocos, temas e links. Baixe HTML e projeto JSON editável, sem hospedagem automática.",
-    "heading": "Crie uma página HTML sem começar do código",
-    "steps": [
-      "Informe título e apresentação do negócio, projeto ou perfil.",
-      "Organize até oito blocos de texto ou links e escolha um tema.",
-      "Baixe o HTML para abrir no navegador e o JSON para editar depois."
-    ],
-    "note": "O arquivo não ganha um endereço público automaticamente. Para divulgar uma página na internet, será necessário hospedá-la separadamente.",
-    "links": [
-      [
-        "criar-link-na-bio",
-        "Organizar links para sua bio"
-      ],
-      [
-        "criar-pagina-comercial",
-        "Criar apresentação comercial"
-      ]
-    ]
-  },
-  "ferramentas/redimensionar-imagem": {
-    "title": "Redimensionar imagem online grátis por largura e altura | TAMÃO",
-    "description": "Altere largura e altura de imagens PNG, JPEG e WebP em pixels, com opção de manter a proporção. Faça o ajuste no dispositivo, sem cadastro.",
-    "heading": "Como alterar o tamanho de uma imagem em pixels",
-    "steps": [
-      "Escolha um arquivo PNG, JPEG ou WebP.",
-      "Defina a largura e a altura. Mantenha a proporção para evitar deformações.",
-      "Confira o resultado e baixe a imagem redimensionada."
-    ],
-    "note": "Redimensionar altera as dimensões em pixels. Para reduzir o peso do arquivo, use o compressor; para retirar partes da foto, use o cortador.",
-    "links": [
-      [
-        "comprimir-imagem",
-        "Comprimir imagem"
-      ],
-      [
-        "cortar-imagem",
-        "Cortar imagem"
-      ]
-    ]
-  }
-});
+import {guides} from './studio-editorial-guides-v1.mjs';
+const entries=new Map(Object.entries(guides).map(([slug,guide])=>['ferramentas/'+slug,guide]));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export const SEARCH_INTENT_ROUTES=Object.freeze(Object.keys(entries));
+export const SEARCH_INTENT_ROUTES=Object.freeze([...entries.keys()]);
+const style='<style>.ts-guide{box-sizing:border-box;min-width:0;max-width:100%;margin:clamp(20px,4vw,38px) 0;padding:clamp(18px,4vw,32px);border:1px solid #cddfd5;border-radius:20px;background:#fff;color:#173c30;line-height:1.6;overflow-wrap:anywhere}.ts-guide h2{color:#123e2e;max-width:42ch;font-size:clamp(1.24rem,2.4vw,1.7rem);letter-spacing:-.035em;line-height:1.22;margin:0 0 .65em}.ts-guide p{font-size:1rem;line-height:1.65;max-width:75ch;margin:.65em 0;color:#365649}.ts-guide .ts-case{margin:1em 0;border-left:4px solid #23805b;padding:12px 16px;border-radius:0 12px 12px 0;background:#eff7f2}.ts-guide .ts-case strong{display:block;color:#10593f;font-size:.84rem}.ts-guide nav{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:12px}.ts-guide a{display:inline-flex;min-width:0;min-height:44px;align-items:center;font-weight:700;font-size:.94rem;text-decoration:underline;text-underline-offset:3px;color:#14634a}.ts-guide a:focus-visible{outline:3px solid #a16006;outline-offset:3px}@media print{.ts-guide{display:none!important}}</style>';
+
 export function applyStudioSearchIntent(html,slug,knownRoutes){
- const entry=entries[slug];if(!entry)return html;
- if((html.match(/<title>[^<]*<\/title>/g)||[]).length!==1||(html.match(/<meta name="description" content="[^"]*">/g)||[]).length!==1||!html.includes('</main>')||html.includes('data-studio-search-intent'))throw Error('Unexpected SEO page structure '+slug);
- for(const [route] of entry.links)if(!knownRoutes.includes('ferramentas/'+route)||slug==='ferramentas/'+route)throw Error('Invalid SEO guide link '+route);
- const section='<section class="ts-section" data-studio-search-intent="v1" aria-labelledby="ts-search-intent-title"><h2 id="ts-search-intent-title">'+esc(entry.heading)+'</h2><ol>'+entry.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol><p>'+esc(entry.note)+'</p><p>'+entry.links.map(([route,label])=>'<a href="/ferramentas/'+esc(route)+'/">'+esc(label)+'</a>').join(' · ')+'</p></section>';
+ const entry=entries.get(slug);if(!entry)return html;
+ const next='<section class="ts-next"';
+ if((html.match(/<title>[^<]*<\/title>/g)||[]).length!==1||(html.match(/<meta name="description" content="[^"]*">/g)||[]).length!==1||html.split(next).length!==2||html.includes('data-studio-search-intent'))throw Error('Unexpected SEO page structure '+slug);
+ const targets=new Set();
+ for(const [route,label] of entry.links){
+  if(!label||targets.has(route)||!knownRoutes.includes('ferramentas/'+route)||slug==='ferramentas/'+route)throw Error('Invalid SEO guide link '+route);
+  targets.add(route);
+ }
+ const links=entry.links.map(([route,label])=>'<a href="/ferramentas/'+esc(route)+'/">'+esc(label)+'</a>').join('');
+ const section='<section class="ts-guide" data-studio-search-intent="v1" aria-labelledby="ts-search-intent-title">'+
+  '<h2 id="ts-search-intent-title">'+esc(entry.heading)+'</h2><p>'+esc(entry.answer)+'</p>'+
+  '<p class="ts-case"><strong>Exemplo prático</strong>'+esc(entry.example)+'</p><p>'+esc(entry.tip)+'</p>'+
+  '<nav aria-label="Ferramentas deste guia">'+links+'</nav></section>';
  return html.replace(/<title>[^<]*<\/title>/,()=>'<title>'+esc(entry.title)+'</title>')
  .replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+esc(entry.description)+'">')
  .replace(/<meta property="og:title" content="[^"]*">/,()=>'<meta property="og:title" content="'+esc(entry.title)+'">')
  .replace(/<meta property="og:description" content="[^"]*">/,()=>'<meta property="og:description" content="'+esc(entry.description)+'">')
- .replace('</main>',()=>section+'</main>');
+ .replace('</head>',()=>style+'</head>').replace(next,()=>section+next);
 }
