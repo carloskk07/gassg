@@ -50,6 +50,9 @@ function verifyPage(html,url,headers){
    assert.deepEqual(hrefs,guide.links.map(([slug])=>'/ferramentas/'+slug+'/'),'SEO_HTTP_GUIDE_LINKS '+url);
   }
   if(route==='ferramentas/calcular-consumo-energia-eletrica')assert.ok(html.includes('id="kwh-workspace"'),'SEO_HTTP_ENERGY '+url);
+  if(route==='ferramentas')assert.ok(html.includes('id="ts-quick"'),'SEO_HTTP_QUICK '+url);
+  if(route==='ferramentas/calcular-consumo-energia-eletrica')assert.ok(html.includes('data-studio-estimate="daily"')&&html.includes('id="ts-energy-examples"'),'SEO_HTTP_DAILY '+url);
+  if(route==='ferramentas/calcular-churrasco')assert.ok(html.includes('data-studio-estimate="groups"'),'SEO_HTTP_GROUPS '+url);
   if(route==='ferramentas/redimensionar-imagem')assert.ok(html.includes('data-studio-calc="print"'),'SEO_HTTP_PRINT '+url);
   if(route==='ferramentas/planejar-viagem')assert.ok(html.includes('data-studio-calc="travel"'),'SEO_HTTP_TRAVEL '+url);
   if(route==='ferramentas/criar-pagina')assert.ok(html.includes('id="page-starter"'),'SEO_HTTP_TEMPLATES '+url);
@@ -121,7 +124,7 @@ export async function verifyOfficialSeoSelfTest(){
   const shell='<html lang="'+lang+'"><head><title>'+title+'</title><meta name="description" content="'+desc+'"><meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'">'+
    '<meta property="og:title" content="'+title+'"><meta property="og:description" content="'+desc+'"><meta property="og:locale" content="'+lang.replace('-','_')+'"><meta property="og:url" content="'+url+'">'+
    '<meta name="twitter:title" content="'+title+'"><meta name="twitter:description" content="'+desc+'"></head><body><h1>'+url+'</h1><nav itemscope itemtype="https://schema.org/BreadcrumbList"></nav>'+
-   '<div class="ts-trust"></div><section class="ts-next"></section><div id="kwh-workspace"></div><div id="page-starter"></div><canvas id="card-canvas"></canvas><select id="card-mode"></select><button id="card-pdf"></button><p id="card-destination"></p><form data-studio-calc="print"></form><form data-studio-calc="travel"></form></body></html>';
+   '<div id="ts-quick"></div><p data-studio-estimate="daily" id="ts-energy-examples"></p><p data-studio-estimate="groups"></p><div class="ts-trust"></div><section class="ts-next"></section><div id="kwh-workspace"></div><div id="page-starter"></div><canvas id="card-canvas"></canvas><select id="card-mode"></select><button id="card-pdf"></button><p id="card-destination"></p><form data-studio-calc="print"></form><form data-studio-calc="travel"></form></body></html>';
   const route=new URL(url).pathname.slice(1,-1);
   return applyStudioSearchIntent(shell,route,STUDIO_TOOL_SLUGS);
  };
@@ -153,13 +156,16 @@ export async function verifyOfficialSeoSelfTest(){
   if(fault==='card')content=content.replace('card-pdf','old');
   if(fault==='pdf')content+='<script src="/vendor/pdf-lib-old.js"></script>';
   if(fault==='meter')content=content.replace('kwh-workspace','old');
+  if(fault==='examples')content=content.replace('ts-energy-examples','old');
+  if(fault==='quick')content=content.replace('ts-quick','old');
+  if(fault==='daily'||fault==='groups')content=content.replace('data-studio-estimate="'+fault+'"','data-old');
   if(fault==='meta')content=content.replace('index,follow','noindex,nofollow');
   if(fault==='bot-meta')content=content.replace('</head>','<meta name="googlebot" content="noindex"></head>');
   return new Response(content,{status:fault==='status'?404:200,headers:{'content-type':'text/html',...(fault==='header'?{'x-robots-tag':'noindex,follow'}:fault==='header-none'?{'x-robots-tag':'none'}:fault==='header-bot'?{'x-robots-tag':'googlebot: nofollow'}:fault==='header-bot-compact'?{'x-robots-tag':'Googlebot:NOINDEX'}:{})}});
  };
  await verifyOfficialSeo(fake,{synthetic:true});
- for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status','share-title','share-url','trail','guide','guide-jump','guide-body','guide-link','meter','print','travel','starter','card','pdf','late-page','h1','duplicate-h1','locale','summary','hold','interactive','soft404']){
+ for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status','share-title','share-url','trail','guide','guide-jump','guide-body','guide-link','meter','quick','daily','groups','examples','print','travel','starter','card','pdf','late-page','h1','duplicate-h1','locale','summary','hold','interactive','soft404']){
   fault=f;await assert.rejects(verifyOfficialSeo(fake,{synthetic:true}),assert.AssertionError);
  }
- console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 34 failure cases without external requests');
+ console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 38 failure cases without external requests');
 }

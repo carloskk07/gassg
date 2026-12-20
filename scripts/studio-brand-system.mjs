@@ -78,6 +78,7 @@ body{background:var(--paper);color:var(--ink);margin:0}
 @media print{.ts-next,.ts-journeys{display:none!important}}
 
 `;
+import {QUICK_RUNTIME} from './studio-quick-estimates.mjs';
 export const STUDIO_CATALOG_JS=String.raw`(()=>{'use strict';
 const input=document.getElementById('ts-tool-search'),status=document.getElementById('ts-search-status'),empty=document.getElementById('ts-empty-search'),clear=document.getElementById('ts-clear-search');
 if(!input||!status||!empty||!clear)return;
@@ -90,6 +91,8 @@ const stop=new Set('a o as os um uma uns umas de do da dos das em no na nos nas 
 const create='criar gerar montar preparar emitir produzir'.split(' ');
 const goals={
  'calcular-churrasco':'custo gasto quilos kg',
+ 'calcular-consumo-energia-eletrica':'tabela',
+ 'calcular-combustivel':'combustibil combustible',
  'criar-anuncio':'vender mais divulgar',
  'criar-vitrine':'vender mais divulgar',
  'criar-post':'vender mais divulgar',
@@ -97,7 +100,7 @@ const goals={
  'comprimir-pdf':'compactar encolher',
  'comprimir-imagem':'compactar encolher',
  'unir-pdfs':'agrupar anexar',
- 'separar-pdf':'desmembrar',
+ 'separar-pdf':'desmembrar explodir',
  'melhorar-resolucao':'melhorar qualidade nitidez aumentar',
  'calcular-preco-venda':'definir preco produto',
  'criar-curriculo':'arrumar trabalho procurar vaga'
@@ -121,6 +124,7 @@ function searchTerms(value){
   .replace(/\b(?:tu|una|un) (?=pagina web\b)/g,' ')
   .replace(/\b(?:quanto custa|quanto vou gastar)\b/g,' ')
   .replace(/\bkw h\b/g,'kwh')
+  .replace(/\bconso kwh\b/g,'consumo kwh')
   .replace(/\b\d+(?: \d+)? ?(?=(?:kwh|pessoas|adultos|convidados|criancas|kb|mb)\b)/g,' ')
   .replace(/\b(?:seu|sua|seus|suas|proprio|propria)\b/g,' ');
  return [...new Set(text.split(/\s+/).map(w=>forms.get(w)||w).filter(w=>w&&!stop.has(w)))];
@@ -155,8 +159,9 @@ function rank(entry,words,key){
 function hide(node,value){if(node.hidden!==value)node.hidden=value;}
 function label(node,value){if(node.textContent!==value)node.textContent=value;}
 let lastQuery,previousLinks='',single=null;
+${QUICK_RUNTIME}
 function filter(){
- const words=searchTerms(input.value);
+ const words=searchTerms(quick.refresh()||input.value);
 
  const key=words.join(' ');
  if(key===lastQuery)return;
@@ -201,6 +206,7 @@ input.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&input.value){event.preventDefault();reset();}
  if(event.key==='Enter'&&!event.repeat&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){
   filter();
+   if(quick.focus()){event.preventDefault();return;}
   if(single){event.preventDefault();single.click();}
  }
 });

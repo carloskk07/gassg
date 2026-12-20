@@ -632,9 +632,9 @@ export const moreGuides={
   },
   "calcular-consumo-energia-eletrica": {
     "title": "Calculadora de energia elétrica em kWh e reais | TAMÃO",
-    "description": "Converta kWh em reais pela tarifa da sua conta ou calcule o consumo de um aparelho pela potência em watts, horas por dia e dias de uso.",
+    "description": "Converta kWh por dia ou por mês em reais pela tarifa da sua conta. Calcule também o consumo de um aparelho pela potência em watts, horas de uso e dias.",
     "heading": "Como somar o consumo de dois aparelhos no mesmo período?",
-    "answer": "Calcule os kWh de cada aparelho separadamente com o tempo em que ele fica ligado. Some os consumos e use a conversão direta para reais se a tarifa for a mesma.",
+    "answer": "Some os kWh dos aparelhos para o mesmo intervalo e use uma tarifa comum. Se somou o consumo diário, escolha Por dia e indique quantos dias de uso houve. Se somou os kWh do mês inteiro, use Total do período.",
     "example": "Uma lâmpada de 10 W ligada por 5 horas diárias durante 30 dias consome 1,5 kWh. Um ventilador de 60 W por 4 horas diárias consome 7,2 kWh no mesmo mês. Juntos, a R$ 0,90 por kWh, custam R$ 7,83.",
     "tip": "A potência pode variar durante o uso. O resultado estima o consumo informado e pode diferir da fatura, que pode incluir outros itens.",
     "links": [
