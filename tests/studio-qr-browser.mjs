@@ -183,6 +183,29 @@ try{
   assert.ok(visible.includes('/ferramentas/'+slug+'/'),query+': '+visible.join(', '));
   assert.ok(visible.length<107,query+': busca não pode retornar tudo');
  }
+ // Check quantities, accented terms and tasks the catalog cannot do.
+ for(const [query,slug] of [["56 kWh/mês quanto custa","calcular-consumo-energia-eletrica"],
+  ["1,5kWh","calcular-consumo-energia-eletrica"],
+  ["calcular churrasco 23 pessoas","calcular-churrasco"],
+  ["idade","calcular-idade"],
+  ["criar site","criar-pagina"],
+  ["montar cartão de visita digital","criar-cartao-digital"],
+  ["cartão de apresentação","criar-cartao-digital"],
+  ["aplicativo para montar um cardápio","criar-cardapio"],
+  ["gerador de catálogo virtual","criar-catalogo"],
+  ["redimensionar fotos em massa","editar-imagens-em-lote"],
+  ["redimensionar foto em cm","redimensionar-imagem"],
+  ["verificar ean 13","gerar-codigo-de-barras"],
+  ["regra de 3","regra-de-tres"],
+  ["cartão de crédito",""],
+  ["gás encanado",""],
+  ["redimensionar ico",""],
+  ["imprimir cartão de visita frente e verso",""],
+  ["minha ferramenta inexistente",""]]){
+  const result=await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value="+JSON.stringify(query)+";i.dispatchEvent(new Event('input'));return [document.querySelector('#ts-shortcuts a')?.getAttribute('href')||'',document.querySelectorAll('.ts-card:not([hidden])').length]})()");
+  assert.equal(result[0],slug?'/ferramentas/'+slug+'/':'',query);
+  if(!slug||query==='idade')assert.equal(result[1],slug?1:0,query);
+ }
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='';i.dispatchEvent(new Event('input'));})()");
  assert.equal(await evaluate("document.querySelectorAll('.ts-card:not([hidden])').length"),107);
  await evaluate("(()=>{const i=document.getElementById('ts-tool-search');i.value='zzzzsemresultado';i.dispatchEvent(new Event('input'));})()");
