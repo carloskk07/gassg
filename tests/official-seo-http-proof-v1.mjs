@@ -8,7 +8,9 @@ const required=['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_
 const agenda=origin+'/agenda/';
 const samples=['','agenda/','ferramentas/','ferramentas/editar-fotografia/','ferramentas/criar-cartao-digital/','ferramentas/criar-pagina/','ferramentas/redimensionar-imagem/','ferramentas/calcular-consumo-energia-eletrica/','profissionais/',
  'ferramentas/criar-portfolio/','ferramentas/criar-cardapio/','ferramentas/criar-colagem/','ferramentas/gerar-codigo-de-barras/',
- 'ferramentas/calcular-combustivel/','ferramentas/unir-pdfs/','caronas/','ar/viajes-compartidos/'];
+ 'ferramentas/calcular-combustivel/','ferramentas/unir-pdfs/','caronas/','ar/viajes-compartidos/',
+ 'ferramentas/planejar-viagem/','ferramentas/criar-legenda/','ferramentas/criar-catalogo/','ferramentas/organizar-calendario-familiar/',
+ 'ferramentas/comprimir-pdf/','ferramentas/separar-pdf/','ferramentas/remover-fundo/','ferramentas/revisar-texto/'];
 function directives(value){return String(value||'').toLowerCase().split(/[\s,;:]+/);}
 function verifyPage(html,url,headers){
  assert.ok(!directives(headers.get('x-robots-tag')).some(x=>['noindex','none','nofollow'].includes(x)),'SEO_HTTP_ROBOTS_HEADER '+url);
@@ -22,6 +24,12 @@ function verifyPage(html,url,headers){
   assert.equal((html.match(/itemtype="https:\/\/schema\.org\/BreadcrumbList"/g)||[]).length,1,'SEO_HTTP_BREADCRUMB '+url);
   if(SEARCH_INTENT_ROUTES.includes(route))assert.equal((html.match(/data-studio-search-intent="v1"/g)||[]).length,1,'SEO_HTTP_GUIDE '+url);
   if(route==='ferramentas/calcular-consumo-energia-eletrica')assert.ok(html.includes('id="kwh-workspace"'),'SEO_HTTP_ENERGY '+url);
+  if(route==='ferramentas/redimensionar-imagem')assert.ok(html.includes('data-studio-calc="print"'),'SEO_HTTP_PRINT '+url);
+  if(route==='ferramentas/planejar-viagem')assert.ok(html.includes('data-studio-calc="travel"'),'SEO_HTTP_TRAVEL '+url);
+  if(route==='ferramentas/criar-pagina')assert.ok(html.includes('id="page-starter"'),'SEO_HTTP_TEMPLATES '+url);
+  if(['ferramentas/unir-pdfs','ferramentas/separar-pdf','ferramentas/comprimir-pdf'].includes(route)){
+   assert.ok(!html.includes('/vendor/pdf-lib-'),'SEO_HTTP_EAGER_PDF '+url);
+  }
  }
  const canonical=[...head.matchAll(/<link\s+rel="canonical"\s+href="([^"]+)"\s*\/?\s*>/gi)].map(m=>m[1]);
  assert.deepEqual(canonical,[url],'SEO_HTTP_CANONICAL '+url);
@@ -59,7 +67,7 @@ export async function verifyOfficialSeo(request,{synthetic=false}={}){
  console.log('OFFICIAL_SEO_HTTP_OK '+JSON.stringify({sitemapUrls:locs.length,agendaListed:locs.includes(agenda),sampledPages:samples.length,realNetwork:!synthetic,mode:'read-only'}));
 }
 export async function verifyOfficialSeoSelfTest(){
- const html=url=>'<html><head><title>TAMÃO</title><meta name="description" content="Página pública"><meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'"><meta property="og:title" content="TAMÃO"><meta property="og:url" content="'+url+'"></head><body><nav itemscope itemtype="https://schema.org/BreadcrumbList"></nav><section data-studio-search-intent="v1"></section><div id="kwh-workspace"></div></body></html>';
+ const html=url=>'<html><head><title>TAMÃO</title><meta name="description" content="Página pública"><meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'"><meta property="og:title" content="TAMÃO"><meta property="og:url" content="'+url+'"></head><body><nav itemscope itemtype="https://schema.org/BreadcrumbList"></nav><section data-studio-search-intent="v1"></section><div id="kwh-workspace"></div><div id="page-starter"></div><form data-studio-calc="print"></form><form data-studio-calc="travel"></form></body></html>';
  const urls=[...required];
  let fault='';
  const fake=async url=>{
@@ -73,14 +81,17 @@ export async function verifyOfficialSeoSelfTest(){
   if(fault==='share-url')content=content.replace('property="og:url"','property="og:stale"');
   if(fault==='trail')content=content.replace('BreadcrumbList','Thing');
   if(fault==='guide')content=content.replace('data-studio-search-intent','data-old');
+  if(fault==='print'||fault==='travel')content=content.replace('data-studio-calc="'+fault+'"','data-old');
+  if(fault==='starter')content=content.replace('page-starter','old');
+  if(fault==='pdf')content+='<script src="/vendor/pdf-lib-old.js"></script>';
   if(fault==='meter')content=content.replace('kwh-workspace','old');
   if(fault==='meta')content=content.replace('index,follow','noindex,nofollow');
   if(fault==='bot-meta')content=content.replace('</head>','<meta name="googlebot" content="noindex"></head>');
   return new Response(content,{status:fault==='status'?404:200,headers:{'content-type':'text/html',...(fault==='header'?{'x-robots-tag':'noindex,follow'}:fault==='header-none'?{'x-robots-tag':'none'}:fault==='header-bot'?{'x-robots-tag':'googlebot: nofollow'}:fault==='header-bot-compact'?{'x-robots-tag':'Googlebot:NOINDEX'}:{})}});
  };
  await verifyOfficialSeo(fake,{synthetic:true});
- for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status','share-title','share-url','trail','guide','meter']){
+ for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status','share-title','share-url','trail','guide','meter','print','travel','starter','pdf']){
   fault=f;await assert.rejects(verifyOfficialSeo(fake,{synthetic:true}),assert.AssertionError);
  }
- console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 18 failure cases; no external requests');
+ console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 22 failure cases without external requests');
 }

@@ -20,7 +20,26 @@ if(mode==='event'){field(fields,'date','Data do evento','date',{required:true});
 field(fields,'contact','Link de contato '+(id===53||id===58?'':'(opcional)'),'url',{placeholder:'https://...',required:id===53||id===58});
 const container=el('div');fields.append(container);
 let revision=0;
-function change(){revision++;resetOutput();}
+const formatNote=el('aside',null,{class:'sc-page-formats','aria-label':'Formatos disponíveis'});
+const summary=el('small',null,{'aria-live':'polite'});
+formatNote.append(el('strong','Arquivo HTML e versão para a conta'),summary);
+fields.append(formatNote);
+function describeFormats(){
+ const link=f.elements.contact.value.trim();
+ const longIntro=f.elements.intro.value.length>180;
+ const photos=entries.filter(r=>r.photo?.files.length).length;
+ let count=Number(Boolean(link))+Number(longIntro)+Number(mode==='event');
+ for(const r of entries){
+  const hasLink=Boolean(r.link?.value.trim());
+  const hasDetail=Boolean(r.body.value.trim()||r.cat||r.hour);
+  count+=Number(hasLink)+Number(hasDetail||!hasLink);
+ }
+ const extra=count-MAX_BLOCKS;
+ const guidance=extra>0?' Para solicitar a publicação, reduza '+extra+(extra===1?' bloco.':' blocos.'):' A publicação pela conta passa por aprovação.';
+ const imageNote=photos?' As fotos ficam no HTML. O projeto da conta leva apenas textos e links.':'';
+ summary.textContent=entries.length+' de 12 itens no HTML. Projeto da conta com '+count+' de '+MAX_BLOCKS+' blocos previstos.'+guidance+imageNote;
+}
+function change(){revision++;resetOutput();describeFormats();}
 function entry(){
  if(entries.length>=12)throw Error('A página aceita até 12 itens.');
  const row=el('fieldset'),legend=el('legend',item+' '+(entries.length+1));row.append(legend);

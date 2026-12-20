@@ -330,6 +330,25 @@ try{
  }
  console.log('STUDIO_COMPOSER_OK: safe local block editor, real HTML/JSON downloads and reimport at 320/1280');
 
+ // Real module loading, invalidation, form safety and mobile bounds on the public pages.
+ for(const width of [320,1280]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
+  for(const [slug,expected,input] of [['redimensionar-imagem','1.182 × 1.772 px','width'],['planejar-viagem','R$ 140,00','price']]){
+   await navigate(origin+'/ferramentas/'+slug+'/');
+   await until(()=>evaluate("!!document.querySelector('[data-studio-calc]:not([hidden])')"),'Extra calculation '+slug);
+   await evaluate("document.querySelector('[data-studio-calc] [data-example]').click()");
+   assert.ok((await evaluate("document.querySelector('[data-result]').textContent")).includes(expected),slug);
+   assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"));
+   await evaluate("(()=>{const f=document.querySelector('[data-studio-calc]'),n=f.elements.namedItem('"+input+"');n.value='-1';n.dispatchEvent(new Event('input',{bubbles:true}));if(f.parentNode.querySelector('[data-result]').textContent)throw Error('stale result');f.requestSubmit();})()");
+   assert.ok(await evaluate("!!document.querySelector('[data-result][data-error=true]')"));
+  }
+  await navigate(origin+'/ferramentas/criar-pagina/');
+  await until(()=>evaluate("document.getElementById('page-preview').children.length>0"),'Starter module unavailable');
+  await evaluate("document.getElementById('page-starter').open=true;document.getElementById('page-apply').click()");
+  assert.equal(await evaluate("document.querySelectorAll('#page-blocks fieldset').length"),3);
+  await evaluate("(()=>{const n=document.querySelector('#page-blocks textarea');n.value='Minha apresentação';n.dispatchEvent(new Event('input'));document.getElementById('page-kind').value='event';document.getElementById('page-apply').click();})()");
+  assert.equal(await evaluate("document.querySelector('#page-blocks textarea').value"),'Minha apresentação');
+ }
  // Exercise every newly integrated page in actual Chrome, not just the original tools.
  for(const width of [360,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});

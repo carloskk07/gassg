@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {studioSearchSurface,archivedAlternative} from './studio-search-surface-v1.mjs';
+import {withTaskPanel} from './studio-task-panels.mjs';
 import {applyStudioSearchIntent} from './studio-search-intent-v1.mjs';
 import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from './studio-collection/catalog.mjs';
 import { writeCollection } from './studio-collection/build.mjs';
@@ -110,6 +111,7 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  fs.writeFileSync(path.join(dir,'catalog.js'),STUDIO_CATALOG_JS,'utf8');
  fs.copyFileSync(new URL('./studio-mission-search.js',import.meta.url),path.join(dir,'mission-search.js'));
  fs.copyFileSync(new URL('./studio-personal.js',import.meta.url),path.join(dir,'personal.js'));
+ fs.copyFileSync(new URL('./studio-task-calculators.mjs',import.meta.url),path.join(dir,'task-calculators.js'));
  fs.copyFileSync(new URL('./studio-share-link.js',import.meta.url),path.join(dir,'share-link.js'));
  for(const p of pages){
   const dest=path.join(target,p.slug);fs.mkdirSync(dest,{recursive:true});
@@ -128,7 +130,8 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  }
  for(const slug of STUDIO_TOOL_SLUGS){
   const file=path.join(target,slug,'index.html');
-  const page=applyStudioShare(applyStudioBreadcrumb(applyStudioSearchIntent(fs.readFileSync(file,'utf8'),slug,STUDIO_TOOL_SLUGS),slug));
+  const article=applyStudioSearchIntent(fs.readFileSync(file,'utf8'),slug,STUDIO_TOOL_SLUGS);
+  const page=applyStudioShare(applyStudioBreadcrumb(withTaskPanel(article,slug),slug));
   const html=indexing?studioSearchSurface(page,base+'/'+slug+'/'):page;
   fs.writeFileSync(file,slug==='ferramentas'?html.replace('</body>','<script src="/ferramentas/mission-search.js" defer></script></body>'):html,'utf8');
  }
