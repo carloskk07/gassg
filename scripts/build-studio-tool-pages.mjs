@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {studioSearchSurface,archivedAlternative} from './studio-search-surface-v1.mjs';
+import {missingStudioPage} from './studio-missing-page.mjs';
 import {withTaskPanel} from './studio-task-panels.mjs';
 import {applyStudioSearchIntent} from './studio-search-intent-v1.mjs';
 import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from './studio-collection/catalog.mjs';
@@ -102,6 +103,7 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  validateStudioJourneys(STUDIO_TOOL_SLUGS);
  const base=url.origin;
  const dir=path.join(target,'ferramentas');fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'404.html'),missingStudioPage(),'utf8');
  fs.writeFileSync(path.join(dir,'studio.css'),CSS+'\n'+CARD_CSS+'\n'+COMPOSER_CSS+'\n'+STUDIO_BRAND_CSS+'\n'+PERSONAL_CSS,'utf8');
  fs.writeFileSync(path.join(dir,'card.js'),CARD_JS,'utf8');
  fs.writeFileSync(path.join(dir,'composer.js'),COMPOSER_JS,'utf8');

@@ -84,6 +84,7 @@ function pageHTML(kind,locale,origin,indexing){
  '<meta property="og:locale" content="'+(locale==='pt'?'pt_BR':'es_AR')+'">'+
  '<meta property="og:title" content="'+esc(pageTitle)+'"><meta property="og:description" content="'+esc(paused?pausedNotice:p.description)+'">'+
  '<meta property="og:url" content="'+esc(canonical)+'"><meta name="twitter:card" content="summary">'+
+ '<meta name="twitter:title" content="'+esc(pageTitle)+'"><meta name="twitter:description" content="'+esc(paused?pausedNotice:p.description)+'">'+
  '<link rel="stylesheet" href="/css/landing-editorial.css"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'+
  '<title>'+esc(pageTitle)+'</title></head><body class="ed-page ed-discovery-page'+(paused?' ed-discovery-paused':'')+'">'+
  '<a class="ed-skip" href="#conteudo">'+(locale==='pt'?'Pular para conteúdo':'Saltar al contenido')+'</a>'+

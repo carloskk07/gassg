@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {publicPageIdentity,checkDistinctPages} from './public-page-identity.mjs';
 import {validateSearchPaths} from './public-search-paths-v1.mjs';
 // Validate the generated artifact, not only the list of intended routes.
 // Fail the release before publication if a sitemap advertises a missing,
@@ -26,6 +27,7 @@ export function validatePublicSitemap(root,origin,slugs){
   if(!/<title>[^<]+<\/title>/i.test(head)||!/<meta\s+name="description"\s+content="[^"]+">?/i.test(head))throw Error('SEO_MISSING_METADATA '+slug);
  }
  if(origin==='https://tamao.com.br'&&pages.has('/')&&pages.has('/ferramentas/')){
+  checkDistinctPages([...pages].map(([route,html])=>[origin+route,publicPageIdentity(html,origin+route)]));
   console.log('PUBLIC_SEARCH_PATHS_OK '+JSON.stringify(validateSearchPaths(pages,origin)));
  }
  return {pages:locs.length,origin};
