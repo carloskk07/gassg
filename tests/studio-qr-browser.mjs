@@ -136,6 +136,34 @@ try{
  })()`);
  assert.deepEqual(catalogStats,{one:true,clicked:1,repeated:0,fits:true,categories:true,mapped:true,missing:true,reset:true});
  console.log('STUDIO_PERF_OK: direct search, category counts, 320 px layout, Enter and IME, empty state and zero mutations for equivalent terms.');
+ const fast=await evaluate(`(()=>{
+  const q=document.getElementById('ts-tool-search'),box=document.getElementById('ts-quick');
+  const set=(n,v)=>{n.value=v;n.dispatchEvent(new Event('input',{bubbles:true}));};
+  const answer=()=>box.querySelector('strong')?.textContent||'';
+  const values=[];
+  set(q,'54 kWh/mês quanto custa');
+  q.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',cancelable:true}));
+  const focused=document.activeElement.id;
+  set(document.getElementById('ts-quick-tariff'),'0,95');
+  values.push(answer());
+  const clean=document.querySelector('#ts-shortcuts a')?.getAttribute('href')==='/ferramentas/calcular-consumo-energia-eletrica/';
+  set(q,'30 kWh por dia');
+  values.push(answer());
+  set(document.getElementById('ts-quick-days'),'30');
+  set(document.getElementById('ts-quick-tariff'),'0,95');
+  values.push(answer());
+  const fits=document.documentElement.scrollWidth<=innerWidth+1;
+  for(const v of ['churrasco para 20 pessoas com 350 g','churrasco para 30 pessoas com 350 g','15% de 240','20% de desconto em R$ 150']){
+   set(q,v);values.push(answer());
+  }
+  const saved=box.textContent.includes('30,00');
+  set(q,'1.000 kWh');
+  const reset=box.hidden&&!box.childElementCount;
+  set(q,'');
+  return {values:values.map(v=>v.replace(/\\s/g,' ')),clean,focused,fits,saved,reset};
+ })()`);
+ assert.deepEqual(fast,{values:['R$ 51,30','','R$ 855,00','7 kg','10,5 kg','36','R$ 120,00'],clean:true,focused:'ts-quick-tariff',fits:true,saved:true,reset:true});
+ console.log('STUDIO_QUICK_UI_OK: tariff focus, canonical URLs, mobile fit, same-query corrections, discount and ambiguity');
  for(const [query,slug] of [
   ['quero fazer um currículo','criar-curriculo'],
   ['quero criar meu currículo','criar-curriculo'],
@@ -145,6 +173,10 @@ try{
   ['criar orçamento','gerar-orcamento'],
   ['quero comprimir PDF','comprimir-pdf'],
   ['quanto custa o churrasco','calcular-churrasco'],
+  ['explodir PDF','separar-pdf'],
+  ['tabela de consumo de energia','calcular-consumo-energia-eletrica'],
+  ['conso kWh','calcular-consumo-energia-eletrica'],
+  ['calcul combustibil','calcular-combustivel'],
   ['melhorar minha foto','melhorar-resolucao'],
   ['como juntar arquivos PDF','unir-pdfs'],
   ['tirar fundo da foto','remover-fundo'],
@@ -555,6 +587,23 @@ try{
    await until(()=>evaluate("document.querySelector('.ts-calc-result .tool-message').dataset.error==='true'"),'Invalid input reported '+slug);
    await evaluate("document.getElementById('load-example').click()");
    await until(()=>evaluate("document.getElementById("+resultId+").value.includes("+JSON.stringify(expected)+")"),'Calculator recovered '+slug);
+   if(prefix==='energy'||prefix==='barbecue'){
+    const daily=prefix==='energy';
+    const group=daily?'kwh':'barbecue',id=daily?'kwh-period':'barbecue-mode';
+    const expectedTotal=daily?'855,00':'3,6 kg';
+    const fill=daily?{period:'day',usage:'30',tariff:'0,95',days:'30'}:{mode:'two',people:'8',grams:'350',people2:'4',grams2:'200'};
+    await evaluate("(()=>{for(const [k,v] of Object.entries("+JSON.stringify(fill)+")){const n=document.getElementById('"+group+"-'+k);n.value=v;n.dispatchEvent(new Event('input',{bubbles:true}));}})()");
+    await until(()=>evaluate("document.getElementById('"+group+"-result').value.endsWith("+JSON.stringify(expectedTotal)+")"),'Extra fields '+group);
+    assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),'Extra fields fit '+group);
+    if(daily){
+     await evaluate("document.querySelector('#kwh-workspace .button-outline').click()");
+     assert.ok(await evaluate("document.getElementById('kwh-days').disabled&&document.getElementById('kwh-result').value===''"));
+    }else{
+     await evaluate("document.getElementById('load-example').click()");
+     await until(()=>evaluate("document.getElementById('barbecue-grams2').disabled&&document.getElementById('barbecue-result').value==='4,2 kg'"),'Reset group example');
+    }
+    assert.equal(await evaluate("document.getElementById('"+id+"').selectedIndex"),0);
+   }
    if(prefix==='energy'){
     for(const [units,rate,total] of [['54','0,95','51,30'],['0.4','0.987654','0,40'],['0','0,95','0,00'],['1','0,005','0,01'],['900','0.95','855,00']]){
      await evaluate("(()=>{for(const [k,v] of Object.entries("+JSON.stringify({usage:units,tariff:rate})+")){const e=document.getElementById('kwh-'+k);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));}})()");
@@ -565,6 +614,9 @@ try{
     await until(()=>evaluate("document.querySelector('#kwh-workspace .tool-message').dataset.error==='true'"),'Reject negative consumption');
     assert.ok(await evaluate("document.getElementById('energy-result').value.includes('85,50')"),'Appliance result remains independent');
     assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),'Metered energy overflow');
+    await evaluate("document.getElementById('energy-tariff').value='0,80';document.querySelector('[data-energy-example=\"60/4\"]').click()");
+    await until(()=>evaluate("document.getElementById('energy-result').value.endsWith('5,76')"),'Table preserves personal tariff');
+    assert.equal(await evaluate("document.getElementById('energy-tariff').value"),'0,80');
    }
   }
  }

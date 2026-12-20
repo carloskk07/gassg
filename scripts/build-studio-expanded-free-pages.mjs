@@ -137,7 +137,7 @@ export const EXPANDED_SLUGS=Object.freeze(EXPANDED_TOOLS.map(t=>'ferramentas/'+t
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load=slug=>fs.readFileSync(new URL('./studio-expanded-free-pages/'+slug+'.html',import.meta.url),'utf8');
 const title=html=>{const m=html.match(/<title>([^<]+)<\/title>/);if(!m)throw Error('Missing tool title');return m[1].replace(/\s*\|\s*TAMÃO Studio\s*$/,'');};
-export const STUDIO_HERO_SEARCH='<div class="ts-search"><label for="ts-tool-search">O que você precisa fazer hoje?</label><input id="ts-tool-search" type="search" placeholder="Ex.: currículo, desconto, imagem, PDF" autocomplete="off" aria-controls="ts-catalog-results ts-shortcuts"><small id="ts-search-status" role="status" aria-live="polite">'+(EXPANDED_TOOLS.length+PUBLIC_COLLECTION.length+3)+' ferramentas disponíveis</small><div class="ts-shortcuts" id="ts-shortcuts" role="group" aria-label="Abrir ferramenta" hidden></div></div>';
+export const STUDIO_HERO_SEARCH='<div class="ts-search"><label for="ts-tool-search">O que você precisa fazer hoje?</label><input id="ts-tool-search" type="search" placeholder="Ex.: currículo, PDF, 15% de 240" autocomplete="off" aria-controls="ts-catalog-results ts-shortcuts ts-quick"><small id="ts-search-status" role="status" aria-live="polite">'+(EXPANDED_TOOLS.length+PUBLIC_COLLECTION.length+3)+' ferramentas disponíveis</small><div id="ts-quick" role="group" aria-label="Cálculo rápido" hidden></div><div class="ts-shortcuts" id="ts-shortcuts" role="group" aria-label="Abrir ferramenta" hidden></div></div>';
 export function expandedCatalogHtml(officialPages=[]){
  const groups=new Map();
  const groupIds={'Calculadoras':'calculadoras','Imagens':'imagens','Documentos e PDF':'documentos','Utilidades digitais':'utilidades','Vida pessoal':'organizacao','Presença digital':'presenca','Design e marketing':'design','Gestão profissional':'gestao','Assistentes de texto e criação':'assistentes','Oportunidades':'oportunidades'};
@@ -149,6 +149,19 @@ export function expandedCatalogHtml(officialPages=[]){
 }
 // Compare the final, patched code. Tool-specific initializers must stay in their own directories.
 function shareRuntimes(target,groups){
+ // The energy template is the normal calculator plus one optional kWh operation.
+ // Reuse that superset only for byte-identical cores. Never discard a custom tool's changes.
+ const energy=[...groups.keys()].find(code=>code.includes("kwh:target=>planningTool('kwh',target)")&&code.includes('ts-calc-workspace'));
+ if(energy){
+  const core=energy.replace(/  case 'kwh':\{[\s\S]+?\n  \}\n/,'')
+   .replace(/"kwh":\[\[.*?\]\],/,'').replace("    kwh:target=>planningTool('kwh',target),\n",'');
+  if(core!==energy&&groups.has(core)){
+   const calculators=groups.get(core);
+   for(const {dest} of calculators)fs.writeFileSync(path.join(dest,'runtime-1.js'),energy,'utf8');
+   groups.get(energy).push(...calculators);
+   groups.delete(core);
+  }
+ }
  for(const [source,pages] of groups){
   if(pages.length<2)continue;
   const name=createHash('sha256').update(source).digest('hex')+'.js';

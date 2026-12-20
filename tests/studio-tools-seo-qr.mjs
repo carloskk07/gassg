@@ -4,6 +4,7 @@ import {tripCost,printPixels} from '../scripts/studio-task-calculators.mjs';
 import {guides} from '../scripts/studio-editorial-guides-v1.mjs';
 import {SEARCH_INTENT_ROUTES,applyStudioSearchIntent} from '../scripts/studio-search-intent-v1.mjs';
 import {cardContact} from '../scripts/studio-card-contact.mjs';
+import {readTask,calculateTask} from '../scripts/studio-quick-estimates.mjs';
 import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from '../scripts/studio-collection/catalog.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,6 +18,32 @@ import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
 import {isStudioDocument,withStudioDocumentModels} from '../scripts/studio-document-models.mjs';
 
 import {advancedPrice,parseFixed} from '../scripts/studio-advanced-price.mjs';
+for(const phrase of ['54 kWh e 32 kWh','1.000 kWh','1.234,50 kwh','59 kWh por 15 dias','20 kWh/mês em 3 dias','-2 kWh','churrasco 20 pessoas e 5 crianças','10% de 5 e 2','PDF 2 MB','15% de 30<','a'.repeat(151)])assert.equal(readTask(phrase),null,phrase);
+for(const [q,expected] of [
+ ['54 kWh/mês a R$ 0,95','R$ 51,30'],['30 kWh por dia em 30 dias a 0.95','R$ 855,00'],
+ ['0,40kwh a 0,987654','R$ 0,40'],['1 kWh a 0,005','R$ 0,01'],['0 kWh a 0','R$ 0,00'],
+ ['churrasco para 20 pessoas com 350 g','7 kg'],['churrasco 1 convidado 0,001g','0,000001 kg'],
+ ['Quanto é 15% de 240?','36'],['100,25 por cento de 0,0001','0,00010025'],['50% de R$ 0,01','R$ 0,01'],
+ ['20% de desconto em R$ 150','R$ 120,00'],['50% de desconto sobre 0,01','R$ 0,00']
+]){
+ const p=readTask(q);
+ assert.equal(calculateTask(p.kind,p).text.replace(/\s/g,' '),expected,q);
+}
+for(const [q,error] of [['30 kWh por dia','days'],['54 kWh','tariff'],['30 kWh/dia por 367 dias a 1','days'],['1kWh a 100,1','tariff'],['churrasco 3 pessoas','grams'],['churrasco 0 pessoas','people'],['101% desconto em 100','rate']]){
+ const p=readTask(q);
+ assert.equal(calculateTask(p.kind,p).error,error,q);
+}
+const meal={people:'8',grams:'350',people2:'4',grams2:'200'};
+assert.equal(calculateTask('barbecue',meal).text,'2,8 kg');
+assert.equal(calculateTask('barbecue',{...meal,withSecond:true}).text,'3,6 kg');
+assert.equal(calculateTask('barbecue',{...meal,withSecond:true,people2:'1.1'}).error,'people2');
+// Integer-cent oracle, independently using small safe integers.
+for(const cents of [1,2,17,99,999,23232])for(const bps of [0,1,500,5000,9999,10000]){
+ const shown=calculateTask('discount',{rate:(bps/100).toFixed(2),base:(cents/100).toFixed(2)});
+ assert.equal(Number(shown.text.replace(/\D/g,'')),cents-Math.round(cents*bps/10000));
+}
+console.log('STUDIO_QUICK_MATH_OK: decimal inputs, ambiguous phrases, group totals and 36 discount boundaries');
+
 assert.equal(parseFixed('80,05'),8005n);
 for(const bad of ['1.000,00','-1','1,234','Infinity',''])assert.equal(parseFixed(bad),null);
 assert.equal(advancedPrice({cost:8000n,overhead:0n,fixedFee:0n,fee:0n,margin:2000n,discount:0n}).list,10000n);
@@ -209,7 +236,11 @@ try{
   assert.equal(scripts.filter(s=>s.includes("style.id = 'ts-document-model'")).length,isStudioDocument(slug.split('/').pop())?1:0,slug);
   assert.equal(html.includes('.ts-document-style{display:grid'),isStudioDocument(slug.split('/').pop()),slug);
  }
- assert.ok(sharedScripts.size>=5&&[...sharedScripts.values()].reduce((n,c)=>n+c,0)>=24,'Studio shared bundles');
+ assert.ok(sharedScripts.size>=5&&[...sharedScripts.values()].reduce((n,c)=>n+c,0)>=25,'Studio shared bundles');
+ assert.ok(hub.includes('id="ts-quick"'));
+ const bundle=slug=>fs.readFileSync(path.join(root,'ferramentas',slug,'index.html'),'utf8').match(/src="(\/ferramentas\/recursos\/[0-9a-f]{64}\.js)"/)?.[1];
+ const power=bundle('calcular-consumo-energia-eletrica');
+ assert.ok(power&&power===bundle('calcular-churrasco'),'Same calculator runtime for energy and group estimates');
  assert.equal((hub.match(/class="ts-card"/g)||[]).length,107);
  assert.equal((hub.match(/class="ts-journey"/g)||[]).length,12);
  assert.equal((hub.match(/data-journey-step="/g)||[]).length,36);

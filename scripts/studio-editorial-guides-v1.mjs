@@ -176,9 +176,9 @@ export const guides={
  },
  'calcular-churrasco':{
   title:'Calculadora de churrasco por pessoa e quantidade em kg | TAMÃO',
-  description:'Escolha a porção de carne em gramas por pessoa e informe o número de convidados. Calcule quantos quilos comprar e compare cenários.',
+  description:'Calcule quantos quilos de carne comprar para um churrasco. Informe os convidados e as porções em gramas para um ou dois grupos e veja o peso de cada grupo.',
   heading:'Como calcular a carne para grupos com porções diferentes',
-  answer:'Multiplique o número de pessoas de cada grupo pela porção escolhida em gramas. Divida o resultado por mil para converter em quilos. Calcule cada grupo separadamente e some os resultados.',
+  answer:'Escolha Dois grupos e informe o número de pessoas e a porção em gramas de cada grupo. A calculadora multiplica os dois valores de cada grupo, soma os pesos e divide por mil para mostrar o total em quilos.',
   example:'Se oito convidados receberem 350 g cada, o primeiro grupo soma 2,8 kg. Para quatro porções de 200 g, acrescente 0,8 kg. O total desse exemplo é 3,6 kg.',
   tip:'As porções são escolhas de quem organiza. Ao dividir o total entre diferentes cortes, mantenha a soma em 3,6 kg para reproduzir o exemplo.',
   links:[['ajustar-receita','Ajustar os acompanhamentos ao grupo'],['dividir-conta','Repartir o custo das compras']]
