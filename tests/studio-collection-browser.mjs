@@ -227,6 +227,17 @@ async function exerciseTool(attachPdfs,fixtures) {
     check(out.querySelector('article')&&out.querySelector('.sc-ledger-summary strong').textContent==='1 de 1','limpar filtros recupera registro');
   }
   if(id>=81&&id<=90&&![87,89].includes(id)){const v=out.querySelector('textarea')?.value;check(v?.length>=12,'texto editável');if(id===82)check(v.includes('Com certeza'),'correção e explicação');}
+  if(id===90){
+    const buckets=[
+      ['Responder hoje','Ligar agora','Sem prazo, mas urgente'],
+      ['Entregar amanhã','Revisar até 17h','Reunião sábado','Visita na terça-feira','Fechar 29/02/2028','Imprimir 1/3','Não é urgente, entregar sexta'],
+      ['Anotar sem prazo','Não é urgente','Pagar 31/02','Rever 29/02/2027','Pedir segunda via','Guardar 99/99','Não é para hoje']
+    ];
+    set(get('text'),buckets.flat().join('\n')+'\nResponder hoje');
+    f.requestSubmit();
+    const expected=buckets.map((rows,i)=>[['Prioridade imediata','Com prazo indicado','Demais próximos passos'][i],...rows.map(x=>'☐ '+x)].join('\n')).join('\n\n');
+    await wait(()=>out.querySelector('textarea')?.value===expected,'prioridades com acentos, negações, duplicatas e dias válidos');
+  }
   if(id===87)check(out.textContent.includes('Buenos días'),'tradução ES');
   if(id===89)check(out.querySelector('canvas').width===1080,'ilustração gerada');
   if(id===15){

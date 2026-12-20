@@ -102,7 +102,7 @@ try{
   assert.equal((html.match(/<meta name="description"/g)||[]).length,1);
  }
  const examples=new Set(),questions=new Set();
- assert.ok(SEARCH_INTENT_ROUTES.length>=60);
+ assert.deepEqual([...SEARCH_INTENT_ROUTES].sort(),STUDIO_TOOL_SLUGS.filter(x=>x!=='ferramentas').sort());
  for(const [slug,panel] of [['redimensionar-imagem','print'],['planejar-viagem','travel']]){
   const html=fs.readFileSync(path.join(root,'ferramentas',slug,'index.html'),'utf8');
   assert.ok(html.includes('data-studio-calc="'+panel+'"')&&html.includes('href="#ts-'+panel+'"')&&html.includes('id="ts-'+panel+'"'));
@@ -133,6 +133,12 @@ try{
   assert.equal(sections.length,1,route);
   assert.ok(sections[0].index<html.indexOf('<section class="ts-next"'));
   const body=sections[0][1];
+  const jump='href="#ts-search-intent-title"';
+  assert.equal(html.split(jump).length,2,route);
+  assert.ok(html.indexOf(jump)<sections[0].index,route);
+  assert.equal(html.split('id="ts-search-intent-title"').length,2,route);
+  assert.ok(body.includes('<h2 id="ts-search-intent-title" tabindex="-1">'),route);
+  assert.equal(guide.links.length,2,route);
   for(const key of ['heading','answer','example','tip'])assert.ok(guide[key]?.trim()&&body.includes(guide[key]),route+' '+key);
   assert.equal((body.match(/<a href=/g)||[]).length,guide.links.length);
   for(const [slug,label] of guide.links){
