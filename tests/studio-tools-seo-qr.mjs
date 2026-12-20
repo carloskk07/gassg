@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
+import {compactToolStyles,specializeRuntime} from '../scripts/studio-delivery.mjs';
 import {tripCost,printPixels} from '../scripts/studio-task-calculators.mjs';
 import {guides} from '../scripts/studio-editorial-guides-v1.mjs';
 import {SEARCH_INTENT_ROUTES,applyStudioSearchIntent} from '../scripts/studio-search-intent-v1.mjs';
@@ -104,7 +106,7 @@ try{
   assert.equal(current.length,1,slug);
   assert.equal(current[0][1],slug==='ferramentas'?'Ferramentas':html.match(/<h1(?:\s[^>]*)?>([^<]+)<\/h1>/)[1].trim(),slug);
   assert.equal((html.match(/id="ts-share-link" hidden/g)||[]).length,1,slug+' share control');
-  assert.equal((html.match(/src="\/ferramentas\/share-link\.js"/g)||[]).length,1,slug+' share runtime');
+  if(slug!=='ferramentas')assert.equal((html.match(/src="\/ferramentas\/share-link\.js"/g)||[]).length,1,slug+' share runtime');
   assert.match(html,/<input type="text" aria-label="Endereço público para copiar" readonly hidden>/);
   assert.equal((html.match(/<h1(?:\s[^>]*)?>/g)||[]).length,1);
   assert.doesNotMatch(html,/<script[^>]*src="https?:/);
@@ -233,6 +235,35 @@ try{
   }
   const scripts=[...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map(m=>fs.readFileSync(path.join(root,m[1]),'utf8'));
   for(const script of scripts)new vm.Script(script);
+  if(html.includes('--surface:')){
+   assert.doesNotMatch(html,/\.quick-top\{|\.family-button\{|\.ts-shortcuts\{/);
+   assert.match(html,/\.tool-form\{/);
+   assert.match(html,/\.studio-layout\{/);
+   const js=fs.readFileSync(path.join(root,slug,'runtime-1.js'),'utf8');
+   const init=fs.readFileSync(path.join(root,slug,'runtime-2.js'),'utf8');
+   const kind=init.match(/const setup = \{"tool":"([a-zA-Z]+)"/)?.[1];
+   assert.ok(kind,slug);
+   const basic=['percent','words','whatsapp'].includes(kind);
+   assert.equal(js.includes('function whatsAppTool('),basic,slug);
+   if(js.includes('TAMAO_COLLECTION_UTILITIES =')){
+    const math=js.includes('ts-calc-workspace');
+    if(math){
+     assert.ok(html.includes('@media (scripting:enabled){#tool-workspace:empty{min-height:'),slug+' reserve during loading');
+     assert.ok(html.includes('.studio-layout:has(#tool-workspace)'),slug+' initial column layout');
+    }
+    assert.equal(js.includes('function planningTool('),math,slug);
+    assert.equal(js.includes('function password('),!math,slug);
+    assert.equal(js.includes('function organizer('),!math,slug);
+    assert.ok(gzipSync(js).length<10000,slug+' utility transfer budget');
+   }
+   const window={};
+   vm.runInNewContext(js,{window,TextEncoder,TextDecoder},{timeout:1000});
+   assert.equal(typeof window.TAMAO_TOOL_WORKSPACE.mount,'function',slug);
+   if(!basic){
+    const lookup=[window.TAMAO_COLLECTION_IMAGES,window.TAMAO_COLLECTION_DOCUMENTS,window.TAMAO_COLLECTION_UTILITIES];
+    assert.equal(lookup.filter(x=>typeof x?.[kind]==='function').length,1,slug);
+   }
+  }
   assert.equal(scripts.filter(s=>s.includes("style.id = 'ts-document-model'")).length,isStudioDocument(slug.split('/').pop())?1:0,slug);
   assert.equal(html.includes('.ts-document-style{display:grid'),isStudioDocument(slug.split('/').pop()),slug);
  }
@@ -245,13 +276,27 @@ try{
  assert.equal((hub.match(/class="ts-journey"/g)||[]).length,12);
  assert.equal((hub.match(/data-journey-step="/g)||[]).length,36);
  assert.equal((hub.match(/data-mission="/g)||[]).length,8);
- assert.equal((hub.match(/src="\/ferramentas\/mission-search\.js"/g)||[]).length,1);
+ const deferred=[...hub.matchAll(/<script src="\/ferramentas\/(catalog-([a-f0-9]{64})\.js)" defer><\/script>/g)];
+ assert.equal(deferred.length,1);
+ assert.equal((hub.match(/<script\b[^>]*\bsrc=/g)||[]).length,1,'One external script on the catalog');
+ const payload=fs.readFileSync(path.join(root,'ferramentas',deferred[0][1]),'utf8');
+ assert.equal(createHash('sha256').update(payload).digest('hex'),deferred[0][2]);
+ new vm.Script(payload);
+ let last=-1;
+ for(const part of ['catalog','personal','journey-progress','share-link','mission-search']){
+  const source=fs.readFileSync(path.join(root,'ferramentas',part+'.js'),'utf8').trim();
+  assert.ok(payload.indexOf(source)>last&&payload.indexOf(source)===payload.lastIndexOf(source),part);
+  last=payload.indexOf(source);
+ }
+ assert.ok(gzipSync(payload).length<14000,'Catalog script transfer budget');
  new vm.Script(fs.readFileSync(path.join(root,'ferramentas/mission-search.js'),'utf8'));
  const missionMarkup=hub.match(/<div class="ts-mission-grid">[\s\S]*?<\/div><\/section>/)[0];
  const missionLinks=[...missionMarkup.matchAll(/href="\/(ferramentas\/[a-z0-9-]+)\/"/g)];
  assert.equal(missionLinks.length,31);
  assert.ok(missionLinks.every(m=>STUDIO_TOOL_SLUGS.includes(m[1])));
- assert.equal((hub.match(/src="\/ferramentas\/journey-progress\.js"/g)||[]).length,1);
+ assert.throws(()=>specializeRuntime('','const setup = {"tool":"fuel"}'),/registry/);
+ const fixture='<style>.grid{color:red}.status,.button{display:block}@media print{.product{color:black}.button{color:blue}}</style><span class="grid"></span>';
+ assert.equal(compactToolStyles(fixture),fixture.replace('.product{color:black}',''));
  new vm.Script(fs.readFileSync(path.join(root,'ferramentas/journey-progress.js'),'utf8'));
  assert.equal((hub.match(/href="#ts-journeys-title"/g)||[]).length,1);
  assert.equal((hub.match(/id="ts-journeys-title"/g)||[]).length,1);

@@ -3,8 +3,8 @@ import path from 'node:path';
 import {planningControls,estimateInitializer,estimateInstructions} from './studio-estimate-options.mjs';
 const CALCULATORS=new Set(['calcular-churrasco','calcular-combustivel','calcular-consumo-energia-eletrica','calcular-consumo-gas','calcular-custo-por-quilometro','calcular-desconto','calcular-margem-lucro','calcular-preco-venda','calcular-quantidade-revestimento','converter-unidades']);
 const CSS=String.raw`
-.studio-layout:has(.ts-calc-workspace){grid-template-columns:minmax(0,1fr)}
-.studio-layout:has(.ts-calc-workspace) .studio-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
+.studio-layout:has(#tool-workspace){grid-template-columns:minmax(0,1fr)}
+.studio-layout:has(#tool-workspace) .studio-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
 .studio-editor .ts-calc-workspace{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:clamp(16px,3vw,28px);align-items:start}
 .ts-calc-fields{display:grid;gap:15px;min-width:0}
 .ts-calc-fields label[hidden]{display:none}
@@ -15,7 +15,7 @@ const CSS=String.raw`
 .ts-calc-result .tool-message{font-size:.95rem;line-height:1.6;margin:0;overflow-wrap:anywhere}
 .ts-calc-empty{color:#436654;margin:0;line-height:1.6}
 .ts-calc-result [hidden]{display:none!important}
-@media(max-width:760px){.studio-editor .ts-calc-workspace,.studio-layout:has(.ts-calc-workspace) .studio-aside{grid-template-columns:minmax(0,1fr)}.ts-calc-result{min-height:170px}}
+@media(max-width:760px){.studio-editor .ts-calc-workspace,.studio-layout:has(#tool-workspace) .studio-aside{grid-template-columns:minmax(0,1fr)}.ts-calc-result{min-height:170px}}
 `;
 function transform(js,slug){
  const start=js.indexOf('  function mount(target, {');
@@ -46,5 +46,16 @@ export function applyCalculatorWorkspace(slug,dest,html){
   fs.writeFileSync(file,estimateInitializer(fs.readFileSync(file,'utf8'),slug),'utf8');
   html=estimateInstructions(html,slug);
  }
- return html.replace('</head>','<style>'+CSS+'</style></head>');
+ // Reserve the row count of the initial form while its script loads. The live
+ // layout and no-script fallback remain unconstrained, including at larger font sizes.
+ const rows=slug==='converter-unidades'||slug==='calcular-consumo-energia-eletrica'?4:
+  ['calcular-churrasco','calcular-combustivel','calcular-custo-por-quilometro','calcular-quantidade-revestimento'].includes(slug)?3:2;
+ const desktop=slug==='calcular-preco-venda'?257:Math.round(46+88.5*rows);
+ const mobile=slug==='calcular-preco-venda'?486:desktop+210;
+ // The selling-price hint wraps once more before the two-column editor reaches full width.
+ const hint=slug==='calcular-preco-venda'?'@media (scripting:enabled) and (min-width:761px) and (max-width:1040px){#tool-workspace:empty{min-height:276px}}':'';
+ const reserve='@media (scripting:enabled){#tool-workspace:empty{min-height:'+desktop+'px}}'+
+  '@media (scripting:enabled) and (max-width:760px){#tool-workspace:empty{min-height:'+mobile+'px}}'+
+  '@media (scripting:enabled) and (max-width:349px){#tool-workspace:empty{min-height:'+(mobile+26)+'px}}';
+ return html.replace('</head>','<style>'+CSS+reserve+hint+'</style></head>');
 }
