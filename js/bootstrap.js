@@ -241,7 +241,7 @@ function discoveryOwnerRequestModule(){
 function tamaoEnsurePublicExperienceStyles(page){
   if(!['home','order','tracking','learn','club','earn','refer','merchants','sponsors','professionals','rides','stays','mobility','advertise','merchant-join','merchant-team','contact','privacy','terms','studio'].includes(page)||
      globalThis.adminPortalRequested?.()||
-     document.querySelector('link[href*="/css/public-ux.css"]'))return;
+     document.querySelector('link[rel="stylesheet"][href*="/css/public-ux.css"]'))return;
   const base=document.querySelector('script[src*="/js/bootstrap.js"]')?.src||'';
   const version=base.match(/\?v=[A-Za-z0-9._-]+/)?.[0]||'';
   const link=document.createElement('link');
