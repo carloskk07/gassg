@@ -479,6 +479,17 @@ try{
    await until(()=>evaluate("document.querySelector('.ts-calc-result .tool-message').dataset.error==='true'"),'Invalid input reported '+slug);
    await evaluate("document.getElementById('load-example').click()");
    await until(()=>evaluate("document.getElementById("+resultId+").value.includes("+JSON.stringify(expected)+")"),'Calculator recovered '+slug);
+   if(prefix==='energy'){
+    for(const [units,rate,total] of [['54','0,95','51,30'],['0.4','0.987654','0,40'],['0','0,95','0,00'],['1','0,005','0,01'],['900','0.95','855,00']]){
+     await evaluate("(()=>{for(const [k,v] of Object.entries("+JSON.stringify({usage:units,tariff:rate})+")){const e=document.getElementById('kwh-'+k);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));}})()");
+     await until(()=>evaluate("document.getElementById('kwh-result').value.endsWith("+JSON.stringify(total)+")"),'Metered kWh '+units);
+    }
+    await evaluate("(()=>{const e=document.getElementById('kwh-usage');e.value='-1';e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    assert.equal(await evaluate("document.getElementById('kwh-result').value"),'');
+    await until(()=>evaluate("document.querySelector('#kwh-workspace .tool-message').dataset.error==='true'"),'Reject negative consumption');
+    assert.ok(await evaluate("document.getElementById('energy-result').value.includes('85,50')"),'Appliance result remains independent');
+    assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),'Metered energy overflow');
+   }
   }
  }
  console.log('STUDIO_CALCULATOR_WORKSPACE_OK: ten live calculators, verified values, invalid input and recovery at two widths');

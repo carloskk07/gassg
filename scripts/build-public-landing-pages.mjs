@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {editorialPaths} from './public-editorial-paths-v1.mjs';
 import path from 'node:path';
 
 // Public, factual, static editorial pages. They send visitors to the existing
@@ -213,6 +214,7 @@ function renderEditorialScene(page){
 }
 
 function renderLanding(page,origin,indexing){
+ const paths=editorialPaths(page.slug);
  const canonical=origin+'/'+page.slug+'/';
  const highlights=page.highlights.map(([symbol,title,description])=>`<article class="ed-proof-card"><span class="ed-proof-symbol" aria-hidden="true">${esc(symbol)}</span><h3>${esc(title)}</h3><p>${esc(description)}</p></article>`).join('');
 
@@ -287,6 +289,7 @@ function renderLanding(page,origin,indexing){
   <a class="ed-header-cta" data-tamao-handoff href="${esc(headerAction[1])}">${esc(headerAction[0])} <span aria-hidden="true">→</span></a>
 </div></header>
 <main id="conteudo">
+ ${paths.trail}
  <section class="ed-hero"><div class="ed-shell ed-hero-grid">
   <div class="ed-hero-copy">
    <span class="ed-eyebrow">${esc(page.kicker)}</span>
@@ -313,6 +316,7 @@ function renderLanding(page,origin,indexing){
  <section class="ed-section ed-shell ed-faq" aria-labelledby="duvidas">
   <div class="ed-section-head"><span class="ed-eyebrow">RESPOSTAS DIRETAS</span><h2 id="duvidas">Dúvidas que vale esclarecer.</h2></div><div class="ed-faq-items">${questions}</div>
  </section>
+ ${paths.tools}
  <section class="ed-shell ed-related" aria-labelledby="mais-caminhos"><div class="ed-related-heading"><span class="ed-eyebrow">O TAMÃO VAI ALÉM</span><h2 id="mais-caminhos">Descubra outras formas de participar.</h2><p>Quem compra, vende, indica ou anuncia encontra seu próprio caminho no TAMÃO.</p></div><nav class="ed-related-grid" aria-label="Conheça outras possibilidades no TAMÃO">${related}</nav></section>
  <section class="ed-shell ed-last"><div><span class="ed-eyebrow">SEU PRÓXIMO PASSO</span><h2>${esc(page.closing)}</h2></div>${primary}</section>
 </main>

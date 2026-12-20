@@ -1,16 +1,28 @@
 import assert from 'node:assert/strict';
+import {SEARCH_INTENT_ROUTES} from '../scripts/studio-search-intent-v1.mjs';
 import {PUBLIC_LANDING_SLUGS} from '../scripts/build-public-landing-pages.mjs';
 import {DISCOVERY_LANDING_SLUGS} from '../scripts/build-discovery-landings.mjs';
 import {STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
 const origin='https://tamao.com.br';
 const required=['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda'].map(s=>origin+'/'+(s?s+'/':''));
 const agenda=origin+'/agenda/';
-const samples=['','agenda/','ferramentas/','ferramentas/editar-fotografia/','ferramentas/criar-cartao-digital/','ferramentas/criar-pagina/','ferramentas/redimensionar-imagem/','ferramentas/calcular-consumo-energia-eletrica/','profissionais/'];
+const samples=['','agenda/','ferramentas/','ferramentas/editar-fotografia/','ferramentas/criar-cartao-digital/','ferramentas/criar-pagina/','ferramentas/redimensionar-imagem/','ferramentas/calcular-consumo-energia-eletrica/','profissionais/',
+ 'ferramentas/criar-portfolio/','ferramentas/criar-cardapio/','ferramentas/criar-colagem/','ferramentas/gerar-codigo-de-barras/',
+ 'ferramentas/calcular-combustivel/','ferramentas/unir-pdfs/','caronas/','ar/viajes-compartidos/'];
 function directives(value){return String(value||'').toLowerCase().split(/[\s,;:]+/);}
 function verifyPage(html,url,headers){
  assert.ok(!directives(headers.get('x-robots-tag')).some(x=>['noindex','none','nofollow'].includes(x)),'SEO_HTTP_ROBOTS_HEADER '+url);
  assert.match(headers.get('content-type')||'',/text\/html/i,'SEO_HTTP_CONTENT_TYPE '+url);
  const head=html.match(/<head(?:\s[^>]*)?>[\s\S]*?<\/head>/i)?.[0];assert.ok(head,'SEO_HTTP_HEAD '+url);
+ const route=new URL(url).pathname.slice(1,-1);
+ if(route==='ferramentas'||route.startsWith('ferramentas/')){
+  const title=head.match(/<title>([^<]+)<\/title>/)?.[1];
+  assert.ok(title&&head.includes('<meta property="og:title" content="'+title+'">'),'SEO_HTTP_SHARE_TITLE '+url);
+  assert.ok(head.includes('<meta property="og:url" content="'+url+'">'),'SEO_HTTP_SHARE_URL '+url);
+  assert.equal((html.match(/itemtype="https:\/\/schema\.org\/BreadcrumbList"/g)||[]).length,1,'SEO_HTTP_BREADCRUMB '+url);
+  if(SEARCH_INTENT_ROUTES.includes(route))assert.equal((html.match(/data-studio-search-intent="v1"/g)||[]).length,1,'SEO_HTTP_GUIDE '+url);
+  if(route==='ferramentas/calcular-consumo-energia-eletrica')assert.ok(html.includes('id="kwh-workspace"'),'SEO_HTTP_ENERGY '+url);
+ }
  const canonical=[...head.matchAll(/<link\s+rel="canonical"\s+href="([^"]+)"\s*\/?\s*>/gi)].map(m=>m[1]);
  assert.deepEqual(canonical,[url],'SEO_HTTP_CANONICAL '+url);
  const robots=[...head.matchAll(/<meta\s+name="robots"\s+content="([^"]+)"\s*\/?\s*>/gi)].map(m=>m[1]);
@@ -47,7 +59,7 @@ export async function verifyOfficialSeo(request,{synthetic=false}={}){
  console.log('OFFICIAL_SEO_HTTP_OK '+JSON.stringify({sitemapUrls:locs.length,agendaListed:locs.includes(agenda),sampledPages:samples.length,realNetwork:!synthetic,mode:'read-only'}));
 }
 export async function verifyOfficialSeoSelfTest(){
- const html=url=>'<html><head><title>TAMÃO</title><meta name="description" content="Página pública"><meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'"></head></html>';
+ const html=url=>'<html><head><title>TAMÃO</title><meta name="description" content="Página pública"><meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'"><meta property="og:title" content="TAMÃO"><meta property="og:url" content="'+url+'"></head><body><nav itemscope itemtype="https://schema.org/BreadcrumbList"></nav><section data-studio-search-intent="v1"></section><div id="kwh-workspace"></div></body></html>';
  const urls=[...required];
  let fault='';
  const fake=async url=>{
@@ -57,13 +69,18 @@ export async function verifyOfficialSeoSelfTest(){
    return new Response('<urlset>'+items.map(u=>'<url><loc>'+u+'</loc></url>').join('')+'</urlset>',{headers:{'content-type':'application/xml'}});
   }
   let content=html(fault==='canonical'?origin+'/wrong/':url);
+  if(fault==='share-title')content=content.replace('property="og:title"','property="og:stale"');
+  if(fault==='share-url')content=content.replace('property="og:url"','property="og:stale"');
+  if(fault==='trail')content=content.replace('BreadcrumbList','Thing');
+  if(fault==='guide')content=content.replace('data-studio-search-intent','data-old');
+  if(fault==='meter')content=content.replace('kwh-workspace','old');
   if(fault==='meta')content=content.replace('index,follow','noindex,nofollow');
   if(fault==='bot-meta')content=content.replace('</head>','<meta name="googlebot" content="noindex"></head>');
   return new Response(content,{status:fault==='status'?404:200,headers:{'content-type':'text/html',...(fault==='header'?{'x-robots-tag':'noindex,follow'}:fault==='header-none'?{'x-robots-tag':'none'}:fault==='header-bot'?{'x-robots-tag':'googlebot: nofollow'}:fault==='header-bot-compact'?{'x-robots-tag':'Googlebot:NOINDEX'}:{})}});
  };
  await verifyOfficialSeo(fake,{synthetic:true});
- for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status']){
+ for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status','share-title','share-url','trail','guide','meter']){
   fault=f;await assert.rejects(verifyOfficialSeo(fake,{synthetic:true}),assert.AssertionError);
  }
- console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 13 failure cases; no external requests');
+ console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 18 failure cases; no external requests');
 }
