@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {tripCost,printPixels} from '../scripts/studio-task-calculators.mjs';
 import {guides} from '../scripts/studio-editorial-guides-v1.mjs';
 import {SEARCH_INTENT_ROUTES,applyStudioSearchIntent} from '../scripts/studio-search-intent-v1.mjs';
 import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from '../scripts/studio-collection/catalog.mjs';
@@ -99,7 +100,30 @@ try{
   assert.equal((html.match(/<meta name="description"/g)||[]).length,1);
  }
  const examples=new Set(),questions=new Set();
- assert.ok(SEARCH_INTENT_ROUTES.length>=31);
+ assert.ok(SEARCH_INTENT_ROUTES.length>=60);
+ for(const [slug,panel] of [['redimensionar-imagem','print'],['planejar-viagem','travel']]){
+  const html=fs.readFileSync(path.join(root,'ferramentas',slug,'index.html'),'utf8');
+  assert.ok(html.includes('data-studio-calc="'+panel+'"')&&html.includes('href="#ts-'+panel+'"')&&html.includes('id="ts-'+panel+'"'));
+  assert.equal((html.match(/src="\/ferramentas\/task-calculators.js"/g)||[]).length,1);
+ }
+ assert.ok(fs.readFileSync(path.join(root,'ferramentas/criar-pagina/index.html'),'utf8').includes('id="page-starter"'));
+ const route={km:'120',roundTrip:true,efficiency:'12',price:'6,25',extras:'15,00',count:'3'};
+ const cost=tripCost(route);
+ assert.equal(cost.total,14000n);assert.equal(cost.low,4666n);assert.equal(cost.more,2n);
+ assert.equal(tripCost({...route,roundTrip:false,extras:''}).total,6250n);
+ assert.equal(tripCost({...route,km:'1',efficiency:'1',price:'0,005',roundTrip:false,extras:0}).fuel,1n);
+ for(let n=1;n<=999;n++){
+  const {total,low,more}=tripCost({...route,count:n,price:'5.999'});
+  assert.equal(total,13498n);
+  assert.equal(low*BigInt(n)+more,total);
+  assert.ok(more>=0n&&more<BigInt(n));
+ }
+ for(const change of [{km:'0'},{price:'1,2,3'},{price:'0,0001'},{count:'2,1'},{count:1000},{count:'0'},{efficiency:'0'},{extras:'-3'}])assert.throws(()=>tripCost({...route,...change}));
+ for(const [width,height,ppi,x,y] of [['10','15',300,1182,1772],['2,54','5.08',100,100,200],['21','29,7',300,2481,3508],['10','15',150,591,886]]){
+  const r=printPixels({width,height,ppi});assert.deepEqual([r.width,r.height],[BigInt(x),BigInt(y)]);
+ }
+ for(const invalid of ['0','1e9','-2','0,123','Infinity',''])assert.throws(()=>printPixels({width:invalid,height:10,ppi:300}));
+ console.log('STUDIO_TRIP_PRINT_OK 999 exact splits, 4 print sizes and invalid cases');
  for(const route of SEARCH_INTENT_ROUTES){
   assert.ok(STUDIO_TOOL_SLUGS.includes(route),route);
   const guide=guides[route.split('/')[1]],html=fs.readFileSync(path.join(root,route,'index.html'),'utf8');
