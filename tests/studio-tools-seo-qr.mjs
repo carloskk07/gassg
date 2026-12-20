@@ -247,6 +247,10 @@ try{
    assert.equal(js.includes('function whatsAppTool('),basic,slug);
    if(js.includes('TAMAO_COLLECTION_UTILITIES =')){
     const math=js.includes('ts-calc-workspace');
+    if(math){
+     assert.ok(html.includes('@media (scripting:enabled){#tool-workspace:empty{min-height:'),slug+' reserve during loading');
+     assert.ok(html.includes('.studio-layout:has(#tool-workspace)'),slug+' initial column layout');
+    }
     assert.equal(js.includes('function planningTool('),math,slug);
     assert.equal(js.includes('function password('),!math,slug);
     assert.equal(js.includes('function organizer('),!math,slug);
