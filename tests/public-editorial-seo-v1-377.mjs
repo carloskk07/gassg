@@ -1,4 +1,20 @@
 import assert from 'node:assert/strict';
+import {validateSearchPaths} from '../scripts/public-search-paths-v1.mjs';
+{
+ const origin='https://tamao.com.br',link='<a href="/ferramentas/">Ferramentas</a>';
+ const paths=new Map([['/',link],['/ferramentas/','<a href="/ferramentas/exemplo/">Exemplo</a>'],['/ferramentas/exemplo/','']]);
+ assert.equal(validateSearchPaths(paths,origin).maxDepth,2);
+ for(const fake of ['<template>'+link+'</template>','<script>'+link+'</script>','<noscript>'+link+'</noscript>','<!--'+link+'-->',link.replace('<a ','<a rel="nofollow" ')]){
+  assert.throws(()=>validateSearchPaths(new Map(paths).set('/',fake),origin),/SEO_UNREACHABLE/);
+ }
+ assert.throws(()=>validateSearchPaths(new Map(paths).set('/','<a href="/ferramentas/retirada/">x</a>'),origin),/SEO_TOOL_LINK/);
+ const deep=new Map(paths).set('/ferramentas/exemplo/','<a href="/outra/">Mais</a>').set('/outra/','');
+ assert.throws(()=>validateSearchPaths(deep,origin),/SEO_CLICK_DEPTH/);
+ const lang='<link rel="alternate" hreflang="pt-BR" href="'+origin+'/"><link rel="alternate" hreflang="es-AR" href="'+origin+'/ar/pagina/"><link rel="alternate" hreflang="x-default" href="'+origin+'/">';
+ const pair=new Map([['/',lang+'<a href="/ar/pagina/">ES</a>'],['/ar/pagina/',lang]]);
+ assert.equal(validateSearchPaths(pair,origin).languagePages,2);
+ assert.throws(()=>validateSearchPaths(new Map(pair).set('/ar/pagina/',''),origin),/SEO_LANGUAGE_RETURN/);
+}
 import {validatePublicSitemap} from '../scripts/validate-public-sitemap.mjs';
 import {applyOfficialHomeSearch,OFFICIAL_CUSTOMER_TITLE,hasExactPortalTitle} from '../scripts/official-home-search-v1.mjs';
 import fs from 'node:fs';
@@ -104,7 +120,12 @@ try{
  const remoteGate=read('tests/remote-admin-readiness.mjs');
  assert.ok(remoteGate.includes('title:OFFICIAL_CUSTOMER_TITLE')&&remoteGate.includes('hasExactPortalTitle(html,cfg.title)'));
  const fallback=home.match(/<noscript>([\s\S]*?)<\/noscript>/)[1];
- for(const route of ['como-funciona','profissionais','agenda','ferramentas','para-revendas','indicacoes'])assert.ok(fallback.includes('href="/'+route+'/"'));
+ const quick=home.match(/<nav aria-label="Acesso rápido"[^>]*>([\s\S]*?)<\/nav>/)[1];
+ for(const route of ['como-funciona','profissionais','agenda','ferramentas','caronas']){
+  assert.ok(quick.includes('href="/'+route+'/"'));
+  assert.ok(home.indexOf(quick)<home.indexOf('<noscript>'));
+ }
+ for(const route of ['para-revendas','indicacoes'])assert.ok(fallback.includes('href="/'+route+'/"'));
  assert.match(home,/Carregando preços, serviços e vantagens disponíveis/);
  assert.throws(()=>applyOfficialHomeSearch(home,'https://tamao.com.br'),/SEO_HOME_CONTRACT_CHANGED/);
  const agenda=read('agenda/index.html');

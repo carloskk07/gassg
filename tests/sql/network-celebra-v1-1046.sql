@@ -31,6 +31,26 @@ begin
       'public.network_celebra_set_enabled_v1_1046(uuid,text,boolean,bigint,text)','EXECUTE')
  then raise exception 'CELEBRA_PUBLIC_FINANCIAL_ACL_LEAK';end if;
 
+ -- The production seed is calendar-bound. Exercise both sides of the
+ -- approval cutoff relative to the disposable database clock, in ROLLBACK.
+ update public.network_celebra_campaigns_v1_1046
+ set starts_at=clock_timestamp()-interval '1 minute',
+     ends_at=clock_timestamp()+interval '1 day'
+ where campaign_key='natal_2026';
+ begin
+   perform public.network_celebra_set_enabled_v1_1046(
+     v_owner,'natal_2026',true,100,'CI-ISOLATED-TERMS-CELEBRA');
+ exception when sqlstate '22023' then
+   if sqlerrm<>'CELEBRA_OWNER_APPROVAL_OR_FUTURE_WINDOW_REQUIRED' then raise;end if;
+   v_refused:=true;
+ end;
+ if not v_refused then raise exception 'CELEBRA_LATE_ACTIVATION_ACCEPTED';end if;
+ v_refused:=false;
+ update public.network_celebra_campaigns_v1_1046
+ set starts_at=clock_timestamp()+interval '1 day',
+     ends_at=clock_timestamp()+interval '9 days'
+ where campaign_key='natal_2026';
+
  v_result:=public.network_celebra_user_summary_v1_1046(v_a);
  if v_result->>'readOnly'<>'true'
    or v_result->>'cashPayoutsEnabled'<>'false'
@@ -51,7 +71,7 @@ begin
     v_owner,'natal_2026',true,100,'CI-ISOLATED-TERMS-CELEBRA');
  if v_result->>'enabled'<>'true' or v_result->>'moneyMoved'<>'false'
  then raise exception 'OWNER_CELEBRA_ACTIVATION_FAILED';end if;
- -- In local ROLLBACK, emulate the holiday window without waiting for Dec.
+ -- After authorization, advance the fixture into the event window.
  update public.network_celebra_campaigns_v1_1046
  set starts_at=clock_timestamp()-interval '1 minute',
      ends_at=clock_timestamp()+interval '1 day'

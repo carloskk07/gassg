@@ -35,7 +35,7 @@ function extra(p,live){
   '<table><caption>'+esc(caption||'Exemplo de resultado')+'</caption><thead>'+line(headers,'th')+'</thead><tbody>'+
   rows.map(row=>line(row,'td')).join('')+'</tbody></table>':
   (formats.length?'<h3>Opções do pacote</h3>'+tags(formats):'')+'<p>'+esc(note)+'</p>';
- const card='<section id="studio-premium" class="tp-box tp-extra" aria-labelledby="tp-title">'+
+ const card='<section id="studio-premium" class="tp-box tp-extra" aria-labelledby="tp-title" data-nosnippet>'+
   '<div class="tp-head">'+jewel+'<div class="tp-copy"><span class="tp-label">Studio Premium</span>'+
   '<h2 id="tp-title">'+esc(p.title)+'</h2><p>'+esc(benefit)+'</p></div>'+
   '<div class="tp-buy">'+action(p,live)+'<small>'+(live?'':money(p.cents)+' · ')+terms(live)+'</small></div></div>'+
@@ -50,7 +50,7 @@ function extra(p,live){
  // This second entry point lives beside the result, outside the free form.
  // Only the public product key goes to checkout, even when a tool has files.
  const illustration=headers?.length>1?output:formats?.length?tags(formats):'';
- const reminder='<aside class="tp-return" aria-labelledby="tp-question"><div class="tp-box tp-after">'+
+ const reminder='<aside class="tp-return" aria-labelledby="tp-question"><div class="tp-box tp-after" data-nosnippet>'+
   '<div class="tp-story"><span class="tp-label">Premium · '+esc(p.title)+'</span>'+
   '<h2 id="tp-question">'+esc(headline)+'</h2><p>'+esc(benefit.replace(/^[^?]+\? /,''))+'</p></div>'+
   (illustration?'<div class="tp-preview">'+illustration+'</div>':'')+
@@ -443,8 +443,8 @@ function directory(products,released){
  if(plans.size)throw Error('STUDIO_SECTOR_MISMATCH');
  const from=money(Math.min(...extras.map(p=>p.cents)));
  const note=extras.length+' extras a partir de '+from+' nas ferramentas gratuitas. Planejadores por '+money(products.find(p=>p.kind==='planner').cents)+' e suítes por '+money(suites[0].cents)+'.';
- return '<div id="tp-match" class="tp-box tp-match" aria-live="polite" hidden></div><details id="premium" class="tp-box tp-directory">'+summary('Escolha um extra ou um kit para o seu negócio',note,'<b>'+suites.length+' áreas</b>','Ver ofertas')+
-  '<div class="tp-directory-body"><section class="tp-shopping-list" id="tp-shopping-list" aria-labelledby="tp-list-title" hidden><h2 id="tp-list-title">Minha lista de compras</h2><p>Escolha os produtos que quer comparar. Cada compra tem seu próprio Pix e confirmação. Nenhum pedido é criado nesta lista. A seleção fica nesta aba; preços e disponibilidade são conferidos novamente ao recarregar.</p><ul id="tp-list-items"></ul><p id="tp-list-total" role="status" aria-live="polite"></p><button type="button" id="tp-list-clear" class="tp-list-add">Limpar lista</button></section><div class="tp-pick" hidden><label for="tp-extra">Escolha um extra para sua ferramenta</label>'+
+ return '<div id="tp-match" class="tp-box tp-match" aria-live="polite" data-nosnippet hidden></div><details id="premium" class="tp-box tp-directory">'+summary('Escolha um extra ou um kit para o seu negócio',note,'<b>'+suites.length+' áreas</b>','Ver ofertas')+
+  '<div class="tp-directory-body" data-nosnippet><section class="tp-shopping-list" id="tp-shopping-list" aria-labelledby="tp-list-title" hidden><h2 id="tp-list-title">Minha lista de compras</h2><p>Escolha os produtos que quer comparar. Cada compra tem seu próprio Pix e confirmação. Nenhum pedido é criado nesta lista. A seleção fica nesta aba; preços e disponibilidade são conferidos novamente ao recarregar.</p><ul id="tp-list-items"></ul><p id="tp-list-total" role="status" aria-live="polite"></p><button type="button" id="tp-list-clear" class="tp-list-add">Limpar lista</button></section><div class="tp-pick" hidden><label for="tp-extra">Escolha um extra para sua ferramenta</label>'+
   '<div><select id="tp-extra">'+extraOptions+'</select></div>'+
   '<div id="tp-selected" class="tp-selected"><p id="tp-benefit"></p><div class="tp-links">'+
   '<a id="tp-pay" class="tp-go tp-next" rel="nofollow noopener noreferrer" target="_blank" referrerpolicy="no-referrer" hidden></a>'+
