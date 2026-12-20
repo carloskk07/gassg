@@ -44,6 +44,12 @@ try{
   assert.ok(html.includes('<link rel="canonical" href="https://tamao.com.br/'+slug+'/">'));
   assert.ok(html.includes('data-studio-brand="tamao-studio-brand-v1"'),slug);
   assert.ok(html.includes('class="ts-trust"'),slug);
+  const searchTitle=html.match(/<title>([^<]+)<\/title>/)[1],description=html.match(/<meta name="description" content="([^"]+)">/)[1];
+  for(const [key,value] of Object.entries({'og:title':searchTitle,'og:description':description,'og:url':'https://tamao.com.br/'+slug+'/','og:locale':'pt_BR','og:site_name':'TAMÃO','og:type':'website','twitter:card':'summary','twitter:title':searchTitle,'twitter:description':description})){
+   const attr=key.startsWith('og:')?'property':'name';
+   assert.equal(html.split('<meta '+attr+'="'+key+'"').length,2,slug+' '+key);
+   assert.ok(html.includes('<meta '+attr+'="'+key+'" content="'+value+'">'),slug+' '+key);
+  }
   assert.ok(html.includes('class="ts-footer"'),slug);
   if(slug!=='ferramentas'){
    const links=[...html.matchAll(/data-related-tool="([a-z0-9-]+)"/g)].map(m=>m[1]);
@@ -167,6 +173,9 @@ try{
   const held=fs.readFileSync(path.join(root,route,'index.html'),'utf8');
   assert.match(held,/data-studio-suspended="true"/);assert.match(held,/<meta name="robots" content="noindex,nofollow/);
   assert.doesNotMatch(held,/<script\b|<form\b|<canvas\b|id="sc-controls"/i);
+  const alternative=held.match(/data-studio-alternative>[\s\S]*?href="\/(ferramentas\/[a-z0-9-]+)\/"/)?.[1];
+  assert.ok(STUDIO_TOOL_SLUGS.includes(alternative),route+' must point to an active substitute');
+  assert.doesNotMatch(held,/rel="canonical"|property="og:url"|http-equiv="refresh"/i);
  }
  assert.ok(!fs.existsSync(path.join(root,'ferramentas/colecao/design.js'))&&!fs.existsSync(path.join(root,'ferramentas/colecao/illustration.js')));
  const card=fs.readFileSync(path.join(root,'ferramentas/criar-cartao-digital/index.html'),'utf8');
