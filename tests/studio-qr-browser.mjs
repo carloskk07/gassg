@@ -183,6 +183,17 @@ try{
   assert.ok(visible.includes('/ferramentas/'+slug+'/'),query+': '+visible.join(', '));
   assert.ok(visible.length<107,query+': busca não pode retornar tudo');
  }
+ // A complete public label takes priority over near matches in a longer title.
+ const misplaced=await evaluate(`(()=>{
+   const input=document.querySelector('#ts-tool-search');
+   const cards=Array.from(document.querySelectorAll('a.ts-card'));
+   return cards.filter(card=>{
+    input.value=card.querySelector('strong').textContent.trim();
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    return document.querySelector('#ts-shortcuts a')?.pathname!==card.pathname||card.hidden;
+   }).map(card=>card.pathname);
+ })()`);
+ assert.deepEqual(misplaced,[]);
  // Check quantities, accented terms and tasks the catalog cannot do.
  for(const [query,slug] of [["56 kWh/mês quanto custa","calcular-consumo-energia-eletrica"],
   ["1,5kWh","calcular-consumo-energia-eletrica"],
