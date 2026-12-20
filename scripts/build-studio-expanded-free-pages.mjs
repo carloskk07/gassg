@@ -1,6 +1,7 @@
 // V9 free tool templates, extracted from private archive a15871e36a2348f2a69a4944ad511528b5580601.
 // Existing QR, card and page creator stay on their official implementation.
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 import {applyCalculatorWorkspace} from './studio-calculator-workspace.mjs';
 import {ADVANCED_PRICE_HTML,ADVANCED_PRICE_CSS} from './studio-advanced-price-presentation.mjs';
 import { PUBLIC_COLLECTION } from './studio-collection/catalog.mjs';
@@ -146,7 +147,26 @@ export function expandedCatalogHtml(officialPages=[]){
  for(const p of officialPages){if(p.slug==='ferramentas')continue;add(p.script?'Utilidades digitais':'Presença digital',{slug:p.slug,title:esc(p.title.split(' | ')[0].replace(/ grátis online.*$/,'').replace(/ grátis.*$/,'')),description:esc(p.desc)});}
  return '<section class="ts-section" aria-labelledby="expanded-tools-title"><h2 id="expanded-tools-title">Encontre sua próxima solução</h2><p>'+[...groups.values()].reduce((n,list)=>n+list.length,0)+' ferramentas gratuitas para o seu trabalho, seus projetos e sua rotina.</p><p><a class="ts-all" href="#ts-journeys-title">Não sabe por onde começar? Veja 12 caminhos práticos ↗</a></p><nav class="ts-categories" aria-label="Categorias de ferramentas">'+[...groups].map(([group,tools])=>'<a href="#ts-'+groupIds[group]+'">'+esc(group)+' · '+tools.length+'</a>').join('')+'</nav><nav class="ts-business-links" aria-label="Serviços TAMÃO para negócios"><span>Além das ferramentas:</span> <a href="/agenda/">Conhecer agendas de profissionais</a> · <a href="/#merchants">Conhecer o comércio parceiro</a> · <a href="/#advertise">Divulgar meu negócio</a></nav><div id="ts-catalog-results"><div id="ts-empty-search" class="ts-empty-search" hidden><h3>Nenhuma ferramenta encontrada</h3><p>Tente uma palavra mais simples, como imagem, PDF ou cálculo, ou volte a ver todas as ferramentas.</p><button type="button" id="ts-clear-search">Ver todas as ferramentas</button></div>'+[...groups].map(([group,tools])=>'<section class="ts-group" id="ts-'+groupIds[group]+'"><h3>'+esc(group)+'</h3><div class="ts-grid">'+tools.map(t=>'<a class="ts-card" href="/'+t.slug+'/"><span class="ts-card-top"><span class="ts-art" aria-hidden="true">'+studioToolIcon(t.slug)+'</span><span class="ts-free">Grátis</span></span><strong>'+t.title+'</strong><p>'+t.description+'</p><span class="ts-action">Abrir ferramenta <span aria-hidden="true">↗</span></span></a>').join('')+'</div></section>').join('')+'</div></section>'+studioJourneyHtml();
 }
+// Compare the final, patched code. Tool-specific initializers must stay in their own directories.
+function shareRuntimes(target,groups){
+ for(const [source,pages] of groups){
+  if(pages.length<2)continue;
+  const name=createHash('sha256').update(source).digest('hex')+'.js';
+  const dir=path.join(target,'ferramentas','recursos');
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,name),source,'utf8');
+  for(const {slug,dest,html} of pages){
+   const old='<script src="/ferramentas/'+slug+'/runtime-1.js"></script>';
+   if(html.split(old).length!==2)throw Error('Missing Studio runtime '+slug);
+   const shared='<script src="/ferramentas/recursos/'+name+'"></script>';
+   fs.writeFileSync(path.join(dest,'index.html'),html.replace(old,shared),'utf8');
+   // Keep the old URL available to already open pages from the preceding release.
+  }
+ }
+}
+
 export function writeExpandedFreePages(target,{origin,indexing=false}){
+ const groups=new Map();
  const routes=new Set([...EXPANDED_TOOLS.map(t=>t.slug),'gerar-qr-code','criar-cartao-digital','criar-pagina']);
  for(const t of EXPANDED_TOOLS){
   let html=load(t.slug),i=0,modelPatched=false,imagePatched=false;
@@ -181,5 +201,9 @@ export function writeExpandedFreePages(target,{origin,indexing=false}){
   if(i<1||/<script>/i.test(html)||!html.includes('connect-src \'none\''))throw Error('Incomplete Studio page '+t.slug);
   html=applyCalculatorWorkspace(t.slug,dest,html);
   fs.writeFileSync(path.join(dest,'index.html'),html,'utf8');
+  const source=fs.readFileSync(path.join(dest,'runtime-1.js'),'utf8');
+  if(!groups.has(source))groups.set(source,[]);
+  groups.get(source).push({slug:t.slug,dest,html});
  }
+ shareRuntimes(target,groups);
 }

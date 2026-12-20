@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {pdfFixture,attachPdfFixtures} from './studio-pdf-fixtures.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
@@ -100,12 +101,16 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
 
  for(const [slug,expected] of [['unir-pdfs',[220,230,120,130]],['separar-pdf',[130,120]],['comprimir-pdf',[120,130]]]){
   await navigate(url(slug));
-  await evaluate("(async()=>{const bag=new DataTransfer();for(const w of "+JSON.stringify(slug==='unir-pdfs'?[120,220]:[120])+"){const d=await PDFLib.PDFDocument.create();d.addPage([w,200]);d.addPage([w+10,200]);bag.items.add(new File([await d.save({useObjectStreams:false})],w+'.pdf',{type:'application/pdf'}));}const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const interval=document.querySelector('[name=interval]');if(interval){interval.value='2,1';interval.dispatchEvent(new Event('input',{bubbles:true}));}const up=document.querySelector('ol li button');if(up)up.click();})()");
+  const inputs=[await pdfFixture('120.pdf',[[120,200],[130,200]])];
+  if(slug==='unir-pdfs')inputs.push(await pdfFixture('220.pdf',[[220,200],[230,200]]));
+  await evaluate('('+attachPdfFixtures.toString()+')('+JSON.stringify(inputs)+','+JSON.stringify(slug==='separar-pdf'?'2,1':'')+')');
+  if(slug==='unir-pdfs')await evaluate("document.querySelector('ol li button').click()");
   await poll(()=>evaluate("document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length>0"),slug+' preflight before generation');
   const predicted=await evaluate("Array.from(document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li'),n=>({source:Number(n.dataset.sourcePage),dimension:n.querySelector('small').textContent}))");
   assert.deepEqual(predicted.map(n=>Number(n.dimension.split(' × ')[0])),expected,slug+' previsão da ordem');
   assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true,'no download before generation');
   await submit();await ready();
+  assert.equal(await evaluate("performance.getEntriesByType('resource').filter(r=>r.name.includes('/vendor/pdf-lib-')).length"),1,slug+' one reader for preview and download');
   const map=await evaluate("Array.from(document.querySelectorAll('#sc-output .sc-pdf-pages li'),n=>({source:Number(n.dataset.sourcePage),dimension:n.querySelector('small').textContent}))");
   assert.deepEqual(map,predicted,slug+' previsão igual ao mapa final');
   assert.deepEqual(map.map(n=>Number(n.dimension.split(' × ')[0])),expected,slug+' mapa do resultado');
@@ -121,7 +126,8 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
  }
  // Repeated extraction, rotated page and stale/invalid interval handling.
  await navigate(url('separar-pdf'));
- await evaluate("(async()=>{const doc=await PDFLib.PDFDocument.create();doc.addPage([100,200]);const rotated=doc.addPage([150,250]);rotated.setRotation(PDFLib.degrees(90));const bag=new DataTransfer();bag.items.add(new File([await doc.save()],'rotacao.pdf',{type:'application/pdf'}));const p=document.querySelector('input[type=file]');p.files=bag.files;p.dispatchEvent(new Event('change'));const n=document.querySelector('[name=interval]');n.value='2,1,2';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ const rotatedInput=await pdfFixture('rotacao.pdf',[[100,200],[150,250,90]]);
+ await evaluate('('+attachPdfFixtures.toString()+')('+JSON.stringify([rotatedInput])+',"2,1,2")');
  await poll(()=>evaluate("document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li').length===3"),'rotated repeated preflight');
  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sc-pdf-preflight .sc-pdf-pages li small'),n=>n.textContent)"),['250 × 150 pt','100 × 200 pt','250 × 150 pt']);
  await evaluate("(()=>{const n=document.querySelector('[name=interval]');n.value='9';n.dispatchEvent(new Event('input',{bubbles:true}));})()");

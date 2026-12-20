@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import {pdfFixture,attachPdfFixtures} from './studio-pdf-fixtures.mjs';
 import {exerciseEverydayTool} from './studio-everyday-browser.mjs';
 import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from '../scripts/studio-collection/catalog.mjs';
 
-async function exerciseTool() {
+async function exerciseTool(attachPdfs,fixtures) {
   const id=Number(document.body.dataset.studioId),root=document.querySelector('#sc-controls'),out=document.querySelector('#sc-output');
   const get=name=>root.querySelector('[name="'+name+'"]'),status=()=>document.querySelector('#sc-status').textContent;
   const tick=()=>new Promise(done=>setTimeout(done,20));
@@ -173,8 +174,7 @@ async function exerciseTool() {
     }
   }
   if(id>=27&&id<=29){
-    const mk=async(name,w)=>{const doc=await window.PDFLib.PDFDocument.create();doc.addPage([w,200]);doc.addPage([w+10,200]);return new File([await doc.save({useObjectStreams:false})],name,{type:'application/pdf'});};
-    const docs=[await mk('primeiro.pdf',120)];if(id===28)docs.push(await mk('segundo.pdf',230));attach(get('files'),docs);
+    attachPdfs(fixtures);
     if(id===28)root.querySelector('ol li button').click();
   }
   if(id===30){
@@ -249,7 +249,11 @@ export async function testCollection({origin,navigate,evaluate,viewport}){
       const services=await evaluate("Array.from(document.querySelectorAll('[data-studio-service]'),a=>({slug:a.dataset.studioService,href:a.getAttribute('href'),visible:a.getBoundingClientRect().width>0&&a.getBoundingClientRect().height>0}))");
       assert.deepEqual(services,expectedService?[{slug:tool.slug,href:expectedService,visible:true}]:[],tool.slug+' serviços contextuais '+width);
       const exercise=tool.id>=101?exerciseEverydayTool:exerciseTool;
-      await evaluate('('+exercise.toString()+')()');
+      if(tool.id>=27&&tool.id<=29){
+        const inputs=[await pdfFixture('primeiro.pdf',[[120,200],[130,200]])];
+        if(tool.id===28)inputs.push(await pdfFixture('segundo.pdf',[[230,200],[240,200]]));
+        await evaluate('('+exercise.toString()+')('+attachPdfFixtures.toString()+','+JSON.stringify(inputs)+')');
+      }else await evaluate('('+exercise.toString()+')()');
       assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),tool.slug+' estourou a largura '+width);
     }
   }

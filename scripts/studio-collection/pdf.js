@@ -11,7 +11,24 @@ if(split)field(fields,'interval','Páginas ou intervalos','text',{placeholder:'1
 const summary=el('small',merge||split?'Esta ferramenta extrai páginas estáticas. Documentos com formulários ou anexos devem ser tratados no aplicativo de origem.':'A otimização é estrutural. Um PDF já compacto pode continuar com o mesmo tamanho.');fields.append(summary);
 const preflight=el('section',null,{class:'sc-pdf-preflight',hidden:true,'aria-label':'Conferência antes de gerar o PDF'});
 fields.append(preflight);
-let previewTimer,previewRevision=0;
+let previewTimer,previewRevision=0,pdfReader;
+// Preview and immediate submission share one same-origin request. Never cache a failed attempt.
+function loadPdfReader(){
+ if(window.PDFLib?.PDFDocument)return Promise.resolve(window.PDFLib);
+ if(!pdfReader)pdfReader=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src=new URL('./vendor/pdf-lib-1.17.1.min.js',import.meta.url).href;
+  function finish(){
+   clearTimeout(timer);script.onload=script.onerror=null;script.remove();
+   if(window.PDFLib?.PDFDocument)resolve(window.PDFLib);
+   else reject(Error('Não foi possível carregar o leitor de PDF. Confira a conexão e tente gerar o arquivo novamente.'));
+  }
+  const timer=setTimeout(finish,25000);
+  script.onload=script.onerror=finish;
+  document.head.append(script);
+ }).catch(error=>{pdfReader=undefined;throw error;});
+ return pdfReader;
+}
 function invalidate(){
  generation++;previewRevision++;clearTimeout(previewTimer);resetOutput();message('');
  preflight.hidden=true;preflight.replaceChildren();
@@ -27,7 +44,8 @@ function schedulePreview(){
  preflight.append(el('p','Lendo os documentos…',{role:'status'}));
  previewTimer=setTimeout(async()=>{
   try{
-   const lib=window.PDFLib;if(!lib)throw Error('O leitor de PDF não carregou. Atualize a página.');
+   const lib=await loadPdfReader();
+   if(rev!==previewRevision)return;
    const plan=[];
    for(const [i,file] of files.entries()){
     const doc=await inspectPdf(file,lib);
@@ -96,7 +114,9 @@ async function processPdf(data){
   if(selectionError)throw Error('Corrija a seleção de documentos ou use Limpar documentos antes de continuar.');
   clearTimeout(previewTimer);previewRevision++;preflight.hidden=true;preflight.replaceChildren();resetOutput();
   const rev=generation,files=queue.slice();if(!files.length||(merge&&files.length<2))throw Error(merge?'Adicione pelo menos dois PDFs.':'Selecione um PDF.');
-  const lib=window.PDFLib;if(!lib)throw Error('O leitor de PDF não carregou. Atualize a página.');
+  let lib;
+  try{lib=await loadPdfReader();}catch(error){if(rev!==generation)return;throw error;}
+  if(rev!==generation)return;
   const docs=[],pagePlan=[];
   for(const file of files){const doc=await inspectPdf(file,lib);if(rev!==generation)return;docs.push(doc);}
   let out=docs[0];

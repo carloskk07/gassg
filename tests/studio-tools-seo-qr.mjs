@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {guides} from '../scripts/studio-editorial-guides-v1.mjs';
 import {SEARCH_INTENT_ROUTES,applyStudioSearchIntent} from '../scripts/studio-search-intent-v1.mjs';
 import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from '../scripts/studio-collection/catalog.mjs';
@@ -144,6 +145,12 @@ try{
  const hub=fs.readFileSync(path.join(root,'ferramentas/index.html'),'utf8');
  assert.ok(hub.includes('href="/ferramentas/gerar-qr-code/"'));
  assert.ok(hub.includes('href="/ferramentas/criar-cartao-digital/"'));
+ const sharedScripts=new Map();
+ for(const slug of ['comprimir-pdf','unir-pdfs','separar-pdf']){
+  const html=fs.readFileSync(path.join(root,'ferramentas',slug,'index.html'),'utf8');
+  assert.doesNotMatch(html,/vendor\/pdf-lib-/);
+  assert.ok(html.includes('src="/ferramentas/colecao/pdf.js"'));
+ }
  for(const slug of EXPANDED_SLUGS){
   assert.ok(hub.includes('href="/'+slug+'/"'));
   const html=fs.readFileSync(path.join(root,slug,'index.html'),'utf8');
@@ -151,11 +158,19 @@ try{
   assert.doesNotMatch(html,/Revisão privada|id="premium-title"/);
   assert.match(html,/script-src 'self'/);
   assert.match(html,/connect-src 'none'/);
+  for(const [,name] of html.matchAll(/src="\/ferramentas\/recursos\/([0-9a-f]{64})\.js"/g)){
+   const bytes=fs.readFileSync(path.join(root,'ferramentas','recursos',name+'.js'));
+   assert.equal(createHash('sha256').update(bytes).digest('hex'),name);
+   assert.deepEqual(bytes,fs.readFileSync(path.join(root,slug,'runtime-1.js')),slug);
+   assert.ok(!html.includes('/'+slug+'/runtime-1.js'));
+   sharedScripts.set(name,(sharedScripts.get(name)||0)+1);
+  }
   const scripts=[...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map(m=>fs.readFileSync(path.join(root,m[1]),'utf8'));
   for(const script of scripts)new vm.Script(script);
   assert.equal(scripts.filter(s=>s.includes("style.id = 'ts-document-model'")).length,isStudioDocument(slug.split('/').pop())?1:0,slug);
   assert.equal(html.includes('.ts-document-style{display:grid'),isStudioDocument(slug.split('/').pop()),slug);
  }
+ assert.ok(sharedScripts.size>=5&&[...sharedScripts.values()].reduce((n,c)=>n+c,0)>=24,'Studio shared bundles');
  assert.equal((hub.match(/class="ts-card"/g)||[]).length,107);
  assert.equal((hub.match(/class="ts-journey"/g)||[]).length,12);
  assert.equal((hub.match(/data-journey-step="/g)||[]).length,36);
