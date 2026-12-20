@@ -199,6 +199,7 @@ function headers(portal){
   if(role==='admin'){
     lines.splice(7,0,'  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet');
   }
+  if(role==='customer')lines.push('/ferramentas/recursos/*','  Cache-Control: public, max-age=31536000, immutable','');
   return lines.join('\n');
 }
 

@@ -118,6 +118,7 @@ function cloudflareHeaders(){
     '  Cache-Control: no-cache, no-store, must-revalidate',
     ''
   );
+  lines.push('/ferramentas/recursos/*','  Cache-Control: public, max-age=31536000, immutable','');
   return lines.join('\n');
 }
 

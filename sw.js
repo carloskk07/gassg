@@ -112,6 +112,11 @@ self.addEventListener('fetch',event=>{
     event.respondWith(navigationNetworkFirst(req));
     return;
   }
+  // Only content-addressed Studio scripts. Never match an HTML page, a query or a private file.
+  if(req.destination==='script'&&!url.search&&/^\/ferramentas\/recursos\/[a-f0-9]{64}\.js$/.test(url.pathname)){
+    event.respondWith(versionedAssetCacheFirst(req));
+    return;
+  }
   // Release build pins all static assets to its source SHA. Serve a matching
   // installed snapshot immediately on repeated visits; network-first remains
   // mandatory for HTML, unversioned URLs and dynamic runtime configuration.
