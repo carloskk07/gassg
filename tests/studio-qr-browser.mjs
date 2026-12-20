@@ -50,6 +50,18 @@ try{
  assert.equal(await evaluate("document.querySelector('.ts-breadcrumb a').getAttribute('href')"),'/');
  assert.equal(await evaluate("document.querySelector('a[href=\"/ferramentas/gerar-qr-code/\"]').getAttribute('href')"),'/ferramentas/gerar-qr-code/');
  assert.equal(await evaluate("document.querySelectorAll('.ts-card').length"),107);
+ // Catalog links must already be named before anyone scrolls, including off-screen cards.
+ const publicLabels=await evaluate("[...document.querySelectorAll('.ts-grid .ts-card strong')].map(n=>n.textContent.trim())");
+ assert.equal(publicLabels.length,107);
+ const publicText=await evaluate("document.querySelector('main').innerText");
+ assert.deepEqual(publicLabels.filter(name=>!publicText.includes(name)),[],'Tool names missing from rendered text');
+ await send('Accessibility.enable');
+ try{
+  const {nodes}=await send('Accessibility.getFullAXTree');
+  const links=nodes.filter(n=>!n.ignored&&n.role?.value==='link').map(n=>(n.name?.value||'').replace(/\s+/g,' '));
+  assert.deepEqual(publicLabels.filter(name=>!links.some(text=>text.includes(name.replace(/\s+/g,' ')))),[],'Unnamed catalog links');
+ }finally{await send('Accessibility.disable');}
+ console.log('STUDIO_CATALOG_ACCESS_OK: 107 names in rendered text and accessible links before scrolling');
  assert.equal(await evaluate("document.querySelectorAll('.ts-journey').length"),12);
  assert.equal(await evaluate("document.querySelectorAll('[data-journey-step]').length"),36);
  await until(()=>evaluate("!document.getElementById('ts-mission-search').hidden"),'Mission planner unavailable');
