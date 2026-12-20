@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 import {applyCalculatorWorkspace} from './studio-calculator-workspace.mjs';
+import {compactToolStyles,specializeRuntime} from './studio-delivery.mjs';
 import {ADVANCED_PRICE_HTML,ADVANCED_PRICE_CSS} from './studio-advanced-price-presentation.mjs';
 import { PUBLIC_COLLECTION } from './studio-collection/catalog.mjs';
 import path from 'node:path';
@@ -212,9 +213,12 @@ export function writeExpandedFreePages(target,{origin,indexing=false}){
   if(!html.includes('data-tool-icon="'+t.slug+'"'))throw Error('Missing tool icon '+t.slug);
   if(!html.includes('data-studio-brand="tamao-studio-brand-v1"')||!html.includes('class="ts-footer"')||!html.includes('class="ts-trust"'))throw Error('Missing shared brand '+t.slug);
   if(i<1||/<script>/i.test(html)||!html.includes('connect-src \'none\''))throw Error('Incomplete Studio page '+t.slug);
-  html=applyCalculatorWorkspace(t.slug,dest,html);
+  html=compactToolStyles(applyCalculatorWorkspace(t.slug,dest,html));
   fs.writeFileSync(path.join(dest,'index.html'),html,'utf8');
-  const source=fs.readFileSync(path.join(dest,'runtime-1.js'),'utf8');
+  const file=path.join(dest,'runtime-1.js');
+  const raw=fs.readFileSync(file,'utf8');
+  const source=specializeRuntime(raw,fs.readFileSync(path.join(dest,'runtime-2.js'),'utf8'));
+  if(source!==raw)fs.writeFileSync(file,source,'utf8');
   if(!groups.has(source))groups.set(source,[]);
   groups.get(source).push({slug:t.slug,dest,html});
  }

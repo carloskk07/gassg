@@ -9,6 +9,7 @@ import path from 'node:path';
 import {studioToolIcon} from './studio-tool-icons.mjs';
 import {studioRelatedHtml,validateStudioJourneys} from './studio-tool-journeys.mjs';
 import {STUDIO_HEADER,STUDIO_FOOTER,STUDIO_TRUST,STUDIO_BRAND_CSS,STUDIO_CATALOG_JS} from './studio-brand-system.mjs';
+import {writeCatalogBundle} from './studio-delivery.mjs';
 import {EXPANDED_SLUGS,expandedCatalogHtml,writeExpandedFreePages,STUDIO_HERO_SEARCH} from './build-studio-expanded-free-pages.mjs';
 import {CARD_SLUG,CARD_PAGE,CARD_CSS,CARD_JS,CARD_EDITOR_STYLE} from './studio-card-tool.mjs';
 import {QUICK_STYLE} from './studio-quick-estimates.mjs';
@@ -92,11 +93,11 @@ function applyStudioBreadcrumb(html,slug){
  if(html.includes('class="ts-breadcrumb"'))throw Error('Duplicate Studio breadcrumb: '+slug);
  return html.replace(/<p class="crumb">[\s\S]*?<\/p>/,'').replace(main,m=>m+trail).replace('</head>','<style>.ts-breadcrumb{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;max-width:none;margin:0 0 20px;padding:0;font-size:.82rem;line-height:1.5;color:var(--muted,#526963)}.ts-breadcrumb a{color:var(--green,#146c51);text-decoration:underline;text-underline-offset:3px}.ts-breadcrumb [aria-current=page]{font-weight:650}.ts-breadcrumb a:focus-visible{outline:3px solid #b78019;outline-offset:3px}@media print{.ts-breadcrumb{display:none!important}}</style></head>');
 }
-function applyStudioShare(html){
+function applyStudioShare(html,script='share-link.js'){
  const panel='<aside class="ts-share" id="ts-share-link" hidden><div><strong>Compartilhe esta ferramenta</strong><p>Envie apenas o endereço público, sem seus dados ou resultados.</p></div><button type="button">Copiar link</button><input type="text" aria-label="Endereço público para copiar" readonly hidden><p role="status" aria-live="polite"></p></aside>';
  const css='<style>.ts-share{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:18px;margin:24px 0;border:1px solid var(--border,#dce7e2);border-radius:16px;background:var(--surface,#fff)}.ts-share[hidden],.ts-share [hidden]{display:none!important}.ts-share p{margin:4px 0;font-size:.85rem;color:var(--muted,#526963)}.ts-share button{min-height:44px;border:1px solid #9bb9aa;border-radius:10px;padding:10px 15px;background:#f5faf6;color:#124d36;font:inherit;font-weight:700;cursor:pointer}.ts-share input,.ts-share [role=status]{grid-column:1/-1;min-width:0;width:100%;box-sizing:border-box}.ts-share input{padding:10px;border:1px solid #9bb9aa;border-radius:8px}.ts-share [role=status]:empty{display:none}@media(max-width:600px){.ts-share{grid-template-columns:1fr}}@media print{.ts-share{display:none!important}}</style>';
  if(!html.includes('</main>')||!html.includes('</head>')||!html.includes('</body>'))throw Error('Invalid Studio share template');
- return html.replace('</main>',panel+'</main>').replace('</head>',css+'</head>').replace('</body>','<script src="/ferramentas/share-link.js" defer></script></body>');
+ return html.replace('</main>',panel+'</main>').replace('</head>',css+'</head>').replace('</body>','<script src="/ferramentas/'+script+'" defer></script></body>');
 }
 export function writeStudioToolPages(target,{origin='https://tamao.com.br',indexing=false}={}){
  const url=new URL(origin);
@@ -116,12 +117,13 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  fs.copyFileSync(new URL('./studio-personal.js',import.meta.url),path.join(dir,'personal.js'));
  fs.copyFileSync(new URL('./studio-task-calculators.mjs',import.meta.url),path.join(dir,'task-calculators.js'));
  fs.copyFileSync(new URL('./studio-share-link.js',import.meta.url),path.join(dir,'share-link.js'));
+ const catalogBundle=writeCatalogBundle(dir);
  for(const p of pages){
   const dest=path.join(target,p.slug);fs.mkdirSync(dest,{recursive:true});
   const canonical=base+'/'+p.slug+'/';
   const body=p.body.replace(/^(<p class="kicker">[\s\S]*?<\/p><h1>[\s\S]*?<\/h1><p class="lead">[\s\S]*?<\/p>)/,'<section class="ts-hero">'+(p.slug==='ferramentas'?'':'<span class="ts-primary-icon">'+studioToolIcon(p.slug)+'</span>')+'$1'+STUDIO_TRUST+(p.slug==='ferramentas'?STUDIO_HERO_SEARCH:'')+'</section>');
   const content=p.slug==='ferramentas'?body.slice(0,body.indexOf('</section>')+10)+PERSONAL_HTML+expandedCatalogHtml(pages):body+studioRelatedHtml(p.slug);
-  const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#146c51"><title>'+escape(p.title)+'</title><meta name="description" content="'+escape(p.desc)+'"><meta name="robots" content="'+(indexing?'index,follow':'noindex,nofollow,noarchive,nosnippet')+'"><link rel="canonical" href="'+escape(canonical)+'"><meta property="og:type" content="website"><meta property="og:title" content="'+escape(p.title)+'"><meta property="og:description" content="'+escape(p.desc)+'"><meta property="og:url" content="'+escape(canonical)+'"><link rel="stylesheet" href="/ferramentas/studio.css">'+(p.card?CARD_EDITOR_STYLE:p.slug==='ferramentas'?QUICK_STYLE:'')+'</head><body>'+STUDIO_HEADER+'<main><p class="crumb"><a href="/">Início</a> / <a href="/ferramentas/">Ferramentas</a>'+(p.script?' / QR Code':p.card?' / Cartão digital':p.composer?' / Criador de página':'')+'</p>'+content+'</main>'+STUDIO_FOOTER+(p.slug==='ferramentas'?'<script src="/ferramentas/catalog.js" defer></script><script src="/ferramentas/personal.js" defer></script><script src="/ferramentas/journey-progress.js" defer></script>':p.script?'<script src="/js/qr-generator.js" defer></script><script src="/ferramentas/qr.js" defer></script>':p.card?'<script src="/ferramentas/card.js" defer></script>':p.composer?'<script type="module" src="/ferramentas/composer.js"></script>':'')+'</body></html>';
+  const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#146c51"><title>'+escape(p.title)+'</title><meta name="description" content="'+escape(p.desc)+'"><meta name="robots" content="'+(indexing?'index,follow':'noindex,nofollow,noarchive,nosnippet')+'"><link rel="canonical" href="'+escape(canonical)+'"><meta property="og:type" content="website"><meta property="og:title" content="'+escape(p.title)+'"><meta property="og:description" content="'+escape(p.desc)+'"><meta property="og:url" content="'+escape(canonical)+'"><link rel="stylesheet" href="/ferramentas/studio.css">'+(p.card?CARD_EDITOR_STYLE:p.slug==='ferramentas'?QUICK_STYLE:'')+'</head><body>'+STUDIO_HEADER+'<main><p class="crumb"><a href="/">Início</a> / <a href="/ferramentas/">Ferramentas</a>'+(p.script?' / QR Code':p.card?' / Cartão digital':p.composer?' / Criador de página':'')+'</p>'+content+'</main>'+STUDIO_FOOTER+(p.script?'<script src="/js/qr-generator.js" defer></script><script src="/ferramentas/qr.js" defer></script>':p.card?'<script src="/ferramentas/card.js" defer></script>':p.composer?'<script type="module" src="/ferramentas/composer.js"></script>':'')+'</body></html>';
   fs.writeFileSync(path.join(dest,'index.html'),html,'utf8');
  }
  writeExpandedFreePages(target,{origin:base,indexing});
@@ -134,9 +136,9 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  for(const slug of STUDIO_TOOL_SLUGS){
   const file=path.join(target,slug,'index.html');
   const article=applyStudioSearchIntent(fs.readFileSync(file,'utf8'),slug,STUDIO_TOOL_SLUGS);
-  const page=applyStudioShare(applyStudioBreadcrumb(withTaskPanel(article,slug),slug));
+  const page=applyStudioShare(applyStudioBreadcrumb(withTaskPanel(article,slug),slug),slug==='ferramentas'?catalogBundle:undefined);
   const html=indexing?studioSearchSurface(page,base+'/'+slug+'/'):page;
-  fs.writeFileSync(file,slug==='ferramentas'?html.replace('</body>','<script src="/ferramentas/mission-search.js" defer></script></body>'):html,'utf8');
+  fs.writeFileSync(file,html,'utf8');
  }
  return STUDIO_TOOL_SLUGS.map(slug=>base+'/'+slug+'/');
 }

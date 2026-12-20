@@ -75,12 +75,14 @@ try{
    if(route===HUB){
     checkCatalog(html,routes);
     assert.equal((html.match(/id="ts-personal"[^>]*\bhidden>/g)||[]).length,1,mode+': voluntary panel');
-    assert.equal((html.match(/src="\/ferramentas\/personal\.js"/g)||[]).length,1,mode+': local personalization script');
+    const entry=capture(html,/src="\/ferramentas\/(catalog-[a-f0-9]{64}\.js)"/g,mode+': catalog bundle');
+    const bundle=fs.readFileSync(path.join(dest,'ferramentas',entry),'utf8');
     const runtime=fs.readFileSync(path.join(dest,'ferramentas','personal.js'),'utf8');
-    new vm.Script(runtime);
-    assert.doesNotMatch(runtime,/\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource)\b/,mode+': no network telemetry');
+    assert.ok(bundle.includes(runtime.trim()),mode+': local personalization in the catalog');
+    new vm.Script(bundle);
+    assert.doesNotMatch(bundle,/\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource)\b/,mode+': no network telemetry');
    }else{
-    assert.doesNotMatch(html,/id="ts-personal"|src="\/ferramentas\/personal\.js"/,route+': personalization confined to catalog');
+    assert.doesNotMatch(html,/id="ts-personal"|src="\/ferramentas\/(?:personal|catalog-[a-f0-9]{64})\.js"/,route+': personalization confined to catalog');
    }
   }
   unique(titles,mode+': duplicate titles');
