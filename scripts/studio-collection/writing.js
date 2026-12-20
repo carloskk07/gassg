@@ -85,6 +85,21 @@ function communicationVariants(d){
  ];
  return [];
 }
+// Preserve the original line for output. Match accents on a normalized copy so
+// JavaScript word boundaries work for "amanhã", "até", "terça" and "sábado".
+function taskGroup(item){
+  const words=item.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu,'')
+    .replace(/\b(?:sem\s+(?:urgencia|pressa|prazo)|nao\s+(?:(?:e|eh|tem|ha)\s+)?(?:para\s+)?(?:urgente|urgencia|imediat[oa]|hoje|agora|prazo))\b/g,' ')
+    .replace(/\b(?:segunda\s+via|ate\s+agora)\b/g,' ');
+  if(/\b(?:urgente|urgencia|hoje|agora|imediat[oa])\b/.test(words))return 0;
+  if(/\b(?:amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|prazo)\b|\bate\s+(?:as\s+)?\d{1,2}(?:h(?:\d{2})?|:\d{2})?(?![\w/])/.test(words))return 1;
+  for(const [,d,m,y] of words.matchAll(/(?:^|[^\w/])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\w/])/g)){
+    const year=!y?2000:y.length===2?2000+Number(y):Number(y);
+    const date=new Date(Date.UTC(year,Number(m)-1,Number(d)));
+    if(date.getUTCFullYear()===year&&date.getUTCMonth()===Number(m)-1&&date.getUTCDate()===Number(d))return 1;
+  }
+  return 2;
+}
 function draft(d){
   const [a,b,c,e]=[d.a,d.b,d.c,d.d].map(s=>(s||'').trim());
   if(id===81)return 'Assunto: '+a+'\n\n'+b+',\n\n'+end(upper(c))+'\n\n'+end(upper(e));
@@ -96,7 +111,7 @@ function draft(d){
   if(id===83)return summarize(d.text.trim(),+d.count);
   const raw=splitLines(d.text).flatMap(line=>line.split(/\s*;\s*/)).map(x=>x.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean);
   const unique=[...new Map(raw.map(x=>[x.toLocaleLowerCase('pt-BR'),x])).values()];
-  const groups=[[],[],[]];for(const item of unique){const urgent=/\b(urgente|hoje|agora|imediato)\b/i.test(item),dated=/\b(amanhã|segunda|terça|quarta|quinta|sexta|até|prazo)\b|\d{1,2}\/\d{1,2}/i.test(item);groups[urgent?0:dated?1:2].push(item);}
+  const groups=[[],[],[]];for(const item of unique)groups[taskGroup(item)].push(item);
   return groups.map((items,i)=>items.length?['Prioridade imediata','Com prazo indicado','Demais próximos passos'][i]+'\n'+items.map(x=>'☐ '+x).join('\n'):'').filter(Boolean).join('\n\n');
 }
 let epoch=0;

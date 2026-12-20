@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {publicPageIdentity,checkDistinctPages} from '../scripts/public-page-identity.mjs';
 import {STUDIO_SUSPENDED_SLUGS} from '../scripts/studio-collection/catalog.mjs';
-import {SEARCH_INTENT_ROUTES} from '../scripts/studio-search-intent-v1.mjs';
+import {SEARCH_INTENT_ROUTES,applyStudioSearchIntent} from '../scripts/studio-search-intent-v1.mjs';
+import {guides} from '../scripts/studio-editorial-guides-v1.mjs';
 import {PUBLIC_LANDING_SLUGS} from '../scripts/build-public-landing-pages.mjs';
 import {DISCOVERY_LANDING_SLUGS} from '../scripts/build-discovery-landings.mjs';
 import {STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
@@ -34,7 +35,20 @@ function verifyPage(html,url,headers){
   assert.ok(title&&head.includes('<meta property="og:title" content="'+title+'">'),'SEO_HTTP_SHARE_TITLE '+url);
   assert.ok(head.includes('<meta property="og:url" content="'+url+'">'),'SEO_HTTP_SHARE_URL '+url);
   assert.equal((html.match(/itemtype="https:\/\/schema\.org\/BreadcrumbList"/g)||[]).length,1,'SEO_HTTP_BREADCRUMB '+url);
-  if(SEARCH_INTENT_ROUTES.includes(route))assert.equal((html.match(/data-studio-search-intent="v1"/g)||[]).length,1,'SEO_HTTP_GUIDE '+url);
+  if(route!=='ferramentas'){
+   const guide=guides[route.split('/')[1]];
+   assert.ok(guide&&SEARCH_INTENT_ROUTES.includes(route),'SEO_HTTP_UNCOVERED '+url);
+   assert.equal(title,guide.title,'SEO_HTTP_GUIDE_TITLE '+url);
+   assert.ok(head.includes('<meta name="description" content="'+guide.description+'"'),'SEO_HTTP_GUIDE_DESCRIPTION '+url);
+   const sections=[...html.matchAll(/<section\b[^>]*data-studio-search-intent="v1"[^>]*>([\s\S]*?)<\/section>/g)];
+   assert.equal(sections.length,1,'SEO_HTTP_GUIDE '+url);
+   assert.equal(html.split('href="#ts-search-intent-title"').length,2,'SEO_HTTP_GUIDE_SHORTCUT '+url);
+   const body=sections[0][1];
+   assert.ok(body.includes('id="ts-search-intent-title"'),'SEO_HTTP_GUIDE_DESTINATION '+url);
+   for(const part of ['heading','answer','example','tip'])assert.ok(body.includes(guide[part]),'SEO_HTTP_GUIDE_TEXT '+part+' '+url);
+   const hrefs=[...body.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)].map(m=>m[1]);
+   assert.deepEqual(hrefs,guide.links.map(([slug])=>'/ferramentas/'+slug+'/'),'SEO_HTTP_GUIDE_LINKS '+url);
+  }
   if(route==='ferramentas/calcular-consumo-energia-eletrica')assert.ok(html.includes('id="kwh-workspace"'),'SEO_HTTP_ENERGY '+url);
   if(route==='ferramentas/redimensionar-imagem')assert.ok(html.includes('data-studio-calc="print"'),'SEO_HTTP_PRINT '+url);
   if(route==='ferramentas/planejar-viagem')assert.ok(html.includes('data-studio-calc="travel"'),'SEO_HTTP_TRAVEL '+url);
@@ -93,16 +107,19 @@ export async function verifyOfficialSeo(request,{synthetic=false}={}){
  const errorPage=await absent.text();
  assert.match(errorPage,/data-studio-missing="v1"/,'SEO_HTTP_STUDIO_404');
  assert.match(errorPage,/<meta name="robots" content="noindex,follow"/,'SEO_HTTP_MISSING_ROBOTS');
- console.log('OFFICIAL_SEO_HTTP_OK '+JSON.stringify({sitemapUrls:locs.length,agendaListed:locs.includes(agenda),sampledPages:identities.size,distinctIdentities:true,excludedTools:withdrawn.length,missingStatus:absent.status,realNetwork:!synthetic,mode:'read-only'}));
+ console.log('OFFICIAL_SEO_HTTP_OK '+JSON.stringify({sitemapUrls:locs.length,agendaListed:locs.includes(agenda),sampledPages:identities.size,distinctIdentities:true,verifiedGuides:SEARCH_INTENT_ROUTES.length,guideLinks:Object.values(guides).reduce((sum,g)=>sum+g.links.length,0),excludedTools:withdrawn.length,missingStatus:absent.status,realNetwork:!synthetic,mode:'read-only'}));
 }
 export async function verifyOfficialSeoSelfTest(){
  const html=url=>{
   const lang=url.startsWith(origin+'/ar/')?'es-AR':'pt-BR';
-  const title='TAMÃO '+url,desc='Página pública '+url;
-  return '<html lang="'+lang+'"><head><title>'+title+'</title><meta name="description" content="'+desc+'"><meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'">'+
+  const current=guides[new URL(url).pathname.split('/')[2]];
+  const title=current?.title??'TAMÃO '+url,desc=current?.description??'Página pública '+url;
+  const shell='<html lang="'+lang+'"><head><title>'+title+'</title><meta name="description" content="'+desc+'"><meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'">'+
    '<meta property="og:title" content="'+title+'"><meta property="og:description" content="'+desc+'"><meta property="og:locale" content="'+lang.replace('-','_')+'"><meta property="og:url" content="'+url+'">'+
    '<meta name="twitter:title" content="'+title+'"><meta name="twitter:description" content="'+desc+'"></head><body><h1>'+url+'</h1><nav itemscope itemtype="https://schema.org/BreadcrumbList"></nav>'+
-   '<section data-studio-search-intent="v1"></section><div id="kwh-workspace"></div><div id="page-starter"></div><form data-studio-calc="print"></form><form data-studio-calc="travel"></form></body></html>';
+   '<div class="ts-trust"></div><section class="ts-next"></section><div id="kwh-workspace"></div><div id="page-starter"></div><form data-studio-calc="print"></form><form data-studio-calc="travel"></form></body></html>';
+  const route=new URL(url).pathname.slice(1,-1);
+  return applyStudioSearchIntent(shell,route,STUDIO_TOOL_SLUGS);
  };
  const urls=[...required];
  let fault='';
@@ -124,6 +141,9 @@ export async function verifyOfficialSeoSelfTest(){
   if(fault==='share-url')content=content.replace('property="og:url"','property="og:stale"');
   if(fault==='trail')content=content.replace('BreadcrumbList','Thing');
   if(fault==='guide')content=content.replace('data-studio-search-intent','data-old');
+  if(fault==='guide-jump')content=content.replace('href="#ts-search-intent-title"','href="#missing"');
+  if(fault==='guide-body')content=content.replace(/<p class="ts-case">[\s\S]*?<\/p>/,'<p></p>');
+  if(fault==='guide-link')content=content.replace('<a href="/ferramentas/','<a href="/old/');
   if(fault==='print'||fault==='travel')content=content.replace('data-studio-calc="'+fault+'"','data-old');
   if(fault==='starter')content=content.replace('page-starter','old');
   if(fault==='pdf')content+='<script src="/vendor/pdf-lib-old.js"></script>';
@@ -133,8 +153,8 @@ export async function verifyOfficialSeoSelfTest(){
   return new Response(content,{status:fault==='status'?404:200,headers:{'content-type':'text/html',...(fault==='header'?{'x-robots-tag':'noindex,follow'}:fault==='header-none'?{'x-robots-tag':'none'}:fault==='header-bot'?{'x-robots-tag':'googlebot: nofollow'}:fault==='header-bot-compact'?{'x-robots-tag':'Googlebot:NOINDEX'}:{})}});
  };
  await verifyOfficialSeo(fake,{synthetic:true});
- for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status','share-title','share-url','trail','guide','meter','print','travel','starter','pdf','late-page','h1','duplicate-h1','locale','summary','hold','interactive','soft404']){
+ for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status','share-title','share-url','trail','guide','guide-jump','guide-body','guide-link','meter','print','travel','starter','pdf','late-page','h1','duplicate-h1','locale','summary','hold','interactive','soft404']){
   fault=f;await assert.rejects(verifyOfficialSeo(fake,{synthetic:true}),assert.AssertionError);
  }
- console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 30 failure cases without external requests');
+ console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 33 failure cases without external requests');
 }

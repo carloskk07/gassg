@@ -1,6 +1,8 @@
 // Editorial content follows actual editor inputs, output formats and limits.
 // Each guide augments an existing URL and remains readable without JavaScript.
+import {moreGuides} from './studio-guides-complementares-v1.mjs';
 export const guides={
+  ...moreGuides,
   "criar-cartao-digital": {
     "title": "Criar cartão digital grátis para WhatsApp em PNG | TAMÃO",
     "description": "Crie uma imagem de apresentação pessoal ou profissional de 1200 × 675 px, com nome e contato. Baixe em PNG e envie pelo WhatsApp.",
@@ -233,7 +235,7 @@ export const guides={
   answer:'Separe números por vírgulas e use um hífen para indicar um intervalo crescente. A primeira folha do arquivo é a página 1, mesmo se a capa não tiver numeração impressa.',
   example:'Em um PDF com pelo menos cinco páginas, digite “1, 3-5, 2”. O novo arquivo terá as páginas 1, 3, 4, 5 e 2 nessa sequência. Para obter só a terceira página, digite “3”.',
   tip:'O mapa mostra a sequência das páginas. Abra o arquivo baixado para conferir o conteúdo e repita a seleção se precisar de mais de um PDF separado.',
-  links:[['converter-imagens-para-pdf','Transformar imagens em outro PDF']]
+  links:[['converter-imagens-para-pdf','Transformar imagens em outro PDF'],['unir-pdfs','Juntar as páginas escolhidas com outro PDF']]
  },
  'comprimir-pdf':{
   title:'Comprimir PDF online grátis e comparar o tamanho | TAMÃO',
