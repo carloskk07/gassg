@@ -48,6 +48,8 @@ try{
   assert.ok(html.includes('<link rel="canonical" href="https://tamao.com.br/'+slug+'/">'));
   assert.ok(html.includes('data-studio-brand="tamao-studio-brand-v1"'),slug);
   assert.ok(html.includes('class="ts-trust"'),slug);
+  assert.equal((html.match(/<link rel="icon"/g)||[]).length,1,slug+' own icon');
+  if(html.includes('img-src data:;'))assert.match(html,/<link rel="icon" href="data:image\/svg\+xml;base64,/);
   const searchTitle=html.match(/<title>([^<]+)<\/title>/)[1],description=html.match(/<meta name="description" content="([^"]+)">/)[1];
   for(const [key,value] of Object.entries({'og:title':searchTitle,'og:description':description,'og:url':'https://tamao.com.br/'+slug+'/','og:locale':'pt_BR','og:site_name':'TAMÃO','og:type':'website','twitter:card':'summary','twitter:title':searchTitle,'twitter:description':description})){
    const attr=key.startsWith('og:')?'property':'name';
@@ -169,6 +171,12 @@ try{
  const hub=fs.readFileSync(path.join(root,'ferramentas/index.html'),'utf8');
  assert.ok(hub.includes('href="/ferramentas/gerar-qr-code/"'));
  assert.ok(hub.includes('href="/ferramentas/criar-cartao-digital/"'));
+ const notFound=fs.readFileSync(path.join(root,'ferramentas','404.html'),'utf8');
+ assert.match(notFound,/data-studio-missing="v1"/);
+ assert.match(notFound,/name="robots" content="noindex,follow"/);
+ assert.doesNotMatch(notFound,/<script|rel="canonical"/);
+ assert.ok(!fs.existsSync(path.join(root,'404.html')),'Keep the SPA fallback outside Studio');
+ for(const [,link] of notFound.matchAll(/href="\/(ferramentas(?:\/[a-z0-9-]+)?)\/"/g))assert.ok(STUDIO_TOOL_SLUGS.includes(link),link);
  const sharedScripts=new Map();
  for(const slug of ['comprimir-pdf','unir-pdfs','separar-pdf']){
   const html=fs.readFileSync(path.join(root,'ferramentas',slug,'index.html'),'utf8');

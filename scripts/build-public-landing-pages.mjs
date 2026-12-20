@@ -277,6 +277,8 @@ function renderLanding(page,origin,indexing){
 <meta property="og:description" content="${esc(page.description)}" />
 <meta property="og:url" content="${esc(canonical)}" />
 <meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="${esc(page.title)}" />
+<meta name="twitter:description" content="${esc(page.description)}" />
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="/css/landing-editorial.css" />
 <script src="/js/landing-handoff.js" defer></script>

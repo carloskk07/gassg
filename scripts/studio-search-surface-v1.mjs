@@ -23,6 +23,10 @@ export function studioSearchSurface(html,canonical){
  // Keep image policies of offline tools intact, including data-only documents.
  const images=head.match(/\bimg-src\s+([^;"]+)/)?.[1];
  if((!images||images.split(/\s+/).includes("'self'"))&&!head.includes('rel="icon"'))head+='<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">';
+ else if(images?.split(/\s+/).includes('data:')&&!head.includes('rel="icon"')){
+  const logo=tail.match(/class="ts-logo"[^>]*><img src="(data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+)"/)?.[1];
+  if(logo)head+='<link rel="icon" href="'+logo+'" type="image/svg+xml">';
+ }
  return head+tail;
 }
 
