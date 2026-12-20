@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {tripCost,printPixels} from '../scripts/studio-task-calculators.mjs';
 import {guides} from '../scripts/studio-editorial-guides-v1.mjs';
 import {SEARCH_INTENT_ROUTES,applyStudioSearchIntent} from '../scripts/studio-search-intent-v1.mjs';
+import {cardContact} from '../scripts/studio-card-contact.mjs';
 import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from '../scripts/studio-collection/catalog.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -85,7 +86,7 @@ try{
 
  // Search-intent guides retain canonical URLs, original tool and privacy gates.
  const intentPages={
- 'criar-cartao-digital':['para WhatsApp','Um cartão digital para compartilhar pelo celular','id="card-canvas"'],
+ 'criar-cartao-digital':['para WhatsApp','Como enviar um cartão de visita clicável pelo WhatsApp?','id="card-canvas"'],
  'criar-pagina':['página HTML grátis','Crie uma página HTML sem começar do código','id="page-preview"'],
  'redimensionar-imagem':['largura e altura','Como alterar o tamanho de uma imagem em pixels','id="tool-workspace"']
  };
@@ -257,6 +258,11 @@ try{
   assert.doesNotMatch(held,/rel="canonical"|property="og:url"|http-equiv="refresh"/i);
  }
  assert.ok(!fs.existsSync(path.join(root,'ferramentas/colecao/design.js'))&&!fs.existsSync(path.join(root,'ferramentas/colecao/illustration.js')));
+ {
+  const good=[['whatsapp','(55) 90000-0000','https://wa.me/5555900000000'],['whatsapp','+55 55 90000-0000','https://wa.me/5555900000000'],['email','nome+projeto@example.org','mailto:nome+projeto@example.org'],['site','https://example.org/ação?tema=(luz)&item=7','https://example.org/a%C3%A7%C3%A3o?tema=(luz)&item=7'],['site','https://example.org','https://example.org/']];
+  for(const [k,v,url] of good)assert.equal(cardContact(k,v).url,url);
+  for(const [k,v] of [['whatsapp','99999-9999'],['whatsapp','+1 1234567890'],['whatsapp','0055900000000'],['whatsapp','55abcd 900000000'],['site','https://user@example.org'],['site','https://example.org:88'],['site','http://example.org'],['site','javascript:alert(1)'],['site','https://localhost'],['site','https://abc.com/%0a'],['email','a@example.org?subject=...'],['email','a@example.org\ncc:abc@example.org'],['email','a@@example.org']])assert.equal(cardContact(k,v),null);
+ }
  const card=fs.readFileSync(path.join(root,'ferramentas/criar-cartao-digital/index.html'),'utf8');
  assert.ok(card.includes('id="card-canvas"')&&card.includes('src="/ferramentas/card.js"'));
  const cardRuntime=fs.readFileSync(path.join(root,'ferramentas/card.js'),'utf8');
@@ -356,7 +362,7 @@ try{
  retryQR({});assert.equal(exports.length,3);assert.equal(download.disabled,false);
  assert.ok([...timers.values()].every(t=>t.delay===30000));runTimers(30000);
  const cardCanvas=node('card-canvas'),cardName=node('card-name'),cardDownload=node('card-download'),cardStatus=node('card-status');
- cardCanvas.getContext=()=>({fillRect(){},strokeRect(){},beginPath(){},arc(){},stroke(){},fillText(){},measureText(v){return {width:v.length*20};}});
+ cardCanvas.getContext=()=>({fill(){},fillRect(){},strokeRect(){},beginPath(){},arc(){},stroke(){},fillText(){},measureText(v){return {width:v.length*20};}});
  vm.runInContext(cardRuntime,sandbox);
  assert.equal(cardDownload.disabled,true);
  cardName.value='Pessoa de teste';cardName.events.input();assert.equal(cardDownload.disabled,false);

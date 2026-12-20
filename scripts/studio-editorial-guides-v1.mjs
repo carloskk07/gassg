@@ -4,9 +4,9 @@ import {moreGuides} from './studio-guides-complementares-v1.mjs';
 export const guides={
   ...moreGuides,
   "criar-cartao-digital": {
-    "title": "Criar cartão digital grátis para WhatsApp em PNG | TAMÃO",
-    "description": "Crie uma imagem de apresentação pessoal ou profissional de 1200 × 675 px, com nome e contato. Baixe em PNG e envie pelo WhatsApp.",
-    "heading": "Um cartão digital para compartilhar pelo celular",
+    "title": "Criar cartão de visita digital grátis para WhatsApp | TAMÃO",
+    "description": "Crie um cartão de visita digital com QR Code para WhatsApp, site ou e-mail. Escolha um estilo e baixe o PNG ou o PDF clicável sem cadastro.",
+    "heading": "Como enviar um cartão de visita clicável pelo WhatsApp?",
     "links": [
       [
         "criar-pagina",
@@ -17,9 +17,9 @@ export const guides={
         "Gerar um contato para celular em VCF"
       ]
     ],
-    "answer": "Escolha um nome, uma apresentação curta e um contato que possa ser divulgado. Selecione o estilo, confira as quebras de linha na prévia e baixe o PNG de 1.200 × 675 pixels para enviar como imagem.",
-    "example": "Para uma prestação de serviço, coloque o nome profissional, a atividade e um telefone com DDD. Abra o PNG na tela do celular e verifique se é possível ler o número sem ampliar.",
-    "tip": "O PNG é uma imagem. Para que alguém toque em um botão, use uma página com links. Para salvar seu contato na agenda do celular, crie também um arquivo VCF."
+    "answer": "Preencha seu nome, escolha WhatsApp, e-mail ou site e confira o destino que aparece abaixo da prévia. Baixe o PDF e envie como documento. A pessoa poderá tocar no contato ou no QR Code em um leitor compatível.",
+    "example": "Se você divulga um portfólio, selecione Site e cole o endereço completo com https://. Abra o PDF no celular e toque no endereço para conferir se ele leva à página dos seus trabalhos.",
+    "tip": "Para exibir o cartão na tela ou compartilhar como imagem, escolha o PNG de 1.200 × 675 pixels. A imagem preserva o QR Code, mas o texto não é clicável. A opção somente texto dispensa o código."
   },
   "criar-pagina": {
     "title": "Criar site de uma página HTML grátis com modelos | TAMÃO",

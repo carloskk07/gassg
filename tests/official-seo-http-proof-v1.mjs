@@ -53,6 +53,10 @@ function verifyPage(html,url,headers){
   if(route==='ferramentas/redimensionar-imagem')assert.ok(html.includes('data-studio-calc="print"'),'SEO_HTTP_PRINT '+url);
   if(route==='ferramentas/planejar-viagem')assert.ok(html.includes('data-studio-calc="travel"'),'SEO_HTTP_TRAVEL '+url);
   if(route==='ferramentas/criar-pagina')assert.ok(html.includes('id="page-starter"'),'SEO_HTTP_TEMPLATES '+url);
+  if(route==='ferramentas/criar-cartao-digital'){
+   assert.ok(['card-canvas','card-mode','card-pdf','card-destination'].every(id=>html.includes('id="'+id+'"')),'SEO_HTTP_CARD '+url);
+   assert.ok(!html.includes('/vendor/pdf-lib-'),'SEO_HTTP_EAGER_CARD_PDF '+url);
+  }
   if(['ferramentas/unir-pdfs','ferramentas/separar-pdf','ferramentas/comprimir-pdf'].includes(route)){
    assert.ok(!html.includes('/vendor/pdf-lib-'),'SEO_HTTP_EAGER_PDF '+url);
   }
@@ -117,7 +121,7 @@ export async function verifyOfficialSeoSelfTest(){
   const shell='<html lang="'+lang+'"><head><title>'+title+'</title><meta name="description" content="'+desc+'"><meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'">'+
    '<meta property="og:title" content="'+title+'"><meta property="og:description" content="'+desc+'"><meta property="og:locale" content="'+lang.replace('-','_')+'"><meta property="og:url" content="'+url+'">'+
    '<meta name="twitter:title" content="'+title+'"><meta name="twitter:description" content="'+desc+'"></head><body><h1>'+url+'</h1><nav itemscope itemtype="https://schema.org/BreadcrumbList"></nav>'+
-   '<div class="ts-trust"></div><section class="ts-next"></section><div id="kwh-workspace"></div><div id="page-starter"></div><form data-studio-calc="print"></form><form data-studio-calc="travel"></form></body></html>';
+   '<div class="ts-trust"></div><section class="ts-next"></section><div id="kwh-workspace"></div><div id="page-starter"></div><canvas id="card-canvas"></canvas><select id="card-mode"></select><button id="card-pdf"></button><p id="card-destination"></p><form data-studio-calc="print"></form><form data-studio-calc="travel"></form></body></html>';
   const route=new URL(url).pathname.slice(1,-1);
   return applyStudioSearchIntent(shell,route,STUDIO_TOOL_SLUGS);
  };
@@ -146,6 +150,7 @@ export async function verifyOfficialSeoSelfTest(){
   if(fault==='guide-link')content=content.replace('<a href="/ferramentas/','<a href="/old/');
   if(fault==='print'||fault==='travel')content=content.replace('data-studio-calc="'+fault+'"','data-old');
   if(fault==='starter')content=content.replace('page-starter','old');
+  if(fault==='card')content=content.replace('card-pdf','old');
   if(fault==='pdf')content+='<script src="/vendor/pdf-lib-old.js"></script>';
   if(fault==='meter')content=content.replace('kwh-workspace','old');
   if(fault==='meta')content=content.replace('index,follow','noindex,nofollow');
@@ -153,8 +158,8 @@ export async function verifyOfficialSeoSelfTest(){
   return new Response(content,{status:fault==='status'?404:200,headers:{'content-type':'text/html',...(fault==='header'?{'x-robots-tag':'noindex,follow'}:fault==='header-none'?{'x-robots-tag':'none'}:fault==='header-bot'?{'x-robots-tag':'googlebot: nofollow'}:fault==='header-bot-compact'?{'x-robots-tag':'Googlebot:NOINDEX'}:{})}});
  };
  await verifyOfficialSeo(fake,{synthetic:true});
- for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status','share-title','share-url','trail','guide','guide-jump','guide-body','guide-link','meter','print','travel','starter','pdf','late-page','h1','duplicate-h1','locale','summary','hold','interactive','soft404']){
+ for(const f of ['robots','duplicate','missing','missing-agenda','unexpected','canonical','meta','header','header-none','header-bot','header-bot-compact','bot-meta','status','share-title','share-url','trail','guide','guide-jump','guide-body','guide-link','meter','print','travel','starter','card','pdf','late-page','h1','duplicate-h1','locale','summary','hold','interactive','soft404']){
   fault=f;await assert.rejects(verifyOfficialSeo(fake,{synthetic:true}),assert.AssertionError);
  }
- console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 33 failure cases without external requests');
+ console.log('OFFICIAL_SEO_HTTP_SELF_TEST_OK: successful inventory plus 34 failure cases without external requests');
 }
