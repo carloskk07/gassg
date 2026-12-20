@@ -183,6 +183,17 @@ try{
   assert.ok(visible.includes('/ferramentas/'+slug+'/'),query+': '+visible.join(', '));
   assert.ok(visible.length<107,query+': busca não pode retornar tudo');
  }
+ // A complete public label takes priority over near matches in a longer title.
+ const misplaced=await evaluate(`(()=>{
+   const input=document.querySelector('#ts-tool-search');
+   const cards=Array.from(document.querySelectorAll('a.ts-card'));
+   return cards.filter(card=>{
+    input.value=card.querySelector('strong').textContent.trim();
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    return document.querySelector('#ts-shortcuts a')?.pathname!==card.pathname||card.hidden;
+   }).map(card=>card.pathname);
+ })()`);
+ assert.deepEqual(misplaced,[]);
  // Check quantities, accented terms and tasks the catalog cannot do.
  for(const [query,slug] of [["56 kWh/mês quanto custa","calcular-consumo-energia-eletrica"],
   ["1,5kWh","calcular-consumo-energia-eletrica"],
@@ -315,6 +326,29 @@ try{
   fs.copyFileSync(dest,path.join(out,'studio-card-'+width+'.png'));
   const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   fs.writeFileSync(path.join(out,'studio-card-editor-'+width+'.png'),Buffer.from(shot.data,'base64'));
+  const channel=width===320?'whatsapp':'email',value=width===320?'+55 (55) 90000-0000':'contato+studio@example.org';
+  const wanted=width===320?'https://wa.me/5555900000000':'mailto:contato+studio@example.org';
+  await evaluate("(()=>{const m=document.getElementById('card-mode'),v=document.getElementById('card-contact');m.value="+JSON.stringify(channel)+";v.value="+JSON.stringify(value)+";m.dispatchEvent(new Event('change'));})()");
+  await until(()=>evaluate("!document.getElementById('card-pdf').disabled"),'Card link unavailable');
+  const cardUrl=await evaluate("document.getElementById('card-canvas').toDataURL('image/png')");
+  const linkedCard=PNG.sync.read(Buffer.from(cardUrl.split(',')[1],'base64'));
+  const result=jsQR(new Uint8ClampedArray(linkedCard.data),linkedCard.width,linkedCard.height);
+  assert.equal(result?.data,wanted,'Decoded card must match the contact');
+  const pdfFile=path.join(downloads,'cartao-tamao.pdf');
+  fs.rmSync(pdfFile,{force:true});
+  await evaluate("document.getElementById('card-pdf').click()");
+  await until(()=>fs.existsSync(pdfFile)&&fs.statSync(pdfFile).size>100,'Linked PDF missing');
+  const pdfReader=createRequire(import.meta.url)('../scripts/studio-collection/vendor/pdf-lib-1.17.1.min.js');
+  const doc=await pdfReader.PDFDocument.load(fs.readFileSync(pdfFile));
+  assert.equal(doc.getPageCount(),1);
+  const annotations=doc.getPage(0).node.Annots();
+  assert.equal(annotations.size(),2);
+  for(const ref of annotations.asArray()){
+   const action=doc.context.lookup(ref).get(pdfReader.PDFName.of('A'));
+   assert.equal(action.get(pdfReader.PDFName.of('S')).toString(),'/URI');
+   assert.equal(action.get(pdfReader.PDFName.of('URI')).decodeText(),wanted);
+  }
+  assert.equal(await evaluate("(()=>{const c=document.getElementById('card-contact');c.value='inválido';c.dispatchEvent(new Event('input'));return document.getElementById('card-pdf').disabled&&document.getElementById('card-destination').hidden;})()"),true);
   await evaluate("document.getElementById('card-clear').click()");
   assert.equal(await evaluate("document.getElementById('card-download').disabled&&document.getElementById('card-name').value===''"),true);
  }

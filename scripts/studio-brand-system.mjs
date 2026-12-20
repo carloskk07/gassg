@@ -107,17 +107,6 @@ const shortcuts=document.getElementById('ts-shortcuts');
 const groupIndex=groups.map(node=>({node,cards:[...node.querySelectorAll('.ts-card')]}));
 const byId=new Map(groupIndex.map(g=>[g.node.id,g]));
 const categories=links.map(link=>({link,group:byId.get(link.getAttribute('href').slice(1)),label:link.textContent.replace(/\s*·\s*\d+\s*$/,'')}));
-const index=cards.map(card=>{
- const href=card.getAttribute('href')||'';
- const slug=href.split('/').filter(Boolean).pop();
- const verb=slug.split('-')[0];
- const verbs=create.includes(verb)?create.join(' '):'';
- const hay=normalize([slug,card.textContent,aliases[slug],goals[slug],verbs,extras.get(slug)].join(' '));
- const label=card.querySelector('strong').textContent.trim();
- const title=normalize(label+' '+slug);
- const terms=[...new Set(hay.split(' '))];
- return {card,slug,href,label,terms,tokens:new Set(terms),titles:new Set(title.split(' ')),path:new Set(slug.split('-').filter(t=>!stop.has(t)))};
-});
 // Normalize everyday phrasing without saving searches or copying numbers into URLs.
 // Preserve identifiers such as EAN-13, 3x4 and the number in "regra de 3".
 const forms=new Map(Object.entries({
@@ -136,7 +125,19 @@ function searchTerms(value){
   .replace(/\b(?:seu|sua|seus|suas|proprio|propria)\b/g,' ');
  return [...new Set(text.split(/\s+/).map(w=>forms.get(w)||w).filter(w=>w&&!stop.has(w)))];
 }
-function rank(entry,words){
+const index=cards.map(card=>{
+ const href=card.getAttribute('href')||'';
+ const slug=href.split('/').filter(Boolean).pop();
+ const verb=slug.split('-')[0];
+ const verbs=create.includes(verb)?create.join(' '):'';
+ const hay=normalize([slug,card.textContent,aliases[slug],goals[slug],verbs,extras.get(slug)].join(' '));
+ const label=card.querySelector('strong').textContent.trim();
+ const title=normalize(label+' '+slug);
+ const terms=[...new Set(hay.split(' '))];
+ return {card,slug,href,label,terms,exact:searchTerms(label).join(' '),tokens:new Set(terms),titles:new Set(title.split(' ')),path:new Set(slug.split('-').filter(t=>!stop.has(t)))};
+});
+function rank(entry,words,key){
+ if(key&&entry.exact===key)return Number.MAX_SAFE_INTEGER;
  let score=0;
  for(const word of words){
   if(entry.titles.has(word))score+=14;
@@ -162,7 +163,7 @@ function filter(){
  lastQuery=key;
  const results=[];
  for(const entry of index){
-   const score=rank(entry,words);
+   const score=rank(entry,words,key);
    const matched=score>=0;
   hide(entry.card,!matched);
    if(matched)results.push({entry,score});
