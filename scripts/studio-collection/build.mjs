@@ -9,7 +9,7 @@ import { studioToolIcon } from '../studio-tool-icons.mjs';
 
 const source = path.dirname(fileURLToPath(import.meta.url));
 const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const scripts = ['ui','utility','pdf','image','zip','presence','ledger','survey','writing','language','library','directory','opportunity','share','everyday-math','everyday-dates','everyday-calendar','everyday-colors','everyday-text','everyday-ui'];
+const scripts = ['luxury-preview','ui','utility','pdf','image','zip','presence','ledger','survey','writing','language','library','directory','opportunity','share','everyday-math','everyday-dates','everyday-calendar','everyday-colors','everyday-text','everyday-ui'];
 const luxurySamples = {
   "dividir-conta": [
     "Total com serviço",
@@ -399,6 +399,10 @@ function luxuryDesign(slug){
  const [kind,kicker,headline,detail]=data;
  return '<div class="sc-luxury-design"><small>Composição ilustrativa · não é a arte exportada</small><div class="sc-design-art" data-kind="'+kind+'"><span>'+esc(kicker)+'</span><strong>'+esc(headline)+'</strong><p>'+esc(detail)+'</p></div></div>';
 }
+// Fail the build if an eligible collection editor loses its contextual sample.
+const luxuryCoverage = new Set([...Object.keys(luxurySamples),...Object.keys(luxuryEditorialSamples),...Object.keys(luxuryVisualSamples),...Object.keys(luxuryDesignSamples)]);
+const luxuryMissing = PUBLIC_COLLECTION.filter(tool=>![99,100].includes(tool.id)&&!luxuryCoverage.has(tool.slug));
+if(luxuryMissing.length)throw new Error('Missing contextual Studio samples: '+luxuryMissing.map(tool=>tool.slug).join(', '));
 const startLabels = {image:'Escolha suas imagens',pdf:'Escolha seus PDFs',design:'Personalize sua arte',presence:'Monte a sua página',ledger:'Seus registros',library:'Escolha um material',survey:'Perguntas e respostas',opportunity:'Chamada e proposta',directory:'Acesse o serviço'};
 export function writeCollection(target,{origin,indexing}) {
   const dir=path.join(target,'ferramentas','colecao');
