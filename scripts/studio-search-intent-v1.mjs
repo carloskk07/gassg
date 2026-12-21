@@ -1,3 +1,4 @@
+import {focusButton,focusStyle} from './studio-focus.mjs';
 import {guides} from './studio-editorial-guides-v1.mjs';
 const entries=new Map(Object.entries(guides).map(([slug,guide])=>['ferramentas/'+slug,guide]));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -22,10 +23,13 @@ export function applyStudioSearchIntent(html,slug,knownRoutes){
  const end=html.indexOf('</div>',html.indexOf(trust));
  if(html.split(trust).length!==2||end<0||end>html.indexOf(next))throw Error('Missing guide navigation '+slug);
  const jump='<a class="ts-guide-link" href="#ts-search-intent-title">Ver guia e exemplo <span aria-hidden="true">↓</span></a>';
- const linked=html.slice(0,end)+jump+html.slice(end);
+ const modes='<nav class="ts-modes" aria-label="Opções da ferramenta">'+focusButton+jump+'</nav>';
+ const after=html.indexOf('</section>',end);
+ if(after<end||after>=html.indexOf(next))throw Error('Missing Studio hero '+slug);
+ const linked=html.slice(0,end)+modes+html.slice(end,after+10)+'<div id="ts-start" tabindex="-1"></div>'+html.slice(after+10);
  return linked.replace(/<title>[^<]*<\/title>/,()=>'<title>'+esc(entry.title)+'</title>')
  .replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+esc(entry.description)+'">')
  .replace(/<meta property="og:title" content="[^"]*">/,()=>'<meta property="og:title" content="'+esc(entry.title)+'">')
  .replace(/<meta property="og:description" content="[^"]*">/,()=>'<meta property="og:description" content="'+esc(entry.description)+'">')
- .replace('</head>',()=>style+'</head>').replace(next,()=>section+next);
+ .replace('</head>',()=>style+focusStyle+'</head>').replace(next,()=>section+'<a class="ts-return" href="#ts-start">Voltar à ferramenta ↑</a>'+next);
 }

@@ -3,7 +3,19 @@ import { el, form, field, button, output, toolbar, resetOutput, message, saveTex
 export const id = Number(document.body.dataset.studioId);
 const slug = document.body.dataset.studioSlug;
 
-export function workspace(caption, run, {example=null}={}) {
+const examples={
+  108:{start:'2024-02-28',end:'2024-03-01',include:'Sim'},
+  109:{start:'2026-12-24',direction:'Somar',units:'Segunda a sexta',days:1,excluded:'25/12/2026'},
+  110:{shifts:'08:00-17:00;60\n22:00-02:00;15'},
+  111:{birth:'2000-02-29',reference:'2025-02-28'},
+  112:{name:'Atendimento',phone:'',email:'contato@example.org',company:'Loja Exemplo'},
+  113:{name:'Reunião de equipe',start:'2027-03-15T09:00',end:'2027-03-15T10:00',alarm:'30',place:'Sala A',details:'Planejamento da semana'},
+  115:{ink:'#104e3b',background:'#ffdb8a',sample:'Conheça a coleção'},
+  116:{url:'https://example.org/oferta',source:'instagram',medium:'social',campaign:'Verão',content:'stories',term:''},
+  117:{left:'João\njoao\nAna',mode:'fold'},
+  118:{left:'Ana\nJoão',right:'joao\nBia',mode:'fold'}
+};
+export function workspace(caption, run, {example=examples[id]}={}) {
   let revision = 0,timer;
   async function render(data, automatic=false) {
     clearTimeout(timer);
@@ -14,7 +26,7 @@ export function workspace(caption, run, {example=null}={}) {
     if (current !== revision) return;
     const { title, lines, file, preview = [], note = '' } = report;
     const summary = el('div', null, {class:'sc-report'});
-    if(example)summary.classList.add('sc-math-report');
+    if(id<=107)summary.classList.add('sc-math-report');
     summary.append(el('h3', title));
     for (const line of lines) summary.append(el('p', line, {class:'sc-text'}));
     const text = [title, ...lines, note].filter(Boolean).join('\n');
@@ -53,20 +65,42 @@ export function workspace(caption, run, {example=null}={}) {
   }
   function schedule(){
     invalidate();
-    if(example&&f.checkValidity())timer=setTimeout(()=>{if(f.isConnected)render(Object.fromEntries(new FormData(f)),true);},200);
+    if(f.checkValidity())timer=setTimeout(()=>{if(f.isConnected)render(Object.fromEntries(new FormData(f)),true);},200);
   }
   f.addEventListener('input',schedule);
   f.addEventListener('change',schedule);
+  let saved=null,restore;
   if(example){
     const bar=el('div',null,{class:'sc-preview-mode'});
-    const load=button('Experimentar exemplo',()=>{
-      for(const [key,value] of Object.entries(example)){const node=f.elements.namedItem(key);if(node)node.value=String(value);}
+    function apply(values){
+      for(const [key,value] of Object.entries(values)){
+        const node=f.elements.namedItem(key);
+        if(node)node.value=String(value);
+      }
       schedule();
+    }
+    const load=button('Experimentar exemplo',()=>{
+      // File-based tools don't offer sample data. Keep the original draft only in memory.
+      saved??=Object.fromEntries(new FormData(f));
+      restore.hidden=false;
+      apply(example);
     });
-    load.dataset.mathExample='true';
-    bar.append(el('p','Cálculo automático · altere os valores'),load);f.prepend(bar);
+    restore=button('Voltar aos meus dados',()=>{
+      if(!saved)return;
+      apply(saved);
+      saved=null;
+      restore.hidden=true;
+      load.focus();
+    });
+    restore.hidden=true;
+    if(id<=107)load.dataset.mathExample='true';
+    load.dataset.example='true';
+    bar.append(el('p',id<=107?'Cálculo automático · altere os valores':'Prévia automática ao editar'),load,restore);
+    f.prepend(bar);
   }
   f.append(button('Limpar', () => {
+    saved=null;
+    if(restore)restore.hidden=true;
     f.reset();
     invalidate();
     f.querySelector('input, select, textarea')?.focus();

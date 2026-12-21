@@ -350,7 +350,7 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
  await attachJSON(productFile,{...products,products:products.products.concat(products.products)});
  await poll(()=>evaluate("document.querySelector('#sc-status').dataset.error==='true'"),'duplicate code rejected');
  assert.equal(await evaluate("document.querySelectorAll('.sc-products .sc-toolbar').length"),1);
- for(const slug of ['criar-cardapio','criar-portfolio']){
+ for(const slug of ['criar-cardapio','criar-portfolio','criar-catalogo','criar-vitrine','criar-pagina-comercial']){
   await navigate(url(slug));
   await evaluate("document.querySelector('.sc-presence-example button').click()");await ready();
   await evaluate("("+async function(){
@@ -371,14 +371,32 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
   assert.equal(await evaluate("document.querySelector('[name=theme]').value"),'wine');
   assert.equal(await evaluate("document.querySelector('.studio-page-list article:nth-child(2) img').src"),draft.items[1].picture);
   assert.equal(await evaluate("document.querySelector('[name=name]').value"),draft.items[0].name);
-  if(slug==='criar-cardapio')assert.equal(await evaluate("document.querySelector('[name=price]').value"),'19,90');
+  if(['criar-cardapio','criar-catalogo','criar-vitrine'].includes(slug))assert.equal(await evaluate("document.querySelector('[name=price]').value"),'19,90');
   else assert.equal(await evaluate("document.querySelector('[name=url]').value"),draft.items[0].link);
   draft.items[1].picture='data:image/jpeg;base64,/9j/BADBAD==';
   await attachJSON(picker,draft);
   await poll(()=>evaluate("!!document.querySelector('.sc-project [data-error=true]')"),slug+' corrupt photo rejected');
   assert.ok(await evaluate("!!document.querySelector('.studio-page-list img')"),'existing preview retained');
  }
- console.log('STUDIO_PORTABLE_OK: validated EAN list, menu and portfolio photo drafts, ordering, edits and atomic rejection');
+ for(const slug of ['criar-link-na-bio','criar-pagina-evento','criar-pagina-recomendacoes']){
+  await navigate(url(slug));
+  await evaluate("document.querySelector('.sc-presence-example button').click()");await ready();
+  await evaluate("[...document.querySelectorAll('fieldset button')].find(n=>n.textContent==='Descer').click()");
+  const draft=JSON.parse((await getDownload('Baixar projeto',n=>n===slug+'-projeto.json')).toString());
+  assert.equal(draft.items.length,2);
+  await navigate(url(slug));
+  await attachJSON('.sc-project input[type=file]',draft);await ready();
+  assert.equal(await evaluate("document.querySelector('[name=name]').value"),draft.items[0].name);
+  if(slug==='criar-pagina-evento'){
+   assert.equal(await evaluate("document.querySelector('[name=date]').value"),'2027-01-15');
+   assert.equal(await evaluate("document.querySelector('[name=hour]').value"),'11:00');
+   draft.items[0].hour='24:61';
+   await attachJSON('.sc-project input[type=file]',draft);
+   await poll(()=>evaluate("!!document.querySelector('.sc-project [data-error=true]')"),'invalid event time rejected');
+   assert.equal(await evaluate("document.querySelector('[name=hour]').value"),'11:00');
+  }else assert.equal(await evaluate("document.querySelector('[name=url]').value"),draft.items[0].link);
+ }
+ console.log('STUDIO_PORTABLE_OK: EAN list and eight editable page types, ordering, five photo editors and atomic rejection');
  console.log('STUDIO_LEGACY_UTILITIES_OK: nine actual results, live percentage, list editing and password composition');
  console.log('STUDIO_EVERYDAY_FILES_OK: VCF, ICS, CSS e TXT verificados.');
  console.log('STUDIO_COLLECTION_FILES_OK: PDFs reabertos e ordem conferida; ZIP/PNG e XLSX verificados; HTML, importação de pesquisas e candidaturas por convite verificadas.');

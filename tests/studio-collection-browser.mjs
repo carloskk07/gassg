@@ -225,6 +225,15 @@ async function exerciseTool(attachPdfs,fixtures) {
     set(filter,'não existe xyz');check(out.textContent.includes('Nenhum registro corresponde aos filtros.')&&out.querySelector('.sc-ledger-summary strong').textContent==='0 de 1','estado vazio sem apagar dados');
     [...out.querySelectorAll('button')].find(b=>b.textContent==='Mostrar todos os registros').click();
     check(out.querySelector('article')&&out.querySelector('.sc-ledger-summary strong').textContent==='1 de 1','limpar filtros recupera registro');
+    const find=(node,label)=>[...node.querySelectorAll('button')].find(n=>n.textContent===label);
+    const subject=out.querySelector('article h3').textContent;
+    find(out,'Usar como modelo').click();
+    check(get('subject').value===subject&&out.querySelectorAll('article').length===1,'modelo não lança uma cópia');
+    check(!root.querySelector('.sc-ledger-draft').hidden&&(!get('status')||get('status').selectedIndex===0),'prévia nova com situação inicial');
+    find(root,'Cancelar edição').click();
+    check(!get('subject').value&&root.querySelector('.sc-ledger-draft').hidden,'cancelar remove o rascunho');
+    find(root,'Desfazer última alteração').click();
+    check(out.hidden&&find(root,'Desfazer última alteração').hidden,'desfazer a primeira inclusão volta à lista vazia');
   }
   if(id>=81&&id<=90&&![87,89].includes(id)){const v=out.querySelector('textarea')?.value;check(v?.length>=12,'texto editável');if(id===82)check(v.includes('Com certeza'),'correção e explicação');}
   if(id===90){
@@ -250,12 +259,28 @@ async function exerciseTool(attachPdfs,fixtures) {
     f.requestSubmit();await wait(()=>!out.hidden,'edição volta a funcionar');
   }
 }
+export async function checkStudioFocus(evaluate){
+  const check=()=>{
+    const q=s=>document.querySelector(s),b=q('#ts-focus'),editor=q('#sc-input,.studio-editor,.workspace,.composer-grid');
+    const input=editor?.querySelector('input,textarea,select');
+    const value=input?.value;
+    if(!editor||!b||b.disabled)throw Error('Modo foco indisponível em '+location.pathname);
+    b.click();
+    if(b.getAttribute('aria-pressed')!=='true'||q('.ts-header').offsetHeight||!editor.offsetWidth||
+        document.documentElement.scrollWidth>innerWidth+1)throw Error('Falha no modo foco em '+location.pathname);
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    return b.getAttribute('aria-pressed')==='false'&&document.activeElement===b&&editor.isConnected&&
+      !!q('.ts-header').offsetHeight&&(!input||(input.isConnected&&input.value===value));
+  };
+  assert.equal(await evaluate('('+check.toString()+')()'),true,'Voltar mantém o editor e recupera a navegação');
+}
 export async function testCollection({origin,navigate,evaluate,viewport}){
   for(const width of [360,1280]){
     await viewport(width);
     for(const tool of PUBLIC_COLLECTION){
       const url=origin+'/ferramentas/'+tool.slug+'/';
       await navigate(url);
+      await checkStudioFocus(evaluate);
       const expectedService=tool.engine==='presence'?'/#studio':['gerenciar-clientes','emitir-ordem-servico'].includes(tool.slug)?'/agenda/':null;
       const services=await evaluate("Array.from(document.querySelectorAll('[data-studio-service]'),a=>({slug:a.dataset.studioService,href:a.getAttribute('href'),visible:a.getBoundingClientRect().width>0&&a.getBoundingClientRect().height>0}))");
       assert.deepEqual(services,expectedService?[{slug:tool.slug,href:expectedService,visible:true}]:[],tool.slug+' serviços contextuais '+width);

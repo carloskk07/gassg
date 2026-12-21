@@ -37,11 +37,11 @@ function extra(p,live){
   (formats.length?'<h3>Opções do pacote</h3>'+tags(formats):'')+'<p>'+esc(note)+'</p>';
  const card='<section id="studio-premium" class="tp-box tp-extra" aria-labelledby="tp-title" data-nosnippet>'+
   '<div class="tp-head">'+jewel+'<div class="tp-copy"><span class="tp-label">Studio Premium</span>'+
-  '<h2 id="tp-title">'+esc(p.title)+'</h2><p>'+esc(benefit)+'</p></div>'+
+  '<h2 id="tp-title">'+esc(p.title)+'</h2></div>'+
   '<div class="tp-buy">'+action(p,live)+'<small>'+(live?'':money(p.cents)+' · ')+terms(live)+'</small></div></div>'+
   '<div class="tp-options"><a href="#usar-gratis">Usar grátis ↓</a></div>'+
   '<details id="tp-preview"><summary>Ver por dentro '+arrow+'</summary>'+
-  '<div class="tp-body"><div class="tp-preview">'+output+
+  '<div class="tp-body"><div class="tp-preview"><p class="tp-benefit">'+esc(benefit)+'</p>'+output+
   '<h3>O que você personaliza</h3>'+tags(fields)+'</div>'+
   '<div class="tp-choice"><h3>Como funciona</h3>'+
   '<p>Após a confirmação do Pix, baixe o ZIP em Minhas compras. Extraia e abra o HTML no navegador. Seus dados ficam no aparelho.</p>'+

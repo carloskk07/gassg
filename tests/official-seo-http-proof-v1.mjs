@@ -123,8 +123,8 @@ export async function verifyOfficialSeoSelfTest(){
   const title=current?.title??'TAMÃO '+url,desc=current?.description??'Página pública '+url;
   const shell='<html lang="'+lang+'"><head><title>'+title+'</title><meta name="description" content="'+desc+'"><meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'">'+
    '<meta property="og:title" content="'+title+'"><meta property="og:description" content="'+desc+'"><meta property="og:locale" content="'+lang.replace('-','_')+'"><meta property="og:url" content="'+url+'">'+
-   '<meta name="twitter:title" content="'+title+'"><meta name="twitter:description" content="'+desc+'"></head><body><h1>'+url+'</h1><nav itemscope itemtype="https://schema.org/BreadcrumbList"></nav>'+
-   '<div id="ts-quick"></div><p data-studio-estimate="daily" id="ts-energy-examples"></p><p data-studio-estimate="groups"></p><div class="ts-trust"></div><section class="ts-next"></section><div id="kwh-workspace"></div><div id="page-starter"></div><canvas id="card-canvas"></canvas><select id="card-mode"></select><button id="card-pdf"></button><p id="card-destination"></p><form data-studio-calc="print"></form><form data-studio-calc="travel"></form></body></html>';
+   '<meta name="twitter:title" content="'+title+'"><meta name="twitter:description" content="'+desc+'"></head><body><section class="ts-hero"><h1>'+url+'</h1><nav itemscope itemtype="https://schema.org/BreadcrumbList"></nav>'+
+   '<div id="ts-quick"></div><p data-studio-estimate="daily" id="ts-energy-examples"></p><p data-studio-estimate="groups"></p><div class="ts-trust"></div></section><section class="ts-next"></section><div id="kwh-workspace"></div><div id="page-starter"></div><canvas id="card-canvas"></canvas><select id="card-mode"></select><button id="card-pdf"></button><p id="card-destination"></p><form data-studio-calc="print"></form><form data-studio-calc="travel"></form></body></html>';
   const route=new URL(url).pathname.slice(1,-1);
   return applyStudioSearchIntent(shell,route,STUDIO_TOOL_SLUGS);
  };

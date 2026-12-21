@@ -94,6 +94,7 @@ const goals={
  'calcular-churrasco':'custo gasto quilos kg',
  'calcular-consumo-energia-eletrica':'tabela',
  'calcular-combustivel':'combustibil combustible',
+ 'criar-link-na-bio':'colocar adicionar incluir',
  'criar-anuncio':'vender mais divulgar',
  'criar-vitrine':'vender mais divulgar',
  'criar-post':'vender mais divulgar',
@@ -120,6 +121,8 @@ const forms=new Map(Object.entries({
 }));
 function searchTerms(value){
  const text=normalize(value)
+  .replace(/^(?:tem que idade|qual (?:a )?minha idade|quantos anos (?:eu )?tenho)$/,'idade')
+  .replace(/^quais (?:sao )?as melhores (?:opcoes|ferramentas)(?: de teste)? (?:gratuit[oa]s? )?para /,'')
   .replace(/\b(?:app|aplicativo|programa|ferramenta) (?=.)/g,' ')
   .replace(/\bsites? (?:(?:que faz|para|pra|de) |(?=(?:colagem|montagem|curriculo|redimensionar|removedor)\b))/g,' ')
   .replace(/\b(?:tu|una|un) (?=pagina web\b)/g,' ')

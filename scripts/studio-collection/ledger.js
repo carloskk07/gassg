@@ -24,7 +24,7 @@ const specs={
  80:[date('Prazo'),subject('Meta'),category('Unidade da meta'),quantity('Alvo'),['done','Quantidade alcançada','natural'],notes('Próxima etapa')]
 };
 const schema=specs[id],slug=document.body.dataset.studioSlug,key='tamao.studio.'+slug+'.v1';
-let rows=[],editing=null,revision=0,saved=false;const nodes={};
+let rows=[],editing=null,revision=0,saved=false,previousRows=null,snapshot=null,dirty=false;const nodes={};
 if(id===61){
   const native=el('p','Para receber reservas de clientes pela sua página profissional, acesse a ');
   native.append(el('a','Agenda TAMÃO',{href:'/agenda/'}),document.createTextNode('. Os compromissos deste organizador são guardados separadamente.'));
@@ -41,6 +41,52 @@ for(const [name,label,type] of schema){
   nodes[name]=field(fields,name,label,inputType,opts);
 }
 const cancelButton=button('Cancelar edição',()=>{resetForm();message('Edição cancelada.');});cancelButton.hidden=true;f.append(cancelButton);
+const draft=el('div',null,{class:'sc-ledger-draft','aria-live':'polite',hidden:true});
+submit.before(draft);
+function preview(){
+  const data=Object.fromEntries(new FormData(f));
+  const lines=[data.subject.trim(),data.date&&asDate(data.date),data.time,data.category,data.status];
+  if(id===63&&data.quantity)lines.push(data.quantity+' un.');
+  if(id===80&&data.quantity)lines.push((data.done||'0')+' de '+data.quantity);
+  if(data.amount)try{
+    const value=cents(data.amount)*(id===64?Number(data.quantity):1);
+    if(Number.isSafeInteger(value)&&(id!==64||Number(data.quantity)>0))lines.push((id===64?'Total da venda · ':'')+money(value));
+  }catch{/* Continue typing. Validate the full amount on submit. */}
+  draft.replaceChildren(el('strong',editing===null?'Prévia · ainda não adicionado':'Prévia da alteração'),el('span',lines.filter(Boolean).join(' · ')));
+  draft.hidden=false;
+}
+f.addEventListener('input',()=>{dirty=true;preview();});
+function discard(){return !dirty||confirm('Descartar os dados ainda não salvos no formulário?');}
+function populate(i,asTemplate){
+  if(!discard())return;
+  const entry=rows[i];
+  editing=asTemplate?null:i;
+  for(const [k,n] of Object.entries(nodes))n.value=entry[k];
+  if(asTemplate){
+    if(nodes.date)nodes.date.value=today();
+    if(nodes.status)nodes.status.selectedIndex=0;
+    if(nodes.done)nodes.done.value='0';
+  }
+  submit.textContent=asTemplate?'Adicionar novo registro':'Salvar alteração';
+  cancelButton.hidden=false;
+  dirty=asTemplate;
+  preview();
+  message(asTemplate?'Confira os campos. O novo registro só entra na lista após a confirmação.':'');
+  nodes.subject.focus();
+}
+const undo=button('Desfazer última alteração',()=>{
+  if(!previousRows||!discard())return;
+  rows=previousRows;
+  previousRows=null;
+  undo.hidden=true;
+  revision++;
+  resetForm();
+  render();
+  if(persist())message('Última alteração desfeita.');
+  submit.focus({preventScroll:true});
+});
+undo.hidden=true;
+f.after(undo);
 const queryPanel=el('section',null,{class:'sc-ledger-query','aria-label':'Consultar registros'});
 queryPanel.append(el('h3','Consultar registros'));
 const search=field(queryPanel,'filter','Buscar nos registros','search',{maxlength:140,placeholder:'Nome, categoria ou descrição'});
@@ -82,15 +128,46 @@ function validateSet(items){
 }
 function persist(){
   if(!saved)return true;
-  try{localStorage.setItem(key,JSON.stringify({version:1,tool:id,rows}));return true;}catch{saved=local.checked=false;message('Os dados continuam na tela. Baixe uma cópia porque o navegador não conseguiu guardar.',true);return false;}
+  try{
+    if(localStorage.getItem(key)!==snapshot){
+      saved=local.checked=false;
+      message('A cópia local mudou em outra aba. Baixe os dados desta tela antes de recarregar. A cópia local foi preservada.',true);
+      return false;
+    }
+    const next=JSON.stringify({version:1,tool:id,rows});
+    localStorage.setItem(key,next);
+    snapshot=next;
+    return true;
+  }catch{saved=local.checked=false;message('Os dados continuam na tela. Baixe uma cópia porque o navegador não conseguiu guardar.',true);return false;}
 }
-function resetForm(){editing=null;f.reset();if(nodes.date)nodes.date.value=today();if(nodes.amount&&[67,77,78].includes(id))nodes.amount.value='0,00';submit.textContent='Adicionar registro';cancelButton.hidden=true;}
-function setRows(next){rows=validateSet(next);revision++;resetForm();render();return persist();}
+function resetForm(){
+  editing=null;dirty=false;draft.hidden=true;draft.replaceChildren();f.reset();
+  if(nodes.date)nodes.date.value=today();
+  if(nodes.amount&&[67,77,78].includes(id))nodes.amount.value='0,00';
+  submit.textContent='Adicionar registro';cancelButton.hidden=true;
+}
+function setRows(next){
+  const validRows=validateSet(next);
+  previousRows=rows;
+  rows=validRows;
+  undo.hidden=false;
+  revision++;resetForm();render();return persist();
+}
 function addRow(data){const next=rows.slice();if(editing===null)next.push(data);else next[editing]=data;if(!setRows(next))return;const hiddenByFilter=(period?.value&&!data.date.startsWith(period.value))||(search.value.trim()&&!Object.values(data).some(v=>fold(v).includes(fold(search.value))));message(hiddenByFilter?'Registro salvo, mas está fora dos filtros atuais. Use Limpar filtros para encontrá-lo.':'Registro atualizado.');}
 function decode(data){if(!data||data.version!==1||data.tool!==id)throw Error('Escolha uma cópia gerada por esta ferramenta.');return validateSet(data.rows);}
-try{const previous=localStorage.getItem(key);if(previous){rows=decode(JSON.parse(previous));local.checked=saved=true;}}catch{message('Não foi possível abrir a cópia local. Você pode importar seu arquivo JSON.',true);}
-local.addEventListener('change',()=>{saved=local.checked;if(saved)persist();else try{localStorage.removeItem(key);}catch{message('Não foi possível remover a cópia local.',true);}});
-picker.addEventListener('change',async()=>{const before=revision;try{const next=decode(await readJson(picker.files[0],4));if(before!==revision)throw Error('Os registros mudaram durante a leitura. Abra o arquivo novamente.');if(rows.length&&!confirm('Substituir os registros desta tela pelos do arquivo?'))return;if(setRows(next))message('Cópia aberta.');}catch(e){message(e.message,true);}finally{picker.value='';}});
+try{
+  const copy=localStorage.getItem(key);
+  if(copy){rows=decode(JSON.parse(copy));snapshot=copy;local.checked=saved=true;}
+}catch{message('Não foi possível abrir a cópia local. Você pode importar seu arquivo JSON.',true);}
+local.addEventListener('change',()=>{
+  saved=local.checked;
+  if(saved)persist();
+  else try{
+    if(localStorage.getItem(key)!==snapshot){message('A cópia local mudou em outra aba e foi preservada.',true);return;}
+    localStorage.removeItem(key);snapshot=null;
+  }catch{message('Não foi possível remover a cópia local.',true);}
+});
+picker.addEventListener('change',async()=>{const before=revision;try{const next=decode(await readJson(picker.files[0],4));if(before!==revision)throw Error('Os registros mudaram durante a leitura. Abra o arquivo novamente.');if((rows.length||dirty)&&!confirm('Substituir os registros e o formulário desta tela pelos dados do arquivo?'))return;if(setRows(next))message('Cópia aberta.');}catch(e){message(e.message,true);}finally{picker.value='';}});
 function totals(entries){
   if(id===63){const map=new Map();for(const r of entries){const k=fold(r.subject),v=map.get(k)||{name:r.subject,n:0};v.n+=Number(r.quantity)*(r.category==='Saída'?-1:1);map.set(k,v);}return [...map.values()].map(v=>v.name+': '+v.n+' un.').join(' · ');}
   if(!nodes.amount)return '';
@@ -147,6 +224,7 @@ function render(){
   if(query||period?.value)summary.append(el('small','Filtros ativos. Os demais registros continuam guardados.'));
   const blocks=[summary],sum=totals(entries);if(sum&&entries.length)summary.append(el('p',id===63&&(query||period?.value)?'Movimento na seleção (não é o saldo total): '+sum:sum));
   if(!entries.length){output(summary,el('p','Nenhum registro corresponde aos filtros.'),button('Mostrar todos os registros',()=>{search.value='';if(period)period.value='';render();}));return;}
+  blocks.push(toolbar(button('Baixar consulta CSV',()=>downloadConsulta(entries)),button('Imprimir consulta',printResult)));
   const dashboard=financialDashboard(entries);if(dashboard)blocks.push(dashboard);
   if((id===79||id===50)&&period.value){const events={};for(const r of entries)(events[Number(r.date.slice(-2))]??=[]).push((r.time?r.time+' ':'')+r.subject+' · '+r.category);blocks.push(calendarGrid(period.value,events));}
   for(const {r,i} of filtered){const card=el('article');card.append(el('h3',r.subject));
@@ -154,10 +232,12 @@ function render(){
     if(id===64)card.append(el('strong','Total da venda · '+money(cents(r.amount)*Number(r.quantity))));
     if(id===80){card.append(el('progress',null,{max:r.quantity,value:Math.min(+r.done,+r.quantity),'aria-label':'Progresso'}),el('p',Math.round(+r.done*100/+r.quantity)+'% · Faltam '+Math.max(0,+r.quantity-+r.done)+' '+r.category));}
     if(id===72&&r.status==='Em aberto'&&r.date<today())card.append(el('strong','Vencida'));
-    const actions=toolbar(button('Editar',()=>{editing=i;for(const [k,n] of Object.entries(nodes))n.value=r[k];submit.textContent='Salvar alteração';cancelButton.hidden=false;nodes.subject.focus();}),button('Excluir',()=>{if(confirm('Excluir este registro?'))setRows(rows.filter((_,k)=>k!==i));}));
+    const actions=toolbar(button('Editar',()=>populate(i,false)),button('Usar como modelo',()=>populate(i,true)),button('Excluir',()=>{
+      if(confirm(dirty?'Excluir este registro e descartar os dados ainda não salvos no formulário?':'Excluir este registro?')&&setRows(rows.filter((_,k)=>k!==i)))message('Registro excluído. Você pode desfazer esta alteração.');
+    }));
     if(id===67)actions.prepend(button('Imprimir esta ordem',()=>{card.classList.add('sc-selected-order');try{printResult();}finally{card.classList.remove('sc-selected-order');}}));
     card.append(actions);blocks.push(card);
   }
-  output(...blocks,toolbar(button('Baixar consulta CSV',()=>downloadConsulta(entries)),button('Imprimir consulta',printResult)));
+  output(...blocks);
 }
 render();

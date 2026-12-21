@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
-import {testCollection} from './studio-collection-browser.mjs';
+import {testCollection,checkStudioFocus} from './studio-collection-browser.mjs';
 import {testCollectionFiles} from './studio-collection-files.mjs';
 
 const origin=process.env.TAMAO_VISUAL_BASE||'http://127.0.0.1:4179';
@@ -186,6 +186,9 @@ try{
   ['quero comprimir PDF','comprimir-pdf'],
   ['quanto custa o churrasco','calcular-churrasco'],
   ['explodir PDF','separar-pdf'],
+  ['site para colocar link na bio','criar-link-na-bio'],
+  ['quais são as melhores opções de teste gratuito para dividir pdfs online?','separar-pdf'],
+  ['quantos anos eu tenho','calcular-idade'],
   ['tabela de consumo de energia','calcular-consumo-energia-eletrica'],
   ['conso kWh','calcular-consumo-energia-eletrica'],
   ['calcul combustibil','calcular-combustivel'],
@@ -335,6 +338,7 @@ try{
  for(const width of [320,390,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
   await navigate(origin+'/ferramentas/gerar-qr-code/');
+  await checkStudioFocus(evaluate);
   await until(()=>evaluate("typeof qrcode==='function'&&document.getElementById('qr-download').disabled"),'QR scripts unavailable');
   assert.equal(await evaluate("document.querySelector('meta[name=robots]').content"),'noindex,nofollow,noarchive,nosnippet');
   assert.equal(await evaluate("document.querySelector('link[rel=canonical]').href"),'https://tamao.com.br/ferramentas/gerar-qr-code/');
@@ -363,6 +367,7 @@ try{
  for(const [width,theme] of [[320,'forest'],[1280,'sand']]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
   await navigate(origin+'/ferramentas/criar-cartao-digital/');
+  await checkStudioFocus(evaluate);
   await until(()=>evaluate("document.getElementById('card-canvas').width===1200"),'Card editor unavailable');
   assert.equal(await evaluate("document.getElementById('card-download').disabled"),true);
   await evaluate("(()=>{for(const [id,value] of Object.entries({name:'Pessoa de teste — São Gabriel',title:'Artes e projetos ☀️',contact:'exemplo@invalid.example',theme:"+JSON.stringify(theme)+"})){const e=document.getElementById('card-'+id);e.value=value;e.dispatchEvent(new Event('input'));}})()");
@@ -408,6 +413,7 @@ try{
  for(const width of [320,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});
   await navigate(origin+'/ferramentas/criar-pagina/');
+  await checkStudioFocus(evaluate);
   await until(()=>evaluate("document.getElementById('page-preview').children.length>0"),'Composer module unavailable');
   assert.equal(await evaluate("document.getElementById('page-export').disabled"),true);
   await evaluate("(()=>{const v=(id,value)=>{const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input'));};v('page-title','Página QA — ação');v('page-subtitle','Teste local');v('page-theme','midnight');document.getElementById('page-add-text').click();v('block-1-heading','Sobre');v('block-1-body','<img src=x onerror=alert(1)>');document.getElementById('page-add-link').click();v('block-2-label','Site');v('block-2-url','javascript:alert(1)');})()");
@@ -463,6 +469,7 @@ try{
   for(const slug of EXPANDED_SLUGS){
    const url=origin+'/'+slug+'/';
    await navigate(url);
+   await checkStudioFocus(evaluate);
    await until(()=>evaluate("Boolean(document.querySelector('#tool-workspace input,#tool-workspace textarea,#tool-workspace button,#tool-workspace select'))"),'Tool failed to mount '+slug);
    const state=await evaluate("(()=>({scroll:document.documentElement.scrollWidth,width:innerWidth,h1:document.querySelectorAll('h1').length,robots:document.querySelector('meta[name=robots]').content,canonical:document.querySelector('link[rel=canonical]').href,example:!!document.getElementById('load-example'),failure:document.body.innerText.includes('Não foi possível abrir a ferramenta')}))()");
    assert.ok(state.scroll<=state.width+1,slug+' overflow '+JSON.stringify(state));
