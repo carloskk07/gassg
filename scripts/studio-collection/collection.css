@@ -142,3 +142,24 @@
  .sc-sample-page i{height:3px;background:#aac4b4;border-radius:2px}
  [data-kind=compress] [data-side=after] .sc-sample-page{width:32px;height:46px}
 }
+
+@media screen{
+ .sc-luxury-design{display:grid;gap:8px;width:min(100%,390px);min-width:0}
+ .sc-luxury-design>small{font-size:.75rem}
+ .sc-design-art{box-sizing:border-box;display:grid;align-content:center;justify-items:center;gap:10px;padding:clamp(14px,4vw,30px);aspect-ratio:1;background:#153f32;color:#fff5dc;border:1px solid #bfa46b;box-shadow:0 12px 30px #123b2420;overflow-wrap:anywhere}
+ .sc-design-art>span{font-size:.72rem;font-weight:750;letter-spacing:.13em}
+ .sc-design-art>strong{font:700 clamp(1.2rem,4vw,2.15rem)/1.15 Georgia,serif}
+ .sc-design-art>p{font-size:.82rem;line-height:1.4;margin:0}
+ .sc-design-art[data-kind=flyer]{aspect-ratio:3/4;background:#f6e8ce;color:#493b28;border:6px double #ac8752}
+ .sc-design-art[data-kind=business]{aspect-ratio:9/5;justify-items:start;text-align:left;background:#102f28}
+ .sc-design-art[data-kind=banner]{aspect-ratio:3/1;background:#e8eee5;color:#163e2e;padding:12px;gap:5px}
+ .sc-design-art[data-kind=banner]>strong{font-size:clamp(1rem,3vw,1.5rem)}
+ .sc-design-art[data-kind=invite]{aspect-ratio:4/5;background:#f9f1e6;color:#694e38;border:6px double #b99c6e}
+ .sc-design-art[data-kind=logo]{background:#f6f4ed;color:#164532}
+ .sc-design-art[data-kind=logo]>span{display:grid;place-items:center;width:72px;height:72px;border:2px solid #b59b5e;border-radius:50%;font:700 2.6rem Georgia,serif;letter-spacing:0}
+ .sc-design-art[data-kind=label]{aspect-ratio:3/2;background:#e7eee3;color:#234b35;border:5px double #78917c}
+ .sc-design-art[data-kind=certificate]{aspect-ratio:297/210;background:#fffdf5;color:#3d3526;border:7px double #bda268}
+ .sc-design-art[data-kind=ad]{background:#184b37;color:#fff4d5}
+ .sc-design-art[data-kind=ad]>strong{font:800 clamp(1.7rem,5vw,3rem)/1.1 system-ui,sans-serif}
+ @media(max-width:355px){.sc-design-art{aspect-ratio:auto!important;min-height:125px;padding:14px;gap:6px}}
+}
