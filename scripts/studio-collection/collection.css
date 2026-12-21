@@ -110,3 +110,11 @@
  #sc-output.sc-luxury-expanded .sc-frame{height:75vh}
 }
 @media print{.sc-luxury-expand{display:none!important}}
+
+@media screen{
+ .sc-luxury-sample{display:grid;gap:8px;width:min(100%,380px);box-sizing:border-box;padding:clamp(16px,3vw,25px);border-radius:18px;border:1px solid #b9d2c1;background:#fff;text-align:left;box-shadow:0 10px 30px #123b2412;color:#123b30}
+ .sc-luxury-sample>small{font-size:.75rem;color:#516158;border-bottom:1px solid #dce8df;padding-bottom:10px}
+ .sc-luxury-sample>span{font-size:.92rem;font-weight:650}
+ .sc-luxury-sample>strong{font-size:clamp(1.55rem,4vw,2.3rem);line-height:1.15;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ .sc-luxury-sample>p{font-size:.86rem;color:#365c46;max-width:none}
+}
