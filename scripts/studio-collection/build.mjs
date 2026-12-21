@@ -202,6 +202,17 @@ const luxuryEditorialSamples = {
     "Escala ilustrativa"
   ]
 };
+const luxuryVisualSamples = {"remover-fundo":["Fundo uniforme","Transparência","remove"],"editar-fotografia":["Original","Ajuste de contraste","photo"],"criar-colagem":["Fotos individuais","Composição em grade","collage"],"melhorar-resolucao":["Imagem pequena","Imagem ampliada","scale"],"editar-imagens-em-lote":["Arquivos originais","Imagens padronizadas","batch"],"comprimir-pdf":["PDF original","PDF otimizado","compress"],"unir-pdfs":["Dois documentos","Documento único","merge"],"separar-pdf":["Documento completo","Páginas selecionadas","split"]};
+const sampleLandscape = '<svg viewBox="0 0 120 80" aria-hidden="true"><rect width="120" height="80" fill="#dbe8dc"/><circle cx="88" cy="22" r="11" fill="#d6ae61"/><path d="M0 80V55L38 20 72 61 94 38 120 65V80Z" fill="#477d65"/><path d="M0 80V68L35 45 64 72 95 54 120 70V80Z" fill="#174d39"/></svg>';
+const sampleSubject = '<svg viewBox="0 0 120 80" aria-hidden="true"><path d="M46 28H74L80 69H40Z" fill="#b68b51"/><path d="M52 28V17Q60 8 68 17V28" fill="none" stroke="#174d39" stroke-width="4"/><path d="M49 40H71" stroke="#fff4d8" stroke-width="3"/></svg>';
+const samplePage = '<span class="sc-sample-page" aria-hidden="true"><i></i><i></i><i></i></span>';
+function luxuryVisual(slug){
+ const data=luxuryVisualSamples[slug];if(!data)return '';
+ const [before,after,kind]=data;
+ const pdf=['compress','merge','split'].includes(kind);
+ const art=(side)=>pdf?samplePage.repeat(kind==='merge'&&side==='before'||kind==='split'&&side==='before'?2:1):kind==='remove'?sampleSubject:sampleLandscape.repeat(kind==='collage'&&side==='after'?4:kind==='batch'?2:1);
+ return '<div class="sc-luxury-visual" data-kind="'+kind+'"><small>Esquema ilustrativo · não é um arquivo processado</small>'+['before','after'].map((side,i)=>'<figure data-side="'+side+'"><div class="sc-sample-art">'+art(side)+'</div><figcaption>'+esc(i?after:before)+'</figcaption></figure>').join('')+'</div>';
+}
 const startLabels = {image:'Escolha suas imagens',pdf:'Escolha seus PDFs',design:'Personalize sua arte',presence:'Monte a sua página',ledger:'Seus registros',library:'Escolha um material',survey:'Perguntas e respostas',opportunity:'Chamada e proposta',directory:'Acesse o serviço'};
 export function writeCollection(target,{origin,indexing}) {
   const dir=path.join(target,'ferramentas','colecao');
@@ -220,7 +231,7 @@ export function writeCollection(target,{origin,indexing}) {
     const guide=guides[tool.slug];
     const preview=directory?'':'<section class="sc-panel sc-empty-preview" aria-label="Exemplo de uso" data-nosnippet>'+
       '<span class="sc-preview-kicker">EXEMPLO DE USO</span><div class="sc-empty-art" aria-hidden="true">'+studioToolIcon(tool.slug)+'</div>'+
-      '<h2>'+esc(guide.heading)+'</h2><p>'+esc(guide.example)+'</p>'+(luxurySamples[tool.slug]?'<div class="sc-luxury-sample"><small>Dados ilustrativos · não registrados</small><span>'+esc(luxurySamples[tool.slug][0])+'</span><strong>'+esc(luxurySamples[tool.slug][1])+'</strong><p>'+esc(luxurySamples[tool.slug][2])+'</p></div>':'')+(luxuryEditorialSamples[tool.slug]?'<div class="sc-luxury-editorial"><small>Exemplo ilustrativo</small><strong>'+esc(luxuryEditorialSamples[tool.slug][0])+'</strong>'+luxuryEditorialSamples[tool.slug].slice(1).map(line=>'<p>'+esc(line)+'</p>').join('')+'</div>':'')+'</section>';
+      '<h2>'+esc(guide.heading)+'</h2><p>'+esc(guide.example)+'</p>'+(luxurySamples[tool.slug]?'<div class="sc-luxury-sample"><small>Dados ilustrativos · não registrados</small><span>'+esc(luxurySamples[tool.slug][0])+'</span><strong>'+esc(luxurySamples[tool.slug][1])+'</strong><p>'+esc(luxurySamples[tool.slug][2])+'</p></div>':'')+(luxuryEditorialSamples[tool.slug]?'<div class="sc-luxury-editorial"><small>Exemplo ilustrativo</small><strong>'+esc(luxuryEditorialSamples[tool.slug][0])+'</strong>'+luxuryEditorialSamples[tool.slug].slice(1).map(line=>'<p>'+esc(line)+'</p>').join('')+'</div>':'')+luxuryVisual(tool.slug)+'</section>';
     const toResult=directory||tool.engine==='presence'?'':'<button type="button" class="sc-switch" aria-controls="sc-output">Ver resultado ↓</button>';
     const toFields=toResult?'<button type="button" class="sc-switch" aria-controls="sc-input">Voltar aos campos ↑</button>':'';
     const work='<div class="sc-work'+(directory?' sc-directory-work':'')+'"><section id="sc-input" class="sc-panel" tabindex="-1" aria-labelledby="sc-input-title"><h2 id="sc-input-title">'+(startLabels[tool.engine]||'Comece aqui')+'</h2><noscript><p>Ative o JavaScript para usar esta ferramenta.</p></noscript><div id="sc-controls"></div><p id="sc-status" class="sc-status" role="status" aria-live="polite"></p>'+toResult+'</section><section id="sc-output" class="sc-panel" tabindex="-1" aria-labelledby="sc-output-title" hidden><h2 id="sc-output-title">Resultado</h2><button type="button" class="sc-luxury-expand sc-screen-only" aria-pressed="false" hidden>Ampliar resultado</button><div id="sc-result" class="sc-output-data"></div>'+toFields+'</section>'+preview+'</div>';
