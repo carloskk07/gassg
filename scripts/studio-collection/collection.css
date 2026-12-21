@@ -99,3 +99,14 @@
  @media(min-width:1000px){.sc-work:has(#sc-output:not([hidden])){grid-template-columns:minmax(280px,.9fr) minmax(0,1.2fr)}}
  @media(prefers-reduced-motion:reduce){.sc-work *{scroll-behavior:auto!important}}
 }
+
+@media screen {
+ .sc-work .sc-luxury-expand{background:#fff;color:#14543b;border-color:#a6b9ad;margin:0 0 16px;min-height:44px}
+ .sc-work:has(#sc-output.sc-luxury-expanded:not([hidden])){grid-template-columns:minmax(0,1fr)}
+ .sc-work:has(#sc-output.sc-luxury-expanded:not([hidden]))>#sc-input{display:none}
+ #sc-output.sc-luxury-expanded{width:100%;box-sizing:border-box}
+ #sc-output.sc-luxury-expanded .sc-switch{display:none}
+ #sc-output.sc-luxury-expanded .sc-output-data>canvas{max-height:85vh}
+ #sc-output.sc-luxury-expanded .sc-frame{height:75vh}
+}
+@media print{.sc-luxury-expand{display:none!important}}
