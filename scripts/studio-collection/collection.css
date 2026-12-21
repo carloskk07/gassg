@@ -81,3 +81,21 @@
  .sc-work .sc-switch:focus-visible{outline:3px solid #b07412;outline-offset:2px}
  .sc-empty-preview{padding-block:22px}
 }
+
+
+/* Luxury workspace foundation: screen-only, preserve actual output and print geometry. */
+@media screen {
+ .sc-empty-preview{position:relative;isolation:isolate;overflow:hidden;border:1px solid #c8d9cf;background:radial-gradient(ellipse at 50% 0%,#e4f0e7,transparent 72%),#fff;box-shadow:0 16px 40px #123b2410}
+ .sc-empty-preview .sc-preview-kicker{padding:7px 12px;border:1px solid #b9d2c1;border-radius:999px;background:#fff;color:#14543b}
+ .sc-empty-preview .sc-empty-art{background:linear-gradient(145deg,#176b50,#103c30);color:#ffdf9b;border:1px solid #285e48;box-shadow:0 12px 24px #123b2426}
+ #sc-output:not([hidden]){border-color:#b8d3c1}
+ #sc-output>h2{padding-bottom:14px;border-bottom:1px solid #dce8df}
+ #sc-result{min-width:0;overflow-wrap:anywhere}
+ #sc-result :is(.sc-page-preview,.sc-workbook-preview,.sc-survey-preview){box-shadow:0 8px 24px #123b2410}
+ #sc-result .sc-table-wrap{border-radius:10px}
+ #sc-result table{font-variant-numeric:tabular-nums}
+ #sc-result :is(img,canvas){max-width:100%;object-fit:contain}
+ .sc-work .sc-preview-mode{border-radius:14px}
+ @media(min-width:1000px){.sc-work:has(#sc-output:not([hidden])){grid-template-columns:minmax(280px,.9fr) minmax(0,1.2fr)}}
+ @media(prefers-reduced-motion:reduce){.sc-work *{scroll-behavior:auto!important}}
+}
