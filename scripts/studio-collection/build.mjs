@@ -14,7 +14,7 @@ const startLabels = {image:'Escolha suas imagens',pdf:'Escolha seus PDFs',design
 export function writeCollection(target,{origin,indexing}) {
   const dir=path.join(target,'ferramentas','colecao');
   fs.mkdirSync(dir,{recursive:true});
-  for(const name of ['collection.css','photo-project.js',...scripts.map(s=>s+'.js')])fs.copyFileSync(path.join(source,name),path.join(dir,name));
+  for(const name of ['collection.css','luxury-preview.js','photo-project.js',...scripts.map(s=>s+'.js')])fs.copyFileSync(path.join(source,name),path.join(dir,name));
   fs.cpSync(path.join(source,'vendor'),path.join(dir,'vendor'),{recursive:true});
   for(const tool of PUBLIC_COLLECTION){
     if(!scripts.includes(tool.engine))throw Error('Motor de ferramenta ausente: '+tool.slug);
@@ -31,8 +31,8 @@ export function writeCollection(target,{origin,indexing}) {
       '<h2>'+esc(guide.heading)+'</h2><p>'+esc(guide.example)+'</p></section>';
     const toResult=directory||tool.engine==='presence'?'':'<button type="button" class="sc-switch" aria-controls="sc-output">Ver resultado ↓</button>';
     const toFields=toResult?'<button type="button" class="sc-switch" aria-controls="sc-input">Voltar aos campos ↑</button>':'';
-    const work='<div class="sc-work'+(directory?' sc-directory-work':'')+'"><section id="sc-input" class="sc-panel" tabindex="-1" aria-labelledby="sc-input-title"><h2 id="sc-input-title">'+(startLabels[tool.engine]||'Comece aqui')+'</h2><noscript><p>Ative o JavaScript para usar esta ferramenta.</p></noscript><div id="sc-controls"></div><p id="sc-status" class="sc-status" role="status" aria-live="polite"></p>'+toResult+'</section><section id="sc-output" class="sc-panel" tabindex="-1" aria-labelledby="sc-output-title" hidden><h2 id="sc-output-title">Resultado</h2><div id="sc-result" class="sc-output-data"></div>'+toFields+'</section>'+preview+'</div>';
-    const html='<!doctype html><html lang="pt-BR"><head>'+head+'</head><body data-studio-id="'+tool.id+'" data-studio-slug="'+tool.slug+'">'+STUDIO_HEADER+'<main class="sc-shell"><p class="crumb"><a href="/">Início</a> / <a href="/ferramentas/">Ferramentas</a> / '+title+'</p>'+hero+work+studioRelatedHtml(tool.slug)+'</main>'+STUDIO_FOOTER+'<script type="module" src="/ferramentas/colecao/'+tool.engine+'.js"></script></body></html>';
+    const work='<div class="sc-work'+(directory?' sc-directory-work':'')+'"><section id="sc-input" class="sc-panel" tabindex="-1" aria-labelledby="sc-input-title"><h2 id="sc-input-title">'+(startLabels[tool.engine]||'Comece aqui')+'</h2><noscript><p>Ative o JavaScript para usar esta ferramenta.</p></noscript><div id="sc-controls"></div><p id="sc-status" class="sc-status" role="status" aria-live="polite"></p>'+toResult+'</section><section id="sc-output" class="sc-panel" tabindex="-1" aria-labelledby="sc-output-title" hidden><h2 id="sc-output-title">Resultado</h2><button type="button" class="sc-luxury-expand sc-screen-only" aria-pressed="false" hidden>Ampliar resultado</button><div id="sc-result" class="sc-output-data"></div>'+toFields+'</section>'+preview+'</div>';
+    const html='<!doctype html><html lang="pt-BR"><head>'+head+'</head><body data-studio-id="'+tool.id+'" data-studio-slug="'+tool.slug+'">'+STUDIO_HEADER+'<main class="sc-shell"><p class="crumb"><a href="/">Início</a> / <a href="/ferramentas/">Ferramentas</a> / '+title+'</p>'+hero+work+studioRelatedHtml(tool.slug)+'</main>'+STUDIO_FOOTER+'<script type="module" src="/ferramentas/colecao/'+tool.engine+'.js"></script><script type="module" src="/ferramentas/colecao/luxury-preview.js"></script></body></html>';
     fs.writeFileSync(path.join(pageDir,'index.html'),html);
   }
 }
