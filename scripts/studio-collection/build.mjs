@@ -13,7 +13,7 @@ const startLabels = {image:'Escolha suas imagens',pdf:'Escolha seus PDFs',design
 export function writeCollection(target,{origin,indexing}) {
   const dir=path.join(target,'ferramentas','colecao');
   fs.mkdirSync(dir,{recursive:true});
-  for(const name of ['collection.css',...scripts.map(s=>s+'.js')])fs.copyFileSync(path.join(source,name),path.join(dir,name));
+  for(const name of ['collection.css','photo-project.js',...scripts.map(s=>s+'.js')])fs.copyFileSync(path.join(source,name),path.join(dir,name));
   fs.cpSync(path.join(source,'vendor'),path.join(dir,'vendor'),{recursive:true});
   for(const tool of PUBLIC_COLLECTION){
     if(!scripts.includes(tool.engine))throw Error('Motor de ferramenta ausente: '+tool.slug);

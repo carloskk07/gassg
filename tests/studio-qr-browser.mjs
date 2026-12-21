@@ -253,7 +253,14 @@ try{
   ["verificar ean 13","gerar-codigo-de-barras"],
   ["regra de 3","regra-de-tres"],
   ["cartão de crédito",""],
-  ["gás encanado",""],
+  ["gás encanado","calcular-consumo-gas"],
+  ["como calcular consumo de gás encanado","calcular-consumo-gas"],
+  ["gás canalizado m3","calcular-consumo-gas"],
+  ["programa para cadastrar produtos com código de barras grátis","gerar-codigo-de-barras"],
+  ["gerenciador de codigo","gerar-codigo-de-barras"],
+  ["como criar código de barras para produtos","gerar-codigo-de-barras"],
+  ["portfólio online","criar-portfolio"],
+  ["reabrir cardápio com fotos","criar-cardapio"],
   ["redimensionar ico",""],
   ["imprimir cartão de visita frente e verso",""],
   ["minha ferramenta inexistente",""]]){
@@ -599,6 +606,16 @@ try{
    await until(()=>evaluate("document.querySelector('.ts-calc-result .tool-message').dataset.error==='true'"),'Invalid input reported '+slug);
    await evaluate("document.getElementById('load-example').click()");
    await until(()=>evaluate("document.getElementById("+resultId+").value.includes("+JSON.stringify(expected)+")"),'Calculator recovered '+slug);
+   if(prefix==='gas'){
+    await evaluate("document.getElementById('gas-meter-example').click()");
+    await until(()=>evaluate("document.getElementById('gas-result').value==='12,5 m³ · R$ 68,75'"),'Gas meter with optional tariff');
+    assert.ok(await evaluate("document.getElementById('gas-stock').disabled&&document.documentElement.scrollWidth<=innerWidth+1"),'Gas units kept separate');
+    await evaluate("(()=>{const n=document.getElementById('gas-current');n.value='100';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    assert.equal(await evaluate("document.getElementById('gas-result').value"),'');
+    await until(()=>evaluate("document.querySelector('.ts-calc-result .tool-message').dataset.error==='true'"),'Reversed meter readings');
+    await evaluate("document.getElementById('load-example').click()");
+    await until(()=>evaluate("document.getElementById('gas-previous').disabled&&document.getElementById('gas-result').value==='26 dias'"),'Cylinder example restores kilograms');
+   }
    if(prefix==='energy'||prefix==='barbecue'){
     const daily=prefix==='energy';
     const group=daily?'kwh':'barbecue',id=daily?'kwh-period':'barbecue-mode';

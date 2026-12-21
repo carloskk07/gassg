@@ -60,7 +60,7 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
  const poll=async(predicate,label)=>{for(let i=0;i<150;i++){if(await predicate())return;await new Promise(ok=>setTimeout(ok,40));}throw Error(label);};
  async function getDownload(label,chosen){
   const previous=new Set(fs.readdirSync(downloads));
-  await evaluate("(()=>{const target=[...document.querySelectorAll('#sc-output button, #sc-controls button')].find(n=>n.textContent==="+JSON.stringify(label)+");if(!target)throw Error('Botão ausente');target.click();})()");
+  await evaluate("(()=>{const target=[...document.querySelectorAll('#sc-output button, #sc-controls button, .sc-book button')].find(n=>n.textContent==="+JSON.stringify(label)+");if(!target)throw Error('Botão ausente');target.click();})()");
   let filename;
   await poll(()=>{filename=fs.readdirSync(downloads).find(n=>!previous.has(n)&&!/\.(?:crdownload|tmp)$/.test(n)&&chosen(n));return !!filename&&fs.statSync(path.join(downloads,filename)).size>0;},'download '+label);
   return fs.readFileSync(path.join(downloads,filename));
@@ -329,6 +329,56 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
  await evaluate("(()=>{const n=document.querySelector('[name=filter]');n.value='inexistente';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
  assert.equal(await evaluate("document.querySelector('.sc-ledger-insights')===null&&!Array.from(document.querySelectorAll('#sc-output button')).some(b=>b.textContent==='Baixar consulta CSV')"),true);
  console.log('STUDIO_LEDGER_DASHBOARD_OK: exact cents, category distribution, filtered CSV and spreadsheet injection defense');
+ // Reload the same tool from a real downloaded file, without any account.
+ const attachJSON=(selector,data)=>evaluate("(()=>{const p=document.querySelector("+JSON.stringify(selector)+"),bag=new DataTransfer();bag.items.add(new File(["+JSON.stringify(JSON.stringify(data))+"],'retomar.json',{type:'application/json'}));p.files=bag.files;p.dispatchEvent(new Event('change',{bubbles:true}));})()");
+ const book=url('gerar-codigo-de-barras');
+ await navigate(book);
+ await setCode('000638133393');
+ await evaluate("document.querySelector('[name=product]').value='Café 500 g'");
+ await submit();await ready();
+ await evaluate("[...document.querySelectorAll('#sc-output button')].find(n=>n.textContent==='Guardar produto na lista').click()");
+ const products=JSON.parse((await getDownload('Baixar lista',n=>n==='produtos-ean13.json')).toString());
+ assert.deepEqual(products.products,[{name:'Café 500 g',code:'0006381333935'}]);
+ await navigate(book);
+ const productFile='.sc-book input[type=file]';
+ assert.ok(await evaluate("!document.querySelector('.sc-products button')"));
+ await attachJSON(productFile,products);
+ await poll(()=>evaluate("!!document.querySelector('.sc-products button')"),'saved product');
+ await evaluate("document.querySelector('.sc-products button').click()");
+ await ready();
+ assert.equal(await evaluate("document.querySelector('[name=code]').value"),'0006381333935');
+ await attachJSON(productFile,{...products,products:products.products.concat(products.products)});
+ await poll(()=>evaluate("document.querySelector('#sc-status').dataset.error==='true'"),'duplicate code rejected');
+ assert.equal(await evaluate("document.querySelectorAll('.sc-products .sc-toolbar').length"),1);
+ for(const slug of ['criar-cardapio','criar-portfolio']){
+  await navigate(url(slug));
+  await evaluate("document.querySelector('.sc-presence-example button').click()");await ready();
+  await evaluate("("+async function(){
+   const c=document.createElement('canvas');c.width=90;c.height=45;
+   const input=document.querySelector('[name=photo]'),bag=new DataTransfer();
+   c.getContext('2d').fillRect(0,0,30,45);
+   bag.items.add(new File([await new Promise(ok=>c.toBlob(ok))],'foto.png',{type:'image/png'}));
+   input.files=bag.files;
+   input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
+  }+")()");
+  await poll(()=>evaluate("!!document.querySelector('.sc-photo:not([hidden]) img')"),slug+' photo ready');
+  await evaluate("(()=>{document.querySelector('[name=layout]').value='list';document.querySelector('[name=theme]').value='wine';[...document.querySelectorAll('fieldset button')].find(n=>n.textContent==='Descer').click();})()");
+  const draft=JSON.parse((await getDownload('Baixar projeto',n=>n===slug+'-com-fotos.json')).toString());
+  assert.equal(draft.items[0].picture,'');assert.match(draft.items[1].picture,/^data:image\/jpeg;base64,/);
+  await navigate(url(slug));
+  const picker='.sc-project input[type=file]';
+  await attachJSON(picker,draft);await ready();
+  assert.equal(await evaluate("document.querySelector('[name=theme]').value"),'wine');
+  assert.equal(await evaluate("document.querySelector('.studio-page-list article:nth-child(2) img').src"),draft.items[1].picture);
+  assert.equal(await evaluate("document.querySelector('[name=name]').value"),draft.items[0].name);
+  if(slug==='criar-cardapio')assert.equal(await evaluate("document.querySelector('[name=price]').value"),'19,90');
+  else assert.equal(await evaluate("document.querySelector('[name=url]').value"),draft.items[0].link);
+  draft.items[1].picture='data:image/jpeg;base64,/9j/BADBAD==';
+  await attachJSON(picker,draft);
+  await poll(()=>evaluate("!!document.querySelector('.sc-project [data-error=true]')"),slug+' corrupt photo rejected');
+  assert.ok(await evaluate("!!document.querySelector('.studio-page-list img')"),'existing preview retained');
+ }
+ console.log('STUDIO_PORTABLE_OK: validated EAN list, menu and portfolio photo drafts, ordering, edits and atomic rejection');
  console.log('STUDIO_LEGACY_UTILITIES_OK: nine actual results, live percentage, list editing and password composition');
  console.log('STUDIO_EVERYDAY_FILES_OK: VCF, ICS, CSS e TXT verificados.');
  console.log('STUDIO_COLLECTION_FILES_OK: PDFs reabertos e ordem conferida; ZIP/PNG e XLSX verificados; HTML, importação de pesquisas e candidaturas por convite verificadas.');

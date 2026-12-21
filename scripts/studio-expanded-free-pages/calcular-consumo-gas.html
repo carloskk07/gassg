@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
-  <meta name="description" content="Informe a quantidade disponível e o consumo médio diário em kg.">
+  <meta name="description" content="Calcule o gás encanado em m³ pelo medidor ou estime quanto dura o botijão em dias.">
   <meta name="theme-color" content="#f7f4ee">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Calculadora de consumo de gás | TAMÃO Studio</title>
@@ -305,25 +305,29 @@ dialog::backdrop{background:#081d17b5;backdrop-filter:blur(3px)}
       <div class="studio-hero-copy">
         <div class="studio-context"><span>Calculadoras</span><span>Grátis · sem conta</span></div>
         <h1 id="tool-title">Calculadora de consumo de gás</h1>
-        <p>Informe a quantidade disponível e o consumo médio diário em kg.</p>
+        <p>Veja quanto dura o botijão ou calcule o consumo de gás encanado e o custo estimado em reais.</p>
       </div>
     </section>
     <div class="studio-layout">
       <section class="studio-panel studio-editor" aria-labelledby="tool-workspace-title">
-        <h2 id="tool-workspace-title" tabindex="-1">Estime a duração do gás</h2>
+        <h2 id="tool-workspace-title" tabindex="-1">Calcule o consumo ou a duração</h2>
         <noscript><p>Ative o JavaScript para usar esta ferramenta no navegador.</p></noscript>
         <div id="tool-workspace"></div>
       </section>
       <aside class="studio-aside" aria-label="Exemplo e recursos">
         <section class="studio-panel studio-example" aria-labelledby="example-title">
           <h2 id="example-title">Experimente um exemplo</h2>
-          <p>Exemplo ilustrativo</p>
+          <p>Botijão</p>
           <p class="sample">13 kg · 0,5 kg/dia → 26 dias</p>
-          <button type="button" id="load-example" class="button button-outline">Preencher exemplo</button>
+          <button type="button" id="load-example" class="button button-outline">Preencher exemplo de botijão</button>
+          <p>Gás encanado</p>
+          <p class="sample">133 − 120,5 = 12,5 m³. A R$ 5,50 por m³, o consumo custa R$ 68,75.</p>
+          <button type="button" id="gas-meter-example" class="button button-outline" hidden>Usar leituras do exemplo</button>
         </section>
         <section class="studio-panel studio-privacy" aria-labelledby="privacy-title">
           <h2 id="privacy-title">Como funciona</h2>
-          <p>Estimativa matemática, não diagnóstico de vazamento nem orientação de segurança.</p><p>Sua entrada é processada no aparelho.</p>
+          <p>No medidor, subtraia a leitura anterior da atual. Use leituras em m³ e digite sem separador de milhar. Se a conta já traz o consumo, escolha a opção de consumo em m³.</p>
+          <p>A tarifa é opcional. O valor estimado pode diferir da fatura. O cálculo não diagnostica vazamentos.</p><p>Sua entrada é processada no aparelho.</p>
         </section>
         <section class="feature feature-premium" aria-labelledby="premium-title">
           <div><h3 id="premium-title">Ampliações premium</h3><span>Em estudo</span></div><p>Compare cenários de uso e acompanhe estimativas por período.</p>

@@ -45,3 +45,25 @@
 .sc-writing-formats{display:flex;flex-wrap:wrap;gap:7px}.sc-writing-formats button{flex:1 1 120px;min-height:44px;font-size:.83rem;background:#fff;color:#16513b;border:1px solid #a7c9b4}.sc-writing-formats button[aria-pressed=true]{background:#16513b;color:#fff;border-color:#16513b}.sc-writing-formats button:focus-visible{outline:2px solid #9d6817;outline-offset:2px}
 .sc-page-formats{display:grid;gap:5px;padding:15px 18px;border-radius:14px;border:1px solid #cadfd5;background:#f2f8f4;color:#174434;line-height:1.5;min-width:0;overflow-wrap:anywhere}
 .sc-page-formats small{display:block;color:#365749;font-size:.92rem}
+.sc-project,.sc-book{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;color:#123f30;border:1px solid #bad7ca;line-height:1.5;overflow-wrap:anywhere}
+.sc-project{margin-bottom:14px;padding:15px;border-radius:14px;background:linear-gradient(120deg,#f1f7f2,#fffdf6)}
+.sc-project .sc-toolbar,.sc-book .sc-toolbar{margin:3px 0;padding:0;border:0}
+.sc-project button,.sc-book>.sc-toolbar button{flex:1 1 125px;padding:8px 11px}
+.sc-project .sc-toolbar button:first-child{background:#12543d;color:white;border-color:#12543d}
+.sc-project [role=status]:empty{display:none}
+.sc-project [role=status][data-error=true]{color:#942c22}
+.sc-photo{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sc-photo img{width:100%;height:126px;margin:0;object-fit:contain;border:1px solid #d7e4dc;border-radius:8px;background:#f4f9f6}
+.sc-photo button{flex:1 1 98px;padding:8px 6px}
+.sc-project~form,#sc-output:has(.sc-page-preview){scroll-margin-top:72px}
+.sc-project~form .sc-photo{gap:8px}
+.sc-book{grid-column:1/-1;gap:12px}
+.sc-book>strong{font-size:1.1rem}
+.sc-products{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px;max-height:310px;overflow:auto;padding:5px}
+.sc-products:empty{display:none}
+.sc-products .sc-toolbar{flex-wrap:nowrap;align-items:stretch}
+.sc-products button{min-width:0;overflow-wrap:anywhere;padding:9px 12px}
+.sc-products button:first-child{flex:1;text-align:left;background:#f4f9f6}
+.sc-products button small{display:block;font-variant-numeric:tabular-nums;letter-spacing:.05em}
+.sc-book input[type=checkbox]{accent-color:#12543d;width:19px;height:19px}
+@media print{.sc-book{display:none!important}}

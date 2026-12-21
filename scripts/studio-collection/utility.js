@@ -1,4 +1,4 @@
-import {byId,controls,el,field,form,message,output,button,toolbar,escapeHtml,previewHtml,plainPage,printResult,makeCanvas,exportCanvas,today,splitLines,saveText,asDate,resetOutput} from './ui.js';
+import {byId,controls,el,field,form,message,output,button,toolbar,escapeHtml,previewHtml,plainPage,printResult,makeCanvas,exportCanvas,today,jsonFile,readJson,splitLines,saveText,asDate,resetOutput} from './ui.js';
 const id=Number(document.body.dataset.studioId);
 const left=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
 const parity=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
@@ -13,15 +13,125 @@ function ean(value){
   return {full,bits:'101'+a+'01010'+b+'101'};
 }
 function barcode(){
-  const {fields,f}=form(({code})=>{
+  const {fields,f}=form(({code,product})=>{
     const {full,bits}=ean(code.trim()),scale=4,margin=12,c=makeCanvas((95+2*margin)*scale,256,'Código de barras '+full),ctx=c.getContext('2d');
     ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black';
     [...bits].forEach((v,i)=>{if(v==='1')ctx.fillRect((margin+i)*scale,12,scale,i<3||(i>=45&&i<50)||i>=92?203:191);});
     ctx.font='22px monospace';ctx.textAlign='center';ctx.fillText(full,c.width/2,242);
-    output(c,el('p','EAN-13 · '+full),toolbar(exportCanvas(c,'ean-'+full),button('Imprimir código',printResult)));message('Código gerado.');
+    const name=product.trim(),actions=toolbar(exportCanvas(c,'ean-'+full),button('Imprimir código',printResult));
+    const stored=name&&book.has(full,name);
+    if(name&&!stored)actions.append(button('Guardar produto na lista',()=>book.keep(full,name)));
+    output(...(name?[el('h3',name)]:[]),c,el('p','EAN-13 · '+full),actions);
+    message(stored?'Produto da lista. Código pronto.':'Código gerado.'+(name?' Use “Guardar produto na lista” para associar o nome ao código.':''));
   },'Gerar código de barras');
-  field(fields,'code','Número do produto','text',{inputmode:'numeric',maxlength:13,required:true,placeholder:'Ex.: 789123456789',hint:'Use 12 dígitos para calcular o verificador ou 13 para validar. Use o número atribuído ao seu produto: calcular o dígito não registra um GTIN. Confira a leitura e as dimensões na etiqueta impressa antes de usar.'});
-  f.addEventListener('input',resetOutput);
+  const code=field(fields,'code','Número do produto','text',{inputmode:'numeric',maxlength:13,required:true,placeholder:'Ex.: 789123456789',hint:'Use 12 dígitos para calcular o verificador ou 13 para validar. O cálculo não registra um GTIN. Use o número atribuído ao produto e confira a etiqueta impressa.'});
+  const product=field(fields,'product','Nome do produto (opcional)','text',{maxlength:100,placeholder:'Ex.: Café torrado 500 g',hint:'Inclua o nome para guardar o código na sua lista. O PNG contém apenas o código e os dígitos.'});
+  f.addEventListener('input',()=>{resetOutput();message('');});
+  const book=productBook((full,name)=>{
+    code.value=full;product.value=name;f.requestSubmit();
+    code.focus();
+  });
+}
+
+// The validated 13-digit string is the key, including any leading zeros.
+// A download is portable. Browser storage is enabled only by explicit choice.
+function productBook(open){
+  const key='tamao.studio.gerar-codigo-de-barras.v1',limit=250;
+  let products=new Map(),revision=0,snapshot=null;
+  const panel=el('section',null,{class:'sc-panel sc-book','aria-label':'Meus produtos'});
+  const count=el('strong'),list=el('div',null,{class:'sc-products'});
+  const opt=el('input',null,{type:'checkbox'}),label=el('label','Guardar esta lista no navegador',{class:'sc-local-choice'});
+  label.prepend(opt);
+  panel.append(count,label,el('small','Em aparelho compartilhado, prefira baixar a lista. Sem marcar esta opção, a lista se perde ao sair.'));
+  const search=field(panel,'findProduct','Buscar por nome ou EAN','search',{maxlength:100});
+  const save=button('Baixar lista',()=>jsonFile(pack(),'produtos-ean13.json'));
+  const picker=el('input',null,{type:'file',accept:'.json,application/json',hidden:true,'aria-label':'Arquivo de produtos EAN-13'});
+  panel.append(list,toolbar(save,button('Abrir lista',()=>picker.click())),picker);
+  controls.closest('.sc-work').append(panel);
+  const pack=()=>({version:1,tool:id,products:[...products].map(([code,name])=>({code,name}))});
+  function decode(data){
+    const bad=()=>Error('Escolha uma lista de produtos EAN-13 do TAMÃO com até '+limit+' códigos válidos e sem repetições.');
+    if(data?.version!==1||data.tool!==id||!Array.isArray(data.products)||!data.products.length||data.products.length>limit)throw bad();
+    const next=new Map();
+    for(const row of data.products){
+      if(typeof row?.code!=='string'||!/^\d{13}$/.test(row.code)||next.has(row.code)||
+         typeof row.name!=='string'||!row.name.trim()||row.name.length>100||/[\u0000-\u001f]/.test(row.name))throw bad();
+      next.set(ean(row.code).full,row.name.trim());
+    }
+    return next;
+  }
+  const normalize=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  function draw(){
+    count.textContent='Meus produtos · '+products.size+' de '+limit;
+    search.parentElement.hidden=save.hidden=!products.size;
+    const q=normalize(search.value.trim());
+    list.replaceChildren();
+    for(const [code,name] of products){
+      if(!normalize(name+' '+code).includes(q))continue;
+      const use=button(name,()=>open(code,name)),remove=button('Excluir',()=>{
+        if(!confirm('Excluir “'+name+'” da lista?'))return;
+        products.delete(code);
+        changed('Produto excluído da lista.');
+      });
+      use.append(el('small',code));use.setAttribute('aria-label','Abrir '+name+' · '+code);
+      remove.setAttribute('aria-label','Excluir '+name+' · '+code);
+      list.append(toolbar(use,remove));
+    }
+    if(products.size&&!list.childElementCount)list.append(el('small','Nenhum produto encontrado.'));
+  }
+  function persist(){
+    try{
+      if(localStorage.getItem(key)!==snapshot){
+        opt.checked=false;
+        message('A lista mudou em outra aba. Baixe esta cópia antes de recarregar a página.',true);
+        return false;
+      }
+      const next=opt.checked&&products.size?JSON.stringify(pack()):null;
+      if(next)localStorage.setItem(key,next);
+      else localStorage.removeItem(key);
+      snapshot=next;
+      return true;
+    }catch{
+      opt.checked=false;
+      message('Não foi possível atualizar o navegador. Uma cópia anterior pode permanecer nele. Baixe a lista para guardar as alterações.',true);
+      return false;
+    }
+  }
+  function changed(text){
+    revision++;
+    search.value='';draw();
+    if(!opt.checked||persist())message(text+(opt.checked?' Lista salva neste navegador.':' Baixe a lista antes de sair.'));
+  }
+  function keep(code,name){
+    const old=products.get(code);
+    if(old===name){message('Este produto já está na lista.');return;}
+    if(!old&&products.size>=limit)throw Error('A lista aceita até '+limit+' produtos. Baixe uma cópia antes de excluir itens.');
+    if(old&&!confirm('O código '+code+' já pertence a “'+old+'”. Trocar o nome para “'+name+'”?'))return;
+    products.set(code,name);
+    changed('Produto guardado na lista.');
+  }
+  search.addEventListener('input',draw);
+  opt.addEventListener('change',()=>{
+    if(persist())message(opt.checked?'A lista será guardada neste navegador.':'Cópia removida do navegador. A lista continua na tela.');
+  });
+  picker.addEventListener('change',async()=>{
+    const file=picker.files[0],before=revision;
+    picker.value='';
+    if(!file)return;
+    try{
+      const next=decode(await readJson(file,1));
+      if(before!==revision)throw Error('A lista mudou durante a leitura. Abra o arquivo novamente.');
+      if(products.size&&!confirm('Substituir a lista atual pelos '+next.size+' produtos do arquivo?'))return;
+      products=next;
+      changed('Lista aberta. Selecione um produto para gerar o código.');
+    }catch(e){message(e.message,true);}
+  });
+  try{
+    snapshot=localStorage.getItem(key);
+    if(snapshot){products=decode(JSON.parse(snapshot));opt.checked=true;}
+  }catch{message('Não foi possível ler a lista deste navegador. Você pode abrir a cópia em arquivo.',true);}
+  draw();
+  return {keep,has:(code,name)=>products.get(code)===name};
 }
 export function calendarGrid(month,notes={}){
   const [year,m]=month.split('-').map(Number),days=new Date(year,m,0).getDate(),offset=new Date(year,m-1,1).getDay();

@@ -1,6 +1,7 @@
 import {calculateTask} from './studio-quick-estimates.mjs';
+import {bindGas,meteredGas} from './studio-gas-meter.mjs';
 
-// Only the two interested initializers carry the additional form controls and math.
+// Only the interested initializers carry the additional form controls and math.
 // The shared calculator keeps its original compute path for all other workspaces.
 function bindEstimate(target,kind,calculate){
  if(!target)return;
@@ -78,13 +79,15 @@ export function planningControls(runtime){
  const call='const answer=calculatePlanning(kind,Object.fromEntries(controls.map(x=>[x.key,x.input.value])));';
  runtime=replaceOnce(runtime,'    mount(target,{\n      '+controls,
   '    const options=target.tsEstimate?.(controls,{field,select,decimalInput});\n    mount(target,{\n      prefix:kind,focus:controls[0].input,controls:[...(options?[options.first]:[]),...controls.map(x=>field(x.label,x.input)),...(options?.fields||[])],');
- return replaceOnce(runtime,call,'const raw=Object.fromEntries(controls.map(x=>[x.key,x.input.value]));\n        if(options)return options.compute(raw);\n        const answer=calculatePlanning(kind,raw);');
+ return replaceOnce(runtime,call,'const raw=Object.fromEntries(controls.map(x=>[x.key,x.input.value]));\n        const custom=options?.compute(raw);if(custom)return custom;\n        const answer=calculatePlanning(kind,raw);');
 }
 export function estimateInitializer(source,slug){
  const daily=slug==='calcular-consumo-energia-eletrica';
  const id=daily?'kwh-workspace':'tool-workspace',kind=daily?'kwh':'barbecue';
  const anchor='  mountStudioExample(setup,document,window.TAMAO_TOOL_WORKSPACE,Event);';
- const install='  ('+bindEstimate.toString()+')(document.getElementById("'+id+'"),"'+kind+'",'+calculateTask.toString()+');\n';
+ const install=slug==='calcular-consumo-gas'
+  ?'  ('+bindGas.toString()+')(document.getElementById("tool-workspace"),'+meteredGas.toString()+');\n'
+  :'  ('+bindEstimate.toString()+')(document.getElementById("'+id+'"),"'+kind+'",'+calculateTask.toString()+');\n';
  return replaceOnce(source,anchor,install+anchor);
 }
 
