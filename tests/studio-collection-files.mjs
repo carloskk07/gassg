@@ -68,6 +68,8 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
  const submit=()=>evaluate("document.querySelector('#sc-controls form').requestSubmit()");
  const ready=()=>poll(()=>evaluate("!document.querySelector('#sc-output').hidden"),'resultado esperado');
  await navigate(url('gerar-codigo-de-barras'));
+ assert.equal(await evaluate("document.querySelector('.sc-luxury-editorial small').textContent"),'Exemplo ilustrativo');
+ assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true,'example must not create a result');
  const setCode=value=>evaluate("(()=>{const field=document.querySelector('[name=code]');field.value="+JSON.stringify(value)+";field.dispatchEvent(new Event('input',{bubbles:true}));})()");
  // Pace consecutive saves on this document. A synthetic burst can suppress
  // the eleventh download even though generation succeeded. Every file must
@@ -96,6 +98,15 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
  assert.equal(await evaluate("document.querySelector('#sc-output').hidden"),true);
  // Use a new payload so the recovery check never depends on Chromium's filename collision policy.
  await setCode('5901234123457');await submit();await ready();
+ await poll(()=>evaluate("!document.querySelector('.sc-luxury-expand').hidden"),'expansion control available');
+ const beforeExpand=await evaluate("document.querySelector('#sc-result').innerHTML");
+ await evaluate("document.querySelector('.sc-luxury-expand').click()");
+ assert.equal(await evaluate("document.querySelector('.sc-luxury-expand').getAttribute('aria-pressed')"),'true');
+ assert.equal(await evaluate("document.querySelector('#sc-result').innerHTML"),beforeExpand,'expansion preserves result');
+ await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+ assert.equal(await evaluate("document.querySelector('.sc-luxury-expand').getAttribute('aria-pressed')"),'false');
+ console.log('STUDIO_LUXURY_EXPANSION_OK: example isolation, expansion, Escape and result preservation');
+
  await readSavedBarcode('5901234123457');
  console.log('STUDIO_EAN13_PNG_OK: ten leading digits, alternating 12/13-digit inputs, actual PNGs independently decoded, invalid checksum and recovery');
 
