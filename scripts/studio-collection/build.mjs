@@ -92,6 +92,116 @@ const luxurySamples = {
     "Total R$ 500 · pago R$ 320"
   ]
 };
+const luxuryEditorialSamples = {
+  "editar-documento": [
+    "Proposta de serviço",
+    "Escopo do trabalho",
+    "Entrega: revisão e diagramação",
+    "Prazo: 5 dias úteis"
+  ],
+  "criar-link-na-bio": [
+    "Marina Studio",
+    "Conheça meu trabalho",
+    "Portfólio · Serviços · Contato",
+    "Links de demonstração"
+  ],
+  "criar-vitrine": [
+    "Coleção artesanal",
+    "Vela aromática · R$ 39",
+    "Sabonete vegetal · R$ 18",
+    "Contato para encomendas"
+  ],
+  "criar-catalogo": [
+    "Coleção Casa",
+    "Linha Essencial",
+    "Difusor · R$ 65",
+    "Vela · R$ 39"
+  ],
+  "criar-cardapio": [
+    "Café da Praça",
+    "Cafés e acompanhamentos",
+    "Cappuccino · R$ 12",
+    "Pão de queijo · R$ 8"
+  ],
+  "criar-portfolio": [
+    "Marina Design",
+    "Projetos selecionados",
+    "Identidade visual · Editorial",
+    "Apresentação e contato"
+  ],
+  "criar-pagina-evento": [
+    "Feira Criativa",
+    "12 de junho · 14h",
+    "Exposição · Oficinas",
+    "Local: centro cultural"
+  ],
+  "criar-pagina-comercial": [
+    "Ateliê Aurora",
+    "Serviços personalizados",
+    "Identidade visual · Impressos",
+    "Solicite um orçamento"
+  ],
+  "criar-pagina-recomendacoes": [
+    "Minhas recomendações",
+    "Seleção de leituras",
+    "Design · Organização",
+    "Comentários e links"
+  ],
+  "organizar-agenda": [
+    "Agenda de segunda",
+    "09h · Atendimento",
+    "11h · Reunião",
+    "14h · Entrega"
+  ],
+  "gerenciar-clientes": [
+    "Carteira de clientes",
+    "Marina · Retorno",
+    "Paulo · Orçamento",
+    "2 contatos de exemplo"
+  ],
+  "emitir-ordem-servico": [
+    "Ordem de serviço 001",
+    "Revisão de equipamento",
+    "Valor: R$ 150",
+    "Situação: em andamento"
+  ],
+  "gerenciar-entregas": [
+    "Entregas do dia",
+    "Pedido 001 · Preparando",
+    "Pedido 002 · Entregue",
+    "2 pedidos de exemplo"
+  ],
+  "planejar-conteudo": [
+    "Calendário editorial",
+    "Segunda · Post",
+    "Quarta · Story",
+    "Sexta · Vídeo"
+  ],
+  "planejar-viagem": [
+    "Roteiro de viagem",
+    "Dia 1 · Chegada",
+    "Dia 2 · Passeio",
+    "Dia 3 · Retorno"
+  ],
+  "organizar-evento": [
+    "Evento de família",
+    "Convidados · 20",
+    "Tarefa · Reservar local",
+    "Despesa prevista · R$ 300"
+  ],
+  "criar-formulario": [
+    "Pesquisa de preferências",
+    "Qual seu horário preferido?",
+    "○ Manhã   ○ Tarde",
+    "Resposta ilustrativa"
+  ],
+  "criar-pesquisa-satisfacao": [
+    "Avaliação de atendimento",
+    "Como foi sua experiência?",
+    "1 · 2 · 3 · 4 · 5",
+    "Escala ilustrativa"
+  ]
+};
 const startLabels = {image:'Escolha suas imagens',pdf:'Escolha seus PDFs',design:'Personalize sua arte',presence:'Monte a sua página',ledger:'Seus registros',library:'Escolha um material',survey:'Perguntas e respostas',opportunity:'Chamada e proposta',directory:'Acesse o serviço'};
 export function writeCollection(target,{origin,indexing}) {
   const dir=path.join(target,'ferramentas','colecao');
@@ -110,7 +220,7 @@ export function writeCollection(target,{origin,indexing}) {
     const guide=guides[tool.slug];
     const preview=directory?'':'<section class="sc-panel sc-empty-preview" aria-label="Exemplo de uso" data-nosnippet>'+
       '<span class="sc-preview-kicker">EXEMPLO DE USO</span><div class="sc-empty-art" aria-hidden="true">'+studioToolIcon(tool.slug)+'</div>'+
-      '<h2>'+esc(guide.heading)+'</h2><p>'+esc(guide.example)+'</p>'+(luxurySamples[tool.slug]?'<div class="sc-luxury-sample"><small>Dados ilustrativos · não registrados</small><span>'+esc(luxurySamples[tool.slug][0])+'</span><strong>'+esc(luxurySamples[tool.slug][1])+'</strong><p>'+esc(luxurySamples[tool.slug][2])+'</p></div>':'')+'</section>';
+      '<h2>'+esc(guide.heading)+'</h2><p>'+esc(guide.example)+'</p>'+(luxurySamples[tool.slug]?'<div class="sc-luxury-sample"><small>Dados ilustrativos · não registrados</small><span>'+esc(luxurySamples[tool.slug][0])+'</span><strong>'+esc(luxurySamples[tool.slug][1])+'</strong><p>'+esc(luxurySamples[tool.slug][2])+'</p></div>':'')+(luxuryEditorialSamples[tool.slug]?'<div class="sc-luxury-editorial"><small>Exemplo ilustrativo</small><strong>'+esc(luxuryEditorialSamples[tool.slug][0])+'</strong>'+luxuryEditorialSamples[tool.slug].slice(1).map(line=>'<p>'+esc(line)+'</p>').join('')+'</div>':'')+'</section>';
     const toResult=directory||tool.engine==='presence'?'':'<button type="button" class="sc-switch" aria-controls="sc-output">Ver resultado ↓</button>';
     const toFields=toResult?'<button type="button" class="sc-switch" aria-controls="sc-input">Voltar aos campos ↑</button>':'';
     const work='<div class="sc-work'+(directory?' sc-directory-work':'')+'"><section id="sc-input" class="sc-panel" tabindex="-1" aria-labelledby="sc-input-title"><h2 id="sc-input-title">'+(startLabels[tool.engine]||'Comece aqui')+'</h2><noscript><p>Ative o JavaScript para usar esta ferramenta.</p></noscript><div id="sc-controls"></div><p id="sc-status" class="sc-status" role="status" aria-live="polite"></p>'+toResult+'</section><section id="sc-output" class="sc-panel" tabindex="-1" aria-labelledby="sc-output-title" hidden><h2 id="sc-output-title">Resultado</h2><button type="button" class="sc-luxury-expand sc-screen-only" aria-pressed="false" hidden>Ampliar resultado</button><div id="sc-result" class="sc-output-data"></div>'+toFields+'</section>'+preview+'</div>';
