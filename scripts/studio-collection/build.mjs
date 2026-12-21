@@ -200,6 +200,114 @@ const luxuryEditorialSamples = {
     "Como foi sua experiência?",
     "1 · 2 · 3 · 4 · 5",
     "Escala ilustrativa"
+  ],
+  "gerar-codigo-de-barras": [
+    "EAN-13",
+    "7891234567895",
+    "Produto de exemplo",
+    "Código ilustrativo"
+  ],
+  "criar-calendario": [
+    "Junho de 2027",
+    "12 · Evento",
+    "15 · Entrega",
+    "Calendário mensal"
+  ],
+  "controlar-fidelidade": [
+    "Benefício de fidelidade",
+    "Cliente: Marina",
+    "Benefício: desconto na próxima compra",
+    "Situação: concedido"
+  ],
+  "registrar-despesas-veiculo": [
+    "Despesas do veículo",
+    "Combustível · R$ 200",
+    "Manutenção · R$ 150",
+    "Total · R$ 350"
+  ],
+  "organizar-calendario-familiar": [
+    "Agenda familiar",
+    "Segunda · Consulta",
+    "Quarta · Escola",
+    "Sábado · Passeio"
+  ],
+  "assistente-escrita": [
+    "Mensagem profissional",
+    "Olá, Marina!",
+    "Gostaria de confirmar nossa reunião.",
+    "Aguardo seu retorno."
+  ],
+  "revisar-texto": [
+    "Revisão de escrita",
+    "Original: Os documento estão prontos.",
+    "Sugestão: Os documentos estão prontos.",
+    "Concordância nominal"
+  ],
+  "resumir-documento": [
+    "Resumo",
+    "Objetivo: organizar o projeto.",
+    "Prazo: cinco dias úteis.",
+    "Entrega: documento revisado."
+  ],
+  "gerar-descricao-comercial": [
+    "Vela artesanal",
+    "Aroma suave de lavanda.",
+    "120 g · R$ 39,00",
+    "Consulte disponibilidade."
+  ],
+  "criar-legenda": [
+    "Legenda para publicação",
+    "Transforme pequenos momentos em boas lembranças.",
+    "Conheça nossa coleção.",
+    "Chamada para ação"
+  ],
+  "assistente-atendimento": [
+    "Resposta ao cliente",
+    "Olá! Obrigado pelo contato.",
+    "Podemos preparar seu orçamento.",
+    "Informe os detalhes do serviço."
+  ],
+  "traduzir-texto": [
+    "Português → Inglês",
+    "Bom dia!",
+    "Good morning!",
+    "Exemplo de tradução"
+  ],
+  "assistente-planejamento": [
+    "Plano de ação",
+    "1. Definir objetivo",
+    "2. Organizar recursos",
+    "3. Revisar a entrega"
+  ],
+  "assistente-produtividade": [
+    "Prioridades",
+    "Hoje · Enviar proposta",
+    "Amanhã · Revisar orçamento",
+    "Próximo passo · Confirmar reunião"
+  ],
+  "criar-contato-vcf": [
+    "Contato digital",
+    "Marina Costa",
+    "Ateliê Aurora",
+    "Arquivo VCF"
+  ],
+  "criar-evento-ics": [
+    "Compromisso",
+    "Reunião de projeto",
+    "12/06/2027 · 14h",
+    "Arquivo ICS"
+  ],
+  "calcular-prazo": [
+    "Prazo ilustrativo",
+    "01/06/2027 + 10 dias corridos",
+    "11/06/2027",
+    "Sem exclusões"
+  ],
+  "calcular-idade": [
+    "Idade na data de referência",
+    "Nascimento: 01/06/2000",
+    "Referência: 01/06/2027",
+    "27 anos completos"
   ]
 };
 const luxuryVisualSamples = {"remover-fundo":["Fundo uniforme","Transparência","remove"],"editar-fotografia":["Original","Ajuste de contraste","photo"],"criar-colagem":["Fotos individuais","Composição em grade","collage"],"melhorar-resolucao":["Imagem pequena","Imagem ampliada","scale"],"editar-imagens-em-lote":["Arquivos originais","Imagens padronizadas","batch"],"comprimir-pdf":["PDF original","PDF otimizado","compress"],"unir-pdfs":["Dois documentos","Documento único","merge"],"separar-pdf":["Documento completo","Páginas selecionadas","split"]};
