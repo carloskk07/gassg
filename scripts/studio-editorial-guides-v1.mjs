@@ -59,20 +59,20 @@ export const guides={
   },
  'criar-portfolio':{
   title:'Criar portfólio online grátis com fotos e projetos | TAMÃO',
-  description:'Monte seu portfólio em grade ou lista, com até 12 projetos, fotos, links e contato. Veja a prévia e baixe uma página HTML para compartilhar.',
+  description:'Apresente até 12 trabalhos com fotos, links e contato. Baixe seu portfólio em HTML e salve uma cópia editável para atualizar os projetos em outro aparelho.',
   heading:'O que colocar no primeiro projeto do portfólio?',
   answer:'Comece pelo trabalho mais parecido com o serviço que você quer oferecer. Identifique o pedido, diga qual parte você executou e mostre o resultado com uma imagem autorizada.',
   example:'Um exemplo de título é “Identidade visual da padaria do bairro”. Na descrição, conte que criou o letreiro e adaptou as cores para a embalagem. Mostre as duas aplicações.',
-  tip:'Use a grade para comparar fotos ou a lista para explicar cada etapa. O HTML leva as imagens. Para solicitar um endereço no TAMÃO, importe o projeto de textos e links em Minhas criações e aguarde a aprovação.',
+  tip:'Compartilhe o HTML e guarde o projeto com fotos para editar depois. Para solicitar um endereço no TAMÃO, importe a versão de textos e links em Minhas criações e aguarde a aprovação.',
   links:[['criar-pagina-comercial','Apresentar os serviços que você oferece'],['gerar-marca-dagua','Identificar as fotos do portfólio']]
  },
  'criar-cardapio':{
   title:'Criar cardápio digital grátis com fotos e preços | TAMÃO',
-  description:'Organize até 12 pratos por seção, inclua porções, preços em reais e fotos. Confira a prévia e baixe o cardápio em HTML, em lista ou grade.',
+  description:'Crie um cardápio com até 12 pratos, fotos e preços em reais. Baixe a página em HTML e reabra o projeto para mudar preços ou trocar as fotos.',
   heading:'Como organizar o cardápio para o cliente comparar pratos',
   answer:'Use o mesmo nome de seção nos itens que devem aparecer juntos. Dê um nome curto ao prato e informe a porção antes dos acompanhamentos.',
   example:'Na seção “Almoço”, cadastre “Prato da casa”, indique “Serve uma pessoa, com arroz, feijão e legumes” e preencha o preço. Repita “Almoço” no próximo prato para reuni-los.',
-  tip:'Para usar um QR Code nas mesas, primeiro publique o cardápio e confirme que o endereço abre em outro celular. O arquivo HTML que você baixou fica no seu dispositivo.',
+  tip:'Para trocar um preço amanhã, use “Baixar projeto” hoje. Reabra o arquivo em “Abrir projeto”, edite e gere o HTML atualizado. Se usar um QR Code, atualize a página no endereço para o qual ele aponta.',
   links:[['comprimir-imagem','Diminuir o tamanho das fotos dos pratos'],['ajustar-receita','Ajustar uma receita ao número de porções']]
  },
  'criar-colagem':{
@@ -94,12 +94,12 @@ export const guides={
   links:[['criar-catalogo','Montar o catálogo com as fotos'],['remover-fundo','Preparar uma imagem com transparência']]
  },
  'gerar-codigo-de-barras':{
-  title:'Gerador de código de barras EAN-13 grátis em PNG | TAMÃO',
-  description:'Informe 12 dígitos para calcular o verificador ou 13 para conferir o EAN-13. Veja o código de barras, baixe em PNG ou imprima.',
+  title:'Código de barras para produtos grátis | EAN-13 em PNG | TAMÃO',
+  description:'Gere ou verifique um código de barras EAN-13 com 12 ou 13 dígitos. Baixe o PNG, imprima e salve uma lista para buscar cada produto pelo nome ou código.',
   heading:'Como calcular e conferir o último dígito do EAN-13',
   answer:'Lendo os 12 primeiros dígitos da esquerda para a direita, some os das posições ímpares e acrescente três vezes a soma dos pares. O verificador completa o próximo múltiplo de dez. Se a soma já for múltipla de dez, use zero.',
   example:'Em 400638133393, os dígitos das posições ímpares somam 20 e os das posições pares somam 23. A conta fica 20 + 3 × 23 = 89. Falta 1 para 90, então o código completo é 4006381333931.',
-  tip:'Preserve os zeros à esquerda. A conferência matemática não registra um produto nem identifica a empresa. Para imprimir uma etiqueta real, use o número atribuído ao produto e teste a leitura.',
+  tip:'Use o número atribuído ao produto e preserve os zeros à esquerda. A conferência matemática não registra um GTIN. Para reutilizar o código, informe o nome, gere as barras e escolha “Guardar produto na lista”.',
   links:[['criar-catalogo','Organizar as referências do catálogo'],['comparar-listas','Conferir duas listas de códigos']]
  },
  'assistente-escrita':{
@@ -166,12 +166,12 @@ export const guides={
   links:[['registrar-despesas-veiculo','Organizar os gastos do veículo'],['dividir-conta','Ratear o custo da viagem']]
  },
  'calcular-consumo-gas':{
-  title:'Quanto tempo dura um botijão de gás? Calcule em dias | TAMÃO',
-  description:'Estime a duração do botijão de gás em dias. Informe a quantidade disponível em kg e o consumo diário em kg, inclusive para um botijão P13.',
-  heading:'Quanto tempo dura um botijão de 13 kg?',
-  answer:'A duração depende do consumo da casa. Divida a quantidade disponível em quilos pela média diária em quilos. Se a sua média estiver em gramas, divida por mil antes de preencher.',
-  example:'Com 13 kg e consumo de 325 g por dia, informe 13 e 0,325. O resultado é 40 dias. Com 6,5 kg restantes e o mesmo consumo, a estimativa cai para 20 dias.',
-  tip:'Use a quantidade de gás disponível. O cálculo em kg não se aplica diretamente à leitura de gás encanado em metros cúbicos.',
+  title:'Calculadora de gás encanado em m³ e duração do botijão | TAMÃO',
+  description:'Calcule o consumo de gás encanado pela leitura do medidor e estime o custo pela tarifa por m³. Para botijão, veja quantos dias o gás em kg pode durar.',
+  heading:'Como calcular o consumo de gás encanado pelo medidor?',
+  answer:'Subtraia a leitura anterior da atual no mesmo medidor. A diferença é o consumo do período em m³. Com uma tarifa única, multiplique o consumo pelo preço por m³ para estimar a parcela variável.',
+  example:'Se o medidor passou de 95,8 para 104,2 m³, a casa consumiu 8,4 m³. Com tarifa ilustrativa de R$ 6,25 por m³, a parcela variável seria R$ 52,50. Consulte a conta para conferir faixas e cobranças fixas.',
+  tip:'O botijão usa quilos, não metros cúbicos. Para saber quanto dura um P13, divida os 13 kg pela média diária. Com 325 g por dia, informe 0,325 kg e obtenha 40 dias.',
   links:[['converter-unidades','Converter gramas em quilogramas'],['criar-calendario','Marcar a próxima conferência no calendário']]
  },
  'calcular-churrasco':{

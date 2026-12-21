@@ -20,6 +20,21 @@ import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
 import {isStudioDocument,withStudioDocumentModels} from '../scripts/studio-document-models.mjs';
 
 import {advancedPrice,parseFixed} from '../scripts/studio-advanced-price.mjs';
+import {meteredGas} from '../scripts/studio-gas-meter.mjs';
+for(const [input,expected] of [
+ [{previous:'120,5',current:'133',tariff:'5,50'},'12,5 m³ · R$ 68,75'],
+ [{previous:'95.8',current:'104,2',tariff:'6,25'},'8,4 m³ · R$ 52,50'],
+ [{previous:'7',current:'7',tariff:'0'},'0 m³ · R$ 0,00'],
+ [{previous:'999999998,999999',current:'999999999'},'0,000001 m³'],
+ [{volume:'1',tariff:'0,005'},'1 m³ · R$ 0,01'],
+ [{volume:'12.500000',tariff:''},'12,5 m³']
+])assert.equal(meteredGas(input).text,expected);
+for(const [input,key] of [
+ [{previous:'1',current:'0'},'current'],[{previous:'-2',current:'4'},'previous'],
+ [{volume:'1e2'},'volume'],[{volume:'4',tariff:'-1'},'tariff'],
+ [{volume:'1.000,01'},'volume'],[{volume:'1,0000001'},'volume']
+])assert.equal(meteredGas(input).error,key);
+console.log('STUDIO_GAS_OK: six meter and cost calculations, six rejected inputs');
 for(const phrase of ['54 kWh e 32 kWh','1.000 kWh','1.234,50 kwh','59 kWh por 15 dias','20 kWh/mês em 3 dias','-2 kWh','churrasco 20 pessoas e 5 crianças','10% de 5 e 2','PDF 2 MB','15% de 30<','a'.repeat(151)])assert.equal(readTask(phrase),null,phrase);
 for(const [q,expected] of [
  ['54 kWh/mês a R$ 0,95','R$ 51,30'],['30 kWh por dia em 30 dias a 0.95','R$ 855,00'],

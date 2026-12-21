@@ -25,7 +25,7 @@ function transform(js,slug){
  let block=js.slice(start,end);
  const edits=[
  ["    function clear() {","    let timer;\n    const empty=element('p','ts-calc-empty','Preencha os valores ou use o exemplo para conferir o resultado.');\n    function clear() {\n      clearTimeout(timer);\n      empty.hidden=false;"],
- ["    form.addEventListener('input',clear);","    function calculate(explicit=false){\n      clear();\n      const answer=compute();\n      if(answer.error){\n        if(explicit||Array.from(form.querySelectorAll('input:not([readonly]),textarea:not([readonly])')).every(n=>n.disabled||n.value.trim()))say(answer.error,true);\n        if(explicit)answer.focus?.focus();\n        return;\n      }\n      result.value=answer.text;\n      resultField.hidden=copy.hidden=empty.hidden=false;\n      empty.hidden=true;\n      say(answer.message||'Resultado pronto.');\n    }\n    function schedule(){clear();timer=setTimeout(()=>{if(form.isConnected)calculate();},200);}\n    form.addEventListener('input',schedule);"],
+ ["    form.addEventListener('input',clear);","    function calculate(explicit=false){\n      clear();\n      const answer=compute();\n      if(answer.error){\n        if(explicit||Array.from(form.querySelectorAll('input:not([readonly]),textarea:not([readonly])')).every(n=>n.disabled||n.dataset.optional||n.value.trim()))say(answer.error,true);\n        if(explicit)answer.focus?.focus();\n        return;\n      }\n      result.value=answer.text;\n      resultField.hidden=copy.hidden=empty.hidden=false;\n      empty.hidden=true;\n      say(answer.message||'Resultado pronto.');\n    }\n    function schedule(){clear();timer=setTimeout(()=>{if(form.isConnected)calculate();},200);}\n    form.addEventListener('input',schedule);"],
  ["      clear();\n      onChange(event.target);","      onChange(event.target);\n      schedule();"],
  ["      event.preventDefault();\n      clear();\n      const answer = compute();\n      if (answer.error) {\n        say(answer.error,true);\n        answer.focus?.focus();\n        return;\n      }\n      result.value = answer.text;\n      resultField.hidden = copy.hidden = false;\n      say(answer.message || 'Resultado pronto.');","      event.preventDefault();\n      calculate(true);"],
  ["    form.append(actions,resultField,status);","    form.append(actions);\n    const editor=element('div','ts-calc-fields');editor.append(...form.children);\n    const panel=element('section','ts-calc-result');panel.setAttribute('aria-label','Resultado e memória do cálculo');\n    panel.append(element('p','ts-calc-kicker','RESULTADO EM TEMPO REAL'),element('h3','','Confira seu cálculo'),empty,resultField,status);\n    form.classList.add('ts-calc-workspace');form.append(editor,panel);"]
@@ -41,15 +41,15 @@ export function applyCalculatorWorkspace(slug,dest,html){
   if(runtime!==source){fs.writeFileSync(filename,runtime,'utf8');count++;}
  }
  if(count!==1)throw Error('Calculator workspace coverage '+slug);
- if(slug==='calcular-churrasco'||slug==='calcular-consumo-energia-eletrica'){
+ if(['calcular-churrasco','calcular-consumo-energia-eletrica','calcular-consumo-gas'].includes(slug)){
   const file=path.join(dest,'runtime-2.js');
   fs.writeFileSync(file,estimateInitializer(fs.readFileSync(file,'utf8'),slug),'utf8');
-  html=estimateInstructions(html,slug);
+  if(slug!=='calcular-consumo-gas')html=estimateInstructions(html,slug);
  }
  // Reserve the row count of the initial form while its script loads. The live
  // layout and no-script fallback remain unconstrained, including at larger font sizes.
  const rows=slug==='converter-unidades'||slug==='calcular-consumo-energia-eletrica'?4:
-  ['calcular-churrasco','calcular-combustivel','calcular-custo-por-quilometro','calcular-quantidade-revestimento'].includes(slug)?3:2;
+  ['calcular-consumo-gas','calcular-churrasco','calcular-combustivel','calcular-custo-por-quilometro','calcular-quantidade-revestimento'].includes(slug)?3:2;
  const desktop=slug==='calcular-preco-venda'?257:Math.round(46+88.5*rows);
  const mobile=slug==='calcular-preco-venda'?486:desktop+210;
  // The selling-price hint wraps once more before the two-column editor reaches full width.
