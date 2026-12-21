@@ -1,7 +1,6 @@
 import {el,field,form,message,resetOutput,button,toolbar,cents,money,asDate,safeUrl,escapeHtml as esc,plainPage,previewHtml,localImage,makeCanvas,jsonFile} from './ui.js';
 import {validateDocument,MAX_BLOCKS} from '../document-v1.js';
 const id=Number(document.body.dataset.studioId),slug=document.body.dataset.studioSlug;
-const portable=id===55||id===56;
 const types={
  52:['Nome do perfil','Apresentação','Link','Título do link','Por que abrir','link'],
  53:['Nome da vitrine','Sobre a loja','Produto','Nome do produto','Descrição','item'],
@@ -13,11 +12,12 @@ const types={
  60:['Título da página','Sua apresentação','Recomendação','O que você recomenda','Seu comentário','link']
 };
 const [head,lead,item,title,details,mode]=types[id], entries=[];
+const withPhotos=['item','work','offer'].includes(mode);
 const {fields,f}=form(render,'Gerar página');
 field(fields,'title',head,'text',{required:true,maxlength:100});field(fields,'intro',lead,'textarea',{maxlength:800});
 field(fields,'theme','Tema visual',[['forest','Verde TAMÃO'],['ocean','Azul profundo'],['wine','Vinho e areia']]);
 field(fields,'layout','Organização da página',[['cards','Cartões em grade'],['list','Lista editorial']]);
-if(mode==='event'){field(fields,'date','Data do evento','date',{required:true});field(fields,'place','Local ou endereço da transmissão','text',{required:true,maxlength:180});}
+if(mode==='event'){field(fields,'date','Data do evento','date',{required:true,min:'0001-01-01',max:'9999-12-31'});field(fields,'place','Local ou endereço da transmissão','text',{required:true,maxlength:180});}
 field(fields,'contact','Link de contato '+(id===53||id===58?'':'(opcional)'),'url',{placeholder:'https://...',required:id===53||id===58});
 const container=el('div');fields.append(container);
 let revision=0;
@@ -37,7 +37,7 @@ function describeFormats(){
  }
  const extra=count-MAX_BLOCKS;
  const guidance=extra>0?' Para solicitar a publicação, reduza '+extra+(extra===1?' bloco.':' blocos.'):' A publicação pela conta passa por aprovação.';
- const imageNote=photos?(portable?' As fotos acompanham o HTML e o projeto baixado aqui.':' As fotos ficam no HTML.')+' O projeto da conta leva apenas textos e links.':'';
+ const imageNote=photos?' As fotos acompanham o HTML e o projeto baixado aqui. O projeto da conta leva apenas textos e links.':'';
  summary.textContent=entries.length+' de 12 itens no HTML. Projeto da conta com '+count+' de '+MAX_BLOCKS+' blocos previstos.'+guidance+imageNote;
 }
 function change(){revision++;resetOutput();describeFormats();if(previewButton)previewButton.hidden=true;}
@@ -98,10 +98,10 @@ function hasWork(){
   [...f.querySelectorAll('input:not([type=file]),textarea,select')].some(n=>n.tagName==='SELECT'?n.selectedIndex>0:n.value.trim());
 }
 function projectPanel(){
- const panel=el('section',null,{class:'sc-project','aria-label':'Projeto com fotos'});
+ const panel=el('section',null,{class:'sc-project','aria-label':withPhotos?'Projeto com fotos':'Projeto editável'});
  const status=el('small',null,{role:'status'});
  function report(text,error=false){status.textContent=text;status.dataset.error=String(error);}
- const picker=el('input',null,{type:'file',accept:'application/json,.json',hidden:true,'aria-label':'Arquivo de projeto com fotos'});
+ const picker=el('input',null,{type:'file',accept:'application/json,.json',hidden:true,'aria-label':withPhotos?'Arquivo de projeto com fotos':'Arquivo de projeto'});
  const save=saveButton=button('Baixar projeto',async()=>{
   const before=revision;
   report('Preparando o arquivo…');
@@ -109,9 +109,11 @@ function projectPanel(){
    const {downloadProject}=await import('./photo-project.js');
    await Promise.all(entries.map(r=>r.pending));
    if(before!==revision)throw Error('O conteúdo mudou. Baixe o projeto novamente.');
-   const page=Object.fromEntries(['title','intro','theme','layout','contact'].map(k=>[k,f.elements[k].value]));
-   const items=entries.map(r=>({name:r.name.value,body:r.body.value,picture:r.picture,
-    ...(r.cat?{cat:r.cat.value,price:r.price.value}:{link:r.link.value})}));
+   const keys=['title','intro','theme','layout','contact'];
+   if(mode==='event')keys.push('date','place');
+   const page=Object.fromEntries(keys.map(k=>[k,f.elements[k].value]));
+   const items=entries.map(r=>({name:r.name.value,body:r.body.value,picture:r.picture||'',
+    ...(r.cat?{cat:r.cat.value,price:r.price.value}:r.hour?{hour:r.hour.value}:{link:r.link.value})}));
    await downloadProject(slug,page,items);
    report('Arquivo preparado. Para continuar, abra a cópia mais recente nesta ferramenta.');
   }catch(e){report(e.message,true);}
@@ -120,7 +122,7 @@ function projectPanel(){
   const file=picker.files[0],before=revision;
   picker.value='';
   if(!file)return;
-  report('Conferindo o arquivo e as fotos…');
+  report(withPhotos?'Conferindo o arquivo e as fotos…':'Conferindo o arquivo…');
   try{
    const {readProject}=await import('./photo-project.js');
    const project=await readProject(file,slug);
@@ -133,18 +135,18 @@ function projectPanel(){
    for(const {picture,...values} of project.items){
     const r=entry();
     for(const [key,value] of Object.entries(values))r[key].value=value;
-    r.setPicture(picture);
+    r.setPicture?.(picture);
    }
    change();message('');
    const ready=f.checkValidity()&&project.page.title.trim()&&entries.every(r=>r.name.value.trim()&&(!r.cat||r.cat.value.trim()));
    const photos=entries.filter(r=>r.picture).length;
-   report('Projeto aberto. '+entries.length+' de 12 itens e '+photos+(photos===1?' foto.':' fotos.')+(ready?'':' Complete os campos para gerar a página.'));
+   report('Projeto aberto. '+entries.length+' de 12 itens'+(withPhotos?' e '+photos+(photos===1?' foto.':' fotos.'):'.')+(ready?'':' Complete os campos para gerar a página.'));
    if(ready)f.requestSubmit();
   }catch(e){report(e.message,true);}
  });
  previewButton=button('Ver prévia',()=>jumpTo(document.getElementById('sc-output')));
  previewButton.hidden=true;
- panel.append(el('strong','Continuar depois'),el('small','Guarde um arquivo editável com os textos e as fotos otimizadas. Para retomar em outro aparelho, abra o arquivo aqui.'),
+ panel.append(el('strong','Continuar depois'),el('small',withPhotos?'Guarde textos e fotos otimizadas no arquivo. Abra aqui para continuar em outro aparelho.':'Guarde os dados e a ordem dos itens. Abra o arquivo aqui para continuar em outro aparelho.'),
   toolbar(save,button('Abrir projeto',()=>picker.click())),picker,status,previewButton);
  // Outside the form so opening or cancelling a file never clears the current preview.
  f.before(panel);
@@ -157,25 +159,23 @@ function entry(){
  const price=mode==='item'?field(row,'price','Preço (R$)','text',{inputmode:'decimal',required:true,placeholder:'0,00'}):null;
  const link=['link','work','offer'].includes(mode)?field(row,'url','Link '+(mode==='link'?'':'(opcional)'),'url',{required:mode==='link',placeholder:'https://...'}):null;
  const hour=mode==='event'?field(row,'hour','Horário','time',{required:true}):null;
- const photo=['item','work','offer'].includes(mode)?field(row,'photo','Imagem (opcional)','file',{accept:'image/jpeg,image/png,image/webp'}):null;
+ const photo=withPhotos?field(row,'photo','Imagem (opcional)','file',{accept:'image/jpeg,image/png,image/webp'}):null;
  const record={row,name,body,cat,price,link,hour,photo,legend};
  entries.push(record);container.append(row);
  const remove=button('Remover '+item.toLowerCase(),()=>{
   if(entries.length===1)throw Error('Mantenha pelo menos um item.');
-  if(portable&&(name.value||body.value||record.picture||record.pending||cat?.value||price?.value||link?.value)&&
-     !confirm('Remover este item e sua foto do projeto?'))return;
+  if((name.value||body.value||record.picture||record.pending||cat?.value||price?.value||link?.value||hour?.value)&&
+     !confirm(record.picture?'Remover este item e sua foto do projeto?':'Remover este item do projeto?'))return;
   entries.splice(entries.indexOf(record),1);row.remove();numberItems();change();
  });
- if(portable){
-  addPicture(record);
-  record.up=button('Subir',()=>move(record,-1));
-  record.down=button('Descer',()=>move(record,1));
-  row.append(toolbar(record.up,record.down,remove));
- }else row.append(remove);
+ if(photo)addPicture(record);
+ record.up=button('Subir',()=>move(record,-1));
+ record.down=button('Descer',()=>move(record,1));
+ row.append(toolbar(record.up,record.down,remove));
  numberItems();change();
  return record;
 }
-if(portable)projectPanel();
+projectPanel();
 entry();fields.append(button('Adicionar '+item.toLowerCase(),entry));f.addEventListener('input',change);f.addEventListener('change',change);
 const examples={
  52:['Meu perfil','Um espaço para encontrar meus principais links.','Conheça meu trabalho','Projetos e informações','Contato e novidades','Encontre meus canais de atendimento'],
@@ -195,7 +195,7 @@ example.append(el('strong','Comece com um exemplo'),el('small','Preenche dois it
   while(entries.length>1)entries.pop().row.remove();
   entry();
   for(const [key,value] of Object.entries({title:name,intro,theme:'forest',layout:'cards',contact:'https://example.org/contato',date:'2027-01-15',place:'Local a definir'})){const n=f.elements.namedItem(key);if(n)n.value=value;}
-  entries.forEach((row,i)=>{row.name.value=i?n2:n1;row.body.value=i?d2:d1;if(row.cat)row.cat.value='Destaques';if(row.price)row.price.value=i?'19,90':'29,90';if(row.link)row.link.value='https://example.org/'+(i?'referencia':'projeto');if(row.hour)row.hour.value=i?'11:00':'09:00';if(portable){row.pending=null;row.setPicture('');}else if(row.photo)row.photo.value='';});
+  entries.forEach((row,i)=>{row.name.value=i?n2:n1;row.body.value=i?d2:d1;if(row.cat)row.cat.value='Destaques';if(row.price)row.price.value=i?'19,90':'29,90';if(row.link)row.link.value='https://example.org/'+(i?'referencia':'projeto');if(row.hour)row.hour.value=i?'11:00':'09:00';if(row.photo){row.pending=null;row.setPicture('');}});
   change();message('');f.requestSubmit();
 }));
 fields.prepend(example);
@@ -209,7 +209,7 @@ async function render(data){
  if(data.intro.length>180)blocks.push({type:'text',heading:'Apresentação',body:data.intro});
  if(mode==='event')blocks.push({type:'text',heading:'Data e local',body:asDate(data.date)+' · '+data.place});
  let hasPhotos=false;
- for(const r of entries){if(!r.name.value.trim())throw Error('Preencha o título de cada item.');const link=r.link?.value?safeUrl(r.link.value):'',pic=portable?(r.pending?await r.pending:r.picture):r.photo?.files[0]?await imageData(r.photo.files[0]):'',group=r.cat?.value.trim()||'';
+ for(const r of entries){if(!r.name.value.trim())throw Error('Preencha o título de cada item.');const link=r.link?.value?safeUrl(r.link.value):'',pic=r.pending?await r.pending:r.picture||'',group=r.cat?.value.trim()||'';
    if(rev!==revision)return;
    hasPhotos ||= Boolean(pic);
    const detail=[group,r.price?money(cents(r.price.value)):'',r.hour?.value,r.body.value.trim()].filter(Boolean).join('\n');
@@ -223,19 +223,17 @@ async function render(data){
  const body=intro+[...groups].map(([group,items])=>'<section>'+(group?'<h2>'+esc(group)+'</h2>':'')+'<div class="studio-page-'+layout+'">'+items.join('')+'</div></section>').join('');
  const html=plainPage(data.title,body,'header{padding:28px;border-radius:16px;background:'+colors[data.theme]+';color:white}header a{color:white}article img{max-height:280px;border-radius:9px}section>h2{color:'+colors[data.theme]+'}.studio-page-cards,.studio-page-list{display:grid;gap:12px;margin-top:16px}.studio-page-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}.studio-page-list{grid-template-columns:minmax(0,1fr)}.studio-page-cards article,.studio-page-list article{border:1px solid #d4ded7;border-radius:14px;padding:16px;min-width:0;overflow-wrap:anywhere;background:#f8faf8}.studio-page-cards article h2,.studio-page-list article h2{margin:0 0 8px}.studio-page-cards article strong,.studio-page-list article strong{color:'+colors[data.theme]+'}');
  previewHtml(data.title,html,slug+'.html',colors[data.theme]);
- if(portable){
-  previewButton.hidden=false;
-  const output=document.getElementById('sc-output');
-  const result=document.getElementById('sc-result');
-  result.append(toolbar(button('Salvar cópia editável',()=>{saveButton.click();jumpTo(saveButton.closest('section'));}),
-   button('Voltar ao editor',()=>jumpTo(f))));
-  jumpTo(output);
- }
+ previewButton.hidden=false;
+ const output=document.getElementById('sc-output');
+ const result=document.getElementById('sc-result');
+ result.append(toolbar(button('Salvar cópia editável',()=>{saveButton.click();jumpTo(saveButton.closest('section'));}),
+  button('Voltar ao editor',()=>jumpTo(f))));
+ jumpTo(output);
  if(contact)blocks.push({type:'link',label:'Entrar em contato',url:contact});
  const project={version:1,theme:data.theme==='wine'?'sand':data.theme,title:data.title,subtitle:data.intro.length<=180?data.intro:'',blocks};
  const publication=el('details');publication.append(el('summary','Obter um endereço público no TAMÃO'));
  publication.append(el('p','Baixe o projeto, abra Minhas criações e selecione Importar projeto editável. Salve e solicite a publicação. A conta recebe o endereço público quando a página for aprovada.'));
- if(hasPhotos)publication.append(el('small','O projeto da conta leva textos e links. As fotos acompanham o arquivo HTML.'+(portable?' Para continuar editando com fotos, use “Baixar projeto” no início do editor.':'')));
+ if(hasPhotos)publication.append(el('small','O projeto da conta leva textos e links. As fotos acompanham o arquivo HTML. Para continuar editando com fotos, use “Baixar projeto” no início do editor.'));
  if(blocks.length>MAX_BLOCKS)publication.append(el('p','Esta página usa '+blocks.length+' blocos de texto e links. Para publicar na conta, reduza para até '+MAX_BLOCKS+'.'));
  else {
    try{const checked=validateDocument(project);publication.append(toolbar(button('Baixar projeto para Minhas criações',()=>jsonFile(checked,slug+'-studio.json')),el('a','Abrir Minhas criações',{href:'/#studio',class:'sc-link'})));}

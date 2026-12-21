@@ -1,4 +1,20 @@
 (()=>{'use strict';
+ const focus=document.getElementById('ts-focus');
+ if(focus){
+  const change=active=>{
+   document.body.classList.toggle('ts-focused',active);
+   focus.setAttribute('aria-pressed',String(active));
+   focus.querySelector('span').textContent=active?'Sair do foco':'Modo foco';
+   focus.title=active?'Voltar à página completa (Esc)':'Trabalhar só com a ferramenta, sem sair da página';
+   focus.focus({preventScroll:true});
+   window.scrollTo({top:0,behavior:'instant'});
+  };
+  focus.disabled=false;
+  focus.addEventListener('click',()=>change(!document.body.classList.contains('ts-focused')));
+  document.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&!event.defaultPrevented&&!event.isComposing&&document.body.classList.contains('ts-focused')&&!document.querySelector('dialog[open]'))change(false);
+  });
+ }
  const panel=document.getElementById('ts-share-link');
  if(!panel)return;
  const button=panel.querySelector('button'),field=panel.querySelector('input'),status=panel.querySelector('[role="status"]');

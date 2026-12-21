@@ -176,6 +176,8 @@ try{
   const guide=guides[route.split('/')[1]],html=fs.readFileSync(path.join(root,route,'index.html'),'utf8');
   const sections=[...html.matchAll(/<section class="ts-guide"[^>]*>([\s\S]*?)<\/section>/g)];
   assert.equal(sections.length,1,route);
+  for(const id of ['ts-focus','ts-start'])assert.equal(html.split('id="'+id+'"').length,2,route+' '+id);
+  assert.ok(html.includes('class="ts-return" href="#ts-start"'),route+' retorno do guia');
   assert.ok(sections[0].index<html.indexOf('<section class="ts-next"'));
   const body=sections[0][1];
   const jump='href="#ts-search-intent-title"';

@@ -117,3 +117,16 @@ export function frameImage(ctx,img,x,y,w,h){
   ctx.drawImage(img,(img.naturalWidth-sw)/2,(img.naturalHeight-sh)/2,sw,sh,x,y,w,h);
 }
 export function exportCanvas(canvas,name){return button('Baixar PNG',async()=>download(await canvasBlob(canvas),name+'.png'));}
+
+// Local navigation must leave a questionnaire or proposal's #convite intact.
+for(const nav of document.querySelectorAll('.sc-switch,.ts-guide-link,.ts-return,.tp-options a[href^="#"]')){
+  nav.addEventListener('click',event=>{
+    const control=nav.getAttribute('aria-controls');
+    if(!control&&!location.hash.startsWith('#convite='))return;
+    const target=byId(control||nav.hash.slice(1));
+    if(!target||target.hidden)return;
+    event.preventDefault();
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'start'});
+  });
+}

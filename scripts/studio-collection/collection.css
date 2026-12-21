@@ -67,3 +67,17 @@
 .sc-products button small{display:block;font-variant-numeric:tabular-nums;letter-spacing:.05em}
 .sc-book input[type=checkbox]{accent-color:#12543d;width:19px;height:19px}
 @media print{.sc-book{display:none!important}}
+
+.sc-ledger-draft:not([hidden]){display:grid;gap:5px;padding:12px 14px;border-radius:12px;border-left:4px solid #c58318;background:#fff7e6;color:#513711;overflow-wrap:anywhere;font-size:.92rem}
+.sc-ledger-draft strong{font-size:.84rem}
+.sc-panel .sc-preview-mode button{min-height:44px}
+.sc-empty-preview h2{max-width:30ch;text-wrap:balance;font-size:clamp(1rem,2.1vw,1.23rem)}
+.sc-empty-preview p{max-width:43ch;line-height:1.55;font-size:.94rem;overflow-wrap:anywhere}
+.sc-work .sc-switch{display:none}
+#sc-input,#sc-output{scroll-margin-top:18px}
+.ts-focused .sc-work :is(#sc-input,#sc-output,.sc-project~form){scroll-margin-top:114px}
+@media screen and (max-width:750px){
+ .sc-work:has(#sc-output:not([hidden])) .sc-switch{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;background:#edf6f0;border:1px solid #bdd8c9;border-radius:11px;color:#12563b;text-decoration:none;font-size:.9rem;font-weight:700;margin:0 0 10px}
+ .sc-work .sc-switch:focus-visible{outline:3px solid #b07412;outline-offset:2px}
+ .sc-empty-preview{padding-block:22px}
+}

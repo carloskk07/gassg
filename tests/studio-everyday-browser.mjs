@@ -48,6 +48,8 @@ export async function exerciseEverydayTool() {
     example.click();
     for(let i=0;i<200&&out.hidden;i++)await new Promise(done=>setTimeout(done,20));
     check(!out.hidden&&status.dataset.error==='false','recuperação automática');
+    [...form.querySelectorAll('button')].find(n=>n.textContent==='Voltar aos meus dados').click();
+    check(out.hidden,'retorno aos valores iniciais do formulário');
   }
   if (id===114) {
     const canvas = document.createElement('canvas');
@@ -80,4 +82,14 @@ export async function exerciseEverydayTool() {
   form.elements.namedItem(Object.keys(fields)[0]).dispatchEvent(new Event('input',{bubbles:true}));
   check(out.hidden && !document.querySelector('#sc-result').childElementCount,'resultado desatualizado');
   check(empty.getBoundingClientRect().height>0,'área de resultado retorna ao editar');
+  if(id!==114){
+    const earlier=JSON.stringify(Object.fromEntries(new FormData(form)));
+    form.querySelector('[data-example]').click();
+    for(let i=0;i<200&&out.hidden;i++)await new Promise(done=>setTimeout(done,20));
+    check(!out.hidden&&status.dataset.error==='false','exemplo produz resultado');
+    [...form.querySelectorAll('button')].find(n=>n.textContent==='Voltar aos meus dados').click();
+    check(JSON.stringify(Object.fromEntries(new FormData(form)))===earlier,'exemplo preserva os campos originais');
+  }
+  for(let i=0;i<200&&out.hidden;i++)await new Promise(done=>setTimeout(done,20));
+  check(!out.hidden&&expected.every(value=>out.textContent.includes(value)),'atualização automática após edição');
 }
