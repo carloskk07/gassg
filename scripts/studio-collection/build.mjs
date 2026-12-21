@@ -9,7 +9,7 @@ import { studioToolIcon } from '../studio-tool-icons.mjs';
 
 const source = path.dirname(fileURLToPath(import.meta.url));
 const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const scripts = ['luxury-preview','ui','utility','pdf','image','zip','presence','ledger','survey','writing','language','library','directory','opportunity','share','everyday-math','everyday-dates','everyday-calendar','everyday-colors','everyday-text','everyday-ui'];
+const scripts = ['ui','utility','pdf','image','zip','presence','ledger','survey','writing','language','library','directory','opportunity','share','everyday-math','everyday-dates','everyday-calendar','everyday-colors','everyday-text','everyday-ui'];
 const luxurySamples = {
   "dividir-conta": [
     "Total com serviço",
