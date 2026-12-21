@@ -308,6 +308,78 @@ const luxuryEditorialSamples = {
     "Nascimento: 01/06/2000",
     "Referência: 01/06/2027",
     "27 anos completos"
+  ],
+  "explorar-produtos-digitais": [
+    "Biblioteca Studio",
+    "Modelo de orçamento",
+    "Planilha de caixa",
+    "Consulte licença e formato"
+  ],
+  "baixar-modelos-documentos": [
+    "Modelo editável",
+    "Proposta comercial",
+    "Campos: cliente, escopo e valor",
+    "Personalize antes de imprimir"
+  ],
+  "baixar-planilhas": [
+    "Controle de caixa",
+    "Entradas · R$ 800",
+    "Saídas · R$ 300",
+    "Saldo · R$ 500"
+  ],
+  "materiais-educativos": [
+    "Atividade de matemática",
+    "12 + 8 = ___",
+    "15 − 6 = ___",
+    "Exercício com gabarito"
+  ],
+  "servicos-remotos": [
+    "Perfil profissional",
+    "Revisão de documentos",
+    "Atendimento remoto",
+    "Exemplo de apresentação"
+  ],
+  "trabalhos-pontuais": [
+    "Chamada de trabalho",
+    "Revisão de catálogo",
+    "Prazo: cinco dias úteis",
+    "Escopo a combinar"
+  ],
+  "contribuicoes-remuneradas": [
+    "Chamada de contribuição",
+    "Organização de materiais",
+    "Critérios: clareza e revisão",
+    "Remuneração a combinar"
+  ],
+  "extrair-paleta": [
+    "Paleta ilustrativa",
+    "#164532 · Verde",
+    "#D5B56E · Dourado",
+    "#F6F4ED · Marfim"
+  ],
+  "verificar-contraste": [
+    "Contraste de texto",
+    "Preto sobre branco",
+    "21:1",
+    "Atende AA e AAA"
+  ],
+  "gerar-link-utm": [
+    "Campanha de exemplo",
+    "Origem: instagram",
+    "Mídia: social",
+    "Campanha: colecao"
+  ],
+  "remover-duplicados": [
+    "Lista sem repetições",
+    "Entrada: A, B, A, C",
+    "Saída: A, B, C",
+    "1 repetição removida"
+  ],
+  "comparar-listas": [
+    "Comparação de listas",
+    "A: maçã, pera",
+    "B: pera, uva",
+    "Comum: pera"
   ]
 };
 const luxuryVisualSamples = {"remover-fundo":["Fundo uniforme","Transparência","remove"],"editar-fotografia":["Original","Ajuste de contraste","photo"],"criar-colagem":["Fotos individuais","Composição em grade","collage"],"melhorar-resolucao":["Imagem pequena","Imagem ampliada","scale"],"editar-imagens-em-lote":["Arquivos originais","Imagens padronizadas","batch"],"comprimir-pdf":["PDF original","PDF otimizado","compress"],"unir-pdfs":["Dois documentos","Documento único","merge"],"separar-pdf":["Documento completo","Páginas selecionadas","split"]};
