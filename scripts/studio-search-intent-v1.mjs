@@ -1,3 +1,4 @@
+import {focusButton,focusStyle} from './studio-focus.mjs';
 import {guides} from './studio-editorial-guides-v1.mjs';
 const entries=new Map(Object.entries(guides).map(([slug,guide])=>['ferramentas/'+slug,guide]));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -32,4 +33,3 @@ export function applyStudioSearchIntent(html,slug,knownRoutes){
  .replace(/<meta property="og:description" content="[^"]*">/,()=>'<meta property="og:description" content="'+esc(entry.description)+'">')
  .replace('</head>',()=>style+focusStyle+'</head>').replace(next,()=>section+'<a class="ts-return" href="#ts-start">Voltar à ferramenta ↑</a>'+next);
 }
-import {focusButton,focusStyle} from './studio-focus.mjs';
