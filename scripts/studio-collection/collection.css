@@ -118,3 +118,11 @@
  .sc-luxury-sample>strong{font-size:clamp(1.55rem,4vw,2.3rem);line-height:1.15;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
  .sc-luxury-sample>p{font-size:.86rem;color:#365c46;max-width:none}
 }
+
+@media screen{
+ .sc-luxury-editorial{display:grid;gap:10px;box-sizing:border-box;width:min(100%,390px);padding:clamp(16px,3vw,26px);background:#fff;color:#123b30;text-align:left;border:1px solid #c7d9cd;border-radius:16px;box-shadow:0 12px 32px #123b2414}
+ .sc-luxury-editorial>small{font-size:.75rem;color:#516158}
+ .sc-luxury-editorial>strong{font:700 clamp(1.25rem,3vw,1.8rem)/1.2 Georgia,serif;letter-spacing:-.025em;padding-bottom:12px;border-bottom:2px solid #d5b56e;overflow-wrap:anywhere}
+ .sc-luxury-editorial>p{margin:0;padding:8px 0;border-bottom:1px solid #e2ebe4;max-width:none;font-size:.9rem;overflow-wrap:anywhere}
+ .sc-luxury-editorial>p:last-child{border-bottom:0}
+}
