@@ -10,6 +10,88 @@ import { studioToolIcon } from '../studio-tool-icons.mjs';
 const source = path.dirname(fileURLToPath(import.meta.url));
 const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const scripts = ['ui','utility','pdf','image','zip','presence','ledger','survey','writing','language','library','directory','opportunity','share','everyday-math','everyday-dates','everyday-calendar','everyday-colors','everyday-text','everyday-ui'];
+const luxurySamples = {
+  "dividir-conta": [
+    "Total com serviço",
+    "R$ 132,00",
+    "4 pessoas · R$ 33,00 cada"
+  ],
+  "comparar-embalagens": [
+    "Preço por kg",
+    "R$ 12,00",
+    "Pacote A: R$ 12/kg · B: R$ 15/kg"
+  ],
+  "ajustar-receita": [
+    "Farinha",
+    "450 g",
+    "300 g para 4 pessoas → 6 pessoas"
+  ],
+  "regra-de-tres": [
+    "Proporção direta",
+    "30",
+    "2 → 10 · 6 → 30"
+  ],
+  "calcular-valor-hora": [
+    "Valor por hora",
+    "R$ 50,00",
+    "R$ 4.000 ÷ 80 horas"
+  ],
+  "calcular-ponto-equilibrio": [
+    "Ponto de equilíbrio",
+    "100 unidades",
+    "R$ 2.000 ÷ R$ 20 de margem unitária"
+  ],
+  "ratear-desconto": [
+    "Total final",
+    "R$ 90,00",
+    "R$ 60 + R$ 40 − R$ 10"
+  ],
+  "contar-dias": [
+    "Intervalo",
+    "14 dias",
+    "01/06/2027 a 15/06/2027 · sem incluir início"
+  ],
+  "somar-horas": [
+    "Horas trabalhadas",
+    "8h 00min",
+    "08:00–17:00 · intervalo de 1h"
+  ],
+  "controlar-estoque": [
+    "Saldo físico",
+    "35 unidades",
+    "50 entradas − 15 saídas"
+  ],
+  "registrar-vendas": [
+    "Vendas registradas",
+    "R$ 240,00",
+    "3 itens × R$ 80,00"
+  ],
+  "gerenciar-despesas": [
+    "Total de despesas",
+    "R$ 350,00",
+    "Materiais R$ 200 · transporte R$ 150"
+  ],
+  "controlar-receitas": [
+    "Total recebido",
+    "R$ 1.200,00",
+    "Serviços R$ 800 · vendas R$ 400"
+  ],
+  "planejar-orcamento-familiar": [
+    "Saldo do mês",
+    "R$ 800,00",
+    "Receitas R$ 4.000 · gastos R$ 3.200"
+  ],
+  "controlar-metas": [
+    "Progresso da meta",
+    "60%",
+    "R$ 600 de R$ 1.000"
+  ],
+  "controlar-contas": [
+    "A pagar",
+    "R$ 180,00",
+    "Total R$ 500 · pago R$ 320"
+  ]
+};
 const startLabels = {image:'Escolha suas imagens',pdf:'Escolha seus PDFs',design:'Personalize sua arte',presence:'Monte a sua página',ledger:'Seus registros',library:'Escolha um material',survey:'Perguntas e respostas',opportunity:'Chamada e proposta',directory:'Acesse o serviço'};
 export function writeCollection(target,{origin,indexing}) {
   const dir=path.join(target,'ferramentas','colecao');
@@ -28,7 +110,7 @@ export function writeCollection(target,{origin,indexing}) {
     const guide=guides[tool.slug];
     const preview=directory?'':'<section class="sc-panel sc-empty-preview" aria-label="Exemplo de uso" data-nosnippet>'+
       '<span class="sc-preview-kicker">EXEMPLO DE USO</span><div class="sc-empty-art" aria-hidden="true">'+studioToolIcon(tool.slug)+'</div>'+
-      '<h2>'+esc(guide.heading)+'</h2><p>'+esc(guide.example)+'</p></section>';
+      '<h2>'+esc(guide.heading)+'</h2><p>'+esc(guide.example)+'</p>'+(luxurySamples[tool.slug]?'<div class="sc-luxury-sample"><small>Dados ilustrativos · não registrados</small><span>'+esc(luxurySamples[tool.slug][0])+'</span><strong>'+esc(luxurySamples[tool.slug][1])+'</strong><p>'+esc(luxurySamples[tool.slug][2])+'</p></div>':'')+'</section>';
     const toResult=directory||tool.engine==='presence'?'':'<button type="button" class="sc-switch" aria-controls="sc-output">Ver resultado ↓</button>';
     const toFields=toResult?'<button type="button" class="sc-switch" aria-controls="sc-input">Voltar aos campos ↑</button>':'';
     const work='<div class="sc-work'+(directory?' sc-directory-work':'')+'"><section id="sc-input" class="sc-panel" tabindex="-1" aria-labelledby="sc-input-title"><h2 id="sc-input-title">'+(startLabels[tool.engine]||'Comece aqui')+'</h2><noscript><p>Ative o JavaScript para usar esta ferramenta.</p></noscript><div id="sc-controls"></div><p id="sc-status" class="sc-status" role="status" aria-live="polite"></p>'+toResult+'</section><section id="sc-output" class="sc-panel" tabindex="-1" aria-labelledby="sc-output-title" hidden><h2 id="sc-output-title">Resultado</h2><button type="button" class="sc-luxury-expand sc-screen-only" aria-pressed="false" hidden>Ampliar resultado</button><div id="sc-result" class="sc-output-data"></div>'+toFields+'</section>'+preview+'</div>';
