@@ -223,3 +223,10 @@ main .ts-breadcrumb{justify-content:flex-start}
 .tp-sample-scroll tbody tr:last-child td{border-bottom:0}
 .tp-format-list ul{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none}
 .tp-format-list li{border:1px solid #d6e1d9;border-radius:8px;padding:8px 12px;background:white;color:#123b30;overflow-wrap:anywhere}
+
+.tp-sample-chart{margin:12px 0;padding:14px;border:1px solid #d6e1d9;border-radius:12px;background:#fff;color:#123b30;min-width:0}
+.tp-sample-chart figcaption{font-weight:750;font-size:.9rem;margin-bottom:12px}
+.tp-chart-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:12px 0;font-size:.85rem;align-items:center}
+.tp-chart-row strong{font-variant-numeric:tabular-nums;text-align:right}
+.tp-chart-track{grid-column:1/-1;display:block;height:12px;background:#eaf3ed;border-radius:6px;overflow:hidden}
+.tp-chart-track>span{display:block;height:100%;background:#18764c;border-radius:6px}

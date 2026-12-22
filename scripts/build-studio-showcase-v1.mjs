@@ -27,13 +27,41 @@ function summary(title,subtitle,price,button){
    '<strong>'+esc(title)+'</strong><span class="tp-sub">'+esc(subtitle)+'</span></span>'+
    '<span class="tp-price">'+price+'</span><span class="tp-more"><span>'+button+'</span>'+arrow+'</span></summary>';
 }
+// Explicit column contracts: never compare different units or totals with components.
+function sampleChart(slug,headers,rows){
+ const configs={
+  'calcular-churrasco':['Pessoas','Custo total','Custo total por grupo',' pessoas'],
+  'calcular-combustivel':['Trajeto','Total','Custo total por trajeto',''],
+  'calcular-consumo-gas':['Aparelho','Custo proporcional','Custo mensal por aparelho',''],
+  'calcular-ponto-equilibrio':['Produto','Para a meta (un.)','Unidades necessárias para a meta',''],
+  'calcular-consumo-energia-eletrica':['Equipamento','kWh','Consumo mensal por equipamento','']
+ };
+ const config=configs[slug];
+ if(!config||!headers||!rows||rows.length<2||rows.length>3)return '';
+ const [label,metric,title,suffix]=config;
+ const li=headers.indexOf(label),vi=headers.indexOf(metric);
+ if(li<0||vi<0)return '';
+ if(metric==='kWh')rows=rows.filter(row=>row[li]!=='Total mensal');
+ if(rows.length<2)return '';
+ const values=rows.map(row=>{
+  const raw=String(row[vi]).trim();
+  if(metric==='Para a meta (un.)')return /^\d+$/.test(raw)?Number(raw):NaN;
+  if(metric==='kWh')return /^[\d.]+(?:,\d+)?$/.test(raw)?Number(raw.replaceAll('.','').replace(',','.')):NaN;
+  if(!/^R\$\s*[\d.]+,\d{2}$/.test(raw))return NaN;
+  return Number(raw.replace(/R\$\s*/,'').replaceAll('.','').replace(',','.'));
+ });
+ if(values.some(v=>!Number.isFinite(v)||v<0)||Math.max(...values)<=0)return '';
+ const max=Math.max(...values);
+ return '<figure class="tp-sample-chart"><figcaption>'+esc(title)+' · exemplo calculado</figcaption>'+
+ rows.map((row,i)=>'<div class="tp-chart-row"><span>'+esc(String(row[li])+suffix)+'</span><strong>'+esc(String(row[vi]))+'</strong><span class="tp-chart-track" aria-hidden="true"><span style="width:'+((values[i]/max)*100).toFixed(2)+'%"></span></span></div>').join('')+'</figure>';
+}
 function extra(p,live){
  const {benefit,headline,fields,headers,rows,formats,note,caption}=previewFor(p.slug);
  const tags=values=>'<ul>'+[...new Set(values)].map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>';
  const line=(values,tag)=>'<tr>'+values.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>';
  const sampleLabel='<span class="tp-sample-label">Amostra calculada · dados de exemplo</span>';
  const output=headers?
-  sampleLabel+
+  sampleLabel+sampleChart(p.slug,headers,rows)+
   '<div class="tp-sample-scroll" tabindex="0" role="region" aria-label="Tabela de exemplo"><table><caption>'+esc(caption||'Exemplo de resultado')+'</caption><thead>'+line(headers,'th')+'</thead><tbody>'+
   rows.map(row=>line(row,'td')).join('')+'</tbody></table></div>':
   (formats.length?'<h3>Formatos incluídos</h3><div class="tp-format-list">'+tags(formats)+'</div>':'')+'<p>'+esc(note)+'</p>';
