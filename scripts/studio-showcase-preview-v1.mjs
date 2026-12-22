@@ -281,6 +281,7 @@ export function previewFor(slug){
  const subset=headers.map((_,i)=>i).filter(i=>!/(telefone|e-mail|link|mensagem)/i.test(headers[i]));
  const focus={
   'calcular-ponto-equilibrio':[0,2,3],
+  'calcular-consumo-energia-eletrica':[0,1,headers.length-1],
   'calcular-quantidade-revestimento':[0,headers.findIndex(h=>/caixa/i.test(h)),headers.length-1]
  };
  const columns=focus[slug]??(subset.length>3?[subset[0],...subset.slice(-2)]:subset);
