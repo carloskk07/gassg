@@ -61,7 +61,7 @@ function extra(p,live){
  const line=(values,tag)=>'<tr>'+values.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>';
  const sampleLabel='<span class="tp-sample-label">Amostra calculada · dados de exemplo</span>';
  const renderDoc=(model)=>'<figure class="tp-document"><figcaption>Amostra de conteúdo · modelo Clássico</figcaption><div class="tp-document-paper"><header><small>'+esc(document.brand.toUpperCase())+'</small><h3>'+esc(model[0])+'</h3><strong>'+esc(document.topic)+'</strong><p>'+esc(document.recipient)+'</p></header><hr><p>'+esc(model[1])+'</p>'+document.body.map(v=>'<p>'+esc(v)+'</p>').join('')+'<hr><h4>'+esc(model[2])+'</h4><p>'+esc(document.closing)+'</p><strong>'+esc(document.brand)+'</strong></div></figure>';
- const doc=document?renderDoc(document.model)+(document.models||[]).slice(1).map(model=>'<details class="tp-model-option"><summary>Ver modelo: '+esc(model[0])+'</summary>'+renderDoc(model)+'</details>').join(''):'';
+ const doc=document?renderDoc(document.model)+(document.models||[]).slice(1).map(model=>'<section class="tp-model-option" aria-label="'+esc(model[0])+'">'+renderDoc(model)+'</section>').join(''):'';
  const output=headers?
   sampleLabel+sampleChart(p.slug,headers,rows)+
   '<div class="tp-sample-scroll" tabindex="0" role="region" aria-label="Tabela de exemplo"><table><caption>'+esc(caption||'Exemplo de resultado')+'</caption><thead>'+line(headers,'th')+'</thead><tbody>'+
