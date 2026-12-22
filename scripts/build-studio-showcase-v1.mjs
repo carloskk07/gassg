@@ -80,7 +80,7 @@ function extra(p,live){
   '<a class="tp-link" href="/ferramentas/#premium">Ver pacotes por profissão</a></div></div></details></section>';
  // This second entry point lives beside the result, outside the free form.
  // Only the public product key goes to checkout, even when a tool has files.
- const illustration=headers?.length>1?output:formats?.length?tags(formats):'';
+ const illustration=headers?.length>1?output:document?doc:formats?.length?tags(formats):'';
  const reminder='<aside class="tp-return" aria-labelledby="tp-question"><div class="tp-box tp-after" data-nosnippet>'+
   '<div class="tp-story"><span class="tp-label">Premium · '+esc(p.title)+'</span>'+
   '<h2 id="tp-question">'+esc(headline)+'</h2><p>'+esc(benefit.replace(/^[^?]+\? /,''))+'</p></div>'+
