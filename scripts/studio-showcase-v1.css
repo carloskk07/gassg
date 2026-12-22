@@ -259,3 +259,14 @@ main .ts-breadcrumb{justify-content:flex-start}
 .tp-doc-editor [contenteditable]{overflow-wrap:anywhere;cursor:text;outline:1px dashed transparent;outline-offset:3px}
 .tp-doc-editor [contenteditable]:hover,.tp-doc-editor [contenteditable]:focus{outline-color:#176a61}
 .tp-doc-editor [contenteditable]:focus{box-shadow:0 0 0 3px #176a6133}
+
+/* Shared preview foundation for every generated extra, without altering free tool engines. */
+.tp-luxury-preview{min-width:0;display:grid;gap:14px;align-content:start}
+.tp-luxury-stage{min-width:0;max-width:100%;padding:clamp(12px,2vw,24px);border:1px solid #c9d9d0;border-radius:16px;background:#f7faf8;display:grid;gap:12px;overflow-wrap:anywhere}
+.tp-luxury-stage-label{font-size:.75rem;font-weight:800;letter-spacing:.06em;color:#174e3b;text-transform:uppercase}
+.tp-luxury-stage :is(figure,table,section){min-width:0;max-width:100%}
+.tp-luxury-stage .tp-sample-scroll{max-width:100%;overflow-x:auto}
+.tp-luxury-stage :is(input,button,select,a,summary,[contenteditable]):focus-visible{outline:3px solid #176a61;outline-offset:3px}
+.tp-luxury-stage .tp-format-list ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px}
+.tp-luxury-stage .tp-format-list li{background:#fff;padding:10px;border-radius:9px}
+@media(max-width:480px){.tp-luxury-stage{padding:10px;border-radius:12px}.tp-luxury-preview{gap:10px}}
