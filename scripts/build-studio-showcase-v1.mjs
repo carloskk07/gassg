@@ -27,13 +27,26 @@ function summary(title,subtitle,price,button){
    '<strong>'+esc(title)+'</strong><span class="tp-sub">'+esc(subtitle)+'</span></span>'+
    '<span class="tp-price">'+price+'</span><span class="tp-more"><span>'+button+'</span>'+arrow+'</span></summary>';
 }
+// Compare only a known homogeneous monetary series from the real offline engine.
+function sampleChart(slug,headers,rows){
+ if(slug!=='calcular-churrasco'||headers?.length!==2||rows?.length!==3)return '';
+ const values=rows.map(row=>{
+  const raw=String(row[1]).trim();
+  if(!/^R\$\s*[\d.]+,\d{2}$/.test(raw))return NaN;
+  return Number(raw.replace(/R\$\s*/,'').replaceAll('.','').replace(',','.'));
+ });
+ if(values.some(v=>!Number.isFinite(v)||v<0)||Math.max(...values)<=0)return '';
+ const max=Math.max(...values);
+ return '<figure class="tp-sample-chart"><figcaption>Custo total por grupo · exemplo calculado</figcaption>'+
+ rows.map((row,i)=>'<div class="tp-chart-row"><span>'+esc(String(row[0]))+' pessoas</span><strong>'+esc(String(row[1]))+'</strong><span class="tp-chart-track" aria-hidden="true"><span style="width:'+((values[i]/max)*100).toFixed(2)+'%"></span></span></div>').join('')+'</figure>';
+}
 function extra(p,live){
  const {benefit,headline,fields,headers,rows,formats,note,caption}=previewFor(p.slug);
  const tags=values=>'<ul>'+[...new Set(values)].map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>';
  const line=(values,tag)=>'<tr>'+values.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>';
  const sampleLabel='<span class="tp-sample-label">Amostra calculada · dados de exemplo</span>';
  const output=headers?
-  sampleLabel+
+  sampleLabel+sampleChart(p.slug,headers,rows)+
   '<div class="tp-sample-scroll" tabindex="0" role="region" aria-label="Tabela de exemplo"><table><caption>'+esc(caption||'Exemplo de resultado')+'</caption><thead>'+line(headers,'th')+'</thead><tbody>'+
   rows.map(row=>line(row,'td')).join('')+'</tbody></table></div>':
   (formats.length?'<h3>Formatos incluídos</h3><div class="tp-format-list">'+tags(formats)+'</div>':'')+'<p>'+esc(note)+'</p>';
