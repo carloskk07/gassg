@@ -255,3 +255,7 @@ main .ts-breadcrumb{justify-content:flex-start}
 .tp-doc-switch:has(input[value="2"]:checked) .tp-document-paper header{background:#173e37;color:#fff;padding:18px;border-radius:6px}
 .tp-doc-switch:has(input[value="2"]:checked) .tp-document-paper header :is(h3,p,strong,small){color:#fff}
 .tp-doc-switch .tp-document figcaption{display:none}
+
+.tp-doc-editor [contenteditable]{overflow-wrap:anywhere;cursor:text;outline:1px dashed transparent;outline-offset:3px}
+.tp-doc-editor [contenteditable]:hover,.tp-doc-editor [contenteditable]:focus{outline-color:#176a61}
+.tp-doc-editor [contenteditable]:focus{box-shadow:0 0 0 3px #176a6133}
