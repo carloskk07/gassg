@@ -257,7 +257,7 @@ export function previewFor(slug){
   const formats=recipe.sizes?.map(([w,h])=>w+' × '+h+' px')||recipe.models?.map(row=>row[0])||
    inputs.find(f=>f[2]==='select')?.[1];
   const document=recipe.models&&inputs.length===7&&inputs[0][0]==='Autor ou empresa'?
-   {brand:inputs[0][1],recipient:inputs[1][1],topic:inputs[2][1],body:inputs[3][1].split('\n'),closing:inputs[4][1],model:recipe.models[0]}:null;
+   {brand:inputs[0][1],recipient:inputs[1][1],topic:inputs[2][1],body:inputs[3][1].split('\n'),closing:inputs[4][1],model:recipe.models[0],models:recipe.models}:null;
   return {headline,benefit,fields,formats:Array.isArray(formats)?formats:[],note:edition.note,document};
  }
  const options=table.options.map(o=>o[1]);
