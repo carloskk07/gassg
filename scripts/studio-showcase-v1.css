@@ -246,3 +246,12 @@ main .ts-breadcrumb{justify-content:flex-start}
 .tp-document-style-2 .tp-document-paper{font-family:system-ui,sans-serif;border-top:6px solid #a16b24;background:#fffdf8}
 .tp-document-style-2 .tp-document-paper header{background:#173e37;color:#fff;padding:18px;border-radius:6px}
 .tp-document-style-2 .tp-document-paper header :is(h3,p,strong,small){color:#fff}
+
+.tp-doc-switch{margin:1rem 0;padding:12px;border:1px solid #b9c8c0;border-radius:12px}
+.tp-doc-switch label{display:inline-flex;align-items:center;gap:5px;margin:4px 12px 8px 0;cursor:pointer}
+.tp-doc-switch:has(input[value="1"]:checked) .tp-document-paper{font-family:system-ui,sans-serif;border-top:0;border-left:6px solid #176a61;border-radius:8px}
+.tp-doc-switch:has(input[value="1"]:checked) .tp-document-paper header{text-align:left}
+.tp-doc-switch:has(input[value="2"]:checked) .tp-document-paper{font-family:system-ui,sans-serif;border-top:6px solid #a16b24;background:#fffdf8}
+.tp-doc-switch:has(input[value="2"]:checked) .tp-document-paper header{background:#173e37;color:#fff;padding:18px;border-radius:6px}
+.tp-doc-switch:has(input[value="2"]:checked) .tp-document-paper header :is(h3,p,strong,small){color:#fff}
+.tp-doc-switch .tp-document figcaption{display:none}
