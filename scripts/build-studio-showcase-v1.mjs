@@ -74,7 +74,7 @@ function extra(p,live){
   '<div class="tp-buy">'+action(p,live)+'<small>'+(live?'':money(p.cents)+' · ')+terms(live)+'</small></div></div>'+
   '<div class="tp-options"><a href="#usar-gratis">Usar grátis ↓</a></div>'+
   '<details id="tp-preview"><summary>Ver por dentro '+arrow+'</summary>'+
-  '<div class="tp-body"><div class="tp-preview"><p class="tp-benefit">'+esc(benefit)+'</p>'+output+
+  '<div class="tp-body"><div class="tp-preview tp-luxury-preview" data-preview-kind="'+(headers?'calculated':document?'document':'formats')+'"><p class="tp-benefit">'+esc(benefit)+'</p><div class="tp-luxury-stage"><div class="tp-luxury-stage-label">'+(headers?'Resultado de exemplo':document?'Experimente o documento':'Conteúdo do pacote')+'</div>'+output+'</div>'+
   '<h3>O que você personaliza</h3>'+tags(fields)+'</div>'+
   '<div class="tp-choice"><h3>Como funciona</h3>'+
   '<p>Após a confirmação do Pix, baixe o ZIP em Minhas compras. Extraia e abra o HTML no navegador. Seus dados ficam no aparelho.</p>'+
