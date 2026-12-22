@@ -62,11 +62,12 @@ function extra(p,live){
  const sampleLabel='<span class="tp-sample-label">Amostra calculada · dados de exemplo</span>';
  const renderDoc=(model,style=0)=>'<figure class="tp-document tp-document-style-'+style+'"><figcaption>Amostra de conteúdo · '+['Clássico','Contemporâneo','Destaque'][style]+'</figcaption><div class="tp-document-paper"><header><small>'+esc(document.brand.toUpperCase())+'</small><h3>'+esc(model[0])+'</h3><strong>'+esc(document.topic)+'</strong><p>'+esc(document.recipient)+'</p></header><hr><p>'+esc(model[1])+'</p>'+document.body.map(v=>'<p>'+esc(v)+'</p>').join('')+'<hr><h4>'+esc(model[2])+'</h4><p>'+esc(document.closing)+'</p><strong>'+esc(document.brand)+'</strong></div></figure>';
  const doc=document?renderDoc(document.model)+(document.models||[]).slice(1).map((model,i)=>'<section class="tp-model-option" aria-label="'+esc(model[0])+'">'+renderDoc(model,1+i%2)+'</section>').join(''):'';
+ const editor=document?'<section class="tp-doc-editor"><h3>Experimente os estilos</h3><p>Prévia ilustrativa: escolha o acabamento de cada modelo. A edição completa está no arquivo do pacote.</p>'+[document.model,...(document.models||[]).slice(1)].map((model,i)=>'<div class="tp-doc-switch"><p><strong>'+esc(model[0])+'</strong></p>'+['Clássico','Contemporâneo','Destaque'].map((name,j)=>'<label><input type="radio" name="tp-doc-'+i+'" value="'+j+'"'+(j===0?' checked':'')+'>'+name+'</label>').join('')+renderDoc(model,0)+'</div>').join('')+'</section>':'';
  const output=headers?
   sampleLabel+sampleChart(p.slug,headers,rows)+
   '<div class="tp-sample-scroll" tabindex="0" role="region" aria-label="Tabela de exemplo"><table><caption>'+esc(caption||'Exemplo de resultado')+'</caption><thead>'+line(headers,'th')+'</thead><tbody>'+
   rows.map(row=>line(row,'td')).join('')+'</tbody></table></div>':
-  doc+(formats.length?'<h3>Formatos incluídos</h3><div class="tp-format-list">'+tags(formats)+'</div>':'')+'<p>'+esc(note)+'</p>';
+  editor+(formats.length?'<h3>Formatos incluídos</h3><div class="tp-format-list">'+tags(formats)+'</div>':'')+'<p>'+esc(note)+'</p>';
  const card='<section id="studio-premium" class="tp-box tp-extra" aria-labelledby="tp-title" data-nosnippet>'+
   '<div class="tp-head">'+jewel+'<div class="tp-copy"><span class="tp-label">Studio Premium</span>'+
   '<h2 id="tp-title">'+esc(p.title)+'</h2></div>'+
