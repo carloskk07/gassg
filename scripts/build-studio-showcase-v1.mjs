@@ -32,15 +32,21 @@ function sampleChart(slug,headers,rows){
  const configs={
   'calcular-churrasco':['Pessoas','Custo total','Custo total por grupo',' pessoas'],
   'calcular-combustivel':['Trajeto','Total','Custo total por trajeto',''],
-  'calcular-consumo-gas':['Aparelho','Custo proporcional','Custo mensal por aparelho','']
+  'calcular-consumo-gas':['Aparelho','Custo proporcional','Custo mensal por aparelho',''],
+  'calcular-ponto-equilibrio':['Produto','Para a meta (un.)','Unidades necessárias para a meta',''],
+  'calcular-consumo-energia-eletrica':['Equipamento','kWh','Consumo mensal por equipamento','']
  };
  const config=configs[slug];
  if(!config||!headers||!rows||rows.length<2||rows.length>3)return '';
  const [label,metric,title,suffix]=config;
  const li=headers.indexOf(label),vi=headers.indexOf(metric);
  if(li<0||vi<0)return '';
+ if(metric==='kWh')rows=rows.filter(row=>row[li]!=='Total mensal');
+ if(rows.length<2)return '';
  const values=rows.map(row=>{
   const raw=String(row[vi]).trim();
+  if(metric==='Para a meta (un.)')return /^\d+$/.test(raw)?Number(raw):NaN;
+  if(metric==='kWh')return /^[\d.]+(?:,\d+)?$/.test(raw)?Number(raw.replaceAll('.','').replace(',','.')):NaN;
   if(!/^R\$\s*[\d.]+,\d{2}$/.test(raw))return NaN;
   return Number(raw.replace(/R\$\s*/,'').replaceAll('.','').replace(',','.'));
  });
