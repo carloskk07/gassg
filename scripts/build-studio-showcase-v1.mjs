@@ -31,10 +31,12 @@ function extra(p,live){
  const {benefit,headline,fields,headers,rows,formats,note,caption}=previewFor(p.slug);
  const tags=values=>'<ul>'+[...new Set(values)].map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>';
  const line=(values,tag)=>'<tr>'+values.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>';
+ const sampleLabel='<span class="tp-sample-label">Amostra calculada · dados de exemplo</span>';
  const output=headers?
-  '<table><caption>'+esc(caption||'Exemplo de resultado')+'</caption><thead>'+line(headers,'th')+'</thead><tbody>'+
-  rows.map(row=>line(row,'td')).join('')+'</tbody></table>':
-  (formats.length?'<h3>Opções do pacote</h3>'+tags(formats):'')+'<p>'+esc(note)+'</p>';
+  sampleLabel+
+  '<div class="tp-sample-scroll" tabindex="0" role="region" aria-label="Tabela de exemplo"><table><caption>'+esc(caption||'Exemplo de resultado')+'</caption><thead>'+line(headers,'th')+'</thead><tbody>'+
+  rows.map(row=>line(row,'td')).join('')+'</tbody></table></div>':
+  (formats.length?'<h3>Formatos incluídos</h3><div class="tp-format-list">'+tags(formats)+'</div>':'')+'<p>'+esc(note)+'</p>';
  const card='<section id="studio-premium" class="tp-box tp-extra" aria-labelledby="tp-title" data-nosnippet>'+
   '<div class="tp-head">'+jewel+'<div class="tp-copy"><span class="tp-label">Studio Premium</span>'+
   '<h2 id="tp-title">'+esc(p.title)+'</h2></div>'+

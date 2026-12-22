@@ -210,3 +210,16 @@ main .ts-breadcrumb{justify-content:flex-start}
 
 .tp-shopping-list{padding:14px;margin-bottom:16px;background:#f6faf7;border:1px solid #d6e1d9;border-radius:12px;min-width:0;color:#123b30}
 .tp-shopping-list h2{font-size:1.15rem;margin:0 0 6px}.tp-shopping-list p{font-size:.88rem;margin:6px 0;line-height:1.45}.tp-shopping-list ul{padding:0;margin:0;list-style:none;display:grid;gap:8px}.tp-shopping-list li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 0;border-bottom:1px solid #d6e1d9;overflow-wrap:anywhere}.tp-shopping-list li span{flex:1 1 180px;font-weight:650}.tp-shopping-list li a{color:#0d6b4b;min-height:44px;display:inline-flex;align-items:center;font-size:.86rem}.tp-list-add,.tp-shopping-list li button{min-height:44px;border:1px solid #88a398;border-radius:9px;padding:8px 12px;background:white;color:#0d6b4b;font:700 .85rem system-ui;cursor:pointer}.tp-list-add:disabled{opacity:.6;cursor:default}.tp-shopping-list :is(button,a):focus-visible,.tp-list-add:focus-visible{outline:3px solid #b78019;outline-offset:2px}
+
+/* Premium output samples: real engine excerpts, not customer data. */
+.tp-sample-label{display:block;font-size:.72rem;font-weight:750;letter-spacing:.045em;color:#365c46;margin:10px 0 7px}
+.tp-sample-scroll{max-width:100%;overflow-x:auto;border:1px solid #d6e1d9;border-radius:12px;background:#fff;overscroll-behavior-inline:contain}
+.tp-sample-scroll:focus-visible{outline:3px solid #b78019;outline-offset:3px}
+.tp-sample-scroll table{width:100%;margin:0;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tp-sample-scroll caption{text-align:left;padding:12px;font-weight:750;color:#123b30}
+.tp-sample-scroll th{background:#eaf3ed;color:#123b30;text-align:left}
+.tp-sample-scroll :is(th,td){padding:10px 12px;border-bottom:1px solid #d6e1d9;vertical-align:top}
+.tp-sample-scroll tbody tr:nth-child(even){background:#f6faf7}
+.tp-sample-scroll tbody tr:last-child td{border-bottom:0}
+.tp-format-list ul{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none}
+.tp-format-list li{border:1px solid #d6e1d9;border-radius:8px;padding:8px 12px;background:white;color:#123b30;overflow-wrap:anywhere}
