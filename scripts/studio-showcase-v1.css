@@ -230,3 +230,12 @@ main .ts-breadcrumb{justify-content:flex-start}
 .tp-chart-row strong{font-variant-numeric:tabular-nums;text-align:right}
 .tp-chart-track{grid-column:1/-1;display:block;height:12px;background:#eaf3ed;border-radius:6px;overflow:hidden}
 .tp-chart-track>span{display:block;height:100%;background:#18764c;border-radius:6px}
+
+.tp-document{margin:14px 0;min-width:0}
+.tp-document figcaption{font-size:.8rem;font-weight:650;margin-bottom:8px;color:inherit}
+.tp-document-paper{background:#fff;color:#173e37;border:1px solid #d6e1d9;border-top:6px solid #125648;padding:clamp(14px,4vw,36px);font-family:Georgia,serif;box-shadow:0 4px 16px #173e3712;overflow-wrap:anywhere}
+.tp-document-paper header{text-align:center}
+.tp-document-paper h3{font-family:inherit;font-size:clamp(1.15rem,3vw,1.65rem);line-height:1.25;margin:12px 0;color:#173e37}
+.tp-document-paper h4{font-family:inherit;margin:12px 0 6px;color:#173e37}
+.tp-document-paper p{font-size:.9rem;line-height:1.6;margin:1rem 0;color:#173e37}
+.tp-document-paper hr{border:0;border-top:1px solid #d6e1d9;margin:16px 0}
