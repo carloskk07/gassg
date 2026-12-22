@@ -20,7 +20,7 @@ if(id!==14){
   fields.append(el('small',multi?'Prévia da primeira foto selecionada.':'Prévia da foto original.'),sample);
 }
 if(id===15){makeRange('brightness','Brilho (%)',25,200,100);makeRange('contrast','Contraste (%)',25,200,100);makeRange('saturation','Saturação (%)',0,200,100);}
-if(id===17){makeRange('columns','Colunas',1,4,2);makeRange('gap','Espaçamento (px)',0,60,12);field(fields,'back','Cor entre fotos','color',{value:'#ffffff'});}
+if(id===17){makeRange('columns','Colunas',1,4,2);makeRange('gap','Espaçamento (px)',0,60,12);field(fields,'back','Cor entre fotos','color',{value:'#ffffff'});field(fields,'cell','Resolução por foto',[['420','Padrão · 420 px'],['640','Alta · 640 px'],['900','Detalhada · 900 px']]);}
 if(id===19){field(fields,'scale','Ampliação',[['2','2 vezes'],['3','3 vezes'],['4','4 vezes']]);makeRange('sharp','Nitidez (%)',0,100,30);fields.append(el('small','A ampliação interpola os pixels existentes.')); }
 if(id===20){makeRange('edge','Maior dimensão em pixels',64,4096,1200);field(fields,'format','Formato de saída',[['image/jpeg','JPG com fundo branco'],['image/png','PNG com transparência']]);}
 const live=makeCanvas(1,1,'Prévia dos ajustes em resolução reduzida');
@@ -35,7 +35,7 @@ function invalidate(){revision++;resetOutput();clearTimeout(timer);livePanel.hid
 const dimensions=(w,h)=>w+' × '+h+' px';
 function fitPreview(w,h){const k=Math.min(1,600/w,450/h);return [Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))];}
 function collageGeometry(count,data){
- const cols=Math.min(+data.columns,count),rows=Math.ceil(count/cols),cell=420,gap=+data.gap;
+ const cols=Math.min(+data.columns,count),rows=Math.ceil(count/cols),cell=Number(data.cell||420),gap=+data.gap;
  return {cols,rows,cell,gap,w:cols*cell+(cols+1)*gap,h:rows*cell+(rows+1)*gap};
 }
 function batchGeometry(img,data){
