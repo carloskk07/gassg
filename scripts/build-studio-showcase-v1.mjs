@@ -27,18 +27,27 @@ function summary(title,subtitle,price,button){
    '<strong>'+esc(title)+'</strong><span class="tp-sub">'+esc(subtitle)+'</span></span>'+
    '<span class="tp-price">'+price+'</span><span class="tp-more"><span>'+button+'</span>'+arrow+'</span></summary>';
 }
-// Compare only a known homogeneous monetary series from the real offline engine.
+// Explicit column contracts: never compare different units or totals with components.
 function sampleChart(slug,headers,rows){
- if(slug!=='calcular-churrasco'||headers?.length!==2||rows?.length!==3)return '';
+ const configs={
+  'calcular-churrasco':['Pessoas','Custo total','Custo total por grupo',' pessoas'],
+  'calcular-combustivel':['Trajeto','Total','Custo total por trajeto',''],
+  'calcular-consumo-gas':['Aparelho','Custo proporcional','Custo mensal por aparelho','']
+ };
+ const config=configs[slug];
+ if(!config||!headers||!rows||rows.length<2||rows.length>3)return '';
+ const [label,metric,title,suffix]=config;
+ const li=headers.indexOf(label),vi=headers.indexOf(metric);
+ if(li<0||vi<0)return '';
  const values=rows.map(row=>{
-  const raw=String(row[1]).trim();
+  const raw=String(row[vi]).trim();
   if(!/^R\$\s*[\d.]+,\d{2}$/.test(raw))return NaN;
   return Number(raw.replace(/R\$\s*/,'').replaceAll('.','').replace(',','.'));
  });
  if(values.some(v=>!Number.isFinite(v)||v<0)||Math.max(...values)<=0)return '';
  const max=Math.max(...values);
- return '<figure class="tp-sample-chart"><figcaption>Custo total por grupo · exemplo calculado</figcaption>'+
- rows.map((row,i)=>'<div class="tp-chart-row"><span>'+esc(String(row[0]))+' pessoas</span><strong>'+esc(String(row[1]))+'</strong><span class="tp-chart-track" aria-hidden="true"><span style="width:'+((values[i]/max)*100).toFixed(2)+'%"></span></span></div>').join('')+'</figure>';
+ return '<figure class="tp-sample-chart"><figcaption>'+esc(title)+' · exemplo calculado</figcaption>'+
+ rows.map((row,i)=>'<div class="tp-chart-row"><span>'+esc(String(row[li])+suffix)+'</span><strong>'+esc(String(row[vi]))+'</strong><span class="tp-chart-track" aria-hidden="true"><span style="width:'+((values[i]/max)*100).toFixed(2)+'%"></span></span></div>').join('')+'</figure>';
 }
 function extra(p,live){
  const {benefit,headline,fields,headers,rows,formats,note,caption}=previewFor(p.slug);
