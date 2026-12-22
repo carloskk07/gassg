@@ -239,3 +239,10 @@ main .ts-breadcrumb{justify-content:flex-start}
 .tp-document-paper h4{font-family:inherit;margin:12px 0 6px;color:#173e37}
 .tp-document-paper p{font-size:.9rem;line-height:1.6;margin:1rem 0;color:#173e37}
 .tp-document-paper hr{border:0;border-top:1px solid #d6e1d9;margin:16px 0}
+
+/* Document sample visual treatments; illustrative, not export guarantees. */
+.tp-document-style-1 .tp-document-paper{font-family:system-ui,sans-serif;border-top:0;border-left:6px solid #176a61;border-radius:8px}
+.tp-document-style-1 .tp-document-paper header{text-align:left}
+.tp-document-style-2 .tp-document-paper{font-family:system-ui,sans-serif;border-top:6px solid #a16b24;background:#fffdf8}
+.tp-document-style-2 .tp-document-paper header{background:#173e37;color:#fff;padding:18px;border-radius:6px}
+.tp-document-style-2 .tp-document-paper header :is(h3,p,strong,small){color:#fff}
