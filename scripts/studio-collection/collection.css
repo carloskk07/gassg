@@ -163,3 +163,16 @@
  .sc-design-art[data-kind=ad]>strong{font:800 clamp(1.7rem,5vw,3rem)/1.1 system-ui,sans-serif}
  @media(max-width:355px){.sc-design-art{aspect-ratio:auto!important;min-height:125px;padding:14px;gap:6px}}
 }
+
+/* Shared free workspace: accessible controls and resilient result layout. */
+@media screen{
+ .sc-work :is(#sc-input,#sc-output){min-width:0;max-width:100%;box-sizing:border-box}
+ .sc-work :is(button,a,input,select,textarea,summary):focus-visible{outline:3px solid #176a50;outline-offset:3px}
+ .sc-work :is(input,select,textarea){max-width:100%;box-sizing:border-box}
+ .sc-work #sc-result :is(pre,code){overflow-wrap:anywhere;white-space:pre-wrap}
+ .sc-work #sc-result pre{max-width:100%;overflow:auto}
+ .sc-work #sc-result :is(.sc-table-wrap,.sc-workbook-preview){max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+ .sc-work .sc-toolbar{min-width:0;gap:8px;flex-wrap:wrap}
+ .sc-work .sc-toolbar button{min-height:44px;max-width:100%;overflow-wrap:anywhere}
+ @media(max-width:480px){.sc-work :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}.sc-work .sc-toolbar button{flex-grow:1}}
+}
