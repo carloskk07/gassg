@@ -19,7 +19,7 @@ if(id!==14){
   sample=makeCanvas(1,1,'Prévia da primeira foto selecionada');sample.hidden=true;
   fields.append(el('small',multi?'Prévia da primeira foto selecionada.':'Prévia da foto original.'),sample);
 }
-if(id===15){makeRange('brightness','Brilho (%)',25,200,100);makeRange('contrast','Contraste (%)',25,200,100);makeRange('saturation','Saturação (%)',0,200,100);}
+if(id===15){makeRange('brightness','Brilho (%)',25,200,100);makeRange('contrast','Contraste (%)',25,200,100);makeRange('saturation','Saturação (%)',0,200,100);makeRange('warmth','Temperatura de cor',-100,100,0);makeRange('shadows','Sombras',-100,100,0);makeRange('highlights','Realces',-100,100,0);}
 if(id===17){makeRange('columns','Colunas',1,4,2);makeRange('gap','Espaçamento (px)',0,60,12);field(fields,'back','Cor entre fotos','color',{value:'#ffffff'});field(fields,'cell','Resolução por foto',[['420','Padrão · 420 px'],['640','Alta · 640 px'],['900','Detalhada · 900 px']]);}
 if(id===19){field(fields,'scale','Ampliação',[['2','2 vezes'],['3','3 vezes'],['4','4 vezes']]);makeRange('sharp','Nitidez (%)',0,100,30);fields.append(el('small','A ampliação interpola os pixels existentes.')); }
 if(id===20){makeRange('edge','Maior dimensão em pixels',64,4096,1200);field(fields,'format','Formato de saída',[['image/jpeg','JPG com fundo branco'],['image/png','PNG com transparência']]);field(fields,'quality','Qualidade JPG',[['0.9','Alta · 90%'],['0.98','Máxima · 98%'],['0.75','Compacta · 75%']]);fields.append(el('small','A qualidade JPG não altera arquivos PNG.'));}
@@ -50,6 +50,7 @@ function drawSingle(canvas,img,data){
  const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
  if(id===15)ctx.filter='brightness('+data.brightness+'%) contrast('+data.contrast+'%) saturate('+data.saturation+'%)';
  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+ if(id===15)adjustTone(canvas,Number(data.warmth||0),Number(data.shadows||0),Number(data.highlights||0));
  if(id===14)removeColor(canvas,data.color,+data.tolerance,data.mode==='edge');
  if(id===19)sharpen(canvas,+data.sharp/100);
 }
@@ -101,6 +102,12 @@ f.addEventListener('input',event=>{if(event.target===files){invalidate();referen
 f.addEventListener('change',event=>{if(event.target!==files)updatePreview();});
 f.addEventListener('submit',()=>{clearTimeout(timer);},true);
 files.addEventListener('change',async()=>{invalidate();const epoch=++version;reference=null;referenceFile=null;message('');if(sample)sample.hidden=true;originalPanel.hidden=true;if(!sample||!files.files[0])return;try{const img=await localImage(files.files[0]);if(epoch!==version)return;reference=img;referenceFile=files.files[0];const k=Math.min(1,550/img.naturalWidth,340/img.naturalHeight);sample.width=Math.max(1,Math.round(img.naturalWidth*k));sample.height=Math.max(1,Math.round(img.naturalHeight*k));sample.getContext('2d').drawImage(img,0,0,sample.width,sample.height);sample.hidden=false;originalInfo.textContent=dimensions(img.naturalWidth,img.naturalHeight);originalPanel.hidden=false;updatePreview();}catch(e){if(epoch===version)message(e.message,true);}});
+function adjustTone(canvas,warmth,shadows,highlights){
+ if(!warmth&&!shadows&&!highlights)return;
+ const ctx=canvas.getContext('2d'),image=ctx.getImageData(0,0,canvas.width,canvas.height),a=image.data;
+ for(let i=0;i<a.length;i+=4){if(!a[i+3])continue;const l=(.2126*a[i]+.7152*a[i+1]+.0722*a[i+2])/255;const delta=shadows*.65*(1-l)**3+highlights*.65*l**3;const t=warmth*.3*4*l*(1-l);a[i]+=delta+t;a[i+1]+=delta;a[i+2]+=delta-t;}
+ ctx.putImageData(image,0,0);
+}
 function removeColor(canvas,hex,tolerance,edges){
   const ctx=canvas.getContext('2d'),pixels=ctx.getImageData(0,0,canvas.width,canvas.height),a=pixels.data,w=canvas.width,h=canvas.height,match=hex.match(/[a-f\d]{2}/gi).map(n=>parseInt(n,16));
   const same=i=>Math.abs(a[i*4]-match[0])<=tolerance&&Math.abs(a[i*4+1]-match[1])<=tolerance&&Math.abs(a[i*4+2]-match[2])<=tolerance;
