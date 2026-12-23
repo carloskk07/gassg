@@ -131,7 +131,7 @@ async function run(data){
       c.width=1;if(rev!==revision)return;
     }
     const zip=await archive(batch);if(rev!==revision)return;
-    output(thumb,el('p','Prévia de '+Math.min(batch.length,3)+' de '+batch.length+' imagem(ns) processada(s).'),el('p',batch.length+' arquivo(s) preparado(s) · '+(zip.size/1024/1024).toFixed(2)+' MB no ZIP.'),...batch.map(x=>el('p',x.name)),button('Baixar imagens em ZIP',()=>download(zip,'imagens-tamao.zip'),true));message('Lote concluído.');return;
+    output(thumb,el('p','Prévia de '+Math.min(batch.length,3)+' de '+batch.length+' imagem(ns) processada(s).'),el('p',batch.length+' arquivo(s) preparado(s) · '+(zip.size/1024/1024).toFixed(2)+' MB no ZIP.'),...batch.map(x=>el('p',x.name+' · '+(x.blob.size/1024).toFixed(1)+' KB')),button('Baixar imagens em ZIP',()=>download(zip,'imagens-tamao.zip'),true));message('Lote concluído.');return;
   }
   const img=reference&&referenceFile===items[0]?reference:await localImage(items[0]);if(rev!==revision)return;let canvas;
   if(id===17){const {cols,cell,gap,w,h}=collageGeometry(items.length,data);canvas=makeCanvas(w,h,'Colagem de fotos');const ctx=canvas.getContext('2d');ctx.fillStyle=data.back;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
