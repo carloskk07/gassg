@@ -22,7 +22,7 @@ if(id!==14){
 if(id===15){makeRange('brightness','Brilho (%)',25,200,100);makeRange('contrast','Contraste (%)',25,200,100);makeRange('saturation','Saturação (%)',0,200,100);}
 if(id===17){makeRange('columns','Colunas',1,4,2);makeRange('gap','Espaçamento (px)',0,60,12);field(fields,'back','Cor entre fotos','color',{value:'#ffffff'});field(fields,'cell','Resolução por foto',[['420','Padrão · 420 px'],['640','Alta · 640 px'],['900','Detalhada · 900 px']]);}
 if(id===19){field(fields,'scale','Ampliação',[['2','2 vezes'],['3','3 vezes'],['4','4 vezes']]);makeRange('sharp','Nitidez (%)',0,100,30);fields.append(el('small','A ampliação interpola os pixels existentes.')); }
-if(id===20){makeRange('edge','Maior dimensão em pixels',64,4096,1200);field(fields,'format','Formato de saída',[['image/jpeg','JPG com fundo branco'],['image/png','PNG com transparência']]);}
+if(id===20){makeRange('edge','Maior dimensão em pixels',64,4096,1200);field(fields,'format','Formato de saída',[['image/jpeg','JPG com fundo branco'],['image/png','PNG com transparência']]);field(fields,'quality','Qualidade JPG',[['0.9','Alta · 90%'],['0.98','Máxima · 98%'],['0.75','Compacta · 75%']]);fields.append(el('small','A qualidade JPG não altera arquivos PNG.'));}
 const live=makeCanvas(1,1,'Prévia dos ajustes em resolução reduzida');
 const workspace=el('div',null,{class:'sc-image-comparison'});
 const originalPanel=el('section',null,{class:'sc-image-live',hidden:true});
@@ -126,12 +126,12 @@ async function run(data){
     for(const [i,file] of items.entries()){
       const img=await localImage(file),[w,h]=batchGeometry(img,data),c=makeCanvas(w,h,'Foto convertida'),ctx=c.getContext('2d');
       drawBatch(ctx,img,0,0,w,h,data.format);
-      batch.push({name:String(i+1).padStart(2,'0')+'-'+file.name.replace(/\.[^.]*$/,'').replace(/[^\p{L}\p{N}_-]/gu,'_').slice(0,60)+(data.format==='image/png'?'.png':'.jpg'),blob:await canvasBlob(c,data.format,.9)});
+      batch.push({name:String(i+1).padStart(2,'0')+'-'+file.name.replace(/\.[^.]*$/,'').replace(/[^\p{L}\p{N}_-]/gu,'_').slice(0,60)+(data.format==='image/png'?'.png':'.jpg'),blob:await canvasBlob(c,data.format,Number(data.quality||.9))});
       if(i<3){const scale=Math.min(580/c.width,160/c.height);tc.drawImage(c,(600-c.width*scale)/2,i*180+(180-c.height*scale)/2,c.width*scale,c.height*scale);}
       c.width=1;if(rev!==revision)return;
     }
     const zip=await archive(batch);if(rev!==revision)return;
-    output(thumb,el('p','Prévia de '+Math.min(batch.length,3)+' de '+batch.length+' imagem(ns) processada(s).'),el('p',batch.length+' arquivo(s) preparado(s).'),...batch.map(x=>el('p',x.name)),button('Baixar imagens em ZIP',()=>download(zip,'imagens-tamao.zip'),true));message('Lote concluído.');return;
+    output(thumb,el('p','Prévia de '+Math.min(batch.length,3)+' de '+batch.length+' imagem(ns) processada(s).'),el('p',batch.length+' arquivo(s) preparado(s) · '+(zip.size/1024/1024).toFixed(2)+' MB no ZIP.'),...batch.map(x=>el('p',x.name)),button('Baixar imagens em ZIP',()=>download(zip,'imagens-tamao.zip'),true));message('Lote concluído.');return;
   }
   const img=reference&&referenceFile===items[0]?reference:await localImage(items[0]);if(rev!==revision)return;let canvas;
   if(id===17){const {cols,cell,gap,w,h}=collageGeometry(items.length,data);canvas=makeCanvas(w,h,'Colagem de fotos');const ctx=canvas.getContext('2d');ctx.fillStyle=data.back;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
