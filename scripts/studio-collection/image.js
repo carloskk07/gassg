@@ -7,7 +7,7 @@ const files=field(fields,'photos',multi?'Fotos':'Foto original','file',{accept:'
 const makeRange=(key,label,min,max,value)=>field(fields,key,label,'number',{min,max,value,step:1,required:true});
 let color,sample,version=0;
 if(id===14){
-  color=field(fields,'color','Cor do fundo','color',{value:'#ffffff'});makeRange('tolerance','Tolerância de cor (0 a 160)',0,160,40);
+  color=field(fields,'color','Cor do fundo','color',{value:'#ffffff'});makeRange('tolerance','Tolerância de cor (0 a 160)',0,160,40);makeRange('feather','Suavização de bordas',0,100,0);
   field(fields,'mode','Área a remover',[['edge','Somente o fundo conectado às bordas'],['all','Todas as áreas da mesma cor']]);
   sample=makeCanvas(1,1,'Prévia para escolher a cor do fundo');sample.hidden=true;fields.append(el('small','Clique na prévia para colher uma cor, ou use o seletor acima.'),sample);
   sample.addEventListener('click',e=>{const rect=sample.getBoundingClientRect();if(!rect.width)return;
@@ -50,7 +50,7 @@ function drawSingle(canvas,img,data){
  const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
  if(id===15)ctx.filter='brightness('+data.brightness+'%) contrast('+data.contrast+'%) saturate('+data.saturation+'%)';
  ctx.drawImage(img,0,0,canvas.width,canvas.height);
- if(id===14)removeColor(canvas,data.color,+data.tolerance,data.mode==='edge');
+ if(id===14)removeColor(canvas,data.color,+data.tolerance,data.mode==='edge',Number(data.feather||0));
  if(id===19)sharpen(canvas,+data.sharp/100);
 }
 function updatePreview(){
@@ -101,7 +101,7 @@ f.addEventListener('input',event=>{if(event.target===files){invalidate();referen
 f.addEventListener('change',event=>{if(event.target!==files)updatePreview();});
 f.addEventListener('submit',()=>{clearTimeout(timer);},true);
 files.addEventListener('change',async()=>{invalidate();const epoch=++version;reference=null;referenceFile=null;message('');if(sample)sample.hidden=true;originalPanel.hidden=true;if(!sample||!files.files[0])return;try{const img=await localImage(files.files[0]);if(epoch!==version)return;reference=img;referenceFile=files.files[0];const k=Math.min(1,550/img.naturalWidth,340/img.naturalHeight);sample.width=Math.max(1,Math.round(img.naturalWidth*k));sample.height=Math.max(1,Math.round(img.naturalHeight*k));sample.getContext('2d').drawImage(img,0,0,sample.width,sample.height);sample.hidden=false;originalInfo.textContent=dimensions(img.naturalWidth,img.naturalHeight);originalPanel.hidden=false;updatePreview();}catch(e){if(epoch===version)message(e.message,true);}});
-function removeColor(canvas,hex,tolerance,edges){
+function removeColor(canvas,hex,tolerance,edges,feather=0){
   const ctx=canvas.getContext('2d'),pixels=ctx.getImageData(0,0,canvas.width,canvas.height),a=pixels.data,w=canvas.width,h=canvas.height,match=hex.match(/[a-f\d]{2}/gi).map(n=>parseInt(n,16));
   const same=i=>Math.abs(a[i*4]-match[0])<=tolerance&&Math.abs(a[i*4+1]-match[1])<=tolerance&&Math.abs(a[i*4+2]-match[2])<=tolerance;
   if(edges){const seen=new Uint8Array(w*h),queue=new Uint32Array(w*h);let take=0,add=0;
@@ -109,6 +109,7 @@ function removeColor(canvas,hex,tolerance,edges){
     for(let x=0;x<w;x++){visit(x);visit((h-1)*w+x);}for(let y=0;y<h;y++){visit(y*w);visit(y*w+w-1);}
     while(take<add){const i=queue[take++],x=i%w;if(x)visit(i-1);if(x<w-1)visit(i+1);if(i>=w)visit(i-w);if(i+w<w*h)visit(i+w);}
   }else for(let i=0;i<w*h;i++)if(same(i))a[i*4+3]=0;
+  if(feather){const mask=new Uint8Array(w*h);for(let i=0;i<mask.length;i++)mask[i]=a[i*4+3];const band=feather*.8;for(let i=0;i<mask.length;i++){if(!mask[i])continue;const x=i%w;if(!((x>0&&!mask[i-1])||(x<w-1&&!mask[i+1])||(i>=w&&!mask[i-w])||(i+w<mask.length&&!mask[i+w])))continue;const d=Math.max(...match.map((v,k)=>Math.abs(a[i*4+k]-v)));const coverage=Math.max(0,Math.min(1,(d-tolerance)/band));a[i*4+3]=Math.round(mask[i]*coverage);}}
   ctx.putImageData(pixels,0,0);
 }
 function sharpen(canvas,amount){
