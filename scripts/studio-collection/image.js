@@ -7,7 +7,7 @@ const files=field(fields,'photos',multi?'Fotos':'Foto original','file',{accept:'
 const makeRange=(key,label,min,max,value)=>field(fields,key,label,'number',{min,max,value,step:1,required:true});
 let color,sample,version=0;
 if(id===14){
-  color=field(fields,'color','Cor do fundo','color',{value:'#ffffff'});makeRange('tolerance','Tolerância de cor (0 a 160)',0,160,40);
+  color=field(fields,'color','Cor do fundo','color',{value:'#ffffff'});makeRange('tolerance','Tolerância de cor (0 a 160)',0,160,40);makeRange('feather','Suavização de bordas',0,100,0);
   field(fields,'mode','Área a remover',[['edge','Somente o fundo conectado às bordas'],['all','Todas as áreas da mesma cor']]);
   sample=makeCanvas(1,1,'Prévia para escolher a cor do fundo');sample.hidden=true;fields.append(el('small','Clique na prévia para colher uma cor, ou use o seletor acima.'),sample);
   sample.addEventListener('click',e=>{const rect=sample.getBoundingClientRect();if(!rect.width)return;
@@ -51,7 +51,7 @@ function drawSingle(canvas,img,data){
  if(id===15)ctx.filter='brightness('+data.brightness+'%) contrast('+data.contrast+'%) saturate('+data.saturation+'%)';
  ctx.drawImage(img,0,0,canvas.width,canvas.height);
  if(id===15)adjustTone(canvas,Number(data.warmth||0),Number(data.shadows||0),Number(data.highlights||0));
- if(id===14)removeColor(canvas,data.color,+data.tolerance,data.mode==='edge');
+ if(id===14)removeColor(canvas,data.color,+data.tolerance,data.mode==='edge',Number(data.feather||0));
  if(id===19)sharpen(canvas,+data.sharp/100);
 }
 function updatePreview(){
@@ -108,7 +108,7 @@ function adjustTone(canvas,warmth,shadows,highlights){
  for(let i=0;i<a.length;i+=4){if(!a[i+3])continue;const l=(.2126*a[i]+.7152*a[i+1]+.0722*a[i+2])/255;const delta=shadows*.65*(1-l)**3+highlights*.65*l**3;const t=warmth*.3*4*l*(1-l);a[i]+=delta+t;a[i+1]+=delta;a[i+2]+=delta-t;}
  ctx.putImageData(image,0,0);
 }
-function removeColor(canvas,hex,tolerance,edges){
+function removeColor(canvas,hex,tolerance,edges,feather=0){
   const ctx=canvas.getContext('2d'),pixels=ctx.getImageData(0,0,canvas.width,canvas.height),a=pixels.data,w=canvas.width,h=canvas.height,match=hex.match(/[a-f\d]{2}/gi).map(n=>parseInt(n,16));
   const same=i=>Math.abs(a[i*4]-match[0])<=tolerance&&Math.abs(a[i*4+1]-match[1])<=tolerance&&Math.abs(a[i*4+2]-match[2])<=tolerance;
   if(edges){const seen=new Uint8Array(w*h),queue=new Uint32Array(w*h);let take=0,add=0;
@@ -116,6 +116,7 @@ function removeColor(canvas,hex,tolerance,edges){
     for(let x=0;x<w;x++){visit(x);visit((h-1)*w+x);}for(let y=0;y<h;y++){visit(y*w);visit(y*w+w-1);}
     while(take<add){const i=queue[take++],x=i%w;if(x)visit(i-1);if(x<w-1)visit(i+1);if(i>=w)visit(i-w);if(i+w<w*h)visit(i+w);}
   }else for(let i=0;i<w*h;i++)if(same(i))a[i*4+3]=0;
+  if(feather){const mask=new Uint8Array(w*h);for(let i=0;i<mask.length;i++)mask[i]=a[i*4+3];const band=feather*.8;for(let i=0;i<mask.length;i++){if(!mask[i])continue;const x=i%w;if(!((x>0&&!mask[i-1])||(x<w-1&&!mask[i+1])||(i>=w&&!mask[i-w])||(i+w<mask.length&&!mask[i+w])))continue;const d=Math.max(...match.map((v,k)=>Math.abs(a[i*4+k]-v)));const coverage=Math.max(0,Math.min(1,(d-tolerance)/band));a[i*4+3]=Math.round(mask[i]*coverage);}}
   ctx.putImageData(pixels,0,0);
 }
 function sharpen(canvas,amount){
