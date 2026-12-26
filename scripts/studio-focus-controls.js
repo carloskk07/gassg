@@ -7,7 +7,8 @@
   let lastField=null;
   const eligible=node=>!node.matches(':disabled,[readonly],[type=hidden],[type=file],[type=password],[type=submit],[type=button],[type=reset],[type=image]');
   const editable=node=>node?.isConnected&&editor?.contains(node)&&eligible(node)&&
-    !node.closest('[hidden],[inert]')&&node.getClientRects().length>0;
+    !node.closest('[hidden],[inert],details:not([open])')&&node.getClientRects().length>0&&
+    getComputedStyle(node).visibility==='visible';
   const track=event=>{
     const node=event.target;
     if(node.matches('input,textarea,select'))lastField=eligible(node)?node:null;

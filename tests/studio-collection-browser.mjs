@@ -340,16 +340,28 @@ export async function checkStudioFocus(evaluate){
     document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
     if(b.getAttribute('aria-pressed')!=='false'||document.activeElement!==b||!editor.isConnected||
        !q('.ts-header').offsetHeight||(input&&(!input.isConnected||input.value!==value)))return false;
+    const starter=q('#page-starter');
+    if(starter){
+      starter.open=true;
+      const choice=q('#page-kind');choice.focus();
+      q('.ts-guide-link').click();q('.ts-return').click();
+      if(document.activeElement!==choice)throw Error('Voltar ao seletor de modelos aberto');
+      starter.open=false;
+      b.click();
+      if(document.activeElement!==b||starter.open)throw Error('Seletor recolhido voltou ao foco');
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    }
     const field=[...editor.querySelectorAll('input,textarea,select')].find(n=>
       !n.matches(':disabled,[readonly],[type=hidden],[type=file],[type=password],[type=submit],[type=button],[type=reset],[type=image]')&&
-      !n.closest('[hidden],[inert]')&&n.getClientRects().length);
+      !n.closest('[hidden],[inert],details:not([open])')&&n.getClientRects().length&&getComputedStyle(n).visibility==='visible');
     if(!field)return true;
     const initial=field.value,url=location.href;
     field.focus({preventScroll:true});
+    if(document.activeElement!==field)throw Error('Campo sem foco em '+location.pathname+' '+(field.id||field.name));
     q('.ts-guide-link').click();
     if(document.activeElement!==q('#ts-search-intent-title'))throw Error('Guia sem foco em '+location.pathname);
     q('.ts-return').click();
-    if(document.activeElement!==field||location.href!==url)throw Error('Retorno ao campo em '+location.pathname);
+    if(document.activeElement!==field||location.href!==url)throw Error('Retorno ao campo em '+location.pathname+' '+(field.id||field.name)+' → '+document.activeElement.id+' '+(location.href===url));
     b.click();
     if(document.activeElement!==field)throw Error('Entrada no modo foco perdeu o campo em '+location.pathname);
     field.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
