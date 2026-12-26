@@ -121,6 +121,7 @@ export function exportCanvas(canvas,name){return button('Baixar PNG',async()=>do
 // Local navigation must leave a questionnaire or proposal's #convite intact.
 for(const nav of document.querySelectorAll('.sc-switch,.ts-guide-link,.ts-return,.tp-options a[href^="#"]')){
   nav.addEventListener('click',event=>{
+    if(event.defaultPrevented)return;
     const control=nav.getAttribute('aria-controls');
     if(!control&&!location.hash.startsWith('#convite='))return;
     const target=byId(control||nav.hash.slice(1));

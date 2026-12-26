@@ -25,7 +25,10 @@ if (panel && button) {
     panel.scrollIntoView({block:'start',behavior:'instant'});
   });
   document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.repeat || event.isComposing || document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape' && panel.classList.contains('sc-luxury-expanded')) {
+      event.preventDefault();
+      event.stopPropagation();
       close();
       button.focus({preventScroll:true});
     }

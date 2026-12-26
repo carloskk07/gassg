@@ -301,11 +301,18 @@ try{
  assert.equal(createHash('sha256').update(payload).digest('hex'),deferred[0][2]);
  new vm.Script(payload);
  let last=-1;
- for(const part of ['catalog','personal','journey-progress','share-link','mission-search']){
+ for(const part of ['catalog','personal','journey-progress','catalog-share','mission-search']){
   const source=fs.readFileSync(path.join(root,'ferramentas',part+'.js'),'utf8').trim();
   assert.ok(payload.indexOf(source)>last&&payload.indexOf(source)===payload.lastIndexOf(source),part);
   last=payload.indexOf(source);
  }
+ const editorNav=fs.readFileSync(path.join(root,'ferramentas/share-link.js'),'utf8');
+ const navigation=fs.readFileSync(new URL('../scripts/studio-focus-controls.js',import.meta.url),'utf8');
+ const share=fs.readFileSync(new URL('../scripts/studio-share-link.js',import.meta.url),'utf8');
+ assert.equal(editorNav,navigation+'\n'+share,'single existing request for both editor behaviours');
+ new vm.Script(editorNav);
+ assert.ok(payload.includes(share.trim())&&!payload.includes(navigation.trim()),'catalog omits editor navigation');
+ assert.doesNotMatch(navigation,/localStorage|sessionStorage|\.value\b|fetch\s*\(|sendBeacon/);
  assert.ok(gzipSync(payload).length<14000,'Catalog script transfer budget');
  new vm.Script(fs.readFileSync(path.join(root,'ferramentas/mission-search.js'),'utf8'));
  const missionMarkup=hub.match(/<div class="ts-mission-grid">[\s\S]*?<\/div><\/section>/)[0];
