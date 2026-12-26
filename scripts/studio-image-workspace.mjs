@@ -2,6 +2,23 @@
 const TOOLS=new Set(['redimensionar-imagem','cortar-imagem','comprimir-imagem','converter-imagem','gerar-marca-dagua']);
 export const isStudioImageWorkspace=slug=>TOOLS.has(slug);
 const LIVE=String.raw`
+    const inspect=button('Comparar antes e depois','button-outline');
+    inspect.id='image-compare';
+    inspect.setAttribute('aria-haspopup','dialog');
+    inspect.hidden=true;
+
+    inspect.addEventListener('click',async()=>{
+      const current=finished;
+      if(!current||!raster||inspect.disabled)return;
+      inspect.disabled=true;
+      try{
+        const {inspectImage}=await import('/ferramentas/colecao/image-inspector.js');
+        if(current!==finished||!form.isConnected)return;
+        await inspectImage(inspect,{source:raster,result:current.blob,name:current.name,crop:current.crop});
+      }catch{
+        if(current===finished)say('Não foi possível ampliar. O arquivo continua disponível para baixar.',true);
+      }finally{inspect.disabled=false;}
+    });
     const liveLabel=node('p','ts-image-label','Prévia dos ajustes');
     const live=canvasPreview('image-live','Prévia visual dos ajustes');
     const empty=node('p','ts-image-empty','Escolha uma imagem ou experimente o exemplo gratuito.');
@@ -36,9 +53,11 @@ export function withStudioImageWorkspace(slug,js){
  if(end<0)throw Error('Image workspace boundary '+slug);
  let block=js.slice(start,end);
  const edits=[
+ ["      finished = null;","      finished = null;inspect.hidden=true;"],
+ ["        const comparison=imageSizeComparison(sourceSize,blob.size);","        if(mode==='crop')finished.crop=[options.left,options.top,w,h];\n        inspect.hidden=false;\n        const comparison=imageSizeComparison(sourceSize,blob.size);"],
  ["    const types = mode === 'compress'",LIVE+"\n    const types = mode === 'compress'"],
  ["    form.append(source.wrapper,info,picker,originalLabel,original);","    form.append(source.wrapper,info,picker);"],
- ["    form.append(format.wrapper,formatNotice,quality.wrapper,operations,status,summary,outputLabel,output);","    form.append(format.wrapper,formatNotice,quality.wrapper,operations,status);\n    const controls=node('div','ts-image-controls');controls.append(...form.children);\n    const previews=node('section','ts-image-previews');previews.setAttribute('aria-label','Comparação da imagem');\n    const before=node('div','ts-image-card');before.append(originalLabel,original);\n    const after=node('div','ts-image-card');after.append(empty,liveLabel,live,outputLabel,output,summary,previewNote);\n    previews.append(before,after);form.classList.add('ts-image-workspace');form.append(controls,previews);"],
+ ["    form.append(format.wrapper,formatNotice,quality.wrapper,operations,status,summary,outputLabel,output);","    form.append(format.wrapper,formatNotice,quality.wrapper,operations,status);\n    operations.append(inspect);const controls=node('div','ts-image-controls');controls.append(...form.children);\n    const previews=node('section','ts-image-previews');previews.setAttribute('aria-label','Comparação da imagem');\n    const before=node('div','ts-image-card');before.append(originalLabel,original);\n    const after=node('div','ts-image-card');after.append(empty,liveLabel,live,outputLabel,output,summary,previewNote);\n    previews.append(before,after);form.classList.add('ts-image-workspace');form.append(controls,previews);"],
  ["      original.hidden = originalLabel.hidden = true;\n      say('');","      original.hidden = originalLabel.hidden = true;\n      live.hidden=liveLabel.hidden=true;live.width=live.height=1;empty.hidden=false;empty.textContent='Escolha uma imagem ou experimente o exemplo gratuito.';\n      say('');"],
  ["      showCropGuide();\n      say(`Imagem carregada:","      showCropGuide();showLive();\n      say(`Imagem carregada:"],
  ["      if (raster) say('Ajustes atualizados. Gere um novo resultado.');","      if (raster){showLive();say('Prévia atualizada. Gere o arquivo para baixar.');}"],

@@ -211,12 +211,37 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
   if(slug==='editar-fotografia')assert.ok(decoded.subject[0]>=96&&decoded.subject[0]<=104);
  }
  console.log('STUDIO_IMAGE_EXPORT_QUALITY_OK: four real PNG downloads, exact dimensions and rendered pixels, transparency and brightness');
+ // Known half-white rim around a dark square, plus a protected white centre.
+ await navigate(url('remover-fundo'));
+ const rim=async()=>{
+   const c=document.createElement('canvas');c.width=7;c.height=7;
+   const ctx=c.getContext('2d');
+   ['#fff','#969696','#2d2d2d','#fff'].forEach((value,i)=>{ctx.fillStyle=value;ctx.fillRect(i,i,7-2*i,7-2*i);});
+   const input=document.querySelector('[name=photos]'),bag=new DataTransfer();
+   bag.items.add(new File([await new Promise(ok=>c.toBlob(ok))],'borda.png',{type:'image/png'}));
+   input.files=bag.files;
+   const spill=document.querySelector('[name=spill]');spill.value=100;spill.dispatchEvent(new Event('input',{bubbles:true}));
+   input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
+ };
+ await evaluate('('+rim.toString()+')()');
+ await poll(()=>evaluate("!document.querySelectorAll('.sc-image-live')[1].hidden"),'preview of decontaminated edge');
+ await submit();await ready();
+ fs.rmSync(path.join(downloads,'remover-fundo.png'),{force:true});
+ const cleaned=PNG.sync.read(await getDownload('Baixar PNG',name=>name==='remover-fundo.png'));
+ assert.deepEqual([cleaned.width,cleaned.height],[7,7]);
+ const pixel=(x,y)=>Array.from(cleaned.data.subarray((7*y+x)*4,(7*y+x+1)*4));
+ assert.equal(pixel(0,0)[3],0);
+ assert.ok(Math.abs(pixel(3,1)[0]-45)<=2&&pixel(3,1)[3]===128,'cleaned edge with half coverage in PNG');
+ assert.deepEqual(pixel(3,3),[255,255,255,255],'enclosed white pixels remain');
  await navigate(url('editar-imagens-em-lote'));
  await evaluate("(async()=>{const bag=new DataTransfer();for(const [name,w,h] of [['frente',80,40],['verso',40,80]]){const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').fillRect(0,0,w,h);bag.items.add(new File([await new Promise(ok=>c.toBlob(ok))],name+'.png',{type:'image/png'}));}const p=document.querySelector('[type=file]');p.files=bag.files;document.querySelector('[name=format]').value='image/png';document.querySelector('[name=edge]').value='64';p.dispatchEvent(new Event('input',{bubbles:true}));p.dispatchEvent(new Event('change',{bubbles:true}));})()");
  await poll(()=>evaluate("(()=>{const p=document.querySelectorAll('.sc-image-live')[1];return !!p&&!p.hidden;})()"),'batch live preview');
  const batchSizes=await evaluate("Array.from(document.querySelectorAll('.sc-image-dimensions small'),n=>n.textContent)");
  assert.ok(batchSizes[0].includes('64 × 32 px')&&batchSizes[1].includes('32 × 64 px'),'batch predicted dimensions');
  await submit();await ready();const zip=entries(await getDownload('Baixar imagens em ZIP',n=>n.endsWith('.zip')));assert.deepEqual([...zip.keys()],['01-frente.png','02-verso.png']);assert.deepEqual([...zip.values()].map(png=>[png.readUInt32BE(16),png.readUInt32BE(20)]),[[64,32],[32,64]],'batch ZIP dimensions match preview');
+ const individual=await getDownload('Baixar',n=>n==='01-frente.png');
+ assert.ok(individual.equals(zip.get('01-frente.png')),'individual download uses exact ZIP bytes');
+ console.log('STUDIO_IMAGE_INSPECTION_OK · downloaded matte, protected island and matching individual/ZIP bytes');
  await navigate(url('criar-cardapio'));await evaluate("(()=>{const f=document.querySelector('form');for(const [k,v] of Object.entries({title:'Cardápio local',name:'Prato da casa',group:'Almoço',price:'12,50',detail:'Arroz & feijão'}))f.elements[k].value=v;})()");await submit();await ready();
  const html=(await getDownload('Baixar página HTML',n=>n==='criar-cardapio.html')).toString('utf8');assert.match(html,/Arroz &amp; feijão/);assert.match(html,/12,50/);assert.match(html,/Almoço/);assert.match(html,/<div class="studio-page-cards">/);await evaluate("(()=>{const n=document.querySelector('[name=layout]');n.value='list';n.dispatchEvent(new Event('input',{bubbles:true}));})()");await submit();await ready();fs.rmSync(path.join(downloads,'criar-cardapio.html'),{force:true});const editorial=(await getDownload('Baixar página HTML',n=>n==='criar-cardapio.html')).toString('utf8');assert.match(editorial,/<div class="studio-page-list">/);assert.match(editorial,/Arroz &amp; feijão/);
  await evaluate("document.querySelector('#sc-output details').open=true");

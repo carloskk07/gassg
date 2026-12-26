@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
-import {testCollection,checkStudioFocus} from './studio-collection-browser.mjs';
+import {testCollection,checkStudioFocus,checkImageInspector} from './studio-collection-browser.mjs';
 import {testCollectionFiles} from './studio-collection-files.mjs';
 
 const origin=process.env.TAMAO_VISUAL_BASE||'http://127.0.0.1:4179';
@@ -506,7 +506,9 @@ try{
    await until(()=>evaluate("!document.getElementById('image-download').hidden"),'Actual image export '+slug);
    assert.ok(await evaluate("!document.getElementById('image-result').hidden && document.getElementById('image-live').hidden"),slug+' actual exported preview');
    assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),slug+' responsive workspace');
+   await checkImageInspector(evaluate);
    await evaluate("document.getElementById('image-clear').click()");
+   assert.ok(await evaluate("document.getElementById('image-compare').hidden"),slug+' sem resultado antigo');
    assert.ok(await evaluate("document.getElementById('image-live').hidden && document.getElementById('image-result').hidden && document.getElementById('image-download').hidden"),slug+' cleared result');
   }
  }
