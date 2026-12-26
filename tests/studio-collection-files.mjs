@@ -105,6 +105,18 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
  assert.equal(await evaluate("document.querySelector('#sc-result').innerHTML"),beforeExpand,'expansion preserves result');
  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
  assert.equal(await evaluate("document.querySelector('.sc-luxury-expand').getAttribute('aria-pressed')"),'false');
+ const nested=()=>{
+   const field=document.querySelector('[name=code]'),focus=document.querySelector('#ts-focus');
+   const expand=document.querySelector('.sc-luxury-expand');
+   const escape=()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+   field.focus();focus.click();expand.click();escape();
+   const first=focus.getAttribute('aria-pressed')==='true'&&expand.getAttribute('aria-pressed')==='false';
+   escape();
+   const second=focus.getAttribute('aria-pressed')==='false'&&document.activeElement===field;
+   document.querySelector('#sc-output .sc-switch').click();
+   return first&&second&&document.activeElement===field&&field.value==='5901234123457';
+ };
+ assert.equal(await evaluate('('+nested.toString()+')()'),true,'Escape closes just the top view and returns to the field');
  console.log('STUDIO_LUXURY_EXPANSION_OK: example isolation, expansion, Escape and result preservation');
 
  await readSavedBarcode('5901234123457');
@@ -253,6 +265,12 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
   const project=JSON.parse((await getDownload('Guardar projeto',n=>n.endsWith('.json'))).toString());
   const invite=await evaluate("document.querySelector('#sc-output textarea[readonly]').value");await navigate(invite);
   await poll(()=>evaluate("!!document.querySelector('[name=q0]')"),'destinatário do convite');
+  const returnToInvitation=()=>{
+    const url=location.href,field=document.querySelector('[name=q0]');
+    field.focus();document.querySelector('.ts-guide-link').click();document.querySelector('.ts-return').click();
+    return document.activeElement===field&&location.hash.startsWith('#convite=')&&location.href===url;
+  };
+  assert.equal(await evaluate('('+returnToInvitation.toString()+')()'),true,'guia preserva a pergunta e o convite');
   await evaluate("(()=>{const f=document.querySelector('form'),rating=f.elements.q0.tagName==='SELECT';f.elements.q0.value=rating?'5':'Sim';f.elements.q1.value=rating?'3':'Amanhã';})()");
   await submit();await ready();const response=JSON.parse((await getDownload('Baixar minha resposta',n=>n.endsWith('.json'))).toString());
   assert.equal(response.key,project.key);

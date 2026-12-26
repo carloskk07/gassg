@@ -196,6 +196,16 @@ async function exerciseTool(attachPdfs,fixtures) {
       const live=root.querySelectorAll('.sc-image-live canvas')[1];
       check(live.width<=600&&live.height<=450,'prévia limitada em pixels');
       check(out.hidden,'prévia não oferece download antes da geração');
+      check(empty.getBoundingClientRect().height===0,'foto real substitui o exemplo ao selecionar');
+      const preview=root.querySelector('#sc-photo-preview'),jump=root.querySelector('.sc-photo-jump');
+      if(innerWidth<840){
+        check(jump.offsetWidth>0,'atalho da prévia no celular');
+        jump.click();check(document.activeElement===preview,'foco na prévia da foto');
+        preview.querySelector('.sc-photo-jump').click();
+        check(document.activeElement===jump,'volta aos ajustes da foto');
+      }else{
+        check(preview.getBoundingClientRect().left>=f.getBoundingClientRect().right,'prévia ao lado dos ajustes');
+      }
       const dial=root.querySelector('.sc-photo-dial');
       const number=dial.querySelector('input[type=number]'),range=dial.querySelector('input[type=range]');
       const [undo,redo,reset]=root.querySelectorAll('.sc-photo-history button');
@@ -328,8 +338,27 @@ export async function checkStudioFocus(evaluate){
     if(b.getAttribute('aria-pressed')!=='true'||q('.ts-header').offsetHeight||!editor.offsetWidth||
         document.documentElement.scrollWidth>innerWidth+1)throw Error('Falha no modo foco em '+location.pathname);
     document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-    return b.getAttribute('aria-pressed')==='false'&&document.activeElement===b&&editor.isConnected&&
-      !!q('.ts-header').offsetHeight&&(!input||(input.isConnected&&input.value===value));
+    if(b.getAttribute('aria-pressed')!=='false'||document.activeElement!==b||!editor.isConnected||
+       !q('.ts-header').offsetHeight||(input&&(!input.isConnected||input.value!==value)))return false;
+    const field=[...editor.querySelectorAll('input,textarea,select')].find(n=>
+      !n.matches(':disabled,[readonly],[type=hidden],[type=file],[type=password],[type=submit],[type=button],[type=reset],[type=image]')&&
+      !n.closest('[hidden],[inert]')&&n.getClientRects().length);
+    if(!field)return true;
+    const initial=field.value,url=location.href;
+    field.focus({preventScroll:true});
+    q('.ts-guide-link').click();
+    if(document.activeElement!==q('#ts-search-intent-title'))throw Error('Guia sem foco em '+location.pathname);
+    q('.ts-return').click();
+    if(document.activeElement!==field||location.href!==url)throw Error('Retorno ao campo em '+location.pathname);
+    b.click();
+    if(document.activeElement!==field)throw Error('Entrada no modo foco perdeu o campo em '+location.pathname);
+    field.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    if(document.activeElement!==field||field.value!==initial||b.getAttribute('aria-pressed')!=='false')
+      throw Error('Saída do modo foco perdeu o campo em '+location.pathname);
+    const rect=field.getBoundingClientRect();
+    if(rect.bottom<=0||rect.top>=innerHeight)throw Error('Campo fora da tela em '+location.pathname);
+    b.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});
+    return true;
   };
   assert.equal(await evaluate('('+check.toString()+')()'),true,'Voltar mantém o editor e recupera a navegação');
 }

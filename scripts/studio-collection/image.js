@@ -23,7 +23,7 @@ if(id===14){
   makeRange('spill','Reduzir halo de cor (%)',0,100,0);
   fields.append(el('small','Se ficar um contorno da cor do fundo, aumente aos poucos. Funciona melhor em fundos uniformes.'));
   field(fields,'mode','Área a remover',[['edge','Somente o fundo conectado às bordas'],['all','Todas as áreas da mesma cor']]);
-  sample=makeCanvas(1,1,'Prévia para escolher a cor do fundo');sample.hidden=true;fields.append(el('small','Clique na prévia para colher uma cor, ou use o seletor acima.'),sample);
+  sample=makeCanvas(1,1,'Prévia para escolher a cor do fundo');sample.hidden=true;fields.append(el('small','Toque na foto original para escolher a cor ou use o seletor acima.'));
   sample.addEventListener('click',e=>{const rect=sample.getBoundingClientRect();if(!rect.width)return;
     const x=Math.min(sample.width-1,Math.max(0,Math.floor((e.clientX-rect.left)*sample.width/rect.width))),y=Math.min(sample.height-1,Math.max(0,Math.floor((e.clientY-rect.top)*sample.height/rect.height)));
     if(!reference)return;
@@ -36,7 +36,6 @@ if(id===14){
 }
 if(id!==14){
   sample=makeCanvas(1,1,'Prévia da primeira foto selecionada');sample.hidden=true;
-  fields.append(el('small',multi?'Prévia da primeira foto selecionada.':'Prévia da foto original.'),sample);
 }
 if(id===15){makeRange('brightness','Brilho (%)',25,200,100);makeRange('contrast','Contraste (%)',25,200,100);makeRange('saturation','Saturação (%)',0,200,100);makeRange('warmth','Temperatura de cor',-100,100,0);makeRange('shadows','Sombras',-100,100,0);makeRange('highlights','Realces',-100,100,0);makeRange('sharp','Nitidez adaptativa (%)',0,100,0);}
 if(id===17){makeRange('columns','Colunas',1,4,2);makeRange('gap','Espaçamento (px)',0,60,12);field(fields,'back','Cor entre fotos','color',{value:'#ffffff'});field(fields,'framing','Enquadramento',[['cover','Preencher e recortar o centro'],['contain','Mostrar a foto inteira']]);field(fields,'cell','Resolução por foto',[['420','Padrão · 420 px'],['640','Alta · 640 px'],['900','Detalhada · 900 px']]);}
@@ -81,13 +80,26 @@ function remember(){
 }
 refreshActions();
 const live=makeCanvas(1,1,'Prévia dos ajustes em resolução reduzida');
-const workspace=el('div',null,{class:'sc-image-comparison'});
+const workspace=el('div',null,{class:'sc-image-comparison',id:'sc-photo-preview',role:'group',tabindex:'-1','aria-label':'Conferir as imagens'});
 const originalPanel=el('section',null,{class:'sc-image-live',hidden:true});
 const originalInfo=el('small');
 originalPanel.append(el('strong',multi?'Primeira foto original':'Original'),sample,originalInfo);
 const livePanel=el('section',null,{class:'sc-image-live',hidden:true}),liveInfo=el('small'),liveDetails=el('div',null,{class:'sc-image-dimensions'});
 livePanel.append(el('strong','Prévia do resultado'),live,liveInfo,liveDetails);
-workspace.append(originalPanel,livePanel);fields.append(workspace);
+// Once a real image is available the adjacent space belongs to the editor.
+// Keep both canvases mounted so picking a colour and changing layout are safe.
+f.parentElement.classList.add('sc-photo-editor');
+f.after(workspace);
+const jump=el('button','Ver prévia ↓',{type:'button',class:'sc-photo-jump','aria-controls':workspace.id});
+const back=el('button','Voltar aos ajustes ↑',{type:'button',class:'sc-photo-jump','aria-controls':'sc-input'});
+files.parentElement.after(jump);
+workspace.append(originalPanel,livePanel,back);
+function reveal(node){
+  node.focus({preventScroll:true});
+  node.scrollIntoView({block:'start',behavior:'instant'});
+}
+jump.addEventListener('click',()=>reveal(workspace));
+back.addEventListener('click',()=>reveal(jump));
 function invalidate(){revision++;message('');resetOutput();clearTimeout(timer);livePanel.hidden=true;liveDetails.replaceChildren();}
 const dimensions=(w,h)=>w+' × '+h+' px';
 function fitPreview(w,h){const k=Math.min(1,600/w,450/h);return [Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))];}

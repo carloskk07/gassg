@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 // Preserve execution order and error isolation of the five deferred classic scripts.
 // The old paths still work for cached HTML. Only the catalog requests this bundle.
 export function writeCatalogBundle(dir){
- const files=['catalog','personal','journey-progress','share-link','mission-search'];
+ const files=['catalog','personal','journey-progress','catalog-share','mission-search'];
  const code=files.map(name=>{
   const source=fs.readFileSync(path.join(dir,name+'.js'),'utf8').trim();
   if(!source.startsWith("(()=>{'use strict';")||!source.endsWith('})();'))throw Error('Unexpected catalog module '+name);

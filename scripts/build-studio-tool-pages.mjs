@@ -116,7 +116,12 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  fs.copyFileSync(new URL('./studio-mission-search.js',import.meta.url),path.join(dir,'mission-search.js'));
  fs.copyFileSync(new URL('./studio-personal.js',import.meta.url),path.join(dir,'personal.js'));
  fs.copyFileSync(new URL('./studio-task-calculators.mjs',import.meta.url),path.join(dir,'task-calculators.js'));
- fs.copyFileSync(new URL('./studio-share-link.js',import.meta.url),path.join(dir,'share-link.js'));
+ // Keep the editor URL compatible with existing pages. The catalog needs
+ // only the public-link handler and should never load editor controls.
+ const share=fs.readFileSync(new URL('./studio-share-link.js',import.meta.url),'utf8');
+ const navigation=fs.readFileSync(new URL('./studio-focus-controls.js',import.meta.url),'utf8');
+ fs.writeFileSync(path.join(dir,'catalog-share.js'),share,'utf8');
+ fs.writeFileSync(path.join(dir,'share-link.js'),navigation+'\n'+share,'utf8');
  const catalogBundle=writeCatalogBundle(dir);
  for(const p of pages){
   const dest=path.join(target,p.slug);fs.mkdirSync(dest,{recursive:true});
