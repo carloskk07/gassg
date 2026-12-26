@@ -3,6 +3,49 @@ import {pdfFixture,attachPdfFixtures} from './studio-pdf-fixtures.mjs';
 import {exerciseEverydayTool} from './studio-everyday-browser.mjs';
 import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from '../scripts/studio-collection/catalog.mjs';
 
+// Same viewer for the five collection workspaces and the five older photo
+// tools. Exercise the real output so a broken lazy import cannot pass silently.
+export async function checkImageInspector(evaluate,compare=true){
+  const check=async compare=>{
+    const trigger=document.querySelector('#image-compare,.sc-photo-open');
+    const output=document.querySelector('#sc-result canvas,#image-result');
+    const pixels=output.toDataURL();
+    const until=async(fn,msg)=>{
+      for(let n=0;n<180;n++){if(fn())return;await new Promise(ok=>setTimeout(ok,25));}
+      throw Error(location.pathname+' '+msg);
+    };
+    if(!trigger||trigger.hidden||trigger.disabled)throw Error('Conferência indisponível');
+    trigger.click();
+    const modal=()=>document.querySelector('dialog.ts-proof[open]');
+    await until(()=>modal()?.querySelector('canvas')?.width>0&&!trigger.disabled,'abrir conferência');
+    const root=modal(),canvas=root.querySelector('canvas');
+    if(!canvas.clientHeight||root.scrollWidth>root.clientWidth+1)throw Error('Conferência sem espaço');
+    const click=text=>[...root.querySelectorAll('button')].find(n=>n.textContent===text).click();
+    if(!!root.querySelector('input[type=range]')!==compare)throw Error('Comparação inadequada à ferramenta');
+    if(compare){
+      click('Original');
+      if(root.querySelector('input').value!=='100')throw Error('Mostrar original');
+      click('Resultado');
+      if(root.querySelector('input').value!=='0')throw Error('Mostrar resultado');
+    }
+    click('400%');
+    if(!root.querySelector('small').textContent.includes('400%'))throw Error('Zoom incorreto');
+    const matte=root.querySelector('select');
+    matte.selectedIndex=2;matte.dispatchEvent(new Event('change'));
+    if(document.body.dataset.studioId==='14'){
+      // At 400% the test image is 200 x 120, centered in the viewport.
+      const ctx=canvas.getContext('2d'),x=Math.round((canvas.width-200)/2),y=Math.round((canvas.height-120)/2);
+      if(ctx.getImageData(x+5,y+5,1,1).data[0]!==17||ctx.getImageData(x+62,y+50,1,1).data[0]!==200)
+        throw Error('Transparência ou objeto incorreto na comparação');
+    }
+    root.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    await until(()=>!root.isConnected,'fechar conferência');
+    if(output.toDataURL()!==pixels||document.activeElement!==trigger)throw Error('A conferência alterou o arquivo ou perdeu o foco');
+    return true;
+  };
+  assert.equal(await evaluate('('+check.toString()+')('+compare+')'),true);
+}
+
 async function exerciseTool(attachPdfs,fixtures) {
   const id=Number(document.body.dataset.studioId),root=document.querySelector('#sc-controls'),out=document.querySelector('#sc-output');
   const get=name=>root.querySelector('[name="'+name+'"]'),status=()=>document.querySelector('#sc-status').textContent;
@@ -147,17 +190,33 @@ async function exerciseTool(attachPdfs,fixtures) {
   if(id>=14&&id<=20){
     attach(get('photos'),[await imageFile('foto.png'),...([17,20].includes(id)?[await imageFile('segunda.png')]:[])]);
     await wait(()=>!root.querySelector('canvas').hidden,'prévia da imagem original');
-    if(id===15)set(get('brightness'),'50');
+    if(id===15){set(get('brightness'),'50');get('brightness').dispatchEvent(new Event('change',{bubbles:true}));}
     if([14,15,17,19,20].includes(id)){
       await wait(()=>!root.querySelectorAll('.sc-image-live')[1]?.hidden,'prévia reduzida sem gerar arquivo');
       const live=root.querySelectorAll('.sc-image-live canvas')[1];
       check(live.width<=600&&live.height<=450,'prévia limitada em pixels');
       check(out.hidden,'prévia não oferece download antes da geração');
+      const dial=root.querySelector('.sc-photo-dial');
+      const number=dial.querySelector('input[type=number]'),range=dial.querySelector('input[type=range]');
+      const [undo,redo,reset]=root.querySelectorAll('.sc-photo-history button');
+      const base=number.value;
+      set(range,String(Number(base)+1));range.dispatchEvent(new Event('change',{bubbles:true}));
+      check(number.value===range.value&&!undo.disabled,'controle deslizante sincronizado');
+      undo.click();check(number.value===base&&range.value===base&&!redo.disabled,'desfazer sem perder a foto');
+      redo.click();check(number.value===String(Number(base)+1),'refazer ajuste');
+      reset.click();check(reset.disabled,'restaurar ajustes');
+      undo.click();undo.click();
+      check(number.value===base&&get('photos').files.length,'restaurar também permite desfazer');
+      await wait(()=>!root.querySelectorAll('.sc-image-live')[1].hidden,'prévia após desfazer');
       if(id===14)check(live.getContext('2d').getImageData(1,1,1,1).data[3]===0,'transparência da prévia');
       if(id===15){const pixel=live.getContext('2d').getImageData(15,12,1,1).data;check(pixel[0]>=96&&pixel[0]<=104,'brilho imediato');}
       check(root.querySelector('.sc-image-comparison').innerText.includes('50 × 30 px'),'dimensões da imagem original');
       if(id===19)check(root.querySelector('.sc-image-comparison').innerText.includes('100 × 60 px'),'dimensões ampliadas');
       if(id===17){
+        set(get('framing'),'contain');
+        await wait(()=>!root.querySelectorAll('.sc-image-live')[1].hidden,'enquadrar fotos inteiras');
+        set(get('framing'),'cover');
+        await wait(()=>!root.querySelectorAll('.sc-image-live')[1].hidden,'restaurar corte');
         check(root.querySelector('.sc-image-comparison').innerText.includes('876 × 444 px'),'geometria final da colagem');
         const before=live.width/live.height;
         set(get('columns'),'1');
@@ -290,6 +349,7 @@ export async function testCollection({origin,navigate,evaluate,viewport}){
         if(tool.id===28)inputs.push(await pdfFixture('segundo.pdf',[[230,200],[240,200]]));
         await evaluate('('+exercise.toString()+')('+attachPdfFixtures.toString()+','+JSON.stringify(inputs)+')');
       }else await evaluate('('+exercise.toString()+')()');
+      if(tool.engine==='image')await checkImageInspector(evaluate,tool.id!==17);
       assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),tool.slug+' estourou a largura '+width);
     }
   }

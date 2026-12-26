@@ -1,3 +1,4 @@
+import './studio-image-pixels.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
