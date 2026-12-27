@@ -34,12 +34,16 @@ export function studioSectorPreviewEnabled(env=process.env){
  if(flag==='1'&&studioProPreviewEnabled(env))return true;
  throw Error('Studio sector preview requires TAMAO_STUDIO_PRO_PREVIEW=1 and explicit sector opt-in');
 }
-// Independent, closed-by-default customer hosting UI.
+// Publica release. Explicit rollback may hide management without taking
+// existing hosted pages offline. Disabling private Studio also hides the UI.
 export function studioPublicaUiEnabled(env=process.env){
  const flag=env.TAMAO_STUDIO_PUBLICA_UI;
- if(flag===undefined||flag==='0')return false;
- if(flag==='1'&&studioPrivateEnabled(env)&&env.TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED==='1')return true;
- throw Error('TAMAO_STUDIO_PUBLICA_UI requires explicit 0 or 1 with the Studio account and paid hosting route enabled');
+ if(flag==='0')return false;
+ const route=env.TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED;
+ const eligible=studioPrivateEnabled(env)&&(route===undefined||route==='1');
+ if(flag===undefined)return eligible;
+ if(flag==='1'&&eligible)return true;
+ throw Error('TAMAO_STUDIO_PUBLICA_UI requires 0 or 1 with the Studio account and hosting route enabled');
 }
 export function writeStudioAccountAssets(target,{publicaEnabled=false,publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false,sectorPreviewEnabled=false,approvedPackages=null,bundlePreviewEnabled=false}={}){
  const store=approvedPackages===null?null:publicStudioStoreIndex(approvedPackages);

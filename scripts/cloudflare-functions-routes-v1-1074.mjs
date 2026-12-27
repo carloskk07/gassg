@@ -24,8 +24,8 @@ export function studioPublicEnabled(env=process.env){
 // Paid hosting is independent of the already-released free publication.
 export function studioPublicaEnabled(env=process.env){
  const flag=env.TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED;
- if(flag===undefined||flag==='0')return false;
- if(flag==='1')return true;
+ if(flag===undefined||flag==='1')return true;
+ if(flag==='0')return false;
  throw Error('TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED must be 0 or 1');
 }
 export function tamaoPagesFunctionsRouting(role,{studioPublic=false,studioPublica=false}={}){

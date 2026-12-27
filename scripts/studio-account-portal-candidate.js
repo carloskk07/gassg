@@ -46,7 +46,7 @@
   if(publicaEnabled){
    const surface=document.createElement('section');surface.className='card studio-publica-access';
    const title=document.createElement('h2');title.textContent='TAMÃO Publica';
-   const description=document.createElement('p');description.textContent='Hospede e renove as páginas completas criadas no Studio. Sua criação gratuita permanece independente.';
+   const description=document.createElement('p');description.textContent='Hospede a página completa com fotos em um endereço seu no TAMÃO. A partir de R$ 2,90 por 30 dias, sem renovação automática. Criar e baixar o projeto continua grátis.';
    const open=document.createElement('button');open.type='button';open.textContent='Gerenciar hospedagens';
    const status=document.createElement('p');status.setAttribute('role','status');const host=document.createElement('div');
    surface.append(title,description,open,status,host);root.prepend(surface);publicaSurface=surface;

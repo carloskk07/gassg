@@ -21,7 +21,7 @@ const fields={
  queue:[],'review-detail':['pageId'],approve:['pageId','requestId','expectedRevision','snapshotRevision'],
  reject:['pageId','requestId','expectedRevision','snapshotRevision'],block:['pageId','requestId','expectedRevision'],
  resolve:['pageId','requestId','expectedRevision','snapshotRevision','reportKey'],
- catalog:[],intent:PUBLICA_INTENT_FIELDS,orders:['pageId'],request:['pageId','orderId'],recover:['pageId','orderId'],
+ catalog:[],intent:PUBLICA_INTENT_FIELDS,orders:['pageId'],contract:['pageId','orderId'],request:['pageId','orderId'],recover:['pageId','orderId'],
  view:['slug'],visit:['slug','revision'],report:['slug','revision','reason']
 };
 function validate(action,body){
@@ -71,7 +71,7 @@ export function createStudioPublicaHandler({enabled=false,authenticate,validPubl
    const action=body?.action;validate(action,body);
    if(publicActions.has(action)!==publicRequest||!publicRequest&&adminActions.has(action)!==adminOrigins.has(origin))throw new DomainError('FORBIDDEN','',403);
    const ready=await call('studio_publica_ready_v1');
-   if(ready!==true&&!['orders','recover'].includes(action))throw new DomainError('UNAVAILABLE','',503);
+   if(ready!==true&&!['orders','contract','recover'].includes(action))throw new DomainError('UNAVAILABLE','',503);
    if(publicRequest){
     const args={p_slug:body.slug};
     if(action==='view'){
@@ -97,6 +97,7 @@ export function createStudioPublicaHandler({enabled=false,authenticate,validPubl
     return json(await commerce.intent(actor,intent));
    }
    if(action==='orders')return json({orders:await call('studio_publica_orders_v1',{p_actor,p_page:p_id})});
+   if(action==='contract')return json(await call('studio_publica_contract_v1',{p_actor,p_page:p_id,p_order:body.orderId}));
    if(action==='request'||action==='recover')return json(await commerce.payment(actor,p_id,body.orderId,action));
    if(adminActions.has(action))return json(await call('studio_publica_review_v1',{p_actor,p_id,p_key:body.requestId,p_expected:body.expectedRevision,p_action:action,p_snapshot:body.snapshotRevision??null,p_report_key:body.reportKey??null}));
    let document=null;

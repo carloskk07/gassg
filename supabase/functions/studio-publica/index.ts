@@ -1,5 +1,5 @@
-// Candidate entrypoint: no automatic deployment or activation. Both runtime
-// gates default to false; the database independently checks finance readiness.
+// Official release. Other projects require explicit opt-in. Existing
+// environment overrides and the independent database gates take precedence.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
 import jpeg from "npm:jpeg-js@0.4.4";
@@ -17,7 +17,10 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
 const auth=createClient(url,pub,options),admin=createClient(url,secret,options);
 const rpc=async(name:string,args:Record<string,unknown>)=>await admin.rpc(name,args);
 const verifyAccount=()=>verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key));
-const enabled=(key:string)=>Deno.env.get(key)==="true";
+const enabled=(key:string)=>{
+ const configured=Deno.env.get(key);
+ return configured===undefined?url.replace(/\/$/,"")==="https://lgugwujpunhslavewffd.supabase.co":configured==="true";
+};
 const provider={
  fetchPayment:async(path:string,opts:{method:string;accessToken:string})=>{
   if(opts.method!=="GET"||!/^APP_USR-\S{20,}$/.test(opts.accessToken))throw Error("STUDIO_PROVIDER_READ_ONLY");

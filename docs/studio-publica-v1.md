@@ -1,4 +1,4 @@
-# TAMÃO Publica — primeira entrega e condições de ativação
+# TAMÃO Publica — abertura comercial e operação
 
 O Studio mantém o HTML gratuito, o projeto editável e a publicação simples já
 existente. As nove ferramentas de páginas compartilham uma representação
@@ -7,7 +7,7 @@ em blocos de texto. A prévia é local, isolada, com visual de celular e computa
 O arquivo começa com `kind: "tamao.publica"`, versão 1; também aceita os dois
 formatos antigos e pode ser reaberto nos editores de origem.
 
-## Proposta comercial aprovada para desenvolvimento
+## Planos de hospedagem
 
 | Produto | Prazo exato | Preço avulso |
 |---|---:|---:|
@@ -35,16 +35,15 @@ aprovação impedem a entrega pública. O arquivo permite recuperação local.
   fotos grandes até a cópia caber em 6 MiB. A ordem, os textos, preços e
   contatos permanecem iguais. O editor mantém o original. A prévia mostra a
   redução antes do envio e o servidor confere o tamanho de novo.
-- Endereço candidato `/publica/{slug}/`, HTML de projeção aprovada, sem
+- Endereço `/publica/{slug}/`, HTML de projeção aprovada, sem
   propagação de dados privados, cache ou indexação inicial.
 - Modelo do ciclo de revisão e vigência, três valores em centavos, vínculo de
   um pedido a uma única página, confirmação e reversão da fonte financeira
   autoritativa. O modelo não é uma API financeira nem um banco de produção.
 
-## O que falta para abrir as vendas
+## Ordem de instalação e abertura
 
-A versão padrão mantém a rota de hospedagem, o painel, as três ofertas e o
-agendamento desativados. A prévia local e a exportação gratuita continuam
+O portal Cliente inclui a rota e o painel de hospedagem. O Admin inclui a revisão em Descoberta. A autorização de compra depende do banco e da API. A prévia local e a exportação gratuita continuam
 disponíveis. Os testes isolados usam pedidos e pagamentos fictícios.
 
 Gerar as duas etapas separadamente a partir da mesma revisão. Cada saída SQL
@@ -61,11 +60,32 @@ diretamente junto com a base duplicaria objetos e alteraria o financeiro.
 2. `node scripts/studio-publica-edge-v1.mjs studio-publica` e o mesmo comando
    com `studio-publica-recovery` emitem os arquivos das funções. A geração
    não publica nada. Conferir o SHA-256 de cada saída com o registrado no
-   teste da revisão. Manter as variáveis de ativação ausentes ou falsas.
+   teste da revisão. Manter o banco fechado durante a instalação inicial.
 3. `node scripts/studio-publica-install-v1.mjs bridge` gera uma **mudança
    separada no financeiro compartilhado**. Exige a base fechada, sem pedidos
    ou ofertas de hospedagem. Revalida as definições existentes e remove a
    restrição de instalação dentro da transação. Os controles seguem fechados.
+
+4. Aplicar `scripts/studio-publica-contract-v1.sql` em uma migração e instalar
+   os dois pacotes Edge verificados. No projeto oficial, a ausência de uma
+   substituição explícita usa a configuração desta versão. Em outros projetos,
+   cada função exige ativação explícita. Os controles do banco sempre prevalecem.
+5. Executar `scripts/studio-publica-start-v1.sql` uma vez. Ele ativa a gestão
+   de páginas e um agendamento de recuperação por minuto. Verificar o uso
+   do bilhete, a confirmação recente do recebedor e a consulta de endereço
+   inexistente na rota publicada. As compras continuam fechadas.
+6. Executar `scripts/studio-publica-open-v1.sql` uma vez. O código herda os
+   campos de vendedor, atendimento e cancelamento da oferta aprovada do
+   cardápio e grava condições específicas para cada prazo. Os três planos
+   entram juntos na mesma transação. Sem confirmação recente, a operação falha.
+   A retomada depois de uma pausa não deve reinserir ofertas.
+
+Para pausar novas vendas, definir apenas `sales_enabled=false` na linha única
+de `public.studio_publica_control_v1`. Manter a gestão, a rota e a recuperação
+para os pedidos existentes. Para retomar, validar a saúde do serviço e as
+três ofertas antes de reativar o mesmo controle. O cliente pode consultar
+e baixar as condições aceitas em cada pedido mesmo durante uma pausa nas vendas.
+A cópia usa o registro original vinculado à página, com verificação de integridade.
 
 O teste `tests/studio-publica-install-v1.sh` usa apenas o PostgreSQL 17
 descartável do CI. Compara o financeiro antes e depois da primeira etapa,
@@ -82,7 +102,7 @@ o agendamento, a rota e o recebedor. Aprovar o texto e o preço de cada
 oferta e homologar a operação com o provedor, incluindo renovação, estorno
 e conciliação. Manter a emissão fechada até concluir essas verificações.
 
-## Jornada comercial e de administração (candidata)
+## Jornada comercial e de administração
 
 A instalação isolada da jornada acrescenta limites por proprietário (20
 projetos), lista e consulta individual, fila de revisão, denúncias agregadas
@@ -102,25 +122,20 @@ sem confundir a hospedagem com a entrega de um pacote digital. A renovação
 preserva o endereço e o saldo de dias.
 
 Os arquivos candidatos permanecem fora do fluxo automático de migrações.
-As travas independentes do banco começam fechadas, e o servidor inicia
-com `STUDIO_PUBLICA_ROUTE_ENABLED` e `STUDIO_PUBLICA_SALES_ENABLED` falsos.
+As travas do banco começam fechadas. No servidor, `STUDIO_PUBLICA_ROUTE_ENABLED=false` desativa a API inteira e `STUDIO_PUBLICA_SALES_ENABLED=false` impede novas compras.
 A homologação usa dados e respostas PSP de teste, nunca pagamentos reais.
 O candidato financeiro separado estende somente as três combinações de
 produto/preço/prazo e reutiliza o comprovante de liquidação, a realização, a
-reconciliação e a rede centrais. Ainda faltam homologar a instalação no banco
-autorizado, aprovar as ofertas e termos, validar a rota real e liberar as travas comerciais.
-A interface privada candidata oferece importação do arquivo completo, prévia,
+reconciliação e a rede centrais.
+A interface privada oferece importação do arquivo completo, prévia,
 consentimento, envio para revisão, seleção de oferta autorizada, QR Pix local,
-histórico de pedidos, retirada/retomada, vigência e visitas. O build normal
-não inclui a interface ou o botão de hospedagem: ambos exigem os opt-ins
-`TAMAO_STUDIO_PUBLICA_UI=1` e `TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED=1`. A interface não autoriza vendas; depende da API
-e da oferta aprovada. O teste de navegador usa respostas isoladas e não
+histórico de pedidos, retirada/retomada, vigência e visitas. A compilação oficial inclui a gestão. Para ocultar só os controles, usar `TAMAO_STUDIO_PUBLICA_UI=0`. A opção `TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED=0` retira também a rota pública e interrompe a exibição das páginas. A compra exige uma oferta ativa no servidor. O teste de navegador usa respostas isoladas e não
 realiza pagamentos.
-O arquivo da função Pages e a inclusão condicional em _routes.json já estão implementados; a rota permanece excluída do build normal. O adaptador de rota implementa o acesso ao conteúdo aprovado, contador
+A rota do Cloudflare Pages é exclusiva do portal Cliente. O adaptador de rota implementa o acesso ao conteúdo aprovado, contador
 agregado de carregamentos, formulário de denúncia da versão atual e rejeição
 de upstream com cache, redirecionamento ou resposta inválida. Não habilitar as travas antes desses pontos.
 
-### Candidato financeiro por vigência
+### Integração financeira por vigência
 
 Usar a etapa `bridge` apenas com revisão explícita da mudança financeira.
 A transação recusa divergência das funções centrais
@@ -141,20 +156,20 @@ revalidar o worker real, termos de serviço e a integração com moderação/sup
 
 ### Recuperação independente do navegador
 
-O worker candidato processa no máximo dois pedidos ancorados e com emissão
+O serviço de recuperação processa no máximo dois pedidos ancorados e com emissão
 reivindicada por ciclo, mediante lease de três minutos. A confirmação de
 Pix depende de GET autenticado ao provedor, e a entrega é feita pelo mesmo
 RPC idempotente, inclusive se o cliente fechou o navegador. O banco gera para cada disparo uma autorização de uso único, válida
 por 45 segundos e restrita à recuperação da hospedagem. O serviço só recebe
 a autorização temporária e responde sem identificadores de clientes. O serviço tem duas travas independentes: a
 variável `STUDIO_PUBLICA_RECOVERY_ENABLED` e `recovery_enabled` no banco.
-Ambas ficam fechadas por padrão. Vendas novas também exigem um heartbeat
+O banco inicia fechado. Vendas novas também exigem um heartbeat
 privado recente do worker com conta verificada (máximo de 10 minutos).
 A fila é operacional, não um livro financeiro.
 O componente `studio-publica-dispatch-v1.sql` retarda o envio quando a fila
 está ociosa e mantém os controles fechados após a instalação. A cada minuto
 o agendador pode chamar `public.studio_publica_dispatch_tick_v1()` com o
-usuário proprietário. Nenhum cron de produção é criado pelo candidato.
+usuário proprietário. A instalação do agendamento ocorre somente na etapa de gestão.
 O teste usa um receptor HTTP local que descarta as requisições ao final.
 Falhas de transporte geram nova tentativa, preservando o recibo e a vigência.
 Um estorno confirmado percorre a rotina central de bloqueio. A apuração do
