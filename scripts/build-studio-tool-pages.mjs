@@ -5,6 +5,7 @@ import {withTaskPanel} from './studio-task-panels.mjs';
 import {applyStudioSearchIntent} from './studio-search-intent-v1.mjs';
 import { PUBLIC_COLLECTION, STUDIO_SUSPENDED_SLUGS } from './studio-collection/catalog.mjs';
 import { writeCollection } from './studio-collection/build.mjs';
+import {withHostingOffer} from './studio-publica-invite-v1.mjs';
 import path from 'node:path';
 import {studioToolIcon} from './studio-tool-icons.mjs';
 import {studioRelatedHtml,validateStudioJourneys} from './studio-tool-journeys.mjs';
@@ -149,7 +150,8 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
   const file=path.join(target,slug,'index.html');
   const article=applyStudioSearchIntent(fs.readFileSync(file,'utf8'),slug,STUDIO_TOOL_SLUGS);
   const page=applyStudioShare(applyStudioBreadcrumb(withTaskPanel(article,slug),slug),slug==='ferramentas'?catalogBundle:undefined);
-  const html=indexing?studioSearchSurface(page,base+'/'+slug+'/'):page;
+  const offered=publicaEnabled===true?withHostingOffer(page,slug):page;
+  const html=indexing?studioSearchSurface(offered,base+'/'+slug+'/'):offered;
   fs.writeFileSync(file,html,'utf8');
  }
  return STUDIO_TOOL_SLUGS.map(slug=>base+'/'+slug+'/');
