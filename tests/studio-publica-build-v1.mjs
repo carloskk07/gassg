@@ -11,13 +11,17 @@ const env={
  CHAMA_TURNSTILE_SITE_KEY:'1x00000000000000000000AA',CHAMA_ALLOW_TEST_TURNSTILE:'1',CHAMA_SOURCE_SHA:'ci-publica-isolation'
 };
 const gates={TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED:'1',TAMAO_STUDIO_PUBLICA_UI:'1'};
-assert.throws(()=>studioPublicaUiEnabled({TAMAO_STUDIO_PUBLICA_UI:'1'}));
+assert.equal(studioPublicaUiEnabled({}),true);
+assert.equal(studioPublicaUiEnabled({TAMAO_STUDIO_PUBLICA_UI:'0'}),false);
+assert.equal(studioPublicaUiEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'0'}),false);
+assert.equal(studioPublicaUiEnabled({TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED:'0'}),false);
+assert.throws(()=>studioPublicaUiEnabled({TAMAO_STUDIO_PUBLICA_UI:'1',TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED:'0'}));
 assert.throws(()=>studioPublicaUiEnabled({...gates,TAMAO_STUDIO_PRIVATE_ENABLED:'0'}));
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'publica-build-'));
 try{
  for(const enabled of [false,true]){
-  const out=path.join(tmp,enabled?'enabled':'default');
-  const portals=buildLivePortals(enabled?{...env,...gates}:env,{outputRoot:out});
+  const out=path.join(tmp,enabled?'released':'rollback');
+  const portals=buildLivePortals(enabled?env:{...env,TAMAO_STUDIO_PUBLICA_UI:'0',TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED:'0'},{outputRoot:out});
   assert.equal(portals.length,3);
   for(const {role,path:dir} of portals){
    const has=file=>fs.existsSync(path.join(dir,file));
@@ -42,5 +46,5 @@ try{
    }
   }
  }
- console.log('PUBLICA_BUILD_OK: default and opted-in customer, merchant and Admin bundles isolated, free route preserved');
+ console.log('PUBLICA_BUILD_OK: released and rollback customer, merchant and Admin bundles isolated, free route preserved');
 }finally{fs.rmSync(tmp,{recursive:true,force:true});}

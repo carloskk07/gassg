@@ -19,8 +19,10 @@ try{
  assert.equal(studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'1'}),true);
  assert.equal(studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'0'}),false);
  assert.throws(()=>studioPrivateEnabled({TAMAO_STUDIO_PRIVATE_ENABLED:'unknown'}));
- buildLivePortals({...env,TAMAO_STUDIO_PRIVATE_ENABLED:'0',TAMAO_STUDIO_PUBLIC_ENABLED:'0',TAMAO_STUDIO_EXTRA_UI_ENABLED:'1'},{outputRoot:off});
- buildLivePortals({...env,TAMAO_STUDIO_PUBLIC_ENABLED:'0'},{outputRoot:on});
+ // Private editor only. Both moderation clients use the same public renderer.
+ const privateOnly={...env,TAMAO_STUDIO_PUBLIC_ENABLED:'0',TAMAO_STUDIO_PUBLICA_UI:'0'};
+ buildLivePortals({...privateOnly,TAMAO_STUDIO_PRIVATE_ENABLED:'0',TAMAO_STUDIO_EXTRA_UI_ENABLED:'1'},{outputRoot:off});
+ buildLivePortals(privateOnly,{outputRoot:on});
  for(const [dir,enabled] of [[off,false],[on,true]]){
   for(const role of ['customer','merchant','admin']){
    const base=path.join(dir,role),expected=enabled&&role==='customer';
@@ -58,6 +60,23 @@ try{
   }
  }
 
+ // Hosting moderation must still work if free publication is rolled back.
+ // Only the stateless renderer is shared. No customer account module in Admin.
+ const hosted=path.join(root,'hosting-only');
+ buildLivePortals({...env,TAMAO_STUDIO_PUBLIC_ENABLED:'0'},{outputRoot:hosted});
+ for(const role of ['customer','merchant','admin']){
+  const dir=path.join(hosted,role),admin=role==='admin',customer=role==='customer';
+  const has=name=>fs.existsSync(path.join(dir,'js',name));
+  const routes=JSON.parse(fs.readFileSync(path.join(dir,'_routes.json'),'utf8')).include;
+  assert.equal(routes.includes('/criacao/*'),false);
+  assert.equal(routes.includes('/publica/*'),customer);
+  assert.equal(has('studio-moderation-admin-v1.js'),false);
+  assert.equal(has('studio-publica-admin-v1.js'),admin);
+  assert.equal(has('studio-publica-document-v1.js'),admin);
+  assert.equal(has('studio-publica-workspace-v1.js'),customer);
+  for(const name of modules)assert.equal(has(name),customer||(admin&&name==='studio-document-v1.js'),role+' hosting '+name);
+  if(admin)assert.equal(fs.readFileSync(path.join(dir,'js','studio-document-v1.js'),'utf8'),fs.readFileSync(new URL('../scripts/studio-document-v1.mjs',import.meta.url),'utf8'));
+ }
  // Default official build enables publication. Explicit rollback keeps private editor.
  const publicCandidate=path.join(root,'public-candidate');
  buildLivePortals(env,{outputRoot:publicCandidate});

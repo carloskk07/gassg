@@ -65,6 +65,20 @@ echo 'PUBLICA_FOUNDATION_OK: isolated, central functions and price checks intact
 
 # This second migration is exercised in the disposable service only.
 db publica_stage -1 < "$tmp/bridge.sql"
+db publica_stage -1 < scripts/studio-publica-contract-v1.sql
+db publica_ci -c 'create database publica_release template publica_stage'
+db publica_release < tests/studio-publica-install-launch-v1.sql
+db publica_release -1 < scripts/studio-publica-start-v1.sql
+expect_closed() {
+  if db publica_release -1 < scripts/studio-publica-open-v1.sql 2>"$tmp/closed"; then exit 1; fi
+  grep -q PUBLICA_RELEASE_NOT_READY "$tmp/closed"
+}
+expect_closed
+db publica_release -c 'select public.studio_publica_recovery_heartbeat_v1()'
+db publica_release -1 < scripts/studio-publica-open-v1.sql
+expect_closed
+db publica_release < tests/studio-publica-install-catalog-v1.sql
+sha256sum scripts/studio-publica-{contract,start,open}-v1.sql
 db publica_stage < tests/studio-publica-recovery-v1.sql
 db publica_stage < tests/studio-publica-install-seed-v1.sql
 for reader in tamao_backup supabase_read_only_user; do

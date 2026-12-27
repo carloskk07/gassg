@@ -173,7 +173,8 @@ export async function showPublicaPreview(root,input,{stillCurrent=()=>true,offer
    stopTransfer?.();
    stopTransfer=sendToWorkspace(project,()=>stillCurrent()&&dialog.open,status);
   });
-  hosting.title='Abrir Minhas páginas em outra aba, sem publicar nem cobrar.';
+  hosting.title='30 dias por R$ 2,90, 90 dias por R$ 6,90 ou 365 dias por R$ 24,90. Abrir sem cobrança.';
+  status.textContent='Hospedagem opcional a partir de R$ 2,90 por 30 dias. Você só paga após a aprovação e a escolha do plano.';
   toolbar.append(hosting);
  }
  toolbar.append(close);

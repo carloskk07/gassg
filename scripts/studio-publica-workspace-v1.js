@@ -40,7 +40,9 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
  const consent=el('input');consent.type='checkbox';consent.id='tp-consent-'+requestId();const consentLabel=el('label','Autorizo publicar o conteúdo e os contatos deste arquivo após análise e contratação.');consentLabel.htmlFor=consent.id;
  const consentRow=el('div',undefined,'tp-consent');consentRow.append(consent,consentLabel);
  const slugLabel=el('label','Endereço personalizado');slugLabel.append(slug,el('small','tamao.com.br/publica/…'));
- local.append(el('h3','Importar arquivo do Studio'),el('p','Escolha o JSON completo exportado por uma das ferramentas de páginas.'),file,projectName,slugLabel,consentRow,preview,submit);
+ local.append(el('h3','Importar arquivo do Studio'),el('p','Escolha o projeto completo em JSON e reserve o endereço. A análise é gratuita. Depois da aprovação, escolha o prazo e pague por Pix.'),
+  el('p','30 dias por R$ 2,90 · 90 dias por R$ 6,90 · 365 dias por R$ 24,90. Sem renovação automática.','tp-muted'),
+  file,projectName,slugLabel,consentRow,preview,submit);
  header.append(btn('Atualizar',()=>run(refresh)));
  main.append(header,notice,list,workspace,local,history,checkout);root.replaceChildren(main);
  function clearPix(){pix=null;clearTimeout(timer);timer=null;checkout.replaceChildren();}
@@ -140,6 +142,8 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   })));
   const pending=orders.some(o=>!o.expiresAt&&o.expiredUnissued!==true&&o.receiptState!=='revoked');
   if(pending)workspace.append(el('p','Há um pedido em andamento. Consulte o histórico para continuar.','tp-muted'));
+  if(!pending&&p.status==='active'&&p.approvedRevision&&!offers.length)workspace.append(el('p','Novas contratações indisponíveis no momento. Atualize em alguns minutos.','tp-muted'));
+  if(p.pendingRevision&&!p.approvedRevision)workspace.append(el('p','Aguarde a revisão da página. Quando ela for aprovada, volte aqui e clique em Atualizar para escolher o plano.','tp-muted'));
   if(!pending&&offers.length&&p.status==='active'){
    const shop=el('div',undefined,'tp-plans');shop.append(el('h3',p.live?'Renovar hospedagem':'Escolher hospedagem'),el('p','Pagamento avulso. A renovação preserva os dias ainda contratados.'));
    for(const o of offers){const card=el('div',undefined,'tp-plan');card.append(el('strong',o.durationDays+' dias'),el('span',money(o.grossCents)),btn('Conferir condições',()=>showTerms(o),true));shop.append(card);}
@@ -154,6 +158,29 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
     o.expiredUnissued===true?'Prazo encerrado sem emissão':o.expiresAt?'Vigência até '+date(o.expiresAt):
     o.receiptState==='confirmed'?'Confirmado · entrega em análise':canRequest?'Emissão não concluída':'Aguardando confirmação';
    row.append(el('div',o.durationDays+' dias · '+money(o.grossCents)+' · '+label));
+   const receipt=el('details',undefined,'tp-contract'),summary=el('summary','Condições do pedido');
+   receipt.append(summary);
+   receipt.addEventListener('toggle',async()=>{
+    if(!receipt.open||receipt.childElementCount>1||!scope())return;
+    const content=el('div','Consultando o pedido…');receipt.append(content);
+    try{
+     const r=await call({action:'contract',pageId:p.id,orderId:o.orderId});
+     if(r.pageId!==p.id||r.orderId!==o.orderId||r.slug!==p.slug||r.productKey!==o.productKey||
+       r.durationDays!==o.durationDays||r.grossCents!==o.grossCents||!Number.isFinite(Date.parse(r.createdAt))||
+       typeof r.terms!=='string'||!r.terms.trim()||r.terms.length>40000)throw Error('CONTRACT');
+     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(r.terms));
+     if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==r.approvalSha256)throw Error('CONTRACT');
+     if(!scope()||!content.isConnected||selected!==p.id)return;
+     const text=['Pedido '+r.orderId,'Registro em '+date(r.createdAt)+' (Brasília)',addr(r.slug),'',r.terms].join('\n');
+     content.replaceChildren(el('pre',text,'tp-terms'),btn('Baixar condições',()=>{
+      if(!scope()||selected!==p.id||!content.isConnected)return;
+      const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+      const a=el('a');a.download='tamao-publica-'+r.orderId+'.txt';a.href=url;content.append(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+     }));
+    }catch{content.remove();receipt.open=false;if(scope()&&receipt.isConnected)say('Não foi possível conferir as condições. Abra o pedido novamente.');}
+   });
+   row.append(receipt);
    if(o.expiredUnissued!==true)row.append(btn('Consultar pedido',()=>run(()=>payment(o,'recover'))));
    if(canRequest)row.append(btn('Gerar Pix',()=>run(async()=>{if(confirmAction('Gerar Pix de '+money(o.grossCents)+' para esta página?'))await payment(o,'request');}),true));
    history.append(row);
@@ -161,7 +188,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
  }
  function showTerms(o){
   if(busy||!ready||!scope()||!orders||!detail)return;
-  clearPix();const note=el('p',o.durationDays+' dias por '+money(o.grossCents)+' · pagamento único');const terms=el('pre',o.terms,'tp-terms');
+  clearPix();const note=el('p',addr(detail.page.slug)+' · '+o.durationDays+' dias por '+money(o.grossCents)+' · pagamento único','tp-address');const terms=el('pre',o.terms,'tp-terms');
   const check=el('input');check.type='checkbox';const l=el('label','Li e aceito estas condições.');l.prepend(check);
   let request=requestId();const pay=btn('Criar pedido e gerar Pix',()=>run(async()=>{
    if(!check.checked||!scope()||!confirmAction('Confirmar compra de '+money(o.grossCents)+'?'))return;

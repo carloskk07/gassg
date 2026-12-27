@@ -95,6 +95,12 @@ assert.equal((await invoke({action:'catalog'})).body.offers.length,0);
  assert.deepEqual(calls.at(-1),['studio_publica_review_v1',{p_actor:owner,p_id:page,p_action:'resolve',p_key:requestId,p_expected:4,p_snapshot:2,p_report_key:resolve.reportKey}]);
 }
 ready=false;assert.equal((await invoke({action:'mine'})).status,503);
+const contract={action:'contract',pageId:page,orderId:order};
+assert.equal((await invoke(contract)).status,200);
+assert.deepEqual(calls.at(-1),['studio_publica_contract_v1',{p_actor:owner,p_page:page,p_order:order}]);
+assert.equal((await invoke({...contract,ownerId:owner})).status,400);
+assert.equal((await invoke(contract,'','public-key')).status,403);
+assert.equal((await invoke(contract,'https://admin.tamao.com.br')).status,403);
 assert.equal((await invoke({action:'mine'},'https://tamao.com.br','owner-token',createStudioPublicaHandler({...apiDeps,enabled:false}))).status,503);
 console.log('STUDIO_PUBLICA_JOURNEY_OK: all 3 plans, one-shot central Pix, verified recovery, price mismatch, closure, reversal, confirmed Auth, public/report/owner permission and canonical submission; fixtures only.');
 
@@ -120,7 +126,8 @@ unsafeCache=false;redirect=true;assert.equal((await hosted(new Request(url))).st
 console.log('STUDIO_PUBLICA_ROUTE_OK: fixed endpoint, current public projection, no forwarding, no cache, no redirect, visits, reporting, withdrawal.');
 
 import {studioPublicaEnabled,tamaoPagesFunctionsRouting} from '../scripts/cloudflare-functions-routes-v1-1074.mjs';
-assert.equal(studioPublicaEnabled({}),false);
+assert.equal(studioPublicaEnabled({}),true);
+assert.equal(studioPublicaEnabled({TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED:'0'}),false);
 assert.equal(studioPublicaEnabled({TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED:'1'}),true);
 assert.throws(()=>studioPublicaEnabled({TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED:'maybe'}));
 for(const role of ['customer','partner','admin']){
@@ -130,4 +137,4 @@ for(const role of ['customer','partner','admin']){
  assert.equal(enabled.include.includes('/publica/*'),role==='customer');
  assert.equal(enabled.include.includes('/criacao/*'),role==='customer');
 }
-console.log('STUDIO_PUBLICA_ROUTING_GATE_OK: off by default, customer only, free routes preserved.');
+console.log('STUDIO_PUBLICA_ROUTING_GATE_OK: official release, explicit rollback, customer only, free routes preserved.');
