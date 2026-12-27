@@ -2,7 +2,8 @@
 // every batch. No payment cron secret, browser-supplied order or Pix issuance.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
-import {sha256Hex} from "../_shared/domain.js";
+import {enforceApiQuota} from "../_shared/studio-publica-quota-v1.mjs";
+import {sha256Hex,readJsonBody,DomainError} from "../_shared/domain.js";
 import {readMercadoPagoJson} from "../_shared/mercadopago.js";
 import {verifyPremiumPlatformAccount} from "../_shared/studio-premium-platform-account-candidate-v1.mjs";
 import {runPublicaRecoveryBatch} from "../_shared/studio-publica-recovery-v1.mjs";
@@ -18,6 +19,9 @@ Deno.serve(async(req:Request)=>{
  try{
   const auth=await admin.rpc("studio_publica_dispatch_consume_v1",{p_ticket_sha:await sha256Hex(token)});
   if(auth.error||auth.data!==true)return json({ok:false},403);
+  await enforceApiQuota(admin,{secret,key:"dispatch",actionName:"studio-publica-recovery-v1",limit:2});
+  const payload=await readJsonBody(req,{maxBytes:64});
+  if(Object.keys(payload).length!==0)return json({ok:false},400);
   const result=await runPublicaRecoveryBatch({
    enabled:Deno.env.get("STUDIO_PUBLICA_RECOVERY_ENABLED")==="true",
    rpc:async(name:string,args:Record<string,unknown>)=>admin.rpc(name,args),
@@ -33,5 +37,7 @@ Deno.serve(async(req:Request)=>{
   });
   const ok=["completed","disabled"].includes(result.state);
   return json({ok,newChargesCreated:0},ok?200:503);
- }catch{return json({ok:false,error:"PUBLICA_RECOVERY_UNAVAILABLE",newChargesCreated:0},503);}
+ }catch(e){
+  if(e instanceof DomainError&&[400,413,429].includes(e.status))return json({ok:false},e.status);
+  return json({ok:false,error:"PUBLICA_RECOVERY_UNAVAILABLE",newChargesCreated:0},503);}
 });

@@ -3,14 +3,22 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
-import {sha256Hex} from '../supabase/functions/_shared/domain.js';
+import {enforceApiQuota} from '../supabase/functions/_shared/studio-publica-quota-v1.mjs';
+import {sha256Hex,readJsonBody,DomainError} from '../supabase/functions/_shared/domain.js';
 const source=readFileSync(new URL('../supabase/functions/studio-publica-recovery/index.ts',import.meta.url),'utf8');
 const entry=stripTypeScriptTypes(source.replace(/^import .+;$/gm,''));
-let handler,consumed=false,enabled=true,attempts=0,batches=0,dbFailure=false;
+let quota=true,quotas=0,handler,consumed=false,enabled=true,attempts=0,batches=0,dbFailure=false;
 const token='a'.repeat(64),digest=await sha256Hex(token);
 const env={SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'fixture'};
 const Deno={env:{get:key=>key==='STUDIO_PUBLICA_RECOVERY_ENABLED'?String(enabled):env[key]},serve:fn=>{handler=fn;}};
 const createClient=()=>({rpc:async(name,args)=>{
+ if(name==='consume_hashed_api_quota'){
+  assert.ok(consumed);quotas++;
+  assert.equal(args.p_key_hash,await sha256Hex('fixture:studio-publica-v1:dispatch'));
+  assert.equal(args.p_action_name,'studio-publica-recovery-v1');
+  assert.equal(args.p_limit,2);assert.equal(args.p_window_seconds,60);
+  return {data:{allowed:quota},error:null};
+ }
  attempts++;assert.equal(name,'studio_publica_dispatch_consume_v1');assert.deepEqual(Object.keys(args),['p_ticket_sha']);
  if(dbFailure)throw Error('private data');
  if(consumed||args.p_ticket_sha!==digest)return {data:false,error:null};
@@ -22,10 +30,10 @@ const runPublicaRecoveryBatch=async options=>{
  batches++;return {state:'completed',checked:2,secret:'private data'};
 };
 const blocked=()=>{throw Error('unexpected request');};
-const instantiate=new Function('Deno','createClient','sha256Hex','runPublicaRecoveryBatch','readMercadoPagoJson','verifyPremiumPlatformAccount','fetch',entry);
-instantiate(Deno,createClient,sha256Hex,runPublicaRecoveryBatch,blocked,blocked,blocked);
-async function check(headers,status,method='POST'){
- const response=await handler(new Request('https://example.invalid/job',{method,headers}));
+const instantiate=new Function('Deno','createClient','sha256Hex','enforceApiQuota','readJsonBody','DomainError','runPublicaRecoveryBatch','readMercadoPagoJson','verifyPremiumPlatformAccount','fetch',entry);
+instantiate(Deno,createClient,sha256Hex,enforceApiQuota,readJsonBody,DomainError,runPublicaRecoveryBatch,blocked,blocked,blocked);
+async function check(headers,status,method='POST',body='{}'){
+ const response=await handler(new Request('https://example.invalid/job',{method,headers,body:method==='POST'?body:undefined}));
  assert.equal(response.status,status);assert.equal(response.headers.get('cache-control'),'no-store');
  const result=await response.text();
  for(const key of ['private data',token,digest,'checked','ownerId','orderId'])assert.ok(!result.includes(key));
@@ -36,6 +44,11 @@ await check({...auth,Origin:'https://admin.tamao.com.br'},403);await check({...a
 assert.equal(attempts,0);assert.equal(batches,0);
 await check({'X-Tamao-Publica-Ticket':'b'.repeat(64)},403);assert.equal(batches,0);
 dbFailure=true;await check(auth,503);dbFailure=false;assert.equal(batches,0);
-await check(auth,200);await check(auth,403);assert.equal(batches,1);
+assert.equal(quotas,0);
+for(const [body,status] of [['{"orderId":1}',400],['[]',400],['{',400],[' '.repeat(65)+'{}',413]]){
+ consumed=false;await check(auth,status,'POST',body);assert.equal(batches,0);assert.ok(consumed);
+}
+consumed=false;quota=false;await check(auth,429);assert.equal(batches,0);quota=true;
+consumed=false;await check(auth,200);await check(auth,403);assert.equal(batches,1);
 consumed=false;enabled=false;await check(auth,200);assert.equal(batches,1);
 console.log('PUBLICA_PRIVATE_JOB_OK: scoped tickets, denied browser JWTs, one-use authorization, closed gate, no output leaks');

@@ -34,21 +34,20 @@ aprovação impedem a entrega pública. O arquivo permite recuperação local.
   um pedido a uma única página, confirmação e reversão da fonte financeira
   autoritativa. O modelo não é uma API financeira nem um banco de produção.
 
-## Ainda NÃO disponível para venda
+## O que falta para abrir as vendas
 
-O renderizador e a prévia podem ser publicados sem cobrar. A rota candidata
-não foi registrada. Os três SKUs não foram inseridos no catálogo aprovado.
-Nenhum Pix, saldo, pedido ou comissão foi criado.
+A versão padrão mantém a rota de hospedagem, o painel, as três ofertas e o
+agendamento desativados. A prévia local e a exportação gratuita continuam
+disponíveis. Os testes isolados usam pedidos e pagamentos fictícios.
 
-Antes de abrir vendas: persistência e transações com bloqueio por página e
-unicidade de pedido e comprovante; limites de espaço e envio no servidor,
-decodificação real de JPEG; moderação administrativa, denúncia e retirada;
-vincular os novos SKUs ao checkout, termos e recebimento central já existentes
-sem duplicar carteira ou destinatário; comprovar conciliação, entrega e reversão
-de ganhos/indicações/fundo usando a política vigente; verificar restauração e
-desempenho; QR real, publicação e renovação, histórico no Studio e contador de
-visitas agregado sem dados pessoais. Habilitar somente após homologação desses
-fluxos. Não reaproveitar ofertas de produtos existentes para liberar hospedagem.
+A instalação deve respeitar a sequência dos arquivos `studio-publica-*-v1.sql`
+em `supabase/studio-candidates/` — storage, journey, finance, recovery,
+dispatch e moderation. Nunca instalar as fixtures de teste. Antes de ativar
+a jornada, validar as permissões no ambiente de destino, a restauração,
+a moderação e os limites de resposta com arquivos completos. Verificar
+o agendamento, a rota e o recebedor. Aprovar o texto e o preço de cada
+oferta e homologar a operação com o provedor, incluindo renovação, estorno
+e conciliação. Manter a emissão fechada até concluir essas verificações.
 
 ## Jornada comercial e de administração (candidata)
 
@@ -70,7 +69,7 @@ sem confundir a hospedagem com a entrega de um pacote digital. A renovação
 preserva o endereço e o saldo de dias.
 
 As tabelas e funções candidatas permanecem fora das migrações de produção.
-As três travas independentes do banco começam fechadas, e o servidor inicia
+As travas independentes do banco começam fechadas, e o servidor inicia
 com `STUDIO_PUBLICA_ROUTE_ENABLED` e `STUDIO_PUBLICA_SALES_ENABLED` falsos.
 A homologação usa dados e respostas PSP de teste, nunca pagamentos reais.
 O candidato financeiro separado estende somente as três combinações de
@@ -128,3 +127,22 @@ Falhas de transporte geram nova tentativa, preservando o recibo e a vigência.
 Um estorno confirmado percorre a rotina central de bloqueio. A apuração do
 líquido, da vigência cumprida e da rede continua a usar o agendador central
 de `coupon-net-auto`, separado da recuperação do Pix.
+
+O serviço aceita somente requisições de trabalho sem parâmetros, com leitura
+limitada a 64 bytes e cota adicional de dois disparos autorizados por minuto.
+Descarta a autorização ao usá-la, mesmo quando o pedido é inválido.
+
+### Revisão de páginas no Admin
+
+Com o recurso habilitado, o superadministrador acessa **Revisar páginas
+hospedadas** na área de descoberta. A fila mostra no máximo 25 páginas por vez
+e exclui as do próprio moderador. A versão aprovada e a enviada aparecem em
+quadros isolados, sem navegação. Os destinos dos links aparecem por escrito.
+
+A aprovação exige a mesma versão analisada e nenhuma denúncia pendente.
+Encerrar denúncias conserva o histórico e só reconhece a contagem exibida
+para a versão conferida. Se chegar outra denúncia, atualize a fila e confira
+novamente. A recusa mantém a versão aprovada. O bloqueio retira a página do
+ar e descarta o envio pendente. Cada decisão registra o responsável, a
+página, a versão e o horário em uma tabela privada. Nenhuma decisão de
+moderação autoriza uma cobrança ou um pagamento.

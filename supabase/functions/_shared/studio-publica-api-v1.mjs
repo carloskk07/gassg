@@ -8,7 +8,7 @@ import {PUBLICA_INTENT_FIELDS,validPublicaIntent} from './studio-publica-commerc
 import {readJsonBody,DomainError} from './domain.js';
 const ownerOrigins=new Set(['https://tamao.com.br','https://www.tamao.com.br']);
 const adminOrigins=new Set(['https://admin.tamao.com.br']);
-const adminActions=new Set(['queue','review-detail','approve','reject','block']);
+const adminActions=new Set(['queue','review-detail','approve','reject','block','resolve']);
 const publicActions=new Set(['view','visit','report']);
 const reasons=new Set(['fraud','harassment','privacy','illegal','other']);
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
@@ -20,6 +20,7 @@ const fields={
  withdraw:['pageId','requestId','expectedRevision'],resume:['pageId','requestId','expectedRevision'],
  queue:[],'review-detail':['pageId'],approve:['pageId','requestId','expectedRevision','snapshotRevision'],
  reject:['pageId','requestId','expectedRevision','snapshotRevision'],block:['pageId','requestId','expectedRevision'],
+ resolve:['pageId','requestId','expectedRevision','snapshotRevision','reportKey'],
  catalog:[],intent:PUBLICA_INTENT_FIELDS,orders:['pageId'],request:['pageId','orderId'],recover:['pageId','orderId'],
  view:['slug'],visit:['slug','revision'],report:['slug','revision','reason']
 };
@@ -29,6 +30,7 @@ function validate(action,body){
  for(const k of ['expectedRevision','snapshotRevision','revision'])if(Object.hasOwn(body,k)&&!rev(body[k]))invalid();
  if(Object.hasOwn(body,'slug')&&!publicaSlug(body.slug))invalid();
  if(action==='report'&&!reasons.has(body.reason))invalid();
+ if(action==='resolve'&&(typeof body.reportKey!=='string'||!/^[a-f0-9]{64}$/.test(body.reportKey)))invalid();
  if(action==='submit'&&body.confirmPublic!==true)invalid();
 }
 function rpcError(e){
@@ -96,6 +98,7 @@ export function createStudioPublicaHandler({enabled=false,authenticate,validPubl
    }
    if(action==='orders')return json({orders:await call('studio_publica_orders_v1',{p_actor,p_page:p_id})});
    if(action==='request'||action==='recover')return json(await commerce.payment(actor,p_id,body.orderId,action));
+   if(adminActions.has(action))return json(await call('studio_publica_review_v1',{p_actor,p_id,p_key:body.requestId,p_expected:body.expectedRevision,p_action:action,p_snapshot:body.snapshotRevision??null,p_report_key:body.reportKey??null}));
    let document=null;
    if(action==='submit'){
     try{

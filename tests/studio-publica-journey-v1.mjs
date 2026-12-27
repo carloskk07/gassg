@@ -83,6 +83,17 @@ assert.equal((await invoke({action:'submit',pageId:page,requestId,expectedRevisi
 assert.equal((await invoke({action:'submit',pageId:page,requestId,expectedRevision:1,document:doc,confirmPublic:true})).status,200);
 assert.deepEqual(calls.at(-1)[1].p_document,canonical);
 assert.equal((await invoke({action:'catalog'})).body.offers.length,0);
+{
+ const admin='https://admin.tamao.com.br',approval={action:'approve',pageId:page,requestId,expectedRevision:4,snapshotRevision:4};
+ assert.equal((await invoke(approval)).status,403);
+ assert.equal((await invoke({...approval,actor:page},admin)).status,400);
+ assert.equal((await invoke(approval,admin)).status,200);
+ assert.deepEqual(calls.at(-1),['studio_publica_review_v1',{p_actor:owner,p_id:page,p_action:'approve',p_key:requestId,p_expected:4,p_snapshot:4,p_report_key:null}]);
+ const resolve={...approval,action:'resolve',snapshotRevision:2,reportKey:'a'.repeat(64)};
+ assert.equal((await invoke({...resolve,reportKey:'not-valid'},admin)).status,400);
+ assert.equal((await invoke(resolve,admin)).status,200);
+ assert.deepEqual(calls.at(-1),['studio_publica_review_v1',{p_actor:owner,p_id:page,p_action:'resolve',p_key:requestId,p_expected:4,p_snapshot:2,p_report_key:resolve.reportKey}]);
+}
 ready=false;assert.equal((await invoke({action:'mine'})).status,503);
 assert.equal((await invoke({action:'mine'},'https://tamao.com.br','owner-token',createStudioPublicaHandler({...apiDeps,enabled:false}))).status,503);
 console.log('STUDIO_PUBLICA_JOURNEY_OK: all 3 plans, one-shot central Pix, verified recovery, price mismatch, closure, reversal, confirmed Auth, public/report/owner permission and canonical submission; fixtures only.');
