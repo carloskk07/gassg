@@ -146,3 +146,16 @@ novamente. A recusa mantém a versão aprovada. O bloqueio retira a página do
 ar e descarta o envio pendente. Cada decisão registra o responsável, a
 página, a versão e o horário em uma tabela privada. Nenhuma decisão de
 moderação autoriza uma cobrança ou um pagamento.
+
+### Recuperação do pedido pelo cliente
+
+A confirmação de compra inicia uma emissão e uma consulta automática ao
+mesmo pedido. Se a conexão cair na emissão, a interface só consulta o Pix.
+O QR e o código para copiar dependem da resposta verificada. A consulta
+manual permanece disponível depois que a operação terminar.
+
+Quando falta a autorização de emissão e ainda há tempo, o histórico permite
+retomar o pedido com confirmação explícita. Depois de 24 horas, somente um
+pedido sem autorização de emissão, recibo, benefício ou vigência pode ser
+substituído por esse motivo. Pedidos com emissão incerta continuam em
+conferência para evitar duplicidade.
