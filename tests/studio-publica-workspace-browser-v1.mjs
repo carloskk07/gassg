@@ -5,7 +5,7 @@ import os from 'node:os';
 import http from 'node:http';
 import {spawn,spawnSync} from 'node:child_process';
 const root=path.resolve(import.meta.dirname,'..');
-const port=process.env.PUBLICA_BROWSER_PORT||'9422';
+let port=process.env.PUBLICA_BROWSER_PORT||'0';
 const exe=process.env.CHROME_BIN||['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(c=>spawnSync('which',[c]).status===0);
 assert.ok(exe,'Chrome/Chromium required');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-publica-chrome-'));
@@ -33,7 +33,22 @@ const chrome=spawn(exe,['--headless','--no-sandbox','--disable-dev-shm-usage','-
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
 let ws;
 try{
- let tabs;for(let i=0;i<100;i++){try{tabs=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();if(tabs.length)break;}catch{}await sleep(100);}
+ let tabs;
+ for(let i=0;i<300;i++){
+  if(chrome.exitCode!==null)throw Error('Browser exited during startup: '+chrome.exitCode);
+  try{
+   if(port==='0'){
+    const actual=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];
+    if(/^[1-9][0-9]{0,4}$/.test(actual))port=actual;
+   }
+   if(port!=='0'){
+    const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)})).json();
+    tabs=targets.filter(t=>t.type==='page'&&t.webSocketDebuggerUrl);
+    if(tabs.length)break;
+   }
+  }catch{}
+  await sleep(100);
+ }
  assert.ok(tabs?.length,'Browser did not start');
  ws=new WebSocket(tabs[0].webSocketDebuggerUrl);await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true});});
  let n=0;const pending=new Map();ws.addEventListener('message',e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}});

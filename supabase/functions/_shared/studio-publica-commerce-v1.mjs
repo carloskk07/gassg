@@ -3,8 +3,7 @@
 import {publicaPlan} from './studio-publica-plans-v1.mjs';
 import {requestPremiumPixCandidate,recoverPremiumPixCandidate} from './studio-premium-checkout-candidate-v1.mjs';
 import {createStudioPremiumPixPostCandidate} from './studio-premium-pix-post-candidate-v1.mjs';
-import {reconcilePersistedPremiumCandidate} from './studio-premium-reconcile-candidate-v1.mjs';
-import {createStudioPremiumReceiptRpcCandidate} from './studio-premium-receipt-rpc-candidate-v1.mjs';
+import {observePublicaReceipt} from './studio-publica-observe-v1.mjs';
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
 const version=x=>typeof x==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(x);
 const hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -79,8 +78,7 @@ export function createStudioPublicaCommerce({salesEnabled=false,rpc,verifyAccoun
    return state(result.kind==='expired'?'expired':result.kind==='disabled'?'disabled':'recover');
   }
   if(!binding.anchored)return state('not_issued');
-  const receipt=createStudioPremiumReceiptRpcCandidate({enabled:true,deliveryEnabled:false,orderId,ownerId,rpc});
-  const observed=await reconcilePersistedPremiumCandidate({readEnabled:true,orderId,ownerId,sectorProductKey},{loadContext,verifyAccount,provider,...receipt});
+  const observed=await observePublicaReceipt({orderId,ownerId,sectorProductKey,loadContext,verifyAccount,provider,rpc});
   if(!['recorded','held_for_review','none'].includes(observed?.kind))return state('review');
   const c=await loadContext(ids);
   if(!c)return state('review');

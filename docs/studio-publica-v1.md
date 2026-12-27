@@ -106,3 +106,18 @@ pendentes pelos gatilhos centrais. O candidato não libera resgate nem movimenta
 dinheiro. A homologação isolada reutiliza definições centrais inspecionadas
 e dados fictícios, sem simular recebimentos em produção. Antes da abertura,
 revalidar o worker real, termos de serviço e a integração com moderação/suporte.
+
+### Recuperação independente do navegador
+
+O worker candidato processa no máximo dois pedidos ancorados e com emissão
+reivindicada por ciclo, mediante lease de três minutos. A confirmação de
+Pix depende de GET autenticado ao provedor, e a entrega é feita pelo mesmo
+RPC idempotente, inclusive se o cliente fechou o navegador. A autorização
+reutiliza a credencial privada da reconciliação de pagamentos do TAMÃO,
+sem novo segredo de recebedor. O serviço tem duas travas independentes: a
+variável `STUDIO_PUBLICA_RECOVERY_ENABLED` e `recovery_enabled` no banco.
+Ambas ficam fechadas por padrão. Vendas novas também exigem um heartbeat
+privado recente do worker com conta verificada (máximo de 10 minutos).
+A fila é operacional, não um livro financeiro.
+Ainda falta configurar/testar o disparo real do agendador, após instalação
+validada dos candidatos; nenhum cron de produção é criado aqui.

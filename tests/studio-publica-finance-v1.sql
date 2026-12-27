@@ -9,7 +9,7 @@ declare
  prices integer[]:=array[290,690,2490]; durations integer[]:=array[30,90,365]; nets integer[]:=array[250,600,2200];
  seller text:='123456789'; payment text; ref text; report text:=repeat('a',64); proof text; terms text:='Fixture hosting consent, no real sale';
  sha text:=encode(sha256(convert_to(terms,'UTF8')),'hex'); v_now timestamptz:=statement_timestamp(); release_at timestamptz:=v_now-interval '499 days';
- prior_end timestamptz; t record; result jsonb; src jsonb; closed timestamptz; i integer; s text;
+ prior_end timestamptz; future_release timestamptz; t record; result jsonb; src jsonb; closed timestamptz; i integer; s text;
 begin
  if exists(select 1 from public.studio_publica_control_v1 where workspace_enabled or sales_enabled or finance_ready) then raise exception 'candidate opened commercial gates';end if;
  if has_function_privilege('anon','public.studio_publica_finance_binding_v1(uuid,uuid)','execute')
@@ -56,7 +56,7 @@ begin
   if not exists(select 1 from public.studio_premium_attribution_candidate_v1 a where a.order_id=ord and a.inviter_id=inviter and a.state='bound') then raise exception 'central attribution missing';end if;
   ref:=public.studio_premium_anchor_candidate_v1(ord,buyer,seller);
   if public.studio_premium_claim_issuance_candidate_v1(ord,buyer,seller)<>'acquired' then raise exception 'no canonical claim';end if;
-  insert into public.studio_premium_receipts_candidate_v1 values(ord,payment,'confirmed',0,v_now);
+  insert into public.studio_premium_receipts_candidate_v1 values(ord,payment,'confirmed',0,clock_timestamp());
   perform public.studio_publica_deliver_v1(ord);
   select * into strict t from public.studio_publica_terms_v1 where order_id=ord;
   if (prior_end is not null and t.starts_at<>prior_end) or extract(epoch from t.expires_at-t.starts_at)<>durations[i]*86400 then raise exception 'renewal chronology';end if;
@@ -72,18 +72,19 @@ begin
  result:=public.studio_publica_intent_v1(buyer,page2,gen_random_uuid(),products[1],offers[1],'p','t',290,30,sha);
  future:=(result->>'orderId')::uuid;
  ref:=public.studio_premium_anchor_candidate_v1(future,buyer,seller); payment:='812349990';
- insert into public.studio_premium_receipts_candidate_v1 values(future,payment,'confirmed',0,v_now);
+ insert into public.studio_premium_receipts_candidate_v1 values(future,payment,'confirmed',0,clock_timestamp());
  perform public.studio_publica_deliver_v1(future);
  proof:='mp-release:fixture-report.csv:'||payment;
- if public.studio_premium_record_net_candidate_v1(future,buyer,seller,payment,ref,290,250,v_now,report,proof)<>'recorded'
- or public.studio_premium_realize_candidate_v1(future,buyer,seller,payment,ref,290,250,v_now,report,proof)<>'awaiting_completion' then raise exception 'future term recognized as earned';end if;
+ future_release:=clock_timestamp();
+ if public.studio_premium_record_net_candidate_v1(future,buyer,seller,payment,ref,290,250,future_release,report,proof)<>'recorded'
+ or public.studio_premium_realize_candidate_v1(future,buyer,seller,payment,ref,290,250,future_release,report,proof)<>'awaiting_completion' then raise exception 'future term recognized as earned';end if;
  -- Backdate only synthetic fixture orders to model three fully consumed terms.
  update public.studio_premium_orders_candidate_v1 set created_at=created_at-interval '500 days' where id=any(orders);
  update public.studio_publica_bindings_v1 set created_at=created_at-interval '500 days' where order_id=any(orders);
  update public.studio_premium_receipts_candidate_v1 set confirmed_at=confirmed_at-interval '500 days' where order_id=any(orders);
  update public.studio_publica_terms_v1 set delivered_at=delivered_at-interval '500 days',starts_at=starts_at-interval '500 days',expires_at=expires_at-interval '500 days' where order_id=any(orders);
  -- Historical approved contract survives withdrawal of the offer.
- update public.studio_sector_offer_approval_candidate_v1 set revoked_at=v_now where offer_id=offers[3];
+ update public.studio_sector_offer_approval_candidate_v1 set revoked_at=clock_timestamp() where offer_id=offers[3];
  -- Unbound order cannot anchor, claim, enter the central financial ledger.
  insert into public.studio_premium_orders_candidate_v1(owner_id,request_key,offer_id,terms_version) values(buyer,gen_random_uuid(),offers[1],'t') returning id into fake;
  begin

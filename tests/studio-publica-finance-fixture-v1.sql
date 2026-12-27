@@ -1,7 +1,14 @@
+\set ON_ERROR_STOP on
 -- Disposable finance fixture: run ONLY after storage and journey tests.
 -- Reset the synthetic rows before restoring the exact pre-extension allowlists.
+do $$ begin
+ if current_database()<>'publica_ci' or to_regclass('public.publica_fixture_finance') is null then
+  raise exception 'ISOLATED_PUBLICA_FIXTURE_REQUIRED';
+ end if;
+end $$;
 truncate public.studio_premium_orders_candidate_v1, public.studio_premium_offers_candidate_v1, public.studio_publica_pages_v1 cascade;
 update public.studio_publica_control_v1 set workspace_enabled=false,sales_enabled=false,finance_ready=false;
+alter table public.studio_premium_orders_candidate_v1 alter column created_at set default clock_timestamp();
 alter table auth.users add column phone_confirmed_at timestamptz;
 create table public.network_fee_package_awards_v1_1030(
  kind text not null,

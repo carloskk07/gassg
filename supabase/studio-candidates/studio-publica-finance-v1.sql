@@ -2,6 +2,9 @@
 -- Existing orders, cash, sales controls and approvals are not changed.
 begin;
 set local lock_timeout='5s';
+-- Canonical orders use clock_timestamp() in production. Match the binding
+-- creation clock so it cannot precede the order inserted in the same RPC.
+alter table public.studio_publica_bindings_v1 alter column created_at set default clock_timestamp();
 -- Never widen the legacy package allowlist; recognize only these hosting SKUs.
 create function public.studio_publica_finance_product_v1(p_product text)
 returns boolean language sql immutable set search_path=pg_catalog as $$
@@ -44,7 +47,7 @@ returns boolean language sql stable security definer set search_path=pg_catalog 
  and o.terms_version=b.terms_version and b.approval_sha256=a.approval_sha256 and b.terms_body=a.terms_body
  and b.approval_sha256=encode(sha256(convert_to(b.terms_body,'UTF8')),'hex')
  and a.approved_at<=o.created_at and (a.revoked_at is null or a.revoked_at>b.created_at)
- and o.created_at<=b.created_at and b.created_at<=statement_timestamp()
+ and o.created_at<=b.created_at and b.created_at<=clock_timestamp()
  and d.approved_revision>=b.approved_revision)
 $$;
 
@@ -61,7 +64,7 @@ returns timestamptz language sql stable security definer set search_path=pg_cata
  and r.provider_payment_id=t.provider_payment_id and public.studio_publica_payment_clear_v1(p_order,t.provider_payment_id)
  and not exists(select 1 from public.studio_premium_net_review_candidate_v1 v where v.order_id=p_order)
  and r.confirmed_at>=b.created_at and r.confirmed_at<=t.delivered_at
- and t.delivered_at<=statement_timestamp() and t.starts_at>=t.delivered_at
+ and t.delivered_at<=clock_timestamp() and t.starts_at>=t.delivered_at
  and isfinite(t.starts_at) and isfinite(t.expires_at) and t.expires_at=t.starts_at+make_interval(secs=>b.duration_days*86400)
 $$;
 
@@ -79,8 +82,8 @@ returns text language sql stable security definer set search_path=pg_catalog as 
  when t.order_id is null then 'awaiting_delivery'
  when x.completed is null or n.provider_payment_id is distinct from r.provider_payment_id
   or n.seller_id is distinct from a.seller_id or n.external_reference is distinct from a.external_reference
-  or n.gross_cents is distinct from f.price_cents or n.release_at<r.confirmed_at or n.release_at>statement_timestamp() then 'review'
- when x.completed>statement_timestamp() then 'awaiting_completion'
+  or n.gross_cents is distinct from f.price_cents or n.release_at<r.confirmed_at or n.release_at>clock_timestamp() then 'review'
+ when x.completed>clock_timestamp() then 'awaiting_completion'
  else 'awaiting_recheck' end
  from public.studio_premium_orders_candidate_v1 o
  join public.studio_premium_offers_candidate_v1 f on f.id=o.offer_id
@@ -485,6 +488,13 @@ begin
  select * into f from public.studio_premium_offers_candidate_v1 where id=o.offer_id;
  if not found then return 'unavailable';end if;
  if public.studio_publica_finance_product_v1(f.product_key) and not public.studio_publica_finance_binding_v1(p_order,p_owner) then return 'unavailable';end if;
+ if public.studio_publica_finance_product_v1(f.product_key) then
+  perform 1 from public.studio_publica_control_v1 where singleton for share;
+  if not public.studio_publica_sale_ready_v1(f.product_key) or not exists(
+   select 1 from public.studio_publica_bindings_v1 b join public.studio_publica_pages_v1 d on d.id=b.page_id
+   where b.order_id=p_order and d.status='active' and d.owner_id=p_owner and d.approved_revision>=b.approved_revision
+  ) then return 'disabled';end if;
+ end if;
  if f.product_key<>'studio_extra_projects' then
   -- Same approval/cardinality checks as the guarded writer. No legacy
   -- advanced design/page insights or arbitrary product key accepted.
@@ -555,6 +565,33 @@ begin
  insert into public.studio_premium_orders_candidate_v1(owner_id,request_key,offer_id,terms_version) values(p_owner,p_key,p_offer,p_terms) returning id into o.id;
  return o.id;
 end $function$;
+
+-- Receipt delivery uses the same clock and exact historical consent.
+create or replace function public.studio_publica_deliver_v1(p_order uuid)
+returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
+declare d public.studio_publica_pages_v1%rowtype; b public.studio_publica_bindings_v1%rowtype; r public.studio_premium_receipts_candidate_v1%rowtype; t public.studio_publica_terms_v1%rowtype; start_at timestamptz; delivery_at timestamptz;
+begin
+ select * into b from public.studio_publica_bindings_v1 where order_id=p_order;
+ if not found then raise exception 'NOT_FOUND' using errcode='P0002'; end if;
+ select * into d from public.studio_publica_pages_v1 where id=b.page_id for update;
+ perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||p_order::text,0));
+ delivery_at:=clock_timestamp();
+ select x.* into r from public.studio_premium_receipts_candidate_v1 x join public.studio_premium_orders_candidate_v1 o on o.id=x.order_id join public.studio_premium_offers_candidate_v1 f on f.id=o.offer_id
+ where x.order_id=p_order and o.owner_id=d.owner_id and f.product_key=b.product_key and f.price_cents=b.price_cents and f.duration_days=b.duration_days
+ and x.state='confirmed' and x.reversed_cents=0 and x.confirmed_at>=b.created_at and x.confirmed_at<=delivery_at and public.studio_publica_payment_clear_v1(x.order_id,x.provider_payment_id) for share of x;
+ if not found or not public.studio_publica_finance_binding_v1(p_order,d.owner_id) then raise exception 'UNVERIFIED_PAYMENT' using errcode='42501'; end if;
+ select * into t from public.studio_publica_terms_v1 where order_id=p_order;
+ if found then
+  if t.provider_payment_id<>r.provider_payment_id then raise exception 'PAYMENT_CONFLICT' using errcode='22023'; end if;
+  return jsonb_build_object('orderId',t.order_id,'startsAt',t.starts_at,'expiresAt',t.expires_at);
+ end if;
+ if d.status<>'active' or d.approved_revision is null or d.approved_revision<b.approved_revision then raise exception 'PAGE_UNAVAILABLE' using errcode='42501'; end if;
+ select greatest(delivery_at,coalesce(max(t2.expires_at),delivery_at)) into start_at
+ from public.studio_publica_terms_v1 t2 join public.studio_publica_bindings_v1 b2 on b2.order_id=t2.order_id join public.studio_premium_receipts_candidate_v1 r2 on r2.order_id=t2.order_id
+ where b2.page_id=d.id and r2.provider_payment_id=t2.provider_payment_id and r2.state='confirmed' and r2.reversed_cents=0 and public.studio_publica_payment_clear_v1(r2.order_id,r2.provider_payment_id);
+ insert into public.studio_publica_terms_v1(order_id,provider_payment_id,starts_at,expires_at,delivered_at) values(p_order,r.provider_payment_id,start_at,start_at+make_interval(secs=>b.duration_days*86400),delivery_at) returning * into t;
+ return jsonb_build_object('orderId',t.order_id,'startsAt',t.starts_at,'expiresAt',t.expires_at);
+end $$;
 
 -- Only Publica consent can open a hosting order, and only with all gates on.
 create or replace function public.studio_publica_sale_ready_v1(p_product text)

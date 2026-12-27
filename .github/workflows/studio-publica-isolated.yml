@@ -9,6 +9,9 @@ on:
       - 'tests/studio-publica-journey*-v1.sql'
       - 'supabase/studio-candidates/studio-publica-finance-v1.sql'
       - 'tests/studio-publica-finance*-v1.sql'
+      - 'supabase/studio-candidates/studio-publica-recovery-v1.sql'
+      - 'tests/studio-publica-recovery*-v1.*'
+      - 'supabase/functions/studio-publica-recovery/**'
       - 'tests/studio-publica-journey-v1.mjs'
       - 'supabase/functions/_shared/studio-publica-*.mjs'
       - 'supabase/functions/studio-publica/**'
@@ -25,6 +28,9 @@ on:
       - 'tests/studio-publica-journey*-v1.sql'
       - 'supabase/studio-candidates/studio-publica-finance-v1.sql'
       - 'tests/studio-publica-finance*-v1.sql'
+      - 'supabase/studio-candidates/studio-publica-recovery-v1.sql'
+      - 'tests/studio-publica-recovery*-v1.*'
+      - 'supabase/functions/studio-publica-recovery/**'
       - 'tests/studio-publica-journey-v1.mjs'
       - 'supabase/functions/_shared/studio-publica-*.mjs'
       - 'supabase/functions/studio-publica/**'
@@ -71,6 +77,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-finance-fixture-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-finance-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-finance-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-recovery-fixture-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-recovery-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-recovery-v1.sql
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -80,6 +89,7 @@ jobs:
         with:
           node-version: '24'
       - run: node tests/studio-publica-journey-v1.mjs
+      - run: node tests/studio-publica-recovery-v1.mjs
       - run: node tests/studio-publica-v1.mjs
       - run: node tests/studio-premium-pix-post-candidate-v1.mjs
       - run: node tests/studio-premium-provider-proof-v1.mjs
