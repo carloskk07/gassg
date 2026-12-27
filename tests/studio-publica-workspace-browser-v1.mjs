@@ -26,15 +26,18 @@ const files={
  '/ferramentas/publica-preview-v1.css':['scripts/studio-publica-preview-v1.css','text/css']
 };
 const server=http.createServer((req,res)=>{
- if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end(fixture);return;}
+ if(req.url==='/'||req.url.startsWith('/?publica=1')){
+  if(req.url!=='/'&&!/^\/\?publica=1&publicaTransfer=[a-f0-9-]{36}$/.test(req.url)){res.writeHead(400).end();return;}
+  res.writeHead(200,{'Content-Type':'text/html'});res.end(fixture);return;}
  const f=files[req.url];if(!f){res.writeHead(404).end();return;}
  let source=fs.readFileSync(path.join(root,f[0]),'utf8');
+ if(req.url==='/ferramentas/publica-preview-v1.js')source=source.replace('const publicaHostingUi=false;','const publicaHostingUi=true;');
  if(req.url==='/ferramentas/publica-document-v1.js')source=source.replace("'./studio-document-v1.mjs'","'./document-v1.js'");
  res.writeHead(200,{'Content-Type':f[1],'Cache-Control':'no-store'});res.end(source);
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
 const base='http://127.0.0.1:'+server.address().port;
-const chrome=spawn(exe,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-port='+port,'--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+const chrome=spawn(exe,['--headless','--disable-popup-blocking','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-port='+port,'--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
 let ws;
 try{
@@ -152,5 +155,55 @@ try{
  await ev('adminRuntime.data.currentAdmin.admin_role="finance"; syncReview()');
  assert.equal(await ev('document.querySelector(".admin-main").childElementCount'),0,'role change retained review');
  console.log('PUBLICA_ADMIN_BROWSER_OK: role, version comparison, inert links, report conflict, approval, desktop/mobile and access removal');
+ // A second real tab receives the canonical project, entirely in memory.
+ await ev(`(async()=>{
+  const {showPublicaPreview}=await import('/ferramentas/publica-preview-v1.js');
+  const canvas=document.createElement('canvas');canvas.width=8;canvas.height=6;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#743';ctx.fillRect(0,0,8,6);
+  const picture=canvas.toDataURL('image/jpeg',.8);
+  const project={kind:'tamao.studio.photos',version:1,slug:'criar-cardapio',
+   page:{title:'Cardápio do dia',intro:'Teste de transferência',theme:'forest',layout:'cards',contact:'https://example.com/'},
+   items:Array.from({length:12},(_,i)=>({name:'Opção '+(i+1),body:'Prato do dia',cat:'Almoço',price:'18,90',picture}))};
+  await showPublicaPreview(document.body,project);
+ })()`);
+ assert.equal(await click('Hospedar no TAMÃO'),true,'editor hosting action missing');
+ let popupTab;
+ await until(async()=>{
+  const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+  popupTab=targets.find(t=>t.type==='page'&&t.id!==tabs[0].id&&t.url.startsWith(base+'/?publica=1'));
+  return !!popupTab?.webSocketDebuggerUrl;
+ },'hosting tab did not open');
+ const popup=new WebSocket(popupTab.webSocketDebuggerUrl);
+ try{
+  await new Promise((ok,fail)=>{popup.addEventListener('open',ok,{once:true});popup.addEventListener('error',fail,{once:true});});
+  let popupId=0;
+  const inspect=expression=>new Promise((ok,fail)=>{
+   const id=++popupId;
+   const timeout=setTimeout(()=>{popup.removeEventListener('message',handle);fail(Error('popup unresponsive'));},2000);
+   function handle(event){
+    const msg=JSON.parse(event.data);
+    if(msg.id!==id)return;
+    clearTimeout(timeout);popup.removeEventListener('message',handle);
+    if(msg.error||msg.result?.exceptionDetails)fail(Error('popup evaluation failed'));
+    else ok(msg.result.result.value);
+   }
+   popup.addEventListener('message',handle);
+   popup.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true,awaitPromise:true,userGesture:true}}));
+  });
+  await until(()=>inspect('document.body.innerText.includes("Projeto recebido do editor")'),'automatic project handoff failed');
+  assert.equal(await inspect('location.search'),'?publica=1');
+  assert.equal(await inspect('window.opener===null'),true);
+  assert.equal(await inspect('calls.every(c=>c.action==="mine")&&mounted.hasUnsaved()'),true,'unapproved content transmitted');
+  assert.equal(await inspect('!document.querySelector(".tp-consent input").checked'),true,'handoff pre-authorized');
+  await inspect('[...document.querySelectorAll("button")].find(b=>b.textContent==="Conferir prévia").click()');
+  await until(()=>inspect('!!document.querySelector("dialog[open] iframe")'),'transferred menu preview failed');
+  assert.equal(await inspect('document.querySelector("dialog iframe").srcdoc.split("<img ").length-1'),12);
+  assert.equal(await inspect('document.querySelector("dialog iframe").srcdoc.includes("Opção 12")&&document.querySelector("dialog iframe").srcdoc.includes("18,90")'),true);
+  assert.equal(await inspect('document.body.innerText.includes("Hospedar no TAMÃO")'),false,'recursive handoff');
+  await inspect('document.querySelector("dialog").close();window.actor={...window.actor,sessionKey:"new-session"};mounted.refresh()');
+  assert.equal(await inspect('!mounted.hasUnsaved()&&document.querySelector("#app").childElementCount===0'),true,'transfer survived session change');
+ }finally{popup.close();}
+ await ev('document.querySelector("dialog").close()');
+ console.log('PUBLICA_HANDOFF_OK: two isolated tabs, no opener, 12 photos, prices, fresh consent, no project sent to API, session cleanup');
  console.log('STUDIO_PUBLICA_BROWSER_OK: private file import, preview, consent, moderation state, plans, Pix QR, confirmation, responsive layout and session isolation; simulated API only.');
 }finally{ws?.close();chrome.kill();server.close();await sleep(300);try{fs.rmSync(profile,{recursive:true,force:true});}catch{}}

@@ -2,7 +2,7 @@
 // states are rendered as available. Local project imports remain private
 // until explicit submission. No token, Pix or document in browser storage.
 import {publicationDocument,publicationTitle,PUBLICA_MAX_BYTES} from '/ferramentas/publica-document-v1.js';
-import {showPublicaPreview} from '/ferramentas/publica-preview-v1.js';
+import {showPublicaPreview,receivePublicaProject} from '/ferramentas/publica-preview-v1.js';
 const plans=Object.freeze({studio_publica_30:[30,290],studio_publica_90:[90,690],studio_publica_365:[365,2490]});
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
 const slugOk=x=>typeof x==='string'&&x.length>=4&&x.length<=48&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
@@ -27,6 +27,7 @@ function validOffer(o){
 }
 export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>true,confirmAction=message=>confirm(message),requestId=()=>crypto.randomUUID()}){
  let disposed=false,busy=false,ready=false,initial=currentAccount(),pages=[],selected=null,detail=null,orders=[],offers=[],project=null,draft=null,attempt=null,pix=null,timer=null,epoch=0,localFileLease=0;
+ const handoff=new AbortController();let transferChecked=false;
  const scope=()=>{const a=currentAccount();return !disposed&&root.isConnected&&available()&&a?.verified===true&&initial?.id===a.id&&initial?.sessionKey===a.sessionKey;};
  const call=async body=>{const lease=epoch;if(!scope())throw Error('AUTH');const r=await invoke(body,{sessionGuard:()=>scope()&&lease===epoch});if(!scope()||lease!==epoch)throw Error('STALE');if(!r||r.error)throw Error(r?.error||'UNAVAILABLE');return r;};
  const main=el('section',undefined,'tp-workspace');
@@ -35,7 +36,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
  const list=el('div',undefined,'tp-pages'),workspace=el('div',undefined,'tp-editor'),history=el('div',undefined,'tp-history'),checkout=el('div',undefined,'tp-checkout');
  const local=el('div',undefined,'tp-local'),file=el('input');file.type='file';file.accept='.json,application/json';file.setAttribute('aria-label','Escolher arquivo de projeto do TAMÃO Studio');
  const slug=el('input');slug.placeholder='minha-pagina';slug.setAttribute('aria-label','Endereço da nova página');slug.maxLength=48;slug.autocomplete='off';
- const projectName=el('p','Nenhum projeto selecionado.','tp-muted'),preview=btn('Conferir prévia',()=>run(async()=>{if(project)await showPublicaPreview(root,project,{stillCurrent:scope});})),submit=btn('Enviar para análise',()=>run(submitProject),true);
+ const projectName=el('p','Nenhum projeto selecionado.','tp-muted'),preview=btn('Conferir prévia',()=>run(async()=>{if(project)await showPublicaPreview(root,project,{stillCurrent:scope,offerHosting:false});})),submit=btn('Enviar para análise',()=>run(submitProject),true);
  const consent=el('input');consent.type='checkbox';consent.id='tp-consent-'+requestId();const consentLabel=el('label','Autorizo publicar o conteúdo e os contatos deste arquivo após análise e contratação.');consentLabel.htmlFor=consent.id;
  const consentRow=el('div',undefined,'tp-consent');consentRow.append(consent,consentLabel);
  const slugLabel=el('label','Endereço personalizado');slugLabel.append(slug,el('small','tamao.com.br/publica/…'));
@@ -73,12 +74,27 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   if(!Array.isArray(result.pages)||result.pages.length>20||!result.pages.every(validPage))throw Error('UNAVAILABLE');pages=result.pages;ready=true;
   if(selected&&pages.some(p=>p.id===selected))await loadSelected();else {selected=null;detail=null;render();}
   say('Páginas atualizadas.');
+  if(!transferChecked&&!project&&!selected&&scope()){
+   transferChecked=true;
+   const waiting=receivePublicaProject({stillCurrent:scope,signal:handoff.signal});
+   if(waiting){
+    say('Recebendo uma cópia do editor neste aparelho…');
+    const copy=await waiting;
+    if(!scope()||selected||project)return;
+    if(!copy){say('Não foi possível trazer o projeto. Volte à prévia, baixe o projeto completo e importe o arquivo aqui.');return;}
+    setLocalProject(copy);
+    say('Projeto recebido do editor. Confira a prévia, escolha o endereço e autorize o envio. Nada foi publicado ou cobrado.');
+   }
+  }
+ }
+ function setLocalProject(p){
+  project=p;attempt=null;consent.checked=false;projectName.textContent=publicationTitle(p);
  }
  file.addEventListener('change',()=>run(async()=>{
   const chosen=file.files?.[0],lease=++localFileLease;if(!chosen)return;
   if(chosen.size>PUBLICA_MAX_BYTES||chosen.size===0)throw Error('INVALID_DOCUMENT');
   const p=publicationDocument(JSON.parse(await chosen.text()));if(!scope()||lease!==localFileLease)return;
-  project=p;attempt=null;consent.checked=false;projectName.textContent=publicationTitle(p);say('Arquivo carregado no aparelho. Confira a prévia antes de enviar.');
+  setLocalProject(p);say('Arquivo carregado no aparelho. Confira a prévia antes de enviar.');
  }));
  consent.addEventListener('change',renderLocal);
  async function submitProject(){
@@ -108,7 +124,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   stats.append(status,expiry,views);workspace.append(el('h3',p.title||p.slug),stats);
   const address=el('p',addr(p.slug),'tp-address');workspace.append(address);
   if(p.live===true){const a=el('a','Abrir página publicada');a.href=addr(p.slug);a.target='_blank';a.rel='noopener noreferrer';workspace.append(a,btn('Copiar endereço',()=>run(async()=>{await navigator.clipboard.writeText(addr(p.slug));say('Endereço copiado.');})));}
-  for(const [name,doc] of [['Prévia da versão aprovada',detail.approved],['Prévia da versão em análise',detail.pending]])if(doc)workspace.append(btn(name,()=>run(()=>showPublicaPreview(root,doc,{stillCurrent:scope}))));
+  for(const [name,doc] of [['Prévia da versão aprovada',detail.approved],['Prévia da versão em análise',detail.pending]])if(doc)workspace.append(btn(name,()=>run(()=>showPublicaPreview(root,doc,{stillCurrent:scope,offerHosting:false}))));
   if(p.status!=='blocked')workspace.append(btn(p.status==='withdrawn'?'Retomar publicação':'Retirar publicação',()=>run(async()=>{
    const action=p.status==='withdrawn'?'resume':'withdraw';if(!confirmAction(action==='withdraw'?'Retirar esta página do ar? O prazo contratado não é pausado.':'Retomar a página se houver prazo e versão aprovados?'))return;
    await call({action,pageId:p.id,requestId:requestId(),expectedRevision:p.revision});await refresh();
@@ -198,5 +214,5 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   }
  }
  run(refresh);
- return {mounted:true,hasUnsaved:()=>scope()&&!!project,refresh:()=>{if(!scope()){disposed=true;epoch++;clearPix();root.replaceChildren();}else if(!project)run(refresh);},dispose:()=>{disposed=true;epoch++;clearPix();clearProject();root.replaceChildren();}};
+ return {mounted:true,hasUnsaved:()=>scope()&&!!project,refresh:()=>{if(!scope()){disposed=true;epoch++;handoff.abort();clearPix();clearProject();root.replaceChildren();}else if(!project)run(refresh);},dispose:()=>{disposed=true;epoch++;handoff.abort();clearPix();clearProject();root.replaceChildren();}};
 }

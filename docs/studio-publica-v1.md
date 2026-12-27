@@ -159,3 +159,19 @@ retomar o pedido com confirmação explícita. Depois de 24 horas, somente um
 pedido sem autorização de emissão, recibo, benefício ou vigência pode ser
 substituído por esse motivo. Pedidos com emissão incerta continuam em
 conferência para evitar duplicidade.
+
+### Do editor para Minhas páginas
+
+Nas nove ferramentas, **Hospedar no TAMÃO** abre a conta em outra aba.
+O editor e a conta trocam uma cópia em memória por `BroadcastChannel`.
+Só um identificador aleatório temporário segue no link. A conta retira
+esse parâmetro do endereço e pede o projeto em um canal de resposta
+separado. A prévia deve continuar aberta e atualizada. A transferência
+só pode ocorrer uma vez em até dois minutos e termina se a prévia fechar.
+
+O projeto recebido passa pelo mesmo validador da importação de arquivo.
+O usuário precisa conferir o conteúdo, escolher o endereço e consentir
+antes do envio para análise. O projeto é descartado quando a sessão muda.
+Se o navegador não permitir a transferência ou o prazo terminar, use
+**Baixar projeto completo** na prévia e importe o arquivo na conta.
+A prévia da própria conta não oferece outra transferência.
