@@ -1,16 +1,26 @@
-name: TAMÃO Publica storage — isolated PostgreSQL
+name: TAMÃO Publica — isolated PostgreSQL and integration
 on:
   pull_request:
     branches: [main]
     paths:
       - 'supabase/studio-candidates/studio-publica-storage-v1.sql'
       - 'tests/studio-publica-storage*-v1.sql'
+      - 'supabase/studio-candidates/studio-publica-journey-v1.sql'
+      - 'tests/studio-publica-journey*-v1.sql'
+      - 'tests/studio-publica-journey-v1.mjs'
+      - 'supabase/functions/_shared/studio-publica-*.mjs'
+      - 'supabase/functions/studio-publica/**'
       - '.github/workflows/studio-publica-isolated.yml'
   push:
     branches: [main]
     paths:
       - 'supabase/studio-candidates/studio-publica-storage-v1.sql'
       - 'tests/studio-publica-storage*-v1.sql'
+      - 'supabase/studio-candidates/studio-publica-journey-v1.sql'
+      - 'tests/studio-publica-journey*-v1.sql'
+      - 'tests/studio-publica-journey-v1.mjs'
+      - 'supabase/functions/_shared/studio-publica-*.mjs'
+      - 'supabase/functions/studio-publica/**'
       - '.github/workflows/studio-publica-isolated.yml'
 permissions:
   contents: read
@@ -45,3 +55,20 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-storage-fixture-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-storage-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-storage-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-journey-fixture-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-journey-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-journey-v1.sql
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node tests/studio-publica-journey-v1.mjs
+      - run: node tests/studio-publica-v1.mjs
+      - run: node tests/studio-premium-pix-post-candidate-v1.mjs
+      - run: node tests/studio-premium-provider-proof-v1.mjs
+      - run: node tests/studio-sector-pix-candidate-v1.mjs
+      - run: node tests/studio-premium-reconcile-candidate-v1.mjs

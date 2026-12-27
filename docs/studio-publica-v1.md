@@ -49,3 +49,31 @@ de ganhos/indicações/fundo usando a política vigente; verificar restauração
 desempenho; QR real, publicação e renovação, histórico no Studio e contador de
 visitas agregado sem dados pessoais. Habilitar somente após homologação desses
 fluxos. Não reaproveitar ofertas de produtos existentes para liberar hospedagem.
+
+## Jornada comercial e de administração (candidata)
+
+A instalação isolada da jornada acrescenta limites por proprietário (20
+projetos), lista e consulta individual, fila de revisão, denúncias agregadas
+por revisão e visualizações por dia (não visitantes únicos; nenhum IP
+armazenado nas tabelas de métricas). O servidor separa a origem administrativa
+da origem do cliente, exige Auth confirmado e decodifica JPEG com limites
+explícitos antes de aceitar o documento. Contas anônimas não podem comprar.
+
+O novo escritor de intenção usa **o pedido central existente**, em uma única
+transação com o vínculo da página e o texto/hash exato dos termos aceitos.
+Não utiliza a regra de compra única dos pacotes digitais. Um pedido pendente
+deve ser recuperado antes de iniciar outro para a mesma página. A autorização
+de emissão usa a mesma âncora e reivindicação central irreversível; a resposta
+do POST não comprova pagamento. A recuperação consulta o recebedor verificado
+e a prova canônica; só o recibo confirmado permite entregar o prazo isolado,
+sem confundir a hospedagem com a entrega de um pacote digital. A renovação
+preserva o endereço e o saldo de dias.
+
+As tabelas e funções candidatas permanecem fora das migrações de produção.
+As três travas independentes do banco começam fechadas, e o servidor inicia
+com `STUDIO_PUBLICA_ROUTE_ENABLED` e `STUDIO_PUBLICA_SALES_ENABLED` falsos.
+A homologação usa dados e respostas PSP de teste, nunca pagamentos reais.
+Ainda faltam a classificação central dos novos produtos, cálculo e
+realização financeira por vigência/estorno, reconciliação agendada, aprovação
+e instalação das ofertas, interface privada de gerenciamento e rota pública
+registrada com validação real. Não habilitar as travas antes desses pontos.
