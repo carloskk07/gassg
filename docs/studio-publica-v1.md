@@ -28,6 +28,13 @@ aprovação impedem a entrega pública. O arquivo permite recuperação local.
   especializados, JPEG até 900 × 800, sem HTML arbitrário, script, formulário
   ou imagem externa. Metadados JPEG não essenciais são removidos; a prévia
   decodifica as fotos antes de abrir. A prévia não transmite arquivos.
+- O editor e o importador privado aceitam o projeto de origem de até 20 MiB.
+  Em vitrine, cardápio, catálogo, portfólio e página comercial, a cópia pode
+  ultrapassar o limite de hospedagem por causa das fotos. O aparelho calcula
+  o tamanho em bytes incluindo os separadores do JSONB e otimiza somente as
+  fotos grandes até a cópia caber em 6 MiB. A ordem, os textos, preços e
+  contatos permanecem iguais. O editor mantém o original. A prévia mostra a
+  redução antes do envio e o servidor confere o tamanho de novo.
 - Endereço candidato `/publica/{slug}/`, HTML de projeção aprovada, sem
   propagação de dados privados, cache ou indexação inicial.
 - Modelo do ciclo de revisão e vigência, três valores em centavos, vínculo de

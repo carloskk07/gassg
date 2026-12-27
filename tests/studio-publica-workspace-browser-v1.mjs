@@ -67,6 +67,47 @@ try{
  await send('Page.enable');await send('Page.navigate',{url:base});
  await until(()=>ev('window.mounted&&document.body.innerText.includes("Você ainda não possui páginas")'),'workspace failed to mount');
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ // Real canvas JPEGs. Use high entropy for a deterministic oversized album.
+ const photoCheck=await ev(`(async()=>{
+  const {preparePublicaCopy}=await import('/ferramentas/publica-preview-v1.js');
+  const {publicationDocument,publicationStorageBytes,PUBLICA_MAX_BYTES}=await import('/ferramentas/publica-document-v1.js');
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  const small=canvas.toDataURL('image/jpeg',.8);
+  canvas.width=900;canvas.height=800;
+  const pixels=ctx.createImageData(canvas.width,canvas.height);
+  let state=42;
+  for(let i=0;i<pixels.data.length;i++){
+   state=(Math.imul(state,1664525)+1013904223)>>>0;
+   pixels.data[i]=i%4===3?255:state>>>24;
+  }
+  ctx.putImageData(pixels,0,0);
+  const large=canvas.toDataURL('image/jpeg',.92);
+  const album={kind:'tamao.studio.photos',version:1,slug:'criar-catalogo',
+   page:{title:'Catálogo: verão, 2027',intro:'Acessórios',theme:'wine',layout:'list',contact:'https://example.com/'},
+   items:Array.from({length:12},(_,i)=>({name:'Produto '+i,body:'Descrição '+i,cat:'Verão',price:'19,90',picture:i?large:small}))};
+  let rejected=false;
+  try{publicationDocument(album);}catch{rejected=true;}
+  const fitted=await preparePublicaCopy(album);
+  const result=publicationDocument(fitted.project);
+  const unchanged=await preparePublicaCopy(result);
+  const noPictures=items=>items.map(({picture,...item})=>item);
+  const dt=new DataTransfer(),input=document.querySelector('input[type=file]');
+  dt.items.add(new File([JSON.stringify(album)],'catalogo.json',{type:'application/json'}));
+  input.files=dt.files;input.dispatchEvent(new Event('change'));
+  return {before:fitted.before,after:fitted.after,changed:fitted.changed,rejected,
+   fits:fitted.before>PUBLICA_MAX_BYTES&&fitted.after===publicationStorageBytes(result)&&fitted.after<=PUBLICA_MAX_BYTES,
+   reused:unchanged.changed===0&&unchanged.after===fitted.after,
+   preserved:album.items.every((item,i)=>item.picture===(i?large:small))&&result.content.items[0].picture===small&&
+    result.content.items.every(i=>i.picture)&&JSON.stringify(result.content.page)===JSON.stringify(album.page)&&
+    JSON.stringify(noPictures(result.content.items))===JSON.stringify(noPictures(album.items))};
+ })()`);
+ assert.ok(photoCheck.rejected&&photoCheck.fits&&photoCheck.changed>0&&photoCheck.preserved&&photoCheck.reused,JSON.stringify(photoCheck));
+ await until(()=>ev('document.body.innerText.includes("Cópia ajustada")'),'large album import failed');
+ assert.equal(await ev('!document.querySelector(".tp-consent input").checked&&calls.every(c=>c.action==="mine")'),true,'album uploaded before consent');
+ await click('Conferir prévia');
+ await until(()=>ev('document.querySelector("dialog[open] iframe")?.srcdoc.split("<img ").length===13'),'missing optimized photos');
+ await click('Fechar');await until(()=>ev('!document.querySelector("dialog[open]")'),'album did not close');
+ console.log('PUBLICA_ALBUM_OK',JSON.stringify(photoCheck));
  await ev('(()=>{const file=document.querySelector("input[type=file]"),dt=new DataTransfer();dt.items.add(new File(['+JSON.stringify(JSON.stringify(document))+'],"projeto.json",{type:"application/json"}));file.files=dt.files;file.dispatchEvent(new Event("change"));})()');
  await until(()=>ev('document.body.innerText.includes("Arquivo carregado")'),'import failed');
  assert.equal(await ev('calls.filter(c=>["create","submit"].includes(c.action)).length'),0,'local import leaked');

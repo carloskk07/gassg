@@ -12,6 +12,15 @@ db() {
 for fixture in journey finance recovery; do
   db publica_stage < "tests/studio-publica-$fixture-fixture-v1.sql"
 done
+# Test the exact notation used for the DB limit, including punctuation in text.
+sample='{"kind":"tamao.publica","version":1,"content":{"title":"São Gabriel, RS: almoço","items":[{"name":"A, B","price":"15,90"},{"name":"C","tags":[]}]}}'
+js_size=$(node --input-type=module -e 'import {publicationStorageBytes as size} from "./scripts/studio-publica-document-v1.mjs"; console.log(size(JSON.parse(process.argv[1])))' "$sample")
+db_size=$(db publica_stage -At -v doc="$sample" <<'SQL'
+select octet_length(:'doc'::jsonb::text);
+SQL
+)
+[[ $js_size == "$db_size" ]]
+echo "PUBLICA_SIZE_OK: browser and PostgreSQL agree on $db_size stored bytes"
 db publica_stage <<'SQL'
 create role tamao_backup nologin bypassrls;
 create role supabase_read_only_user nologin bypassrls;

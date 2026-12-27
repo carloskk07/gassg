@@ -1,8 +1,8 @@
 // Authenticated customer workspace. Only server-confirmed page/offer/receipt
 // states are rendered as available. Local project imports remain private
 // until explicit submission. No token, Pix or document in browser storage.
-import {publicationDocument,publicationTitle,PUBLICA_MAX_BYTES} from '/ferramentas/publica-document-v1.js';
-import {showPublicaPreview,receivePublicaProject} from '/ferramentas/publica-preview-v1.js';
+import {publicationTitle} from '/ferramentas/publica-document-v1.js';
+import {showPublicaPreview,receivePublicaProject,preparePublicaCopy,PUBLICA_IMPORT_BYTES} from '/ferramentas/publica-preview-v1.js';
 const plans=Object.freeze({studio_publica_30:[30,290],studio_publica_90:[90,690],studio_publica_365:[365,2490]});
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
 const slugOk=x=>typeof x==='string'&&x.length>=4&&x.length<=48&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
@@ -92,9 +92,18 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
  }
  file.addEventListener('change',()=>run(async()=>{
   const chosen=file.files?.[0],lease=++localFileLease;if(!chosen)return;
-  if(chosen.size>PUBLICA_MAX_BYTES||chosen.size===0)throw Error('INVALID_DOCUMENT');
-  const p=publicationDocument(JSON.parse(await chosen.text()));if(!scope()||lease!==localFileLease)return;
-  setLocalProject(p);say('Arquivo carregado no aparelho. Confira a prévia antes de enviar.');
+  const current=()=>scope()&&lease===localFileLease;
+  consent.checked=false;
+  if(chosen.size>PUBLICA_IMPORT_BYTES||chosen.size===0){say('Escolha um projeto JSON do Studio com até 20 MiB.');return;}
+  say('Conferindo o arquivo e as fotos neste aparelho…');
+  try{
+   const copy=await preparePublicaCopy(JSON.parse(await chosen.text()),current);
+   if(!copy||!current())return;
+   setLocalProject(copy.project);
+   say('Arquivo carregado no aparelho. '+(copy.changed?copy.message+' ':'')+'Confira a prévia antes de enviar.');
+  }catch{
+   if(current())say('Não foi possível preparar esse arquivo. Confira se é um projeto do Studio com até 12 itens e fotos JPEG válidas.'+(project?' O projeto anterior continua selecionado.':''));
+  }
  }));
  consent.addEventListener('change',renderLocal);
  async function submitProject(){

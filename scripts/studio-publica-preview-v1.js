@@ -1,6 +1,6 @@
 // Local-only preview and portable file. No API, storage or outgoing requests.
 // Reused by all nine editors and, later, by the authenticated hosting workspace.
-import {publicationDocument,renderPublica,PUBLICA_MAX_BYTES} from './publica-document-v1.js';
+import {publicationDocument,publicationSizingDraft,publicationStorageBytes,renderPublica,PUBLICA_MAX_BYTES} from './publica-document-v1.js';
 const publicaHostingUi=false;
 const make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const act=(label,fn)=>{const n=make('button',label);n.type='button';n.addEventListener('click',fn);return n;};
@@ -77,8 +77,64 @@ export function receivePublicaProject({stillCurrent,signal}){
   }catch{finish(null);}
  });
 }
+// Respect both the 6 MiB SQL limit and the editor's 20 MiB source limit.
+// Work exclusively on a canonical copy, always drawing from the original.
+export const PUBLICA_IMPORT_BYTES=20*1024*1024;
+async function decodePhoto(src){
+ const img=new Image();img.src=src;
+ try{await img.decode();}catch{throw Error('Uma foto não pôde ser lida. O projeto original foi mantido.');}
+ if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth>900||img.naturalHeight>800)throw Error('Foto fora dos limites de publicação.');
+ return img;
+}
+async function fitPhoto(src,budget,stillCurrent){
+ const img=await decodePhoto(src);
+ if(!stillCurrent())return null;
+ const canvas=document.createElement('canvas');
+ try{
+  for(const scale of [1,.88,.75,.6,.45]){
+   canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+   canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+   const ctx=canvas.getContext('2d',{alpha:false});
+   if(!ctx)break;
+   ctx.imageSmoothingQuality='high';
+   ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   for(const quality of [.9,.82,.74,.66]){
+    const result=canvas.toDataURL('image/jpeg',quality);
+    if(result.startsWith('data:image/jpeg;base64,')&&result.length<=budget)return result;
+   }
+  }
+  throw Error('Não foi possível ajustar uma foto para a hospedagem. Substitua a imagem e tente de novo.');
+ }finally{canvas.width=canvas.height=0;}
+}
+export async function preparePublicaCopy(input,stillCurrent=()=>true){
+ if(!stillCurrent())return null;
+ const draft=publicationSizingDraft(input),before=publicationStorageBytes(draft);
+ const photos=(draft.content.items||[]).filter(i=>i.picture).sort((a,b)=>a.picture.length-b.picture.length);
+ let available=PUBLICA_MAX_BYTES-before+photos.reduce((n,i)=>n+i.picture.length,0),changed=0;
+ if(before>PUBLICA_MAX_BYTES){
+  // Give small original photos their exact size and share the rest among
+  // larger images. Only photos over their share need another JPEG encoding.
+  for(const [index,item] of photos.entries()){
+   const budget=Math.min(1600000,Math.floor(available/(photos.length-index)));
+   if(item.picture.length>budget){
+    const picture=await fitPhoto(item.picture,budget,stillCurrent);
+    if(!picture||!stillCurrent())return null;
+    item.picture=picture;changed++;
+   }
+   available-=item.picture.length;
+  }
+ }
+ const project=changed?publicationDocument(draft):draft;
+ const after=changed?publicationStorageBytes(project):before;
+ if(after>PUBLICA_MAX_BYTES)throw Error('O projeto ultrapassa 6 MiB.');
+ const mib=n=>(n/1048576).toLocaleString('pt-BR',{maximumFractionDigits:2})+' MiB';
+ const message=changed?'Cópia ajustada de '+mib(before)+' para '+mib(after)+'. '+(changed===1?'Uma foto foi otimizada.':changed+' fotos foram otimizadas.')+' O original foi preservado.':'';
+ return {project,before,after,changed,message};
+}
 export async function showPublicaPreview(root,input,{stillCurrent=()=>true,offerHosting=true}={}){
- const project=publicationDocument(input);
+ const copy=await preparePublicaCopy(input,stillCurrent);
+ if(!copy||!stillCurrent())return;
+ const {project}=copy;
  if(!document.querySelector('link[data-publica-preview]')){
   const sheet=make('link');sheet.rel='stylesheet';sheet.href='/ferramentas/publica-preview-v1.css';sheet.dataset.publicaPreview='true';document.head.append(sheet);
  }
@@ -86,9 +142,7 @@ export async function showPublicaPreview(root,input,{stillCurrent=()=>true,offer
  // Decode sequentially to limit memory. Reject structurally valid but corrupt JPEGs.
  for(const item of project.content.items||[]){
   if(!item.picture)continue;
-  const img=new Image();img.src=item.picture;
-  try{await img.decode();}catch{throw Error('Uma foto não pôde ser lida. O projeto original foi mantido.');}
-  if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth>900||img.naturalHeight>800)throw Error('Foto fora dos limites de publicação.');
+  await decodePhoto(item.picture);
   if(!stillCurrent())return;
  }
  if(!stillCurrent()||root.querySelector('dialog.ts-publica-preview[open]'))return;
@@ -101,7 +155,8 @@ export async function showPublicaPreview(root,input,{stillCurrent=()=>true,offer
  frame.srcdoc=html;
  const desktop=act('Computador',()=>setMode(false)),mobile=act('Celular',()=>setMode(true));
  function setMode(phone){frame.classList.toggle('ts-publica-phone',phone);desktop.setAttribute('aria-pressed',String(!phone));mobile.setAttribute('aria-pressed',String(phone));}
- const save=act('Baixar projeto completo',()=>{
+ if(copy.changed)info.textContent=copy.message+' Confira as fotos antes de continuar.';
+ const save=act(copy.changed?'Baixar cópia ajustada':'Baixar projeto completo',()=>{
   const blob=new Blob([JSON.stringify(project)],{type:'application/json'});
   if(blob.size>PUBLICA_MAX_BYTES)return;
   const url=URL.createObjectURL(blob),a=make('a');a.href=url;a.download='tamao-publica-projeto.json';
