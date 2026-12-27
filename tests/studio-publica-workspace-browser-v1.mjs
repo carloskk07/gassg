@@ -65,7 +65,7 @@ try{
  await click('Consultar pagamento');await until(()=>ev('document.querySelector(".tp-pix canvas")?.width>0&&document.querySelector(".tp-pix textarea")?.value.includes("000201")'),'QR and copy code missing');
  await ev('window.paid=true');await click('Consultar pagamento');
  await until(()=>ev('document.body.innerText.includes("Hospedagem liberada")&&document.body.innerText.includes("No ar")'),'confirmed delivery not reflected');
- assert.equal(await ev('document.querySelector("a[href=\"https://tamao.com.br/publica/minha-vitrine/\"]")?.textContent'), 'Abrir página publicada');
+ assert.equal(await ev('[...document.querySelectorAll("a")].find(a=>a.href==="https://tamao.com.br/publica/minha-vitrine/")?.textContent'), 'Abrir página publicada');
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth'),true,'desktop overflow');
  await ev('window.actor={...window.actor,sessionKey:"changed"};mounted.refresh()');await until(()=>ev('document.querySelector("#app").childElementCount===0'),'session content leak');

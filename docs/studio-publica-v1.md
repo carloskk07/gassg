@@ -75,14 +75,14 @@ com `STUDIO_PUBLICA_ROUTE_ENABLED` e `STUDIO_PUBLICA_SALES_ENABLED` falsos.
 A homologação usa dados e respostas PSP de teste, nunca pagamentos reais.
 Ainda faltam a classificação central dos novos produtos, cálculo e
 realização financeira por vigência/estorno, reconciliação agendada, aprovação
-e instalação das ofertas, registro/teste real da rota pública e homologação comercial.
+e instalação das ofertas, ativação/teste real da rota pública e homologação comercial.
 A interface privada candidata oferece importação do arquivo completo, prévia,
 consentimento, envio para revisão, seleção de oferta autorizada, QR Pix local,
 histórico de pedidos, retirada/retomada, vigência e visitas. O build normal
-não inclui a interface ou o botão de hospedagem: ambos exigem o opt-in
-`TAMAO_STUDIO_PUBLICA_UI=1`. A interface não autoriza vendas; depende da API
+não inclui a interface ou o botão de hospedagem: ambos exigem os opt-ins
+`TAMAO_STUDIO_PUBLICA_UI=1` e `TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED=1`. A interface não autoriza vendas; depende da API
 e da oferta aprovada. O teste de navegador usa respostas isoladas e não
 realiza pagamentos.
-O adaptador de rota já implementa o acesso ao conteúdo aprovado, contador
+O arquivo da função Pages e a inclusão condicional em _routes.json já estão implementados; a rota permanece excluída do build normal. O adaptador de rota implementa o acesso ao conteúdo aprovado, contador
 agregado de carregamentos, formulário de denúncia da versão atual e rejeição
 de upstream com cache, redirecionamento ou resposta inválida. Não habilitar as travas antes desses pontos.

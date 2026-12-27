@@ -107,3 +107,16 @@ available=false;assert.equal((await hosted(new Request(url))).status,404);
 available=true;unsafeCache=true;assert.equal((await hosted(new Request(url))).status,503);
 unsafeCache=false;redirect=true;assert.equal((await hosted(new Request(url))).status,503);
 console.log('STUDIO_PUBLICA_ROUTE_OK: fixed endpoint, current public projection, no forwarding, no cache, no redirect, visits, reporting, withdrawal.');
+
+import {studioPublicaEnabled,tamaoPagesFunctionsRouting} from '../scripts/cloudflare-functions-routes-v1-1074.mjs';
+assert.equal(studioPublicaEnabled({}),false);
+assert.equal(studioPublicaEnabled({TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED:'1'}),true);
+assert.throws(()=>studioPublicaEnabled({TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED:'maybe'}));
+for(const role of ['customer','partner','admin']){
+ const normal=JSON.parse(tamaoPagesFunctionsRouting(role,{studioPublic:true}));
+ assert.ok(!normal.include.includes('/publica/*'));
+ const enabled=JSON.parse(tamaoPagesFunctionsRouting(role,{studioPublic:true,studioPublica:true}));
+ assert.equal(enabled.include.includes('/publica/*'),role==='customer');
+ assert.equal(enabled.include.includes('/criacao/*'),role==='customer');
+}
+console.log('STUDIO_PUBLICA_ROUTING_GATE_OK: off by default, customer only, free routes preserved.');
