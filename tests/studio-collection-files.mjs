@@ -60,7 +60,7 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
  const poll=async(predicate,label)=>{for(let i=0;i<150;i++){if(await predicate())return;await new Promise(ok=>setTimeout(ok,40));}throw Error(label);};
  async function getDownload(label,chosen){
   const previous=new Set(fs.readdirSync(downloads));
-  await evaluate("(()=>{const target=[...document.querySelectorAll('#sc-output button, #sc-controls button, .sc-book button')].find(n=>n.textContent==="+JSON.stringify(label)+");if(!target)throw Error('Botão ausente');target.click();})()");
+  await evaluate("(()=>{const target=[...document.querySelectorAll('#sc-output button, #sc-controls button, .sc-book button, dialog.ts-publica-preview button')].find(n=>n.textContent==="+JSON.stringify(label)+");if(!target)throw Error('Botão ausente');target.click();})()");
   let filename;
   await poll(()=>{filename=fs.readdirSync(downloads).find(n=>!previous.has(n)&&!/\.(?:crdownload|tmp)$/.test(n)&&chosen(n));return !!filename&&fs.statSync(path.join(downloads,filename)).size>0;},'download '+label);
   return fs.readFileSync(path.join(downloads,filename));
@@ -427,6 +427,15 @@ export async function testCollectionFiles({origin,navigate,evaluate,downloads,PN
   assert.equal(await evaluate("document.querySelector('[name=name]').value"),draft.items[0].name);
   if(['criar-cardapio','criar-catalogo','criar-vitrine'].includes(slug))assert.equal(await evaluate("document.querySelector('[name=price]').value"),'19,90');
   else assert.equal(await evaluate("document.querySelector('[name=url]').value"),draft.items[0].link);
+  await evaluate("[...document.querySelectorAll('#sc-result button')].find(n=>n.textContent==='Conferir página completa').click()");
+  await poll(()=>evaluate("!!document.querySelector('dialog.ts-publica-preview[open]')"),slug+' full photo preview');
+  const full=await evaluate("(()=>{const f=document.querySelector('.ts-publica-preview iframe');return {html:f.srcdoc,sandbox:f.getAttribute('sandbox')};})()");
+  assert.equal(full.sandbox,'');assert.match(full.html,/data:image\/jpeg;base64,/);assert.match(full.html,/studio-page-list/);assert.doesNotMatch(full.html,/<a[^>]*href=/);
+  fs.rmSync(path.join(downloads,'tamao-publica-projeto.json'),{force:true});
+  const project=JSON.parse((await getDownload('Baixar projeto completo',n=>n==='tamao-publica-projeto.json')).toString());
+  assert.equal(project.kind,'tamao.publica');assert.equal(project.content.slug,slug);assert.equal(project.content.items[0].name,draft.items[0].name);
+  assert.match(project.content.items[1].picture,/^data:image\/jpeg;base64,/);
+  await evaluate("[...document.querySelectorAll('dialog.ts-publica-preview button')].find(n=>n.textContent==='Fechar').click()");
   draft.items[1].picture='data:image/jpeg;base64,/9j/BADBAD==';
   await attachJSON(picker,draft);
   await poll(()=>evaluate("!!document.querySelector('.sc-project [data-error=true]')"),slug+' corrupt photo rejected');

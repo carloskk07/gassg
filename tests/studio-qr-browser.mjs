@@ -432,11 +432,22 @@ try{
    else{const d=JSON.parse(payload);assert.equal(d.blocks[0].type,'link');assert.equal(d.theme,'midnight');assert.equal(d.title,'Página QA — ação');}
    fs.copyFileSync(dest,path.join(out,'studio-composer-'+width+'-'+name));
   }
+  await evaluate("document.getElementById('page-publica').click()");
+  await until(()=>evaluate("!!document.querySelector('dialog.ts-publica-preview[open]')"),'Publica composer preview missing');
+  const publicaState=await evaluate("(()=>{const f=document.querySelector('.ts-publica-preview iframe');return {sandbox:f.getAttribute('sandbox'),html:f.srcdoc,phone:f.classList.contains('ts-publica-phone')};})()");
+  assert.equal(publicaState.sandbox,'');assert.equal(publicaState.phone,width===320);
+  assert.match(publicaState.html,/Página QA — ação/);assert.match(publicaState.html,/&lt;img src=x onerror=alert\(1\)&gt;/);assert.doesNotMatch(publicaState.html,/<img src=x|<a[^>]*href=/);
+  const previewFile=path.join(downloads,'tamao-publica-projeto.json');fs.rmSync(previewFile,{force:true});
+  await evaluate("[...document.querySelectorAll('dialog.ts-publica-preview button')].find(b=>b.textContent==='Baixar projeto completo').click()");
+  await until(()=>fs.existsSync(previewFile)&&fs.statSync(previewFile).size>100,'Publica project missing');
+  assert.equal(JSON.parse(fs.readFileSync(previewFile,'utf8')).content.title,'Página QA — ação');
+  await evaluate("[...document.querySelectorAll('dialog.ts-publica-preview button')].find(b=>b.textContent==='Fechar').click()");
+  await until(()=>evaluate("!document.querySelector('dialog.ts-publica-preview')"),'Publica dialog must close');
   await send('DOM.enable');
   const dom=await send('DOM.getDocument');
   const target=await send('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#page-import'});
   await evaluate("(()=>{const e=document.getElementById('page-title');e.value='Alterado';e.dispatchEvent(new Event('input'))})()");
-  await send('DOM.setFileInputFiles',{nodeId:target.nodeId,files:[path.join(downloads,'projeto-tamao.json')]});
+  await send('DOM.setFileInputFiles',{nodeId:target.nodeId,files:[previewFile]});
   await until(()=>evaluate("document.getElementById('page-title').value==='Página QA — ação'"),'Import roundtrip failed');
   assert.equal(await evaluate("document.querySelector('#page-blocks legend').textContent"),'1. Link');
   const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});

@@ -52,5 +52,10 @@ export async function downloadProject(slug,page,items){
   jsonFile(project,slug+(['criar-link-na-bio','criar-pagina-evento','criar-pagina-recomendacoes'].includes(slug)?'-projeto.json':'-com-fotos.json'));
 }
 export async function readProject(file,slug){
- return validate(await readJson(file,maxBytes/1024/1024),slug,true);
+ const data=await readJson(file,maxBytes/1024/1024);
+ if(data?.kind==='tamao.publica'){
+  const {publicationDocument}=await import('../publica-document-v1.js');
+  return validate(publicationDocument(data).content,slug,true);
+ }
+ return validate(data,slug,true);
 }

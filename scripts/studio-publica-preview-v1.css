@@ -1,0 +1,11 @@
+.ts-publica-preview{width:min(1120px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 28px);margin:auto;padding:clamp(14px,3vw,28px);border:1px solid #cdded5;border-radius:22px;background:#f9fcfa;color:#153a2b;box-shadow:0 24px 80px #102f2266;overflow:auto;box-sizing:border-box}
+.ts-publica-preview::backdrop{background:#0a251cc7}
+.ts-publica-preview h2{margin:0 0 8px;font-size:clamp(1.25rem,4vw,1.9rem);line-height:1.2}
+.ts-publica-preview p,.ts-publica-preview small{display:block;margin:8px 0;color:#486459;line-height:1.5}
+.ts-publica-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.ts-publica-actions button{font:inherit;font-weight:650;color:#174735;background:white;border:1px solid #a1bcad;padding:9px 14px;min-height:44px;border-radius:10px;cursor:pointer}
+.ts-publica-actions button[aria-pressed=true],.ts-publica-actions button:nth-child(3){background:#14583f;color:#fff;border-color:#14583f}
+.ts-publica-actions button:focus-visible{outline:3px solid #b68026;outline-offset:2px}
+.ts-publica-preview iframe{display:block;box-sizing:border-box;width:100%;height:min(65dvh,720px);background:white;margin:0 auto;border:1px solid #bccfc4;border-radius:15px}
+.ts-publica-preview iframe.ts-publica-phone{width:min(100%,390px);border:5px solid #20372e;border-radius:23px}
+@media(max-width:650px){.ts-publica-actions button{flex:1 1 42%}.ts-publica-preview iframe{height:52dvh}}

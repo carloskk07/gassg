@@ -205,13 +205,14 @@ async function render(data){
  const contact=data.contact?safeUrl(data.contact):'';
  const colors={forest:'#124a36',ocean:'#153d58',wine:'#682944'};
  const intro='<header><h1>'+esc(data.title)+'</h1><p>'+esc(data.intro)+'</p>'+(mode==='event'?'<p>'+esc(asDate(data.date))+' · '+esc(data.place)+'</p>':'')+(contact?'<a rel="noreferrer" href="'+esc(contact)+'">Entrar em contato</a>':'')+'</header>';
- const groups=new Map(),blocks=[];
+ const groups=new Map(),blocks=[],fullItems=[];
  if(data.intro.length>180)blocks.push({type:'text',heading:'Apresentação',body:data.intro});
  if(mode==='event')blocks.push({type:'text',heading:'Data e local',body:asDate(data.date)+' · '+data.place});
  let hasPhotos=false;
  for(const r of entries){if(!r.name.value.trim())throw Error('Preencha o título de cada item.');const link=r.link?.value?safeUrl(r.link.value):'',pic=r.pending?await r.pending:r.picture||'',group=r.cat?.value.trim()||'';
    if(rev!==revision)return;
    hasPhotos ||= Boolean(pic);
+   fullItems.push({name:r.name.value,body:r.body.value,picture:pic,...(r.cat?{cat:r.cat.value,price:r.price.value}:r.hour?{hour:r.hour.value}:{link})});
    const detail=[group,r.price?money(cents(r.price.value)):'',r.hour?.value,r.body.value.trim()].filter(Boolean).join('\n');
    if(detail||!link)blocks.push({type:'text',heading:r.name.value,body:detail});
    if(link)blocks.push({type:'link',label:r.name.value,url:link});
@@ -231,6 +232,11 @@ async function render(data){
  jumpTo(output);
  if(contact)blocks.push({type:'link',label:'Entrar em contato',url:contact});
  const project={version:1,theme:data.theme==='wine'?'sand':data.theme,title:data.title,subtitle:data.intro.length<=180?data.intro:'',blocks};
+ const fullPage={title:data.title,intro:data.intro,theme:data.theme,layout,contact,...(mode==='event'?{date:data.date,place:data.place}:{})};
+ result.append(button('Conferir página completa',async()=>{
+  const {showPublicaPreview}=await import('../publica-preview-v1.js');
+  await showPublicaPreview(document.body,{kind:'tamao.studio.photos',version:1,slug,page:fullPage,items:fullItems},{stillCurrent:()=>rev===revision&&result.isConnected});
+ }));
  const publication=el('details');publication.append(el('summary','Obter um endereço público no TAMÃO'));
  publication.append(el('p','Baixe o projeto, abra Minhas criações e selecione Importar projeto editável. Salve e solicite a publicação. A conta recebe o endereço público quando a página for aprovada.'));
  if(hasPhotos)publication.append(el('small','O projeto da conta leva textos e links. As fotos acompanham o arquivo HTML. Para continuar editando com fotos, use “Baixar projeto” no início do editor.'));
