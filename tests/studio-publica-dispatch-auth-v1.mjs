@@ -6,6 +6,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import {enforceApiQuota} from '../supabase/functions/_shared/studio-publica-quota-v1.mjs';
 import {sha256Hex,readJsonBody,DomainError} from '../supabase/functions/_shared/domain.js';
 import {verifyPremiumPlatformAccount} from '../supabase/functions/_shared/studio-premium-platform-account-candidate-v1.mjs';
+import {publicaRuntime} from '../supabase/functions/_shared/studio-publica-runtime-v1.mjs';
 const source=readFileSync(new URL('../supabase/functions/studio-publica-recovery/index.ts',import.meta.url),'utf8');
 const entry=stripTypeScriptTypes(source.replace(/^import .+;$/gm,''));
 let quota=true,quotas=0,handler,consumed=false,enabled=true,attempts=0,batches=0,dbFailure=false;
@@ -31,7 +32,7 @@ const runPublicaRecoveryBatch=async options=>{
  batches++;return {state:'completed',checked:2,secret:'private data'};
 };
 const blocked=()=>{throw Error('unexpected request');};
-const instantiate=new Function('Deno','createClient','sha256Hex','enforceApiQuota','readJsonBody','DomainError','runPublicaRecoveryBatch','readMercadoPagoJson','verifyPremiumPlatformAccount','fetch',entry);
+const instantiate=new Function('publicaRuntime','Deno','createClient','sha256Hex','enforceApiQuota','readJsonBody','DomainError','runPublicaRecoveryBatch','readMercadoPagoJson','verifyPremiumPlatformAccount','fetch',entry).bind(null,publicaRuntime);
 instantiate(Deno,createClient,sha256Hex,enforceApiQuota,readJsonBody,DomainError,runPublicaRecoveryBatch,blocked,blocked,blocked);
 async function check(headers,status,method='POST',body='{}'){
  const response=await handler(new Request('https://example.invalid/job',{method,headers,body:method==='POST'?body:undefined}));
@@ -87,9 +88,21 @@ const diagnostic=async stage=>{
  assert.deepEqual(await check(auth,503),{ok:false,newChargesCreated:0,stage});
  assert.deepEqual(await check(auth,403),{ok:false});
 };
-await diagnostic('reader_disabled');
+for(const override of ['false','0','','TRUE']){
+ env.STUDIO_PREMIUM_PROVIDER_READ_ENABLED=override;
+ await diagnostic('reader_disabled');
+}
+delete env.STUDIO_PREMIUM_PROVIDER_READ_ENABLED;
+await diagnostic('receiver_config');
+for(const url of [undefined,'https://example.invalid',official+'.example.invalid']){
+ const test=publicaRuntime(key=>key==='SUPABASE_URL'?url:env[key]);
+ for(const key of ['STUDIO_PREMIUM_PROVIDER_READ_ENABLED','STUDIO_PUBLICA_ROUTE_ENABLED','STUDIO_PUBLICA_SALES_ENABLED'])assert.equal(test.enabled(key),false);
+ assert.equal(test.receiverEnv('STUDIO_PREMIUM_PROVIDER_READ_ENABLED'),'false');
+ assert.equal(test.receiverEnv('MERCADOPAGO_ACCESS_TOKEN'),undefined);
+}
 env.STUDIO_PREMIUM_PROVIDER_READ_ENABLED='true';
 await diagnostic('receiver_config');
+delete env.STUDIO_PREMIUM_PROVIDER_READ_ENABLED;
 env.MERCADOPAGO_PLATFORM_SELLER_ID='12345';env.MERCADOPAGO_ACCESS_TOKEN='APP_USR-'+'x'.repeat(25);
 await diagnostic('receiver_http_403');
 httpStatus=0;await diagnostic('receiver_network');

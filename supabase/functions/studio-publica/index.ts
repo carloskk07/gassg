@@ -9,6 +9,7 @@ import {verifyPremiumPlatformAccount} from "../_shared/studio-premium-platform-a
 import {readMercadoPagoJson} from "../_shared/mercadopago.js";
 import {createStudioPublicaCommerce} from "../_shared/studio-publica-commerce-v1.mjs";
 import {createStudioPublicaHandler} from "../_shared/studio-publica-api-v1.mjs";
+import {publicaRuntime} from "../_shared/studio-publica-runtime-v1.mjs";
 const url=Deno.env.get("SUPABASE_URL")||"";
 const keys=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}"),secrets=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}");
 const pub=keys.default||Deno.env.get("SUPABASE_ANON_KEY")||"",secret=secrets.default||Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
@@ -16,11 +17,8 @@ if(!url||!pub||!secret)throw Error("Studio Publica configuration unavailable");
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const auth=createClient(url,pub,options),admin=createClient(url,secret,options);
 const rpc=async(name:string,args:Record<string,unknown>)=>await admin.rpc(name,args);
-const verifyAccount=()=>verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key));
-const enabled=(key:string)=>{
- const configured=Deno.env.get(key);
- return configured===undefined?url.replace(/\/$/,"")==="https://lgugwujpunhslavewffd.supabase.co":configured==="true";
-};
+const {enabled,receiverEnv}=publicaRuntime((key:string)=>Deno.env.get(key));
+const verifyAccount=()=>verifyPremiumPlatformAccount(receiverEnv);
 const provider={
  fetchPayment:async(path:string,opts:{method:string;accessToken:string})=>{
   if(opts.method!=="GET"||!/^APP_USR-\S{20,}$/.test(opts.accessToken))throw Error("STUDIO_PROVIDER_READ_ONLY");

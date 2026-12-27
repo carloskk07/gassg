@@ -166,6 +166,12 @@ a autorização temporária e responde sem identificadores de clientes. A opçã
 projeto oficial aceita a ativação pelo banco quando a variável
 `STUDIO_PUBLICA_RECOVERY_ENABLED` está ausente. Quando presente, qualquer
 valor diferente de `true` bloqueia o serviço antes de consumir o bilhete.
+O site e o agendador usam a mesma leitura da conta central. Assim como na
+loja do Studio, a versão oficial habilita a consulta quando a opção
+`STUDIO_PREMIUM_PROVIDER_READ_ENABLED` está ausente. Uma opção explícita
+diferente de `true` impede a consulta. Nenhum código substitui o recebedor ou
+a credencial. Uma falha retorna ao agendador autenticado apenas a etapa,
+sem dados do pagamento, da conta ou do cliente.
 O banco inicia fechado. Vendas novas também exigem um heartbeat
 privado recente do worker com conta verificada (máximo de 10 minutos).
 A fila é operacional, não um livro financeiro.
