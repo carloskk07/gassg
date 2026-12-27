@@ -1,5 +1,5 @@
-// Candidate private worker, not automatically deployed. Uses the existing
-// payment-cron credential and central receiver; no browser or provider POST.
+// Private worker. The database consumes a 45-second single-use ticket before
+// every batch. No payment cron secret, browser-supplied order or Pix issuance.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
 import {sha256Hex} from "../_shared/domain.js";
@@ -11,11 +11,11 @@ const secret=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default||Den
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return json({ok:false},405);
- const token=req.headers.get("X-Tamao-Payment-Cron-Token")||"";
+ const token=req.headers.get("X-Tamao-Publica-Ticket")||"";
  if(!/^[0-9a-f]{64}$/.test(token)||!url||!secret)return json({ok:false},403);
  const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  try{
-  const auth=await admin.rpc("platform_payment_reconciliation_authorize",{p_token_sha:await sha256Hex(token)});
+  const auth=await admin.rpc("studio_publica_dispatch_consume_v1",{p_ticket_sha:await sha256Hex(token)});
   if(auth.error||auth.data!==true)return json({ok:false},403);
   const result=await runPublicaRecoveryBatch({
    enabled:Deno.env.get("STUDIO_PUBLICA_RECOVERY_ENABLED")==="true",
@@ -31,6 +31,6 @@ Deno.serve(async(req:Request)=>{
    }
   });
   const ok=["completed","disabled"].includes(result.state);
-  return json({ok,...result,newChargesCreated:0},ok?200:503);
+  return json({ok,newChargesCreated:0},ok?200:503);
  }catch{return json({ok:false,error:"PUBLICA_RECOVERY_UNAVAILABLE",newChargesCreated:0},503);}
 });

@@ -8,6 +8,7 @@ function validJob(j){
  const p=publicaPlan(j?.productKey);
  return !!p&&exact(j,jobKeys)&&uuid(j.orderId)&&uuid(j.ownerId)&&uuid(j.leaseToken)&&j.grossCents===p.cents&&j.durationDays===p.days;
 }
+/** @param {{enabled?:boolean,rpc?:Function,verifyAccount?:Function,provider?:object}} [options] */
 export async function runPublicaRecoveryBatch({enabled=false,rpc,verifyAccount,provider}={}){
  const summary={state:'disabled',checked:0,saved:0,counts:{},moneyMoved:false};
  if(enabled!==true)return summary;

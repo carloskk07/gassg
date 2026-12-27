@@ -112,12 +112,19 @@ revalidar o worker real, termos de serviço e a integração com moderação/sup
 O worker candidato processa no máximo dois pedidos ancorados e com emissão
 reivindicada por ciclo, mediante lease de três minutos. A confirmação de
 Pix depende de GET autenticado ao provedor, e a entrega é feita pelo mesmo
-RPC idempotente, inclusive se o cliente fechou o navegador. A autorização
-reutiliza a credencial privada da reconciliação de pagamentos do TAMÃO,
-sem novo segredo de recebedor. O serviço tem duas travas independentes: a
+RPC idempotente, inclusive se o cliente fechou o navegador. O banco gera para cada disparo uma autorização de uso único, válida
+por 45 segundos e restrita à recuperação da hospedagem. O serviço só recebe
+a autorização temporária e responde sem identificadores de clientes. O serviço tem duas travas independentes: a
 variável `STUDIO_PUBLICA_RECOVERY_ENABLED` e `recovery_enabled` no banco.
 Ambas ficam fechadas por padrão. Vendas novas também exigem um heartbeat
 privado recente do worker com conta verificada (máximo de 10 minutos).
 A fila é operacional, não um livro financeiro.
-Ainda falta configurar/testar o disparo real do agendador, após instalação
-validada dos candidatos; nenhum cron de produção é criado aqui.
+O componente `studio-publica-dispatch-v1.sql` retarda o envio quando a fila
+está ociosa e mantém os controles fechados após a instalação. A cada minuto
+o agendador pode chamar `public.studio_publica_dispatch_tick_v1()` com o
+usuário proprietário. Nenhum cron de produção é criado pelo candidato.
+O teste usa um receptor HTTP local que descarta as requisições ao final.
+Falhas de transporte geram nova tentativa, preservando o recibo e a vigência.
+Um estorno confirmado percorre a rotina central de bloqueio. A apuração do
+líquido, da vigência cumprida e da rede continua a usar o agendador central
+de `coupon-net-auto`, separado da recuperação do Pix.
