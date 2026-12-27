@@ -38,6 +38,7 @@ function rpcError(e){
  const message=e?.rpcMessage||e?.message;
  return new DomainError(allowed.has(message)?message:status===409?'CONFLICT':status===403?'FORBIDDEN':status===404?'NOT_FOUND':status===400?'INVALID_REQUEST':'UNAVAILABLE','',status);
 }
+/** @param {{enabled?: boolean, authenticate?: Function, validPublicKey?: Function, ownerQuota?: Function, publicQuota?: Function, reportQuota?: Function, rpc?: Function, commerce?: object, decodeJpeg?: Function}} [options] */
 export function createStudioPublicaHandler({enabled=false,authenticate,validPublicKey,ownerQuota,publicQuota,reportQuota,rpc,commerce,decodeJpeg}={}){
  const call=async(name,args={})=>{
   const r=await rpc(name,args);

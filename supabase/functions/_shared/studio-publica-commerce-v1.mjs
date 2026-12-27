@@ -26,6 +26,7 @@ async function cleanOffer(o,key){
 // Callers derive actor from confirmed Auth identity; scope is checked again by
 // SQL. Runtime sales is independently closed by default. Read/recovery of
 // existing anchored orders is still possible when new sales are stopped.
+/** @param {{salesEnabled?: boolean, rpc?: Function, verifyAccount?: Function, provider?: object, fetchImpl?: typeof fetch}} [options] */
 export function createStudioPublicaCommerce({salesEnabled=false,rpc,verifyAccount,provider,fetchImpl}={}){
  const call=async(name,args)=>{
   const r=await rpc(name,args);

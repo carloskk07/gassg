@@ -86,3 +86,24 @@ assert.equal((await invoke({action:'catalog'})).body.offers.length,0);
 ready=false;assert.equal((await invoke({action:'mine'})).status,503);
 assert.equal((await invoke({action:'mine'},'https://tamao.com.br','owner-token',createStudioPublicaHandler({...apiDeps,enabled:false}))).status,503);
 console.log('STUDIO_PUBLICA_JOURNEY_OK: all 3 plans, one-shot central Pix, verified recovery, price mismatch, closure, reversal, confirmed Auth, public/report/owner permission and canonical submission; fixtures only.');
+
+import {createPublicaHostedRoute,PUBLICA_ENDPOINT} from '../scripts/studio-publica-route-v1.mjs';
+let routed=[],available=true,unsafeCache=false,redirect=false;
+const hosted=createPublicaHostedRoute({publicKey:'sb_publishable_fixture_only_123456789',fetcher:async(url,opts)=>{
+ assert.equal(url,PUBLICA_ENDPOINT);assert.equal(opts.method,'POST');assert.equal(opts.redirect,'manual');assert.equal(opts.headers.authorization,undefined);
+ const payload=JSON.parse(opts.body);routed.push(payload);
+ const data=!available?{error:'NOT_FOUND'}:payload.action==='view'?{source:'tamao_publica_v1',slug:payload.slug,revision:2,document:canonical}:{accepted:true};
+ return new Response(JSON.stringify(data),{status:redirect?302:available?200:404,headers:{'content-type':'application/json','cache-control':unsafeCache?'public,max-age=3600':'no-store'}});
+}});
+const url='https://tamao.com.br/publica/publica-teste/';
+let result=await hosted(new Request(url));assert.equal(result.status,200);assert.match(await result.text(),/Denunciar conteúdo/);assert.equal(routed.filter(x=>x.action==='visit').length,1);
+result=await hosted(new Request(url,{method:'HEAD'}));assert.equal(result.status,200);assert.equal(routed.filter(x=>x.action==='visit').length,1);
+result=await hosted(new Request(url+'denunciar/'));assert.equal(result.status,200);assert.match(await result.text(),/name="revision" value="2"/);
+const report=new Request(url+'denunciar/',{method:'POST',headers:{origin:'https://tamao.com.br','content-type':'application/x-www-form-urlencoded'},body:'revision=2&reason=fraud'});
+result=await hosted(report);assert.equal(result.status,200);assert.match(await result.text(),/Denúncia recebida/);assert.deepEqual(routed.at(-1),{action:'report',slug:'publica-teste',revision:2,reason:'fraud'});
+result=await hosted(new Request(url+'denunciar/',{method:'POST',headers:{origin:'https://evil.invalid','content-type':'application/x-www-form-urlencoded'},body:'revision=2&reason=fraud'}));assert.equal(result.status,403);
+assert.equal((await hosted(new Request('https://evil.invalid/publica/publica-teste/'))).status,404);
+available=false;assert.equal((await hosted(new Request(url))).status,404);
+available=true;unsafeCache=true;assert.equal((await hosted(new Request(url))).status,503);
+unsafeCache=false;redirect=true;assert.equal((await hosted(new Request(url))).status,503);
+console.log('STUDIO_PUBLICA_ROUTE_OK: fixed endpoint, current public projection, no forwarding, no cache, no redirect, visits, reporting, withdrawal.');

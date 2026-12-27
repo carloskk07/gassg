@@ -75,5 +75,7 @@ com `STUDIO_PUBLICA_ROUTE_ENABLED` e `STUDIO_PUBLICA_SALES_ENABLED` falsos.
 A homologação usa dados e respostas PSP de teste, nunca pagamentos reais.
 Ainda faltam a classificação central dos novos produtos, cálculo e
 realização financeira por vigência/estorno, reconciliação agendada, aprovação
-e instalação das ofertas, interface privada de gerenciamento e rota pública
-registrada com validação real. Não habilitar as travas antes desses pontos.
+e instalação das ofertas, interface privada de gerenciamento e registro/teste real da rota pública.
+O adaptador de rota já implementa o acesso ao conteúdo aprovado, contador
+agregado de carregamentos, formulário de denúncia da versão atual e rejeição
+de upstream com cache, redirecionamento ou resposta inválida. Não habilitar as travas antes desses pontos.
