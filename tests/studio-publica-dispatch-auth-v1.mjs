@@ -50,5 +50,7 @@ for(const [body,status] of [['{"orderId":1}',400],['[]',400],['{',400],[' '.repe
 }
 consumed=false;quota=false;await check(auth,429);assert.equal(batches,0);quota=true;
 consumed=false;await check(auth,200);await check(auth,403);assert.equal(batches,1);
-consumed=false;enabled=false;await check(auth,200);assert.equal(batches,1);
+const previousAttempts=attempts;
+consumed=false;enabled=false;await check(auth,503);assert.equal(batches,1);
+assert.equal(attempts,previousAttempts);assert.equal(consumed,false);
 console.log('PUBLICA_PRIVATE_JOB_OK: scoped tickets, denied browser JWTs, one-use authorization, closed gate, no output leaks');

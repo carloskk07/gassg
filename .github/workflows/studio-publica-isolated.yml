@@ -17,6 +17,16 @@ on:
       - 'supabase/studio-candidates/studio-publica-moderation-v1.sql'
       - 'tests/studio-publica-moderation-v1.sql'
       - 'scripts/studio-publica-admin*'
+      - 'scripts/studio-publica-*.sql'
+      - 'scripts/studio-publica-install-v1.mjs'
+      - 'scripts/studio-publica-edge-v1.mjs'
+      - 'scripts/studio*-document-v1.mjs'
+      - 'scripts/studio-publica-hosting-v1.mjs'
+      - 'tests/studio-publica-install*'
+      - 'supabase/functions/_shared/studio-premium-*.mjs'
+      - 'supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs'
+      - 'supabase/functions/_shared/domain.js'
+      - 'supabase/functions/_shared/mercadopago.js'
       - 'scripts/build-live-portals.mjs'
       - 'supabase/functions/studio-publica-recovery/**'
       - 'tests/studio-publica-journey-v1.mjs'
@@ -44,6 +54,16 @@ on:
       - 'supabase/studio-candidates/studio-publica-moderation-v1.sql'
       - 'tests/studio-publica-moderation-v1.sql'
       - 'scripts/studio-publica-admin*'
+      - 'scripts/studio-publica-*.sql'
+      - 'scripts/studio-publica-install-v1.mjs'
+      - 'scripts/studio-publica-edge-v1.mjs'
+      - 'scripts/studio*-document-v1.mjs'
+      - 'scripts/studio-publica-hosting-v1.mjs'
+      - 'tests/studio-publica-install*'
+      - 'supabase/functions/_shared/studio-premium-*.mjs'
+      - 'supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs'
+      - 'supabase/functions/_shared/domain.js'
+      - 'supabase/functions/_shared/mercadopago.js'
       - 'scripts/build-live-portals.mjs'
       - 'supabase/functions/studio-publica-recovery/**'
       - 'tests/studio-publica-journey-v1.mjs'
@@ -85,6 +105,7 @@ jobs:
           PGDATABASE: publica_ci
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-storage-fixture-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -c 'create database publica_stage template publica_ci'
           psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-storage-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-storage-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-journey-fixture-v1.sql
@@ -100,6 +121,25 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-dispatch-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-moderation-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-moderation-v1.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify isolated foundation, separate finance bridge and restore
+        env:
+          PUBLICA_DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/studio-publica-install-v1.sh
+  edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: bash tests/studio-publica-install-edge-v1.sh
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 8
