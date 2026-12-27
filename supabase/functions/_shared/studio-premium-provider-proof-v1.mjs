@@ -4,6 +4,7 @@
 import {mercadoPagoFetch,readMercadoPagoJson,moneyToCents} from './mercadopago.js';
 import {PREMIUM_CANDIDATES} from './studio-premium-contract-v1.mjs';
 import {studioSectorDeliverySpec} from './studio-sector-delivery-registry-candidate-v1.mjs';
+import {publicaPlan,publicaAmount} from './studio-publica-plans-v1.mjs';
 const keys=new Set(PREMIUM_CANDIDATES.map(x=>x.key));
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const paymentId=x=>{if(typeof x==='number'&&!Number.isSafeInteger(x))return null;const s=typeof x==='number'||typeof x==='string'?String(x):'';return /^[0-9]{5,30}$/.test(s)?s:null;};
@@ -14,8 +15,8 @@ const refunded=x=>x===0||typeof x==='string'&&/^0(?:\.0{1,2})?$/.test(x)?0:amoun
 const review=()=>Object.freeze({kind:'review'});
 const referenceFor=id=>'tamao-studio-premium-'+id.replaceAll('-','');
 function validExpected(o,sectorProductKey=null){
- return !!o&&uuid(o.id)&&uuid(o.ownerId)&&(sectorProductKey===null?keys.has(o.productKey):o.productKey===sectorProductKey&&!!studioSectorDeliverySpec(sectorProductKey))&&typeof o.policyVersion==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(o.policyVersion)&&
- o.reference===referenceFor(o.id)&&o.currency==='BRL'&&Number.isSafeInteger(o.grossCents)&&o.grossCents>0&&o.grossCents<=1_000_000_000&&
+ return !!o&&uuid(o.id)&&uuid(o.ownerId)&&(sectorProductKey===null?keys.has(o.productKey):o.productKey===sectorProductKey&&!!(studioSectorDeliverySpec(sectorProductKey)||publicaPlan(sectorProductKey)))&&typeof o.policyVersion==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(o.policyVersion)&&
+ o.reference===referenceFor(o.id)&&o.currency==='BRL'&&Number.isSafeInteger(o.grossCents)&&o.grossCents>0&&o.grossCents<=1_000_000_000&&publicaAmount(o.productKey,o.grossCents)&&
  typeof o.sellerId==='string'&&sellerId(o.sellerId)===o.sellerId&&timestamp(o.createdAt)!==null&&
  (o.providerPaymentId===null||typeof o.providerPaymentId==='string'&&paymentId(o.providerPaymentId)===o.providerPaymentId);
 }

@@ -1,11 +1,12 @@
 // Customer portal candidate. The existing customer runtime is the only auth
 // transport. No second Supabase client, no copied access token, no storage.
 (function(){
- let current=null,extra=null,extraSurface=null,freeSurface=null,pro=null,proSurface=null,proStyle=null,epoch=0;
+ let publica=null,publicaSurface=null,publicaStyle=null,current=null,extra=null,extraSurface=null,freeSurface=null,pro=null,proSurface=null,proStyle=null,epoch=0;
  const sectorPreviewEnabled=false; // read-only internal composition, never release authorization
  const storeEnabled=false;
  const proPreviewEnabled=false; // internal build preview only, never commercial authorization
  const extraEnabled=false; // candidate build opt-in only, never a server entitlement
+ const publicaEnabled=false; // closed by default; independent of free publication
  const publicationEnabled=false; // replaced only by the gated official build
  function valid(){
   return typeof liveReady==='function'&&liveReady()&&customerOriginSafe()
@@ -16,18 +17,18 @@
   return u&&u.is_anonymous===false&&u.email_confirmed_at?{id:u.id,verified:true,sessionKey:JSON.stringify([liveRuntime.authGeneration||0,String(u.last_sign_in_at||'')])}:null;
  }
  function close(){
-  epoch++;pro?.dispose();pro=null;proSurface?.remove();proSurface=null;proStyle?.remove();proStyle=null;extra?.dispose();extra=null;extraSurface?.remove();extraSurface=null;current?.dispose();current=null;freeSurface?.remove();freeSurface=null;
+  epoch++;publica?.dispose();publica=null;publicaSurface?.remove();publicaSurface=null;publicaStyle?.remove();publicaStyle=null;pro?.dispose();pro=null;proSurface?.remove();proSurface=null;proStyle?.remove();proStyle=null;extra?.dispose();extra=null;extraSurface?.remove();extraSurface=null;current?.dispose();current=null;freeSurface?.remove();freeSurface=null;
  }
  globalThis.tamaoStudioAccountCandidateClose=close;
- globalThis.tamaoStudioAccountHasUnsaved=()=>current?.hasUnsaved()===true||extra?.hasUnsaved()===true||pro?.hasUnsaved()===true;
- globalThis.tamaoStudioAccountSync=()=>{current?.sync();extra?.refresh();pro?.refresh();};
+ globalThis.tamaoStudioAccountHasUnsaved=()=>publica?.hasUnsaved()===true||current?.hasUnsaved()===true||extra?.hasUnsaved()===true||pro?.hasUnsaved()===true;
+ globalThis.tamaoStudioAccountSync=()=>{publica?.refresh();current?.sync();extra?.refresh();pro?.refresh();};
  globalThis.tamaoStudioAccountCandidateMount=async root=>{
   close();const lease=epoch;
   if(!root||!valid())throw Error('STUDIO_ACCOUNT_UNAVAILABLE');
   const module=await import('./studio-account-workspace-v1.js');
   if(epoch!==lease||!root.isConnected||!valid())return false;
   let freeRoot=root;
-  if(extraEnabled||storeEnabled){
+  if(extraEnabled||storeEnabled||publicaEnabled){
    freeRoot=document.createElement('div');freeRoot.className='studio-free-workspace';
    root.replaceChildren(freeRoot);freeSurface=freeRoot;
   }
@@ -42,6 +43,27 @@
    requestId:()=>crypto.randomUUID(),
    confirmDiscard:()=>confirm('Descartar a edição local e consultar a criação salva? Baixe o projeto antes se quiser guardá-lo.')
   });
+  if(publicaEnabled){
+   const surface=document.createElement('section');surface.className='card studio-publica-access';
+   const title=document.createElement('h2');title.textContent='TAMÃO Publica';
+   const description=document.createElement('p');description.textContent='Hospede e renove as páginas completas criadas no Studio. Sua criação gratuita permanece independente.';
+   const open=document.createElement('button');open.type='button';open.textContent='Gerenciar hospedagens';
+   const status=document.createElement('p');status.setAttribute('role','status');const host=document.createElement('div');
+   surface.append(title,description,open,status,host);root.prepend(surface);publicaSurface=surface;
+   const initial=account(),available=()=>{const a=account();return epoch===lease&&root.isConnected&&host.isConnected&&!!initial&&a?.id===initial.id&&a?.sessionKey===initial.sessionKey;};
+   open.addEventListener('click',async()=>{
+    if(!available()||route()!=='studio'||publica||open.disabled)return;
+    open.disabled=true;status.textContent='Consultando hospedagens…';
+    try{
+     const mod=await import('./studio-publica-workspace-v1.js');if(!available()||route()!=='studio')return;
+     const style=document.createElement('link');style.rel='stylesheet';style.href='/js/studio-publica-workspace-v1.css';document.head.append(style);publicaStyle=style;
+     const mounted=mod.mountPublicaWorkspace(host,{available,currentAccount:account,invoke:(body,options)=>liveInvoke('studio-publica',body,{sessionGuard:()=>available()&&route()==='studio'&&options.sessionGuard()===true})});
+     if(!available()){mounted.dispose();return;}publica=mounted;open.hidden=true;status.textContent='';
+     if(new URLSearchParams(location.search).get('publica')==='1')surface.scrollIntoView({block:'start'});
+    }catch{if(available()){publicaStyle?.remove();publicaStyle=null;status.textContent='Hospedagens indisponíveis. As ferramentas gratuitas continuam disponíveis.';open.disabled=false;}}
+   });
+   if(new URLSearchParams(location.search).get('publica')==='1')open.click();
+  }
   if(extraEnabled){
    const surface=document.createElement('section');surface.className='card studio-extra-access';
    const heading=document.createElement('h2');heading.textContent='Projetos adicionais';

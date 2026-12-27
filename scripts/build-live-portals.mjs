@@ -1,6 +1,6 @@
 import {validatePublicSitemap} from './validate-public-sitemap.mjs';
 import {applyOfficialHomeSearch} from './official-home-search-v1.mjs';
-import {tamaoPagesFunctionsRouting,studioPublicEnabled} from './cloudflare-functions-routes-v1-1074.mjs';
+import {tamaoPagesFunctionsRouting,studioPublicEnabled,studioPublicaEnabled} from './cloudflare-functions-routes-v1-1074.mjs';
 import {TAMAO_CLOUDFLARE_NATIVE_ROUTES} from './cloudflare-native-routes-v1-1073.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -14,7 +14,7 @@ import {writeStudioToolPages,STUDIO_TOOL_SLUGS} from './build-studio-tool-pages.
 import {writeStudioMoneyAssets} from './build-studio-money-v1.mjs';
 import {releasedStudioTerms} from './build-studio-store-index-v1.mjs';
 import {writeStudioShowcase} from './build-studio-showcase-v1.mjs';
-import {studioPrivateEnabled,studioExtraUiEnabled,studioProPreviewEnabled,studioSectorPreviewEnabled,writeStudioAccountAssets} from './build-studio-account-assets.mjs';
+import {studioPrivateEnabled,studioExtraUiEnabled,studioPublicaUiEnabled,studioProPreviewEnabled,studioSectorPreviewEnabled,writeStudioAccountAssets} from './build-studio-account-assets.mjs';
 import {stripAdminOnlyCss,publicAdminClassReferences} from './strip-admin-css.mjs';
 
 const ROOT=path.resolve(new URL('..',import.meta.url).pathname);
@@ -822,12 +822,12 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     if(role==='customer')writeBackupBrandingPages(target);
     if(role==='customer')writePublicLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
     if(role==='customer')writeDiscoveryLandingPages(target,{origin:'https://tamao.com.br',indexing:true});
-    if(role==='customer')writeStudioToolPages(target,{origin:'https://tamao.com.br',indexing:true});
+    if(role==='customer')writeStudioToolPages(target,{origin:'https://tamao.com.br',indexing:true,publicaEnabled:studioPublicaUiEnabled(env)});
     if(role==='customer'){
       const account=studioPrivateEnabled(env);
       const approvedPackages=account?releasedStudioTerms(env):null;
       writeStudioShowcase(target,approvedPackages);
-      if(account)writeStudioAccountAssets(target,{approvedPackages,publicationEnabled:studioPublicEnabled(env),extraEnabled:studioExtraUiEnabled(env),proPreviewEnabled:studioProPreviewEnabled(env),sectorPreviewEnabled:studioSectorPreviewEnabled(env),bundlePreviewEnabled:approvedPackages!==null&&env.TAMAO_STUDIO_BUNDLE_UI!=='0'});
+      if(account)writeStudioAccountAssets(target,{approvedPackages,publicaEnabled:studioPublicaUiEnabled(env),publicationEnabled:studioPublicEnabled(env),extraEnabled:studioExtraUiEnabled(env),proPreviewEnabled:studioProPreviewEnabled(env),sectorPreviewEnabled:studioSectorPreviewEnabled(env),bundlePreviewEnabled:approvedPackages!==null&&env.TAMAO_STUDIO_BUNDLE_UI!=='0'});
     }
     if(role==='customer')validatePublicSitemap(target,'https://tamao.com.br',['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda']);
     if(role==='merchant')validatePublicSitemap(target,'https://parceiro.tamao.com.br',['']);
@@ -849,7 +849,7 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     fs.writeFileSync(path.join(target,'_headers'),headers(role),'utf8');
     fs.writeFileSync(path.join(target,'_redirects'),
       role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:role==='merchant'?'/agenda https://tamao.com.br/agenda/ 301\n/agenda/ https://tamao.com.br/agenda/ 301\n/* /index.html 200\n':'/* /index.html 200\n','utf8');
-    fs.writeFileSync(path.join(target,'_routes.json'),tamaoPagesFunctionsRouting(role,{studioPublic:studioPublicEnabled(env)}),'utf8');
+    fs.writeFileSync(path.join(target,'_routes.json'),tamaoPagesFunctionsRouting(role,{studioPublic:studioPublicEnabled(env),studioPublica:studioPublicaEnabled(env)}),'utf8');
     fs.writeFileSync(path.join(target,'portal-build.json'),JSON.stringify({
       schemaVersion:1,
       portalRole:role,

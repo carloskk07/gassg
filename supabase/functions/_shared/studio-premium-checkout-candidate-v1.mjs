@@ -4,7 +4,8 @@
 import {readMercadoPagoJson,mercadoPagoPixDeadline} from './mercadopago.js';
 import {readPremiumProviderEvidence} from './studio-premium-provider-proof-v1.mjs';
 import {studioSectorDeliverySpec} from './studio-sector-delivery-registry-candidate-v1.mjs';
-const exactProduct=(key,sector)=>sector===null?key==='studio_extra_projects':key===sector&&!!studioSectorDeliverySpec(sector);
+import {publicaPlan,publicaAmount,publicaDescription} from './studio-publica-plans-v1.mjs';
+const exactProduct=(key,sector)=>sector===null?key==='studio_extra_projects':key===sector&&!!(studioSectorDeliverySpec(sector)||publicaPlan(sector));
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const state=kind=>Object.freeze({kind});
 // Mercado Pago requires at least 30 minutes; keep one minute of headroom.
@@ -14,7 +15,7 @@ export async function requestPremiumPixCandidate({checkoutEnabled,readEnabled,or
  if(!uuid(orderId)||!uuid(ownerId))return state('review');
  for(const key of ['loadContext','verifyAccount','loadIdentity','claim','post'])if(typeof deps[key]!=='function')throw Error('PREMIUM_CHECKOUT_ADAPTER_UNAVAILABLE');
  const c=await deps.loadContext({p_order:orderId,p_owner:ownerId}),e=c?.expected;
- if(!e||e.id!==orderId||e.ownerId!==ownerId||!exactProduct(e.productKey,sectorProductKey)||e.reference!=='tamao-studio-premium-'+orderId.replaceAll('-','')||e.currency!=='BRL'||!Number.isSafeInteger(e.grossCents)||e.grossCents<1||e.grossCents>1_000_000_000)return state('review');
+ if(!e||e.id!==orderId||e.ownerId!==ownerId||!exactProduct(e.productKey,sectorProductKey)||e.reference!=='tamao-studio-premium-'+orderId.replaceAll('-','')||e.currency!=='BRL'||!Number.isSafeInteger(e.grossCents)||e.grossCents<1||e.grossCents>1_000_000_000||!publicaAmount(e.productKey,e.grossCents))return state('review');
  const now=Date.now(),created=Date.parse(e.createdAt);
  if(!Number.isFinite(created)||created>now)return state('review');
  const verified=await deps.verifyAccount();
@@ -35,7 +36,7 @@ export async function requestPremiumPixCandidate({checkoutEnabled,readEnabled,or
  try{
   await deps.post('/v1/payments',{
    accessToken:verified.account.token,method:'POST',idempotencyKey:'studio-premium-v1-'+orderId,
-   body:{transaction_amount:e.grossCents/100,description:sectorProductKey===null?'TAMÃO Studio — projetos adicionais':'TAMÃO Studio — pacote profissional',payment_method_id:'pix',
+   body:{transaction_amount:e.grossCents/100,description:publicaDescription(sectorProductKey)||(sectorProductKey===null?'TAMÃO Studio — projetos adicionais':'TAMÃO Studio — pacote profissional'),payment_method_id:'pix',
     external_reference:e.reference,date_of_expiration:new Date(expires).toISOString(),payer:{email:identity.email}}
   });
  }catch{/* Ambiguous outcome must always go through GET recovery. */}

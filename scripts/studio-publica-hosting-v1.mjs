@@ -3,12 +3,8 @@
 // trust browser payment status, or change existing Studio offer availability.
 import {publicationDocument,renderPublica,PUBLICA_CSP} from './studio-publica-document-v1.mjs';
 const DAY=86400000;
-export const PUBLICA_PLANS=Object.freeze([
- Object.freeze({key:'studio_publica_30',days:30,cents:290}),
- Object.freeze({key:'studio_publica_90',days:90,cents:690}),
- Object.freeze({key:'studio_publica_365',days:365,cents:2490})
-]);
-const planFor=key=>PUBLICA_PLANS.find(p=>p.key===key);
+import {PUBLICA_PLANS,publicaPlan as planFor} from '../supabase/functions/_shared/studio-publica-plans-v1.mjs';
+export {PUBLICA_PLANS};
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const timestamp=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const positive=v=>Number.isSafeInteger(v)&&v>0;

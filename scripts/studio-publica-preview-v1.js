@@ -1,6 +1,7 @@
 // Local-only preview and portable file. No API, storage or outgoing requests.
 // Reused by all nine editors and, later, by the authenticated hosting workspace.
 import {publicationDocument,renderPublica,PUBLICA_MAX_BYTES} from './publica-document-v1.js';
+const publicaHostingUi=false;
 const make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const act=(label,fn)=>{const n=make('button',label);n.type='button';n.addEventListener('click',fn);return n;};
 export async function showPublicaPreview(root,input,{stillCurrent=()=>true}={}){
@@ -34,8 +35,17 @@ export async function showPublicaPreview(root,input,{stillCurrent=()=>true}={}){
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
  });
  const close=act('Fechar',()=>dialog.close());
- toolbar.append(desktop,mobile,save,close);
- const note=make('small','O arquivo completo preserva o conteúdo. Seus links estão desativados nesta prévia. O HTML e o projeto editável gratuitos continuam disponíveis no editor.');
+ toolbar.append(desktop,mobile,save);
+ if(publicaHostingUi){
+  const hosting=act('Hospedar no TAMÃO',()=>{
+   if(!stillCurrent())return;
+   window.open('/?publica=1#studio','_blank','noopener,noreferrer');
+  });
+  hosting.title='Baixe o projeto completo e importe na sua área de hospedagem.';
+  toolbar.append(hosting);
+ }
+ toolbar.append(close);
+ const note=make('small','O arquivo completo preserva o conteúdo. Seus links estão desativados nesta prévia. O HTML e o projeto editável gratuitos continuam disponíveis no editor.'+(publicaHostingUi?' Para hospedar, baixe o arquivo completo e importe na sua conta TAMÃO.':''));
  dialog.append(heading,info,toolbar,frame,note);
  dialog.addEventListener('close',()=>{frame.srcdoc='';dialog.remove();},{once:true});
  root.append(dialog);setMode(window.innerWidth<650);dialog.showModal();

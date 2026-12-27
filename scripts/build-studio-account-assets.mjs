@@ -34,7 +34,14 @@ export function studioSectorPreviewEnabled(env=process.env){
  if(flag==='1'&&studioProPreviewEnabled(env))return true;
  throw Error('Studio sector preview requires TAMAO_STUDIO_PRO_PREVIEW=1 and explicit sector opt-in');
 }
-export function writeStudioAccountAssets(target,{publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false,sectorPreviewEnabled=false,approvedPackages=null,bundlePreviewEnabled=false}={}){
+// Independent, closed-by-default customer hosting UI.
+export function studioPublicaUiEnabled(env=process.env){
+ const flag=env.TAMAO_STUDIO_PUBLICA_UI;
+ if(flag===undefined||flag==='0')return false;
+ if(flag==='1'&&studioPrivateEnabled(env)&&env.TAMAO_STUDIO_PUBLICA_ROUTE_ENABLED==='1')return true;
+ throw Error('TAMAO_STUDIO_PUBLICA_UI requires explicit 0 or 1 with the Studio account and paid hosting route enabled');
+}
+export function writeStudioAccountAssets(target,{publicaEnabled=false,publicationEnabled=false,extraEnabled=false,proPreviewEnabled=false,sectorPreviewEnabled=false,approvedPackages=null,bundlePreviewEnabled=false}={}){
  const store=approvedPackages===null?null:publicStudioStoreIndex(approvedPackages);
  if(bundlePreviewEnabled===true&&!store)throw Error('STUDIO_BUNDLE_PREVIEW_REQUIRES_STORE');
  if(store&&(proPreviewEnabled||sectorPreviewEnabled))throw Error('STUDIO_STORE_PREVIEW_CONFLICT');
@@ -47,6 +54,12 @@ export function writeStudioAccountAssets(target,{publicationEnabled=false,extraE
  }
  for(const name of ['studio-account-portal-candidate.js','studio-account-route-v1.js']){
   fs.copyFileSync(new URL('./'+name,import.meta.url),path.join(dir,name));
+ }
+ if(publicaEnabled===true){
+  for(const name of ['studio-publica-workspace-v1.js','studio-publica-workspace-v1.css'])fs.copyFileSync(new URL('./'+name,import.meta.url),path.join(dir,name));
+  const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const publicaEnabled=false;';
+  if(source.split(anchor).length!==2)throw Error('STUDIO_PUBLICA_UI_GATE');
+  fs.writeFileSync(portal,source.replace(anchor,'const publicaEnabled=true;'),'utf8');
  }
  if(extraEnabled===true){
   const names=['studio-extra-workspace-candidate','studio-extra-workspace-ui-candidate','studio-extra-customer-transport-v1','studio-extra-customer-mount-v1'];

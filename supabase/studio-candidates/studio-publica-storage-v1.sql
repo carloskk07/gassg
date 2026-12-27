@@ -141,6 +141,14 @@ end $$;
 -- Once the central receipt transaction commits, call this idempotent delivery
 -- in a separate transaction. Lock the page first so concurrent renewals cannot
 -- overlap. No new payment or financial balance is created here.
+-- A canonical local review may block the central grant while the provider
+-- receipt remains confirmed. Never expose a held/reversed/inconsistent order
+-- merely because the receipt itself still has state confirmed.
+create function public.studio_publica_payment_clear_v1(p_order uuid,p_payment text)
+returns boolean language sql stable set search_path=pg_catalog as $$
+ select not exists(select 1 from public.studio_premium_grants_candidate_v1 g
+  where g.order_id=p_order and (g.state is distinct from 'active' or g.reversed_cents is distinct from 0 or g.provider_payment_id is distinct from p_payment))
+$$;
 create function public.studio_publica_deliver_v1(p_order uuid)
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
 declare d public.studio_publica_pages_v1%rowtype; b public.studio_publica_bindings_v1%rowtype; r public.studio_premium_receipts_candidate_v1%rowtype; t public.studio_publica_terms_v1%rowtype; start_at timestamptz;
@@ -148,9 +156,10 @@ begin
  select * into b from public.studio_publica_bindings_v1 where order_id=p_order;
  if not found then raise exception 'NOT_FOUND' using errcode='P0002'; end if;
  select * into d from public.studio_publica_pages_v1 where id=b.page_id for update;
+ perform pg_advisory_xact_lock(hashtextextended('studio-premium:'||p_order::text,0));
  select x.* into r from public.studio_premium_receipts_candidate_v1 x join public.studio_premium_orders_candidate_v1 o on o.id=x.order_id join public.studio_premium_offers_candidate_v1 f on f.id=o.offer_id
  where x.order_id=p_order and o.owner_id=d.owner_id and f.product_key=b.product_key and f.price_cents=b.price_cents and f.duration_days=b.duration_days
- and x.state='confirmed' and x.reversed_cents=0 and x.confirmed_at>=b.created_at and x.confirmed_at<=statement_timestamp() for share of x;
+ and x.state='confirmed' and x.reversed_cents=0 and x.confirmed_at>=b.created_at and x.confirmed_at<=statement_timestamp() and public.studio_publica_payment_clear_v1(x.order_id,x.provider_payment_id) for share of x;
  if not found then raise exception 'UNVERIFIED_PAYMENT' using errcode='42501'; end if;
  select * into t from public.studio_publica_terms_v1 where order_id=p_order;
  if found then
@@ -160,7 +169,7 @@ begin
  if d.status<>'active' or d.approved_revision is null or d.approved_revision<b.approved_revision then raise exception 'PAGE_UNAVAILABLE' using errcode='42501'; end if;
  select greatest(statement_timestamp(),coalesce(max(t2.expires_at),statement_timestamp())) into start_at
  from public.studio_publica_terms_v1 t2 join public.studio_publica_bindings_v1 b2 on b2.order_id=t2.order_id join public.studio_premium_receipts_candidate_v1 r2 on r2.order_id=t2.order_id
- where b2.page_id=d.id and r2.provider_payment_id=t2.provider_payment_id and r2.state='confirmed' and r2.reversed_cents=0;
+ where b2.page_id=d.id and r2.provider_payment_id=t2.provider_payment_id and r2.state='confirmed' and r2.reversed_cents=0 and public.studio_publica_payment_clear_v1(r2.order_id,r2.provider_payment_id);
  insert into public.studio_publica_terms_v1(order_id,provider_payment_id,starts_at,expires_at) values(p_order,r.provider_payment_id,start_at,start_at+make_interval(secs=>b.duration_days*86400)) returning * into t;
  return jsonb_build_object('orderId',t.order_id,'startsAt',t.starts_at,'expiresAt',t.expires_at);
 end $$;
@@ -178,8 +187,9 @@ returns jsonb language sql stable security definer set search_path=pg_catalog as
  join public.studio_premium_offers_candidate_v1 f on f.id=o.offer_id
  where b.page_id=d.id and b.approved_revision<=d.approved_revision and o.owner_id=d.owner_id and f.product_key=b.product_key and f.price_cents=b.price_cents and f.duration_days=b.duration_days
  and r.provider_payment_id=t.provider_payment_id and r.state='confirmed' and r.reversed_cents=0 and r.confirmed_at>=b.created_at
+ and public.studio_publica_payment_clear_v1(r.order_id,r.provider_payment_id)
  and t.starts_at<=statement_timestamp() and statement_timestamp()<t.expires_at)
 $$;
-revoke all on function public.studio_publica_page_dto_v1(public.studio_publica_pages_v1),public.studio_publica_create_v1(uuid,uuid,text),public.studio_publica_change_v1(uuid,uuid,uuid,bigint,text,jsonb,bigint,boolean),public.studio_publica_bind_v1(uuid,uuid,uuid),public.studio_publica_deliver_v1(uuid),public.studio_publica_view_v1(text) from public,anon,authenticated,service_role;
+revoke all on function public.studio_publica_payment_clear_v1(uuid,text),public.studio_publica_page_dto_v1(public.studio_publica_pages_v1),public.studio_publica_create_v1(uuid,uuid,text),public.studio_publica_change_v1(uuid,uuid,uuid,bigint,text,jsonb,bigint,boolean),public.studio_publica_bind_v1(uuid,uuid,uuid),public.studio_publica_deliver_v1(uuid),public.studio_publica_view_v1(text) from public,anon,authenticated,service_role;
 grant execute on function public.studio_publica_create_v1(uuid,uuid,text),public.studio_publica_change_v1(uuid,uuid,uuid,bigint,text,jsonb,bigint,boolean),public.studio_publica_bind_v1(uuid,uuid,uuid),public.studio_publica_deliver_v1(uuid),public.studio_publica_view_v1(text) to service_role;
 commit;
