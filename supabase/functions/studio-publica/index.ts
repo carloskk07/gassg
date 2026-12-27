@@ -3,7 +3,7 @@
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
 import jpeg from "npm:jpeg-js@0.4.4";
-import {enforceApiQuota,DomainError,sha256Hex} from "../_shared/domain.js";
+import {enforceApiQuota,DomainError,sha256Hex,readJsonBody} from "../_shared/domain.js";
 import {verifyPremiumPlatformAccount} from "../_shared/studio-premium-platform-account-candidate-v1.mjs";
 import {readMercadoPagoJson} from "../_shared/mercadopago.js";
 import {createStudioPublicaCommerce} from "../_shared/studio-publica-commerce-v1.mjs";
@@ -43,6 +43,8 @@ Deno.serve(createStudioPublicaHandler({
   await hashedQuota("network:"+network,120,"studio-publica-public-v1");
  },
  reportQuota:async()=>{await hashedQuota("global",30,"studio-publica-report-v1");},
+ // The handler invokes bounded parsing only after verified identity/quota.
+ parseBody:(req:Request,maxBytes:number)=>readJsonBody(req,{maxBytes}),
  rpc,commerce,
  decodeJpeg:(source:string)=>{
   const bytes=Uint8Array.from(atob(source.slice("data:image/jpeg;base64,".length)),b=>b.charCodeAt(0));

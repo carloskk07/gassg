@@ -11,6 +11,8 @@ on:
       - 'supabase/functions/_shared/studio-publica-*.mjs'
       - 'supabase/functions/studio-publica/**'
       - 'scripts/studio-publica-route-v1.mjs'
+      - 'scripts/studio-publica-workspace-v1.*'
+      - 'tests/studio-publica-workspace-browser-v1.mjs'
       - '.github/workflows/studio-publica-isolated.yml'
   push:
     branches: [main]
@@ -23,6 +25,8 @@ on:
       - 'supabase/functions/_shared/studio-publica-*.mjs'
       - 'supabase/functions/studio-publica/**'
       - 'scripts/studio-publica-route-v1.mjs'
+      - 'scripts/studio-publica-workspace-v1.*'
+      - 'tests/studio-publica-workspace-browser-v1.mjs'
       - '.github/workflows/studio-publica-isolated.yml'
 permissions:
   contents: read
@@ -74,3 +78,4 @@ jobs:
       - run: node tests/studio-premium-provider-proof-v1.mjs
       - run: node tests/studio-sector-pix-candidate-v1.mjs
       - run: node tests/studio-premium-reconcile-candidate-v1.mjs
+      - run: node tests/studio-publica-workspace-browser-v1.mjs

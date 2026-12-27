@@ -99,7 +99,7 @@ function applyStudioShare(html,script='share-link.js'){
  if(!html.includes('</main>')||!html.includes('</head>')||!html.includes('</body>'))throw Error('Invalid Studio share template');
  return html.replace('</main>',panel+'</main>').replace('</head>',css+'</head>').replace('</body>','<script src="/ferramentas/'+script+'" defer></script></body>');
 }
-export function writeStudioToolPages(target,{origin='https://tamao.com.br',indexing=false}={}){
+export function writeStudioToolPages(target,{origin='https://tamao.com.br',indexing=false,publicaEnabled=false}={}){
  const url=new URL(origin);
  if(url.protocol!=='https:'||url.pathname!=='/'||url.username||url.password||url.search||url.hash)throw Error('Studio: origem HTTPS inválida');
  validateStudioJourneys(STUDIO_TOOL_SLUGS);
@@ -112,7 +112,10 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  fs.copyFileSync(new URL('./studio-document-v1.mjs',import.meta.url),path.join(dir,'document-v1.js'));
  const publica=fs.readFileSync(new URL('./studio-publica-document-v1.mjs',import.meta.url),'utf8').replaceAll("'./studio-document-v1.mjs'","'./document-v1.js'");
  fs.writeFileSync(path.join(dir,'publica-document-v1.js'),publica,'utf8');
- fs.copyFileSync(new URL('./studio-publica-preview-v1.js',import.meta.url),path.join(dir,'publica-preview-v1.js'));
+ const preview=fs.readFileSync(new URL('./studio-publica-preview-v1.js',import.meta.url),'utf8');
+ const flag='const publicaHostingUi=false;';
+ if(preview.split(flag).length!==2)throw Error('STUDIO_PUBLICA_PREVIEW_GATE');
+ fs.writeFileSync(path.join(dir,'publica-preview-v1.js'),publicaEnabled===true?preview.replace(flag,'const publicaHostingUi=true;'):preview,'utf8');
  fs.copyFileSync(new URL('./studio-publica-preview-v1.css',import.meta.url),path.join(dir,'publica-preview-v1.css'));
  fs.writeFileSync(path.join(dir,'qr.js'),JS,'utf8');
  fs.copyFileSync(new URL('./studio-journey-progress.js',import.meta.url),path.join(dir,'journey-progress.js'));

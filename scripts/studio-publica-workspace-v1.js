@@ -1,0 +1,158 @@
+// Authenticated customer workspace. Only server-confirmed page/offer/receipt
+// states are rendered as available. Local project imports remain private
+// until explicit submission. No token, Pix or document in browser storage.
+import {publicationDocument,publicationTitle,PUBLICA_MAX_BYTES} from '/ferramentas/publica-document-v1.js';
+import {showPublicaPreview} from '/ferramentas/publica-preview-v1.js';
+const plans=Object.freeze({studio_publica_30:[30,290],studio_publica_90:[90,690],studio_publica_365:[365,2490]});
+const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
+const slugOk=x=>typeof x==='string'&&x.length>=4&&x.length<=48&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
+const addr=x=>'https://tamao.com.br/publica/'+x+'/';
+const money=x=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(x/100);
+const date=x=>{const n=Date.parse(x);return Number.isFinite(n)?new Date(n).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'medium',timeStyle:'short'}):'—';};
+const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+const btn=(text,action,primary=false)=>{const b=el('button',text,primary?'tp-primary':'tp-secondary');b.type='button';b.addEventListener('click',action);return b;};
+const validPage=p=>uuid(p?.id)&&slugOk(p.slug)&&Number.isSafeInteger(p.revision)&&p.revision>0&&['active','withdrawn','blocked'].includes(p.status);
+const pageStatus=p=>p.status==='blocked'?'Bloqueada':p.status==='withdrawn'?'Retirada':p.live===true?'No ar':p.pendingRevision?'Em análise':p.approvedRevision?'Aprovada · sem hospedagem':'Rascunho';
+const paymentStates={disabled:'Novas cobranças indisponíveis.',review:'Cobrança em conferência. Consulte novamente, sem gerar outro pedido.',recover:'Pix em recuperação. Consulte novamente em instantes.',not_issued:'Pedido ainda sem emissão.',expired:'O código expirou. Não use o Pix anterior.',not_payable:'Nenhum Pix pendente foi localizado.',payment_confirmed:'Pagamento confirmado. Aguardando liberação da hospedagem.',delivered:'Hospedagem liberada. Confira a vigência e o endereço.',held:'Pagamento ou benefício em conferência.',reversed:'Pagamento revertido.'};
+let qrPromise;
+function qrLibrary(){
+ if(typeof globalThis.qrcode==='function')return Promise.resolve(globalThis.qrcode);
+ if(!qrPromise)qrPromise=new Promise((resolve,reject)=>{
+  const s=el('script');s.src='/js/qr-generator.js';s.async=true;s.onload=()=>typeof globalThis.qrcode==='function'?resolve(globalThis.qrcode):reject(Error('QR'));s.onerror=()=>{s.remove();reject(Error('QR'));};document.head.append(s);
+ }).catch(e=>{qrPromise=null;throw e;});
+ return qrPromise;
+}
+function validOffer(o){
+ const p=plans[o?.productKey];return p&&uuid(o.id)&&o.currency==='BRL'&&o.durationDays===p[0]&&o.grossCents===p[1]&&typeof o.terms==='string'&&o.terms.trim()&&o.terms.length<=40000&&/^[a-f0-9]{64}$/.test(o.approvalSha256)&&typeof o.policyVersion==='string'&&typeof o.termsVersion==='string';
+}
+export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>true,confirmAction=message=>confirm(message),requestId=()=>crypto.randomUUID()}){
+ let disposed=false,busy=false,ready=false,initial=currentAccount(),pages=[],selected=null,detail=null,orders=[],offers=[],project=null,draft=null,attempt=null,pix=null,timer=null,epoch=0,localFileLease=0;
+ const scope=()=>{const a=currentAccount();return !disposed&&root.isConnected&&available()&&a?.verified===true&&initial?.id===a.id&&initial?.sessionKey===a.sessionKey;};
+ const call=async body=>{const lease=epoch;if(!scope())throw Error('AUTH');const r=await invoke(body,{sessionGuard:()=>scope()&&lease===epoch});if(!scope()||lease!==epoch)throw Error('STALE');if(!r||r.error)throw Error(r?.error||'UNAVAILABLE');return r;};
+ const main=el('section',undefined,'tp-workspace');
+ const header=el('div',undefined,'tp-head'),heading=el('div');heading.append(el('h2','Minhas páginas'),el('p','Gerencie seu endereço, validade e conteúdo em um só lugar.'));header.append(heading);
+ const notice=el('p','Consultando suas páginas…','tp-notice');notice.setAttribute('role','status');
+ const list=el('div',undefined,'tp-pages'),workspace=el('div',undefined,'tp-editor'),history=el('div',undefined,'tp-history'),checkout=el('div',undefined,'tp-checkout');
+ const local=el('div',undefined,'tp-local'),file=el('input');file.type='file';file.accept='.json,application/json';file.setAttribute('aria-label','Escolher arquivo de projeto do TAMÃO Studio');
+ const slug=el('input');slug.placeholder='minha-pagina';slug.setAttribute('aria-label','Endereço da nova página');slug.maxLength=48;slug.autocomplete='off';
+ const projectName=el('p','Nenhum projeto selecionado.','tp-muted'),preview=btn('Conferir prévia',()=>run(async()=>{if(project)await showPublicaPreview(root,project,{stillCurrent:scope});})),submit=btn('Enviar para análise',()=>run(submitProject),true);
+ const consent=el('input');consent.type='checkbox';consent.id='tp-consent-'+requestId();const consentLabel=el('label','Autorizo publicar o conteúdo e os contatos deste arquivo após análise e contratação.');consentLabel.htmlFor=consent.id;
+ const consentRow=el('div',undefined,'tp-consent');consentRow.append(consent,consentLabel);
+ const slugLabel=el('label','Endereço personalizado');slugLabel.append(slug,el('small','tamao.com.br/publica/…'));
+ local.append(el('h3','Importar arquivo do Studio'),el('p','Escolha o JSON completo exportado por uma das ferramentas de páginas.'),file,projectName,slugLabel,consentRow,preview,submit);
+ header.append(btn('Atualizar',()=>run(refresh)));
+ main.append(header,notice,list,workspace,local,history,checkout);root.replaceChildren(main);
+ function clearPix(){pix=null;clearTimeout(timer);timer=null;checkout.replaceChildren();}
+ function clearProject(){project=null;draft=null;attempt=null;file.value='';slug.value='';consent.checked=false;projectName.textContent='Nenhum projeto selecionado.';localFileLease++;}
+ function say(s){notice.textContent=s;}
+ function renderLocal(){const p=detail?.page;for(const node of [list,workspace,local,history,checkout])node.hidden=!ready;slugLabel.hidden=!!selected||!!draft?.created;slug.disabled=!!draft;file.disabled=busy||p?.status==='blocked';preview.disabled=busy||!project;submit.disabled=busy||!project||!consent.checked||p?.status==='blocked';}
+ const errorMessage=e=>({PENDING_ORDER:'Existe um pedido pendente. Consulte o histórico antes de iniciar outro.',REVISION_CONFLICT:'A página mudou. Atualize os dados e confira antes de reenviar.',OFFER_UNAVAILABLE:'Esta oferta não está mais disponível. Atualize a página.',PAGE_LIMIT:'Você atingiu o limite de páginas.'}[e?.message]||'Não foi possível concluir. Confira o estado da página ou do pedido e tente novamente.');
+ async function run(fn){
+  if(busy||!scope())return;busy=true;renderLocal();main.setAttribute('aria-busy','true');
+  try{await fn();}catch(e){if(scope())say(errorMessage(e));}finally{busy=false;if(scope()){main.removeAttribute('aria-busy');renderLocal();}}
+ }
+ function shouldDiscard(){return !project||confirmAction('Descartar o arquivo selecionado? O original permanece no aparelho.');}
+ async function select(id){
+  if(!shouldDiscard())return;
+  epoch++;clearProject();clearPix();selected=id;detail=null;offers=[];orders=[];render();
+  if(id)await loadSelected();else say('Selecione um arquivo para criar sua página.');
+ }
+ async function loadSelected(){
+  const info=await call({action:'detail',pageId:selected});
+  if(!validPage(info.page)||info.page.id!==selected)throw Error('UNAVAILABLE');detail=info;
+  const result=await call({action:'orders',pageId:selected});if(!Array.isArray(result.orders))throw Error('UNAVAILABLE');orders=result.orders.filter(o=>uuid(o.orderId)&&plans[o.productKey]&&o.grossCents===plans[o.productKey][1]&&o.durationDays===plans[o.productKey][0]);
+  offers=[];
+  if(info.page.status==='active'&&info.page.approvedRevision){try{const a=await call({action:'catalog'});if(Array.isArray(a.offers))offers=a.offers.filter(validOffer);}catch{/* sales remain hidden */}}
+  render();
+ }
+ async function refresh(){
+  clearPix();ready=false;renderLocal();const result=await call({action:'mine'});
+  if(!Array.isArray(result.pages)||result.pages.length>20||!result.pages.every(validPage))throw Error('UNAVAILABLE');pages=result.pages;ready=true;
+  if(selected&&pages.some(p=>p.id===selected))await loadSelected();else {selected=null;detail=null;render();}
+  say('Páginas atualizadas.');
+ }
+ file.addEventListener('change',()=>run(async()=>{
+  const chosen=file.files?.[0],lease=++localFileLease;if(!chosen)return;
+  if(chosen.size>PUBLICA_MAX_BYTES||chosen.size===0)throw Error('INVALID_DOCUMENT');
+  const p=publicationDocument(JSON.parse(await chosen.text()));if(!scope()||lease!==localFileLease)return;
+  project=p;attempt=null;consent.checked=false;projectName.textContent=publicationTitle(p);say('Arquivo carregado no aparelho. Confira a prévia antes de enviar.');
+ }));
+ consent.addEventListener('change',renderLocal);
+ async function submitProject(){
+  if(!project||!consent.checked)return;
+  if(!selected){
+   if(!draft){if(!slugOk(slug.value.trim())){say('Escolha um endereço com 4 a 48 letras minúsculas, números e hífens.');return;}draft={id:requestId(),slug:slug.value.trim(),created:false};}
+   const r=await call({action:'create',pageId:draft.id,slug:draft.slug});
+   if(!validPage(r)||r.id!==draft.id)throw Error('UNAVAILABLE');
+   draft.created=true;selected=r.id;detail={page:r};renderLocal();
+  }
+  const revision=detail?.page?.revision;if(!Number.isSafeInteger(revision))throw Error('UNAVAILABLE');
+  if(!attempt)attempt={id:requestId(),revision};
+  const r=await call({action:'submit',pageId:selected,requestId:attempt.id,expectedRevision:attempt.revision,document:project,confirmPublic:true});
+  if(!validPage(r)||r.id!==selected)throw Error('UNAVAILABLE');
+  clearProject();await refresh();say('Conteúdo enviado para análise. Nenhum pagamento foi solicitado.');
+ }
+ function render(){
+  list.replaceChildren();const newPage=btn('Nova página',()=>run(()=>select(null)),true);list.append(newPage);
+  if(!pages.length)list.append(el('p','Você ainda não possui páginas hospedadas.','tp-muted'));
+  for(const p of pages){const b=btn((p.title||p.slug)+' · '+pageStatus(p),()=>run(()=>select(p.id)));b.setAttribute('aria-pressed',String(selected===p.id));list.append(b);}
+  workspace.replaceChildren();history.replaceChildren();renderLocal();
+  if(!detail)return;
+  const p=detail.page,stats=el('div',undefined,'tp-stats');
+  const status=el('div');status.append(el('small','Situação'),el('strong',pageStatus(p)));
+  const expiry=el('div');expiry.append(el('small','Validade contratada'),el('strong',p.paidUntil?date(p.paidUntil):'Sem vigência ativa'));
+  const views=el('div');views.append(el('small','Carregamentos em 30 dias'),el('strong',String(Number.isSafeInteger(p.views30)?p.views30:0)));
+  stats.append(status,expiry,views);workspace.append(el('h3',p.title||p.slug),stats);
+  const address=el('p',addr(p.slug),'tp-address');workspace.append(address);
+  if(p.live===true){const a=el('a','Abrir página publicada');a.href=addr(p.slug);a.target='_blank';a.rel='noopener noreferrer';workspace.append(a,btn('Copiar endereço',()=>run(async()=>{await navigator.clipboard.writeText(addr(p.slug));say('Endereço copiado.');})));}
+  for(const [name,doc] of [['Prévia da versão aprovada',detail.approved],['Prévia da versão em análise',detail.pending]])if(doc)workspace.append(btn(name,()=>run(()=>showPublicaPreview(root,doc,{stillCurrent:scope}))));
+  if(p.status!=='blocked')workspace.append(btn(p.status==='withdrawn'?'Retomar publicação':'Retirar publicação',()=>run(async()=>{
+   const action=p.status==='withdrawn'?'resume':'withdraw';if(!confirmAction(action==='withdraw'?'Retirar esta página do ar? O prazo contratado não é pausado.':'Retomar a página se houver prazo e versão aprovados?'))return;
+   await call({action,pageId:p.id,requestId:requestId(),expectedRevision:p.revision});await refresh();
+  })));
+  if(offers.length&&p.status==='active'){
+   const shop=el('div',undefined,'tp-plans');shop.append(el('h3',p.live?'Renovar hospedagem':'Escolher hospedagem'),el('p','Pagamento avulso. A renovação preserva os dias ainda contratados.'));
+   for(const o of offers){const card=el('div',undefined,'tp-plan');card.append(el('strong',o.durationDays+' dias'),el('span',money(o.grossCents)),btn('Conferir condições',()=>showTerms(o),true));shop.append(card);}
+   workspace.append(shop);
+  }
+  history.append(el('h3','Pedidos e pagamentos'));
+  if(!orders.length)history.append(el('p','Nenhum pedido nesta página.','tp-muted'));
+  for(const o of orders){const row=el('div',undefined,'tp-order');const label=o.expiresAt?'Vigência até '+date(o.expiresAt):o.receiptState==='confirmed'?'Confirmado · entrega em análise':o.receiptState==='held'?'Em conferência':o.receiptState==='revoked'?'Revertido':'Aguardando pagamento';row.append(el('div',o.durationDays+' dias · '+money(o.grossCents)+' · '+label),btn('Consultar pedido',()=>run(()=>payment(o,'recover'))));if(!o.anchored&&o.receiptState==='absent'&&offers.some(f=>f.productKey===o.productKey))row.append(btn('Gerar Pix',()=>run(async()=>{if(confirmAction('Gerar Pix de '+money(o.grossCents)+' para esta página?'))await payment(o,'request');}),true));history.append(row);}
+ }
+ function showTerms(o){
+  if(busy||!ready||!scope()||!orders||!detail)return;
+  clearPix();const note=el('p',o.durationDays+' dias por '+money(o.grossCents)+' · pagamento único');const terms=el('pre',o.terms,'tp-terms');
+  const check=el('input');check.type='checkbox';const l=el('label','Li e aceito estas condições.');l.prepend(check);
+  let request=requestId();const pay=btn('Criar pedido e gerar Pix',()=>run(async()=>{
+   if(!check.checked||!scope()||!confirmAction('Confirmar compra de '+money(o.grossCents)+'?'))return;
+   const p=detail.page;const r=await call({action:'intent',pageId:p.id,productKey:o.productKey,offerId:o.id,policyVersion:o.policyVersion,termsVersion:o.termsVersion,requestId:request,termsAccepted:true,grossCents:o.grossCents,durationDays:o.durationDays,approvalSha256:o.approvalSha256});
+   if(r.state!=='intent_created'||!uuid(r.orderId)||r.pageId!==p.id)throw Error('OFFER_UNAVAILABLE');
+   const order={orderId:r.orderId,productKey:o.productKey,grossCents:o.grossCents,durationDays:o.durationDays};
+   await payment(order,'request');
+  }),true);
+  pay.disabled=true;check.addEventListener('change',()=>{pay.disabled=!check.checked;});checkout.append(el('h3','Condições da hospedagem'),note,terms,l,pay);checkout.scrollIntoView({block:'nearest'});
+ }
+ async function payment(o,action){
+  clearPix();const id=selected,lease=epoch,valid=()=>scope()&&id===selected&&lease===epoch;
+  const result=await call({action,pageId:id,orderId:o.orderId});
+  if(!valid())return;
+  if(result.state==='delivered'){await refresh();say(paymentStates.delivered);return;}
+  checkout.append(el('h3','Pagamento · '+money(o.grossCents)));
+  checkout.append(el('p',paymentStates[result.state]|| (result.state==='payable'?'Aguardando pagamento Pix.':'Consulte novamente para verificar a cobrança.')));
+  checkout.append(btn('Consultar pagamento',()=>run(()=>payment(o,'recover')),true));
+  if(action==='recover'&&result.state==='payable'){
+   const code=result.pix,expires=Date.parse(code?.expiresAt);
+   if(code?.grossCents!==o.grossCents||typeof code.copyPaste!=='string'||code.copyPaste.length>1024||!/^000201[ -~]+6304[0-9A-F]{4}$/.test(code.copyPaste)||!Number.isFinite(expires)||expires<=Date.now())return;
+   pix=code;const canvas=el('canvas');canvas.setAttribute('aria-label','QR Code Pix');canvas.setAttribute('role','img');
+   const text=el('textarea');text.readOnly=true;text.rows=3;text.value=code.copyPaste;text.setAttribute('aria-label','Pix copia e cola');
+   const copy=btn('Copiar Pix',()=>run(async()=>{if(pix!==code||!valid()||Date.now()>=expires)return;try{await navigator.clipboard.writeText(code.copyPaste);say('Pix copiado. Confira valor e recebedor no banco.');}catch{text.focus();text.select();say('Copie manualmente o código selecionado.');}}));
+   const panel=el('div',undefined,'tp-pix');panel.append(el('strong',money(o.grossCents)),canvas,text,copy,el('small','Válido até '+date(code.expiresAt)+'. Confira o valor e o recebedor antes de pagar.'));checkout.append(panel);
+   timer=setTimeout(()=>{if(valid()&&pix===code){pix=null;panel.remove();say('O código Pix expirou. Consulte a cobrança.');}},Math.min(2147483647,expires-Date.now()));
+   try{const library=await qrLibrary();if(valid()&&pix===code){const qr=library(0,'M');qr.addData(code.copyPaste);qr.make();const n=qr.getModuleCount(),size=5;canvas.width=canvas.height=(n+8)*size;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#000';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*size,(y+4)*size,size,size);}}
+   catch{canvas.remove();}
+  }
+  checkout.scrollIntoView({block:'nearest'});
+ }
+ run(refresh);
+ return {mounted:true,hasUnsaved:()=>scope()&&!!project,refresh:()=>{if(!scope()){disposed=true;epoch++;clearPix();root.replaceChildren();}else if(!project)run(refresh);},dispose:()=>{disposed=true;epoch++;clearPix();clearProject();root.replaceChildren();}};
+}

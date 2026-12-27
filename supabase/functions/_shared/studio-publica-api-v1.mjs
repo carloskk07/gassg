@@ -38,8 +38,8 @@ function rpcError(e){
  const message=e?.rpcMessage||e?.message;
  return new DomainError(allowed.has(message)?message:status===409?'CONFLICT':status===403?'FORBIDDEN':status===404?'NOT_FOUND':status===400?'INVALID_REQUEST':'UNAVAILABLE','',status);
 }
-/** @param {{enabled?: boolean, authenticate?: Function, validPublicKey?: Function, ownerQuota?: Function, publicQuota?: Function, reportQuota?: Function, rpc?: Function, commerce?: object, decodeJpeg?: Function}} [options] */
-export function createStudioPublicaHandler({enabled=false,authenticate,validPublicKey,ownerQuota,publicQuota,reportQuota,rpc,commerce,decodeJpeg}={}){
+/** @param {{enabled?: boolean, authenticate?: Function, validPublicKey?: Function, ownerQuota?: Function, publicQuota?: Function, reportQuota?: Function, rpc?: Function, commerce?: object, decodeJpeg?: Function, parseBody?: Function}} [options] */
+export function createStudioPublicaHandler({enabled=false,authenticate,validPublicKey,ownerQuota,publicQuota,reportQuota,rpc,commerce,decodeJpeg,parseBody=(req,maxBytes)=>readJsonBody(req,{maxBytes})}={}){
  const call=async(name,args={})=>{
   const r=await rpc(name,args);
   if(!r||r.error||!Object.hasOwn(r,'data'))throw rpcError(r?.error);
@@ -47,7 +47,7 @@ export function createStudioPublicaHandler({enabled=false,authenticate,validPubl
  };
  return async req=>{
   const origin=req.headers.get('origin')||'',cors=ownerOrigins.has(origin)||adminOrigins.has(origin);
-  const headers={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','vary':'Origin'};
+  const headers={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow','vary':'Origin'};
   if(cors){headers['access-control-allow-origin']=origin;headers['access-control-allow-methods']='POST, OPTIONS';headers['access-control-allow-headers']='authorization, apikey, content-type, x-client-info';}
   const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
   if(req.method==='OPTIONS')return new Response(null,{status:cors?204:403,headers});
@@ -65,7 +65,7 @@ export function createStudioPublicaHandler({enabled=false,authenticate,validPubl
     if(!uuid(actor?.id)||actor.is_anonymous!==false||!actor.email_confirmed_at||typeof actor.email!=='string'||!actor.email||actor.deleted_at||actor.banned_until&&Date.parse(actor.banned_until)>Date.now())throw new DomainError('AUTH_REQUIRED','',401);
     await ownerQuota(actor.id);
    }
-   const body=await readJsonBody(req,{maxBytes:publicRequest?2048:PUBLICA_MAX_BYTES+4096});
+   const body=await parseBody(req,publicRequest?2048:PUBLICA_MAX_BYTES+4096);
    const action=body?.action;validate(action,body);
    if(publicActions.has(action)!==publicRequest||!publicRequest&&adminActions.has(action)!==adminOrigins.has(origin))throw new DomainError('FORBIDDEN','',403);
    const ready=await call('studio_publica_ready_v1');
