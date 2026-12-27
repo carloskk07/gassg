@@ -80,7 +80,7 @@ export function publicationJpeg(value){
  }
  return bad();
 }
-function presence(input){
+function presence(input,localDraft){
  if(!exact(input,['kind','version','slug','page','items'])||input.kind!=='tamao.studio.photos'||input.version!==1||!PUBLICA_TOOLS.slice(1).includes(input.slug)||!Array.isArray(input.items)||input.items.length<1||input.items.length>12)fail();
  const slug=input.slug,event=slug==='criar-pagina-evento',hasPrice=priced.has(slug),p=input.page;
  if(!exact(p,['title','intro','theme','layout','contact',...(event?['date','place']:[])])||!['forest','ocean','wine'].includes(p.theme)||!['cards','list'].includes(p.layout))fail();
@@ -91,7 +91,7 @@ function presence(input){
   if(!photos.has(slug)&&item.picture!=='')fail();
   if(typeof item.picture!=='string')fail();
   photoBytes+=item.picture.length;
-  if(photoBytes>PUBLICA_MAX_BYTES)throw Error('As fotos ultrapassam o limite da página. Reduza o tamanho das imagens e tente novamente.');
+  if(!localDraft&&photoBytes>PUBLICA_MAX_BYTES)throw Error('As fotos ultrapassam o limite da página. Reduza o tamanho das imagens e tente novamente.');
   return {name:plain(item.name,100,true),body:plain(item.body,550),picture:publicationJpeg(item.picture),
    ...(hasPrice?{cat:plain(item.cat,60,true),price:price(item.price)}:event?{hour:hour(item.hour)}:{link:link(item.link,requiredLink.has(slug))})};
  });
@@ -99,14 +99,30 @@ function presence(input){
 }
 // Canonical envelope, accepting every legacy file directly. No lossy conversion
 // to the free eight-block document, no owner data or publication flag in file.
-export function publicationDocument(input){
+function canonical(input,localDraft){
  let content=input;
  if(input?.kind==='tamao.publica'){
   if(!exact(input,['kind','version','content'])||input.version!==1)fail();content=input.content;
  }
- const clean=content?.kind==='tamao.studio.photos'?presence(content):validateDocument(content);
- const result={kind:'tamao.publica',version:1,content:clean};
- if(new TextEncoder().encode(JSON.stringify(result)).byteLength>PUBLICA_MAX_BYTES)throw Error('O projeto ultrapassa 6 MB. Reduza o tamanho das fotos.');
+ const clean=content?.kind==='tamao.studio.photos'?presence(content,localDraft):validateDocument(content);
+ return {kind:'tamao.publica',version:1,content:clean};
+}
+// Only the local editor can prepare an oversized draft. Item count, JPEG
+// structure, dimensions, per-image limit and all content checks still apply.
+export function publicationSizingDraft(input){return canonical(input,true);}
+// PostgreSQL checks octet_length(doc::text). Its jsonb output adds one space
+// per structural comma or colon. Never count punctuation inside user text.
+export function publicationStorageBytes(project){
+ const spaces=value=>{
+  if(!value||typeof value!=='object')return 0;
+  const values=Object.values(value);
+  return Math.max(0,values.length-1)+(Array.isArray(value)?0:values.length)+values.reduce((n,v)=>n+spaces(v),0);
+ };
+ return new TextEncoder().encode(JSON.stringify(project)).byteLength+spaces(project);
+}
+export function publicationDocument(input){
+ const result=canonical(input,false);
+ if(publicationStorageBytes(result)>PUBLICA_MAX_BYTES)throw Error('O projeto ultrapassa 6 MiB. Reduza o tamanho das fotos.');
  return result;
 }
 export function publicationTitle(input){const d=publicationDocument(input).content;return d.page?.title||d.title;}

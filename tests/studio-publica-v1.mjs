@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {PUBLICA_TOOLS,PUBLICA_MAX_BYTES,publicationDocument,publicationJpeg,renderPublica} from '../scripts/studio-publica-document-v1.mjs';
+import {PUBLICA_TOOLS,PUBLICA_MAX_BYTES,publicationDocument,publicationJpeg,renderPublica,publicationSizingDraft,publicationStorageBytes} from '../scripts/studio-publica-document-v1.mjs';
 import {PUBLICA_PLANS,publicaSlug,publicaAddress,submitPublica,reviewPublica,setPublicaVisibility,deliverPublicaTerm,projectPublica,hostedPublica} from '../scripts/studio-publica-hosting-v1.mjs';
 const jpeg='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYFBAcGBgYIBwcICxILCwoKCxYPEA0SGhYbGhkWGRgcICgiHB4mHhgZIzAkJiorLS4tGyIyNTEsNSgsLSz/2wBDAQcICAsJCxULCxUsHRkdLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCz/wAARCAADAAQDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQf/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCYAHqc/9k=';
 const basic={version:1,theme:'midnight',title:'Minha página',subtitle:'Título',blocks:[{type:'text',heading:'Sobre',body:'<script>alert(1)</script>'},{type:'link',label:'Site',url:'https://tamao.com.br/'}]};
@@ -28,7 +28,10 @@ for(const alter of [
  d=>{d.items.push(d.items[0]);},d=>{d.page.title='';},d=>{d.page.contact='javascript:alert(1)';},d=>{d.page.contact='https://127.0.0.1';},d=>{d.page.theme='bad';},
  d=>{d.items[0].picture='data:image/svg+xml;base64,'+btoa('<svg/>');},d=>{d.items[0].price='-1';},d=>{d.page.ownerId='spoof';},d=>{d.items[0].name='\u202Eabc';},d=>{d.items[0].html='<script/>';},
  d=>{d.items[0].picture='a'.repeat(PUBLICA_MAX_BYTES+1);}
-]){const d=structuredClone(candidate);alter(d);assert.throws(()=>publicationDocument(d));}
+]){const d=structuredClone(candidate);alter(d);assert.throws(()=>publicationDocument(d));assert.throws(()=>publicationSizingDraft(d));}
+const sample={title:'São Gabriel, RS: almoço',pictures:['X:Y',{},[]]};
+assert.equal(publicationStorageBytes(sample),Buffer.byteLength('{"title": "São Gabriel, RS: almoço", "pictures": ["X:Y", {}, []]}'));
+assert.deepEqual(publicationSizingDraft(candidate),publicationDocument(candidate));
 assert.equal(publicationJpeg(jpeg),jpeg);
 const bytes=atob(jpeg.split(',')[1]),encoded=b=>'data:image/jpeg;base64,'+btoa(b);
 const comment='\xff\xfe\x00\x06GPS!';
