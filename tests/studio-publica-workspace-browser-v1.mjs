@@ -28,7 +28,7 @@ const files={
 const server=http.createServer((req,res)=>{
  if(req.url==='/'||req.url.startsWith('/?publica=1')){
   if(req.url!=='/'&&!/^\/\?publica=1&publicaTransfer=[a-f0-9-]{36}$/.test(req.url)){res.writeHead(400).end();return;}
-  res.writeHead(200,{'Content-Type':'text/html'});res.end(fixture);return;}
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(fixture);return;}
  const f=files[req.url];if(!f){res.writeHead(404).end();return;}
  let source=fs.readFileSync(path.join(root,f[0]),'utf8');
  if(req.url==='/ferramentas/publica-preview-v1.js')source=source.replace('const publicaHostingUi=false;','const publicaHostingUi=true;');
@@ -137,8 +137,12 @@ try{
  assert.equal(await ev('calls.filter(x=>x.action==="request").length'),1,'Pix reissued');
  assert.equal(await ev('document.querySelector(".tp-pix")'),null,'payment data retained after delivery');
  assert.equal(await ev('[...document.querySelectorAll("a")].find(a=>a.href==="https://tamao.com.br/publica/minha-vitrine/")?.textContent'), 'Abrir página publicada');
+ assert.equal(await ev('document.characterSet'),'UTF-8');
  await ev('document.querySelector(".tp-contract summary").click()');
- await until(()=>ev('document.querySelector(".tp-contract pre")?.textContent.includes("Condições de teste.")&&document.body.innerText.includes("Baixar condições")'),'owner could not retrieve agreed terms');
+ await until(()=>ev('document.querySelector(".tp-contract pre")?.textContent.includes("Condições de teste. Não é uma oferta real.")&&document.body.innerText.includes("Baixar condições")'),'owner could not retrieve agreed terms').catch(async error=>{
+  console.error(await ev('JSON.stringify({contract:document.querySelector(".tp-contract")?.innerText.slice(0,250),actions:calls.map(c=>c.action)})'));
+  throw error;
+ });
  assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth&&calls.filter(c=>c.action==="contract").length===1'),true,'mobile contract overflow');
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth'),true,'desktop overflow');

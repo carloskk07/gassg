@@ -15,8 +15,11 @@ Deno.serve(async(req:Request)=>{
  if(req.headers.has("origin")||req.headers.has("authorization"))return json({ok:false},403);
  const token=req.headers.get("X-Tamao-Publica-Ticket")||"";
  if(!/^[0-9a-f]{64}$/.test(token)||!url||!secret)return json({ok:false},403);
- const configured=Deno.env.get("STUDIO_PUBLICA_RECOVERY_ENABLED");
- const enabled=configured===undefined?url.replace(/\/$/,"")==="https://lgugwujpunhslavewffd.supabase.co":configured==="true";
+ // The official release delegates activation to the database operator.
+ // An explicit override takes priority, even for the official project.
+ const useDatabaseOptIn=url.replace(/\/$/,"")==="https://lgugwujpunhslavewffd.supabase.co"&&
+  Deno.env.get("STUDIO_PUBLICA_RECOVERY_ENABLED")===undefined;
+ const enabled=useDatabaseOptIn||Deno.env.get("STUDIO_PUBLICA_RECOVERY_ENABLED")==="true";
  if(!enabled)return json({ok:false,newChargesCreated:0},503);
  const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  try{

@@ -161,8 +161,11 @@ reivindicada por ciclo, mediante lease de três minutos. A confirmação de
 Pix depende de GET autenticado ao provedor, e a entrega é feita pelo mesmo
 RPC idempotente, inclusive se o cliente fechou o navegador. O banco gera para cada disparo uma autorização de uso único, válida
 por 45 segundos e restrita à recuperação da hospedagem. O serviço só recebe
-a autorização temporária e responde sem identificadores de clientes. O serviço tem duas travas independentes: a
-variável `STUDIO_PUBLICA_RECOVERY_ENABLED` e `recovery_enabled` no banco.
+a autorização temporária e responde sem identificadores de clientes. A opção
+`recovery_enabled` no banco é obrigatória em todos os projetos. Somente o
+projeto oficial aceita a ativação pelo banco quando a variável
+`STUDIO_PUBLICA_RECOVERY_ENABLED` está ausente. Quando presente, qualquer
+valor diferente de `true` bloqueia o serviço antes de consumir o bilhete.
 O banco inicia fechado. Vendas novas também exigem um heartbeat
 privado recente do worker com conta verificada (máximo de 10 minutos).
 A fila é operacional, não um livro financeiro.

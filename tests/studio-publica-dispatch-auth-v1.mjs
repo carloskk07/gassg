@@ -10,7 +10,7 @@ const entry=stripTypeScriptTypes(source.replace(/^import .+;$/gm,''));
 let quota=true,quotas=0,handler,consumed=false,enabled=true,attempts=0,batches=0,dbFailure=false;
 const token='a'.repeat(64),digest=await sha256Hex(token);
 const env={SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'fixture'};
-const Deno={env:{get:key=>key==='STUDIO_PUBLICA_RECOVERY_ENABLED'?String(enabled):env[key]},serve:fn=>{handler=fn;}};
+const Deno={env:{get:key=>key==='STUDIO_PUBLICA_RECOVERY_ENABLED'?(enabled===undefined?undefined:String(enabled)):env[key]},serve:fn=>{handler=fn;}};
 const createClient=()=>({rpc:async(name,args)=>{
  if(name==='consume_hashed_api_quota'){
   assert.ok(consumed);quotas++;
@@ -25,7 +25,7 @@ const createClient=()=>({rpc:async(name,args)=>{
  consumed=true;return {data:true,error:null};
 }});
 const runPublicaRecoveryBatch=async options=>{
- assert.equal(consumed,true);assert.equal(options.enabled,enabled);
+ assert.equal(consumed,true);assert.equal(options.enabled,true);
  if(!options.enabled)return {state:'disabled'};
  batches++;return {state:'completed',checked:2,secret:'private data'};
 };
@@ -53,4 +53,21 @@ consumed=false;await check(auth,200);await check(auth,403);assert.equal(batches,
 const previousAttempts=attempts;
 consumed=false;enabled=false;await check(auth,503);assert.equal(batches,1);
 assert.equal(attempts,previousAttempts);assert.equal(consumed,false);
+// Missing runtime setting delegates to the one-use database grant exclusively
+// on the official deployment. Overrides and lookalike hosts must fail closed.
+const boot=url=>{
+ env.SUPABASE_URL=url;
+ instantiate(Deno,createClient,sha256Hex,enforceApiQuota,readJsonBody,DomainError,runPublicaRecoveryBatch,blocked,blocked,blocked);
+};
+const official='https://lgugwujpunhslavewffd.supabase.co';
+enabled=undefined;
+await check(auth,503);
+boot(official+'.example.invalid');await check(auth,503);
+boot(official);
+for(const flag of [false,'','1','TRUE']){enabled=flag;await check(auth,503);}
+assert.equal(attempts,previousAttempts);assert.equal(consumed,false);
+enabled=undefined;
+await check({'X-Tamao-Publica-Ticket':'b'.repeat(64)},403);
+assert.equal(batches,1);assert.equal(consumed,false);
+await check(auth,200);await check(auth,403);assert.equal(batches,2);
 console.log('PUBLICA_PRIVATE_JOB_OK: scoped tickets, denied browser JWTs, one-use authorization, closed gate, no output leaks');
