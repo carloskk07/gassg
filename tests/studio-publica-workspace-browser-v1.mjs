@@ -98,7 +98,7 @@ try{
   window.confirm=()=>true;window.adminAccessToken=async()=>'fixture';
   window.CHAMA_BACKEND={url:'https://edge.invalid',publishableKey:'test'};
   const doc=${JSON.stringify(document)};
-  doc.blocks.push({type:'link',url:'https://example.invalid/',label:'Contato'});
+  doc.blocks.push({type:'link',url:'https://example.com/',label:'Contato'});
   const page={id:'b0000000-0000-4000-8000-000000000001',slug:'pagina-teste',revision:4,pendingRevision:4,approvedRevision:2,status:'active',reports:[{reason:'privacy',count:1}],reportKey:'a'.repeat(64)};
   window.modCalls=[];
   window.chamaFetch=async(url,opts)=>{
@@ -127,7 +127,7 @@ try{
  };
  await choose();
  assert.equal(await ev('Array.from(document.querySelectorAll(".tpr iframe")).every(f=>f.getAttribute("sandbox")===""&&!f.srcdoc.includes("<a ")&&!f.srcdoc.includes("<script"))'),true,'preview allows navigation');
- assert.equal(await ev('document.querySelector(".tpr-version details p")?.textContent'),'https://example.invalid/');
+ assert.equal(await ev('document.querySelector(".tpr-version details p")?.textContent'),'https://example.com/');
  assert.equal(await ev('document.body.innerText.includes("Aprovar esta versão")'),false,'approval despite report');
  assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth'),true,'desktop review overflow');
  await send('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:true});
