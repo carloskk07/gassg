@@ -670,7 +670,8 @@ for(const {role,path:dir} of built){
   const pageRoutes=JSON.parse(fs.readFileSync(path.join(dir,'_routes.json'),'utf8'));
   assert.equal(pageRoutes.version,1,'Pages Functions route format');
   if(role==='customer'){
-    assert.deepEqual(pageRoutes.include,['/p/*','/agenda/*','/criacao','/criacao/*']);
+    assert.deepEqual(pageRoutes.include,['/p/*','/agenda/*','/criacao','/criacao/*','/publica','/publica/*']);
+    assert.ok(!pageRoutes.exclude.some(route=>route==='/publica'||route.startsWith('/publica/')));
     assert.ok(pageRoutes.exclude.includes('/p/page.js'));
     assert.ok(pageRoutes.exclude.includes('/agenda/exemplo/*'));
     assert.ok(!pageRoutes.include.includes('/*'),'Never bill marketplace startup for native Pages Functions');
@@ -679,6 +680,8 @@ for(const {role,path:dir} of built){
     assert.ok(!pageRoutes.include.includes('/agenda/*'));
     assert.ok(!pageRoutes.include.includes('/criacao'));
     assert.ok(!pageRoutes.include.includes('/criacao/*'));
+    assert.ok(!pageRoutes.include.includes('/publica'));
+    assert.ok(!pageRoutes.include.includes('/publica/*'));
   }
   const cloudflareRoutes=fs.readFileSync(path.join(dir,'_redirects'),'utf8');
   assert.equal(cloudflareRoutes,role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:role==='merchant'?'/agenda https://tamao.com.br/agenda/ 301\n/agenda/ https://tamao.com.br/agenda/ 301\n/* /index.html 200\n':'/* /index.html 200\n',
