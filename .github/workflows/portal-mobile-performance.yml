@@ -12,6 +12,7 @@ on:
       - 'scripts/portal-critical-css-comparison.mjs'
       - 'scripts/portal-perf-gzip-server.py'
       - 'scripts/portal-transport-comparison.mjs'
+      - 'scripts/portal-public-style-preload-comparison.mjs'
       - '.github/workflows/portal-mobile-performance.yml'
   workflow_dispatch:
 
@@ -98,6 +99,8 @@ jobs:
             exit 1
           fi
           node scripts/portal-transport-comparison.mjs
+          # Compare only the preload tag with compressed resources and balanced order.
+          CHROME_DEBUG=http://127.0.0.1:9223 TAMAO_PERF_BASE=http://127.0.0.1:4187/ TAMAO_PERF_TRANSPORT=gzip node scripts/portal-public-style-preload-comparison.mjs
       - name: Archive diagnostic report only
         uses: actions/upload-artifact@v4
         with:
@@ -107,5 +110,6 @@ jobs:
             dist/portal-critical-css-comparison.json
             dist/portal-mobile-performance-gzip.json
             dist/portal-transport-comparison.json
+            dist/portal-public-style-preload-comparison.json
           if-no-files-found: error
           retention-days: 14
