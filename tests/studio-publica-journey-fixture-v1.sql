@@ -6,7 +6,6 @@ alter table public.studio_sector_offer_approval_candidate_v1 add column terms_bo
 update public.studio_sector_offer_approval_candidate_v1 set approval_sha256=encode(sha256(convert_to(terms_body,'UTF8')),'hex');
 alter table public.studio_premium_receipt_anchors_candidate_v1 add column external_reference text,add column seller_id text;
 create table public.studio_premium_issuance_claims_candidate_v1(order_id uuid primary key references public.studio_premium_orders_candidate_v1);
-create table public.studio_premium_grants_candidate_v1(order_id uuid primary key);
 create table public.studio_sector_intent_control_candidate_v1(singleton boolean primary key,enabled boolean,checkout_ready boolean,delivery_ready boolean,recovery_ready boolean);
 insert into public.studio_sector_intent_control_candidate_v1 values(true,true,true,true,true);
 create table public.studio_premium_controls_candidate_v1(singleton boolean primary key,checkout_enabled boolean,delivery_enabled boolean,net_enabled boolean,realization_enabled boolean,pool_enabled boolean,pool_maturity_days integer);

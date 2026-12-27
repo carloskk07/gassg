@@ -48,6 +48,12 @@ begin
  out1:=public.studio_publica_deliver_v1(order1);out2:=public.studio_publica_deliver_v1(order1);
  if out1 is distinct from out2 or (out1->>'expiresAt')::timestamptz-(out1->>'startsAt')::timestamptz<>interval '720 hours' then raise exception 'invalid delivery';end if;
  if public.studio_publica_view_v1('cardapio-teste')->'document' is distinct from doc then raise exception 'paid snapshot missing';end if;
+ -- Central review holds the grant even when canonical receipt stays confirmed.
+ insert into public.studio_premium_grants_candidate_v1 values(order1,'123456789','held',0);
+ if public.studio_publica_view_v1('cardapio-teste') is not null then raise exception 'central grant hold exposed';end if;
+ begin perform public.studio_publica_deliver_v1(order1);raise exception 'central grant hold delivered';exception when insufficient_privilege then null;end;
+ delete from public.studio_premium_grants_candidate_v1 where order_id=order1; -- fixture only; never auto-reactivate real holds
+
  perform public.studio_publica_change_v1(owner_id,page,gen_random_uuid(),3,'submit',doc2,null,true);
  if public.studio_publica_view_v1('cardapio-teste')->'document' is distinct from doc then raise exception 'pending replaced approved';end if;
  perform public.studio_publica_change_v1(moderator,page,gen_random_uuid(),4,'reject',null,4,null);

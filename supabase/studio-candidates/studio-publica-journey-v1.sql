@@ -61,6 +61,7 @@ returns jsonb language sql stable set search_path=pg_catalog as $$
   where b.page_id=p.id and b.approved_revision<=p.approved_revision and o.owner_id=p.owner_id
   and f.product_key=b.product_key and f.price_cents=b.price_cents and f.duration_days=b.duration_days
   and r.provider_payment_id=t.provider_payment_id and r.state='confirmed' and r.reversed_cents=0 and r.confirmed_at>=b.created_at
+  and public.studio_publica_payment_clear_v1(r.order_id,r.provider_payment_id)
  )
  select public.studio_publica_page_dto_v1(p)||jsonb_build_object(
   'title',left(coalesce(p.pending_document#>>'{content,page,title}',p.pending_document#>>'{content,title}',p.approved_document#>>'{content,page,title}',p.approved_document#>>'{content,title}',p.slug),100),
@@ -201,11 +202,12 @@ begin
  if not public.studio_publica_owner_allowed_v1(p_actor) or not exists(select 1 from public.studio_publica_pages_v1 p where p.id=p_page and p.owner_id=p_actor) then raise exception 'NOT_FOUND' using errcode='P0002';end if;
  return (select coalesce(jsonb_agg(to_jsonb(q) order by q."createdAt" desc,q."orderId"),'[]') from (
   select b.order_id as "orderId",b.product_key as "productKey",b.price_cents as "grossCents",b.duration_days as "durationDays",o.created_at as "createdAt",
-  coalesce(r.state,'absent') as "receiptState",t.starts_at as "startsAt",t.expires_at as "expiresAt",
+  case when r.state='revoked' or g.state='revoked' then 'revoked' when g.state='held' or g.reversed_cents>0 or (g.order_id is not null and g.provider_payment_id is distinct from r.provider_payment_id) then 'held' else coalesce(r.state,'absent') end as "receiptState",t.starts_at as "startsAt",t.expires_at as "expiresAt",
   (a.order_id is not null) as anchored
   from public.studio_publica_bindings_v1 b join public.studio_premium_orders_candidate_v1 o on o.id=b.order_id and o.owner_id=p_actor
   left join public.studio_premium_receipt_anchors_candidate_v1 a on a.order_id=b.order_id
   left join public.studio_premium_receipts_candidate_v1 r on r.order_id=b.order_id
+  left join public.studio_premium_grants_candidate_v1 g on g.order_id=b.order_id
   left join public.studio_publica_terms_v1 t on t.order_id=b.order_id
   where b.page_id=p_page order by o.created_at desc,b.order_id limit 25) q);
 end $$;

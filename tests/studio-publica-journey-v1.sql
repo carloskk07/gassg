@@ -60,6 +60,11 @@ begin
  if jsonb_array_length(public.studio_publica_orders_v1(owner_id,page))<>2 then raise exception 'history incomplete';end if;
  update public.studio_premium_receipts_candidate_v1 set state='held' where order_id=order1;
  if public.studio_publica_view_v1('jornada-publica') is not null or public.studio_publica_visit_v1('jornada-publica',2) then raise exception 'held receipt exposed';end if;
+ update public.studio_premium_receipts_candidate_v1 set state='confirmed' where order_id=order1;
+ insert into public.studio_premium_grants_candidate_v1 values(order1,'223456789','held',0);
+ if public.studio_publica_view_v1('jornada-publica') is not null or public.studio_publica_detail_v1(owner_id,page,false)#>>'{page,live}'<>'false' then raise exception 'central local hold exposed';end if;
+ if not exists(select 1 from jsonb_array_elements(public.studio_publica_orders_v1(owner_id,page)) q where q->>'orderId'=order1::text and q->>'receiptState'='held') then raise exception 'central local hold missing from history';end if;
+
  if has_table_privilege('anon','public.studio_publica_visits_v1','select') or has_table_privilege('authenticated','public.studio_publica_reports_v1','insert') or has_function_privilege('service_role','public.studio_publica_bind_v1(uuid,uuid,uuid)','execute') or has_function_privilege('authenticated','public.studio_publica_intent_v1(uuid,uuid,uuid,text,uuid,text,text,integer,integer,text)','execute') then raise exception 'privilege leak';end if;
  raise notice 'PUBLICA_JOURNEY_OK: independent gates, isolated owner/admin, atomic intent, one-shot central claim, receipt, exact renewal, visits, reports, history and holds';
 end $$;
