@@ -1,3 +1,4 @@
+import './studio-publica-v1.mjs';
 import './studio-image-pixels.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';

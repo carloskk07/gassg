@@ -110,6 +110,10 @@ export function writeStudioToolPages(target,{origin='https://tamao.com.br',index
  fs.writeFileSync(path.join(dir,'card.js'),CARD_JS,'utf8');
  fs.writeFileSync(path.join(dir,'composer.js'),COMPOSER_JS,'utf8');
  fs.copyFileSync(new URL('./studio-document-v1.mjs',import.meta.url),path.join(dir,'document-v1.js'));
+ const publica=fs.readFileSync(new URL('./studio-publica-document-v1.mjs',import.meta.url),'utf8').replaceAll("'./studio-document-v1.mjs'","'./document-v1.js'");
+ fs.writeFileSync(path.join(dir,'publica-document-v1.js'),publica,'utf8');
+ fs.copyFileSync(new URL('./studio-publica-preview-v1.js',import.meta.url),path.join(dir,'publica-preview-v1.js'));
+ fs.copyFileSync(new URL('./studio-publica-preview-v1.css',import.meta.url),path.join(dir,'publica-preview-v1.css'));
  fs.writeFileSync(path.join(dir,'qr.js'),JS,'utf8');
  fs.copyFileSync(new URL('./studio-journey-progress.js',import.meta.url),path.join(dir,'journey-progress.js'));
  fs.writeFileSync(path.join(dir,'catalog.js'),STUDIO_CATALOG_JS,'utf8');
