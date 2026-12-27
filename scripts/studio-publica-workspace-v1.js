@@ -22,6 +22,19 @@ function qrLibrary(){
  }).catch(e=>{qrPromise=null;throw e;});
  return qrPromise;
 }
+// Integer modules, including a four-module quiet zone. This symbol encodes
+// only the public URL. It never reuses checkout state or a payment canvas.
+function renderPageQr(library,url){
+ const qr=library(0,'M');qr.addData(url);qr.make();
+ const n=qr.getModuleCount(),size=Math.ceil(1024/(n+8));
+ const canvas=el('canvas');canvas.width=canvas.height=(n+8)*size;
+ canvas.setAttribute('role','img');canvas.setAttribute('aria-label','QR Code para abrir '+url);
+ const ctx=canvas.getContext('2d',{alpha:false});
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle='#000';
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*size,(y+4)*size,size,size);
+ return canvas;
+}
 function validOffer(o){
  const p=plans[o?.productKey];return p&&uuid(o.id)&&o.currency==='BRL'&&o.durationDays===p[0]&&o.grossCents===p[1]&&typeof o.terms==='string'&&o.terms.trim()&&o.terms.length<=40000&&/^[a-f0-9]{64}$/.test(o.approvalSha256)&&typeof o.policyVersion==='string'&&typeof o.termsVersion==='string';
 }
@@ -122,7 +135,66 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   if(!validPage(r)||r.id!==selected)throw Error('UNAVAILABLE');
   clearProject();await refresh();say('Conteúdo enviado para análise. Nenhum pagamento foi solicitado.');
  }
+ let sharingTimer;
+ function sharing(p){
+  const expiry=Date.parse(p.paidUntil);
+  if(p.live!==true||p.status!=='active'||!Number.isSafeInteger(p.approvedRevision)||p.approvedRevision<1||!(expiry>Date.now()))return;
+  const url=addr(p.slug),box=el('section',undefined,'tp-share');
+  box.setAttribute('aria-label','Divulgar a página publicada');
+  const active=()=>scope()&&selected===p.id&&box.isConnected&&detail?.page===p&&p.live===true&&p.status==='active'&&Date.now()<expiry;
+  const feedback=el('small','');feedback.setAttribute('role','status');
+  const manual=el('input');manual.readOnly=true;manual.hidden=true;manual.value=url;manual.setAttribute('aria-label','Endereço da página publicada');
+  const copyManually=()=>{
+   if(!active())return;
+   manual.hidden=false;manual.focus();manual.select();feedback.textContent='Copie o endereço selecionado.';
+  };
+  const open=el('a','Abrir página publicada');open.href=url;open.target='_blank';open.rel='noopener noreferrer';
+  const copy=btn('Copiar endereço',async()=>{
+   if(!active())return;
+   try{
+    await navigator.clipboard.writeText(url);
+    if(active()){manual.hidden=true;feedback.textContent='Endereço copiado.';}
+   }catch{copyManually();}
+  });
+  box.append(open,copy);
+  if(typeof navigator.share==='function')box.append(btn('Compartilhar link',async()=>{
+   if(!active())return;
+   try{await navigator.share({url});}catch(e){if(e?.name!=='AbortError')copyManually();}
+  },true));
+  const panel=el('details',undefined,'tp-page-qr');
+  const label=el('summary','QR Code da página');
+  const region=el('div');region.setAttribute('aria-live','polite');panel.append(label,region);
+  const revoke=()=>{
+   clearTimeout(sharingTimer);
+   box.replaceChildren(el('small','Atualize a página para conferir a validade antes de divulgar.'));
+  };
+  const checkExpiry=()=>{
+   if(!scope()||!box.isConnected||selected!==p.id)return;
+   const left=expiry-Date.now();
+   if(left<=0){revoke();return;}
+   sharingTimer=setTimeout(checkExpiry,Math.min(2147483647,left));
+  };
+  box.addEventListener('click',event=>{
+   if(!active()){event.preventDefault();event.stopImmediatePropagation();revoke();}
+  },true);
+  panel.addEventListener('toggle',async()=>{
+   if(!panel.open||!active()||region.querySelector('canvas'))return;
+   region.textContent='Preparando QR Code…';
+   try{
+    const library=await qrLibrary();
+    if(!active()||!panel.open)return;
+    const canvas=renderPageQr(library,url);
+    const download=el('a','Baixar QR Code em PNG');
+    download.href=canvas.toDataURL('image/png');download.download='tamao-'+p.slug+'-qr.png';
+    const caption=el('div');
+    caption.append(el('strong','Para divulgar ou imprimir'),el('p','O código abre a página publicada. Ele continua o mesmo ao renovar o endereço. Teste com a câmera do celular antes de imprimir.'),download);
+    region.replaceChildren(canvas,caption);
+   }catch{if(active())region.textContent='Não foi possível gerar o QR Code. Copie o endereço ou feche e abra esta seção para tentar novamente.';}
+  });
+  box.append(manual,feedback,panel);workspace.append(box);checkExpiry();
+ }
  function render(){
+  clearTimeout(sharingTimer);
   list.replaceChildren();const newPage=btn('Nova página',()=>run(()=>select(null)),true);list.append(newPage);
   if(!pages.length)list.append(el('p','Você ainda não possui páginas hospedadas.','tp-muted'));
   for(const p of pages){const b=btn((p.title||p.slug)+' · '+pageStatus(p),()=>run(()=>select(p.id)));b.setAttribute('aria-pressed',String(selected===p.id));list.append(b);}
@@ -134,7 +206,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   const views=el('div');views.append(el('small','Carregamentos em 30 dias'),el('strong',String(Number.isSafeInteger(p.views30)?p.views30:0)));
   stats.append(status,expiry,views);workspace.append(el('h3',p.title||p.slug),stats);
   const address=el('p',addr(p.slug),'tp-address');workspace.append(address);
-  if(p.live===true){const a=el('a','Abrir página publicada');a.href=addr(p.slug);a.target='_blank';a.rel='noopener noreferrer';workspace.append(a,btn('Copiar endereço',()=>run(async()=>{await navigator.clipboard.writeText(addr(p.slug));say('Endereço copiado.');})));}
+  sharing(p);
   for(const [name,doc] of [['Prévia da versão aprovada',detail.approved],['Prévia da versão em análise',detail.pending]])if(doc)workspace.append(btn(name,()=>run(()=>showPublicaPreview(root,doc,{stillCurrent:scope,offerHosting:false}))));
   if(p.status!=='blocked')workspace.append(btn(p.status==='withdrawn'?'Retomar publicação':'Retirar publicação',()=>run(async()=>{
    const action=p.status==='withdrawn'?'resume':'withdraw';if(!confirmAction(action==='withdraw'?'Retirar esta página do ar? O prazo contratado não é pausado.':'Retomar a página se houver prazo e versão aprovados?'))return;
@@ -249,6 +321,9 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
    if(valid()&&check.isConnected)check.disabled=false;
   }
  }
+ function dispose(){
+  disposed=true;epoch++;handoff.abort();clearTimeout(sharingTimer);clearPix();clearProject();root.replaceChildren();
+ }
  run(refresh);
- return {mounted:true,hasUnsaved:()=>scope()&&!!project,refresh:()=>{if(!scope()){disposed=true;epoch++;handoff.abort();clearPix();clearProject();root.replaceChildren();}else if(!project)run(refresh);},dispose:()=>{disposed=true;epoch++;handoff.abort();clearPix();clearProject();root.replaceChildren();}};
+ return {mounted:true,hasUnsaved:()=>scope()&&!!project,refresh:()=>{if(!scope())dispose();else if(!project)run(refresh);},dispose};
 }

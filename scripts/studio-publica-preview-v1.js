@@ -173,8 +173,9 @@ export async function showPublicaPreview(root,input,{stillCurrent=()=>true,offer
    stopTransfer?.();
    stopTransfer=sendToWorkspace(project,()=>stillCurrent()&&dialog.open,status);
   });
+  hosting.className='ts-publica-host';
   hosting.title='30 dias por R$ 2,90, 90 dias por R$ 6,90 ou 365 dias por R$ 24,90. Abrir sem cobrança.';
-  status.textContent='Hospedagem opcional a partir de R$ 2,90 por 30 dias. Você só paga após a aprovação e a escolha do plano.';
+  status.textContent='Hospedagem opcional · '+hosting.title+' Você só paga por Pix após a aprovação e a escolha do plano. Sem renovação automática.';
   toolbar.append(hosting);
  }
  toolbar.append(close);

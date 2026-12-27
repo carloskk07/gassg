@@ -4,11 +4,16 @@ import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
 import {spawn,spawnSync} from 'node:child_process';
+import {writeStudioToolPages} from '../scripts/build-studio-tool-pages.mjs';
+import {PUBLICA_TOOLS} from '../scripts/studio-publica-document-v1.mjs';
 const root=path.resolve(import.meta.dirname,'..');
 let port=process.env.PUBLICA_BROWSER_PORT||'0';
 const exe=process.env.CHROME_BIN||['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(c=>spawnSync('which',[c]).status===0);
 assert.ok(exe,'Chrome/Chromium required');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-publica-chrome-'));
+const site=path.join(profile,'test-site'),downloads=path.join(profile,'test-downloads');
+fs.mkdirSync(downloads);
+writeStudioToolPages(site,{indexing:true,publicaEnabled:true});
 const document={version:1,theme:'midnight',title:'Minha vitrine',subtitle:'Projeto de teste',blocks:[{type:'text',heading:'Apresentação',body:'Conteúdo da vitrine'}]};
 const fixture='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/js/studio-publica-workspace-v1.css"><div id="app"></div><script type="module">import {mountPublicaWorkspace} from "/js/studio-publica-workspace-v1.js"; const owner={id:"a0000000-0000-4000-8000-000000000001",verified:true,sessionKey:"fixture"}, doc='+JSON.stringify(document)+', offerId="b0000000-0000-4000-8000-000000000001", orderId="c0000000-0000-4000-8000-000000000001"; let page=null,orders=[],submitted=null,approved=null;window.actor=owner;window.calls=[];window.approve=()=>{page={...page,approvedRevision:page.pendingRevision,pendingRevision:null,revision:page.revision+1};approved=submitted;};const plan={id:offerId,productKey:"studio_publica_30",currency:"BRL",grossCents:290,durationDays:30,terms:"Condições de teste. Não é uma oferta real.",approvalSha256:"a".repeat(64),policyVersion:"fixture",termsVersion:"fixture"};window.mounted=mountPublicaWorkspace(document.querySelector("#app"),{currentAccount:()=>window.actor,confirmAction:()=>true,invoke:async (body,opts)=>{if(!opts.sessionGuard())throw Error("STALE");calls.push(body);switch(body.action){case "mine":return {pages:page?[page]:[]};case "create":page={id:body.pageId,slug:body.slug,title:body.slug,revision:1,status:"active",approvedRevision:null,pendingRevision:null,views30:0,paidUntil:null,live:false};return page;case "submit":submitted=body.document;page={...page,title:doc.title,revision:page.revision+1,pendingRevision:page.revision+1};return page;case "detail":return {page,pending:page.pendingRevision?submitted:null,approved};case "orders":return {orders};case "catalog":return {offers:[plan]};case "contract":return {...plan,orderId,pageId:page.id,slug:page.slug,createdAt:new Date().toISOString(),approvalSha256:Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(plan.terms))),x=>x.toString(16).padStart(2,"0")).join("")};case "intent":orders=[{orderId,productKey:plan.productKey,durationDays:30,grossCents:290,receiptState:"absent",anchored:false,expiresAt:null}];return {state:"intent_created",orderId,pageId:page.id};case "request":orders[0].anchored=true;orders[0].canRequest=false;if(window.lostResponse)throw Error("TIMEOUT");return {state:"recover"};case "recover":if(window.pauseLookup)await new Promise(ok=>{window.releaseLookup=ok;});if(window.paid){page={...page,live:true,paidUntil:"2030-01-01T00:00:00Z",views30:7};orders[0]={...orders[0],receiptState:"confirmed",expiresAt:page.paidUntil};return {state:"delivered"};}return {state:"payable",pix:{copyPaste:"00020101021253039865802BR6304ABCD",grossCents:290,expiresAt:new Date(Date.now()+120000).toISOString()}};default:throw Error(body.action);}}});</script>';
 const files={
@@ -19,21 +24,21 @@ const files={
  '/js/studio-document-v1.mjs':['scripts/studio-document-v1.mjs','text/javascript'],
  '/js/studio-publica-workspace-v1.js':['scripts/studio-publica-workspace-v1.js','text/javascript'],
  '/js/studio-publica-workspace-v1.css':['scripts/studio-publica-workspace-v1.css','text/css'],
- '/js/qr-generator.js':['js/qr-generator.js','text/javascript'],
- '/ferramentas/publica-document-v1.js':['scripts/studio-publica-document-v1.mjs','text/javascript'],
- '/ferramentas/document-v1.js':['scripts/studio-document-v1.mjs','text/javascript'],
- '/ferramentas/publica-preview-v1.js':['scripts/studio-publica-preview-v1.js','text/javascript'],
- '/ferramentas/publica-preview-v1.css':['scripts/studio-publica-preview-v1.css','text/css']
+ '/js/qr-generator.js':['js/qr-generator.js','text/javascript']
 };
 const server=http.createServer((req,res)=>{
  if(req.url==='/'||req.url.startsWith('/?publica=1')){
   if(req.url!=='/'&&!/^\/\?publica=1&publicaTransfer=[a-f0-9-]{36}$/.test(req.url)){res.writeHead(400).end();return;}
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(fixture);return;}
+ const pathname=new URL(req.url,'http://localhost').pathname;
+ if(/^\/ferramentas\/(?:[\w-]+\/)*(?:[\w-]+\.(?:js|css))?$/.test(pathname)){
+  const file=path.join(site,pathname,pathname.endsWith('/')?'index.html':'');
+  if(!fs.existsSync(file)){res.writeHead(404).end();return;}
+  const type=pathname.endsWith('.js')?'text/javascript':pathname.endsWith('.css')?'text/css':'text/html';
+  res.writeHead(200,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store'});res.end(fs.readFileSync(file));return;
+ }
  const f=files[req.url];if(!f){res.writeHead(404).end();return;}
- let source=fs.readFileSync(path.join(root,f[0]),'utf8');
- if(req.url==='/ferramentas/publica-preview-v1.js')source=source.replace('const publicaHostingUi=false;','const publicaHostingUi=true;');
- if(req.url==='/ferramentas/publica-document-v1.js')source=source.replace("'./studio-document-v1.mjs'","'./document-v1.js'");
- res.writeHead(200,{'Content-Type':f[1],'Cache-Control':'no-store'});res.end(source);
+ res.writeHead(200,{'Content-Type':f[1],'Cache-Control':'no-store'});res.end(fs.readFileSync(path.join(root,f[0])));
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
 const base='http://127.0.0.1:'+server.address().port;
@@ -119,6 +124,7 @@ try{
  assert.equal(await ev('calls.filter(c=>c.action==="intent").length'),0,'purchase before consent');
  await ev('window.approve()');await click('Atualizar');
  await until(()=>ev('document.body.innerText.includes("Escolher hospedagem")'),'approved offer missing');
+ assert.equal(await ev('!!document.querySelector(".tp-share")'),false,'unpaid page advertised');
  assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth'),true,'mobile overflow');
  await click('Conferir condições');
  assert.equal(await ev('[...document.querySelectorAll("button")].find(x=>x.textContent.includes("Criar pedido e gerar Pix")).disabled'),true);
@@ -132,11 +138,45 @@ try{
  assert.equal(await ev('document.querySelector(".tp-pix canvas").getContext("2d").getImageData(0,0,1,1).data[3]'),255,'blank QR canvas');
  assert.equal(await ev('calls.filter(x=>x.action==="intent").length'),1);
  assert.equal(await ev('calls.filter(x=>x.action==="request").length'),1);
+ assert.equal(await ev('!!document.querySelector(".tp-page-qr")'),false,'payment confused with page address');
+ await ev(`(()=>{
+  Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.shared=data}});
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('DENIED')}}});
+ })()`);
  await ev('window.paid=true');assert.equal(await click('Consultar pagamento'),true);
  await until(()=>ev('document.body.innerText.includes("Hospedagem liberada")&&document.body.innerText.includes("No ar")'),'confirmed delivery not reflected');
  assert.equal(await ev('calls.filter(x=>x.action==="request").length'),1,'Pix reissued');
  assert.equal(await ev('document.querySelector(".tp-pix")'),null,'payment data retained after delivery');
  assert.equal(await ev('[...document.querySelectorAll("a")].find(a=>a.href==="https://tamao.com.br/publica/minha-vitrine/")?.textContent'), 'Abrir página publicada');
+ const url='https://tamao.com.br/publica/minha-vitrine/';
+ const beforeShare=await ev('calls.length');
+ await click('Compartilhar link');assert.deepEqual(await ev('window.shared'),{url});
+ await click('Copiar endereço');
+ assert.equal(await ev('document.querySelector(".tp-share input:not([hidden])")?.value'),url);
+ await ev('document.querySelector(".tp-page-qr summary").click()');
+ await until(()=>ev('!!document.querySelector(".tp-page-qr canvas")'),'public QR missing');
+ const png=await ev(`(()=>{
+  const canvas=document.querySelector('.tp-page-qr canvas'),link=document.querySelector('.tp-page-qr a[download]');
+  const qr=qrcode(0,'M');qr.addData(${JSON.stringify(url)});qr.make();
+  const n=qr.getModuleCount(),unit=canvas.width/(n+8);
+  if(!Number.isInteger(unit)||canvas.width<1024||canvas.width!==canvas.height||link.href!==canvas.toDataURL('image/png'))return false;
+  const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+  for(let y=-4;y<n+4;y++)for(let x=-4;x<n+4;x++){
+   const dark=x>=0&&y>=0&&x<n&&y<n&&qr.isDark(y,x);
+   const offset=4*(Math.floor((y+4.5)*unit)*canvas.width+Math.floor((x+4.5)*unit));
+   if(pixels[offset]!== (dark?0:255)||pixels[offset+3]!==255)return false;
+  }
+  return link.download;
+ })()`);
+ assert.equal(png,'tamao-minha-vitrine-qr.png','wrong QR symbol, resolution, margin or filename');
+ await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
+ await ev('document.querySelector(".tp-page-qr a[download]").click()');
+ const saved=path.join(downloads,png);
+ await until(()=>fs.existsSync(saved)&&fs.statSync(saved).size>100,'PNG not downloaded');
+ assert.equal(fs.readFileSync(saved).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+ assert.equal(await ev('calls.length'),beforeShare,'sharing used customer API');
+ assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth'),true,'mobile share overflow');
+ console.log('PUBLICA_SHARE_OK: public URL only, manual copy, printable PNG file and four-module margin; no extra order');
  assert.equal(await ev('document.characterSet'),'UTF-8');
  await ev('document.querySelector(".tp-contract summary").click()');
  await until(()=>ev('document.querySelector(".tp-contract pre")?.textContent.includes("Condições de teste. Não é uma oferta real.")&&document.body.innerText.includes("Baixar condições")'),'owner could not retrieve agreed terms').catch(async error=>{
@@ -146,6 +186,8 @@ try{
  assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth&&calls.filter(c=>c.action==="contract").length===1'),true,'mobile contract overflow');
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth'),true,'desktop overflow');
+ await ev('window.realNow=Date.now;Date.now=()=>Date.parse("2030-01-02T00:00:00Z");document.querySelector(".tp-page-qr a").click();Date.now=window.realNow');
+ assert.equal(await ev('!!document.querySelector(".tp-share canvas,.tp-share a")'),false,'expired link remained available');
  await ev('window.actor={...window.actor,sessionKey:"changed"};mounted.refresh()');await until(()=>ev('document.querySelector("#app").childElementCount===0'),'session content leak');
  // Exercise the actual Admin portal adapter in the same disposable browser.
  await ev(`(async()=>{
@@ -253,5 +295,33 @@ try{
  }finally{popup.close();}
  await ev('document.querySelector("dialog").close()');
  console.log('PUBLICA_HANDOFF_OK: two isolated tabs, no opener, 12 photos, prices, fresh consent, no project sent to API, session cleanup');
+ for(const slug of PUBLICA_TOOLS){
+  const pathname='/ferramentas/'+slug+'/';
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:790,deviceScaleFactor:1,mobile:true});
+  await send('Page.navigate',{url:base+pathname});
+  await until(()=>ev('location.pathname==='+JSON.stringify(pathname)+'&&document.readyState==="complete"&&!!document.querySelector("#ts-publica-offer summary")'),slug+' editor missing');
+  await ev('document.querySelector("#ts-publica-offer summary").click()');
+  assert.equal(await ev(`(()=>{
+   const card=document.getElementById('ts-publica-offer');
+   return card.open&&['R$ 2,90','R$ 6,90','R$ 24,90','Sem renovação automática'].every(v=>card.innerText.includes(v))&&
+    card.scrollWidth<=card.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;
+  })()`),true,slug+' narrow offer');
+  await ev('document.querySelector("#ts-publica-offer summary").click()');
+  if(slug==='criar-pagina'){
+   await ev(`(()=>{
+    document.getElementById('page-add-text').click();
+    for(const [id,v] of [['page-title','Café da praça'],['block-1-body','Atendimento aos sábados']]){
+     const f=document.getElementById(id);f.value=v;f.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+   })()`);
+  }else assert.equal(await click('Preencher exemplo'),true,slug+' example missing');
+  await until(()=>ev('!!document.querySelector(".ts-host-next button:not(:disabled)")'),slug+' missing full action');
+  assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,slug+' narrow result');
+  await click('Conferir página completa');
+  await until(()=>ev('!!document.querySelector("dialog[open] .ts-publica-host")'),slug+' preview missing');
+  assert.equal(await ev('document.querySelector("dialog[open]").innerText.includes("R$ 24,90")'),true,slug+' hidden rates');
+  await click('Fechar');
+ }
+ console.log('PUBLICA_INVITE_OK: all nine built editors at 320 px, rates before editing, free generation, optional hosting in preview');
  console.log('STUDIO_PUBLICA_BROWSER_OK: private file import, preview, consent, moderation state, plans, Pix QR, confirmation, responsive layout and session isolation; simulated API only.');
 }finally{ws?.close();chrome.kill();server.close();await sleep(300);try{fs.rmSync(profile,{recursive:true,force:true});}catch{}}

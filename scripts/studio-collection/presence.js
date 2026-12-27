@@ -13,6 +13,7 @@ const types={
 };
 const [head,lead,item,title,details,mode]=types[id], entries=[];
 const withPhotos=['item','work','offer'].includes(mode);
+const hosting=document.getElementById('ts-publica-next');
 const {fields,f}=form(render,'Gerar página');
 field(fields,'title',head,'text',{required:true,maxlength:100});field(fields,'intro',lead,'textarea',{maxlength:800});
 field(fields,'theme','Tema visual',[['forest','Verde TAMÃO'],['ocean','Azul profundo'],['wine','Vinho e areia']]);
@@ -23,7 +24,7 @@ const container=el('div');fields.append(container);
 let revision=0;
 const formatNote=el('aside',null,{class:'sc-page-formats','aria-label':'Formatos disponíveis'});
 const summary=el('small',null,{'aria-live':'polite'});
-formatNote.append(el('strong','Arquivo HTML e versão para a conta'),summary);
+formatNote.append(el('strong',hosting?'Opções de publicação':'Arquivo HTML e versão para a conta'),summary);
 fields.append(formatNote);
 function describeFormats(){
  const link=f.elements.contact.value.trim();
@@ -36,6 +37,11 @@ function describeFormats(){
   count+=Number(hasLink)+Number(hasDetail||!hasLink);
  }
  const extra=count-MAX_BLOCKS;
+ if(hosting){
+  const limit=extra>0?' Reduza '+extra+(extra===1?' bloco':' blocos')+' para usar a versão gratuita da conta.':'';
+  summary.textContent=entries.length+' de 12 itens no HTML gratuito e na hospedagem opcional'+(photos?' com fotos':'')+'. Na conta gratuita, textos e links ocupam '+count+' de '+MAX_BLOCKS+' blocos.'+limit;
+  return;
+ }
  const guidance=extra>0?' Para solicitar a publicação, reduza '+extra+(extra===1?' bloco.':' blocos.'):' A publicação pela conta passa por aprovação.';
  const imageNote=photos?' As fotos acompanham o HTML e o projeto baixado aqui. O projeto da conta leva apenas textos e links.':'';
  summary.textContent=entries.length+' de 12 itens no HTML. Projeto da conta com '+count+' de '+MAX_BLOCKS+' blocos previstos.'+guidance+imageNote;
@@ -233,14 +239,17 @@ async function render(data){
  if(contact)blocks.push({type:'link',label:'Entrar em contato',url:contact});
  const project={version:1,theme:data.theme==='wine'?'sand':data.theme,title:data.title,subtitle:data.intro.length<=180?data.intro:'',blocks};
  const fullPage={title:data.title,intro:data.intro,theme:data.theme,layout,contact,...(mode==='event'?{date:data.date,place:data.place}:{})};
- result.append(button('Conferir página completa',async()=>{
+ const fullPreview=button('Conferir página completa',async()=>{
   const {showPublicaPreview}=await import('../publica-preview-v1.js');
-  await showPublicaPreview(document.body,{kind:'tamao.studio.photos',version:1,slug,page:fullPage,items:fullItems},{stillCurrent:()=>rev===revision&&result.isConnected});
- }));
- const publication=el('details');publication.append(el('summary','Obter um endereço público no TAMÃO'));
+  await showPublicaPreview(document.body,{kind:'tamao.studio.photos',version:1,slug,page:fullPage,items:fullItems},{stillCurrent:()=>rev===revision&&fullPreview.isConnected});
+ });
+ const next=hosting?.content.firstElementChild.cloneNode(true);
+ if(next)next.append(fullPreview);
+ result.append(next||fullPreview);
+ const publication=el('details');publication.append(el('summary',hosting?'Publicação gratuita de textos e links':'Obter um endereço público no TAMÃO'));
  publication.append(el('p','Baixe o projeto, abra Minhas criações e selecione Importar projeto editável. Salve e solicite a publicação. A conta recebe o endereço público quando a página for aprovada.'));
- if(hasPhotos)publication.append(el('small','O projeto da conta leva textos e links. As fotos acompanham o arquivo HTML. Para continuar editando com fotos, use “Baixar projeto” no início do editor.'));
- if(blocks.length>MAX_BLOCKS)publication.append(el('p','Esta página usa '+blocks.length+' blocos de texto e links. Para publicar na conta, reduza para até '+MAX_BLOCKS+'.'));
+ if(hasPhotos)publication.append(el('small',hosting?'A versão gratuita da conta inclui textos e links. Para manter as fotos, baixe o HTML ou use a hospedagem opcional.':'O projeto da conta leva textos e links. As fotos acompanham o arquivo HTML. Para continuar editando com fotos, use “Baixar projeto” no início do editor.'));
+ if(blocks.length>MAX_BLOCKS)publication.append(el('p','Esta página usa '+blocks.length+' blocos de texto e links. Para publicar na conta gratuita, reduza para até '+MAX_BLOCKS+'.'));
  else {
    try{const checked=validateDocument(project);publication.append(toolbar(button('Baixar projeto para Minhas criações',()=>jsonFile(checked,slug+'-studio.json')),el('a','Abrir Minhas criações',{href:'/#studio',class:'sc-link'})));}
    catch{publication.append(el('p','Para o projeto da conta, use até 90 caracteres no título e no nome de cada item, até 700 por bloco de texto e links HTTPS públicos.'));}

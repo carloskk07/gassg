@@ -6,6 +6,8 @@ import os from 'node:os';
 import vm from 'node:vm';
 import {buildLivePortals} from '../scripts/build-live-portals.mjs';
 import {studioPublicaUiEnabled} from '../scripts/build-studio-account-assets.mjs';
+import {STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
+import {PUBLICA_TOOLS} from '../scripts/studio-publica-document-v1.mjs';
 const env={
  CHAMA_CUSTOMER_ORIGIN:'https://tamao.com.br',CHAMA_MERCHANT_ORIGIN:'https://parceiro.tamao.com.br',CHAMA_ADMIN_ORIGIN:'https://admin.tamao.com.br',
  CHAMA_TURNSTILE_SITE_KEY:'1x00000000000000000000AA',CHAMA_ALLOW_TEST_TURNSTILE:'1',CHAMA_SOURCE_SHA:'ci-publica-isolation'
@@ -35,6 +37,17 @@ try{
    assert.equal(has('js/studio-publica-admin-v1.css'),enabled&&admin);
    assert.equal(has('js/studio-publica-workspace-v1.js'),enabled&&customer);
    if(customer){
+    const offered=[];
+    for(const path of STUDIO_TOOL_SLUGS){
+     const html=read(path+'/index.html'),matches=html.match(/id="ts-publica-offer"/g)||[];
+     assert.ok(matches.length<=1,path+' duplicate hosting disclosure');
+     if(!matches.length){assert.ok(!html.includes('ts-host-next'),path+' stray hosting pitch');continue;}
+     offered.push(path);
+     for(const price of ['R$ 2,90','R$ 6,90','R$ 24,90'])assert.ok(html.includes(price),path+' '+price);
+     assert.ok(html.includes('Sem renovação automática')&&html.includes('análise gratuita'));
+     assert.ok(html.includes('href="/?publica=1#studio" target="_blank" rel="noopener noreferrer"'));
+    }
+    assert.deepEqual(offered.sort(),enabled?PUBLICA_TOOLS.map(slug=>'ferramentas/'+slug).sort():[]);
     assert.ok(read('ferramentas/publica-preview-v1.js').includes('const publicaHostingUi='+enabled+';'));
     assert.ok(read('js/studio-account-portal-candidate.js').includes('const publicaEnabled='+enabled+';'));
    }
