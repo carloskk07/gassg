@@ -28,10 +28,27 @@ Deno.serve(async(req:Request)=>{
   await enforceApiQuota(admin,{secret,key:"dispatch",actionName:"studio-publica-recovery-v1",limit:2});
   const payload=await readJsonBody(req,{maxBytes:64});
   if(Object.keys(payload).length!==0)return json({ok:false},400);
+  // Only the authenticated scheduler sees a bounded stage label. Never
+  // disclose the provider body, exception text, credentials or identifiers.
+  let stage="queue";
+  const verifyAccount=async()=>{
+   stage="receiver_config";
+   const result=await verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key),{
+    fetchImpl:async(input:RequestInfo|URL,init?:RequestInit)=>{
+     stage="receiver_network";
+     const response=await fetch(input,init);
+     stage=response.ok?"receiver_identity":"receiver_http_"+response.status;
+     return response;
+    }
+   });
+   if(result.kind==="disabled")stage="reader_disabled";
+   if(result.kind==="verified")stage="settlement";
+   return result;
+  };
   const result=await runPublicaRecoveryBatch({
    enabled,
    rpc:async(name:string,args:Record<string,unknown>)=>admin.rpc(name,args),
-   verifyAccount:()=>verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key)),
+   verifyAccount,
    provider:{
     fetchPayment:async(path:string,opts:{method:string;accessToken:string})=>{
      if(opts.method!=="GET"||!/^APP_USR-\S{20,}$/.test(opts.accessToken))throw Error("PUBLICA_PROVIDER_READ_ONLY");
@@ -42,7 +59,7 @@ Deno.serve(async(req:Request)=>{
    }
   });
   const ok=["completed","disabled"].includes(result.state);
-  return json({ok,newChargesCreated:0},ok?200:503);
+  return json({ok,newChargesCreated:0,...(ok?{}:{stage})},ok?200:503);
  }catch(e){
   if(e instanceof DomainError&&[400,413,429].includes(e.status))return json({ok:false},e.status);
   return json({ok:false,error:"PUBLICA_RECOVERY_UNAVAILABLE",newChargesCreated:0},503);}

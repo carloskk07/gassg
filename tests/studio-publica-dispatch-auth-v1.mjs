@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import {enforceApiQuota} from '../supabase/functions/_shared/studio-publica-quota-v1.mjs';
 import {sha256Hex,readJsonBody,DomainError} from '../supabase/functions/_shared/domain.js';
+import {verifyPremiumPlatformAccount} from '../supabase/functions/_shared/studio-premium-platform-account-candidate-v1.mjs';
 const source=readFileSync(new URL('../supabase/functions/studio-publica-recovery/index.ts',import.meta.url),'utf8');
 const entry=stripTypeScriptTypes(source.replace(/^import .+;$/gm,''));
 let quota=true,quotas=0,handler,consumed=false,enabled=true,attempts=0,batches=0,dbFailure=false;
@@ -37,6 +38,7 @@ async function check(headers,status,method='POST',body='{}'){
  assert.equal(response.status,status);assert.equal(response.headers.get('cache-control'),'no-store');
  const result=await response.text();
  for(const key of ['private data',token,digest,'checked','ownerId','orderId'])assert.ok(!result.includes(key));
+ return JSON.parse(result);
 }
 const auth={'X-Tamao-Publica-Ticket':token};
 await check(auth,405,'GET');await check({},403);await check({'X-Tamao-Publica-Ticket':'wrong'},403);
@@ -70,4 +72,26 @@ enabled=undefined;
 await check({'X-Tamao-Publica-Ticket':'b'.repeat(64)},403);
 assert.equal(batches,1);assert.equal(consumed,false);
 await check(auth,200);await check(auth,403);assert.equal(batches,2);
+// Only a valid ticket can see the failure category. Exercise the real
+// receiver verification with fake settings and local responses.
+const unavailable=async options=>{await options.verifyAccount();return {state:'unavailable'};};
+let httpStatus=403;
+const fakeFetch=async(input,init)=>{
+ assert.equal(input,'https://api.mercadolibre.com/users/me');assert.equal(init.method,'GET');
+ if(!httpStatus)throw Error('private data');
+ return new Response('private data',{status:httpStatus});
+};
+instantiate(Deno,createClient,sha256Hex,enforceApiQuota,readJsonBody,DomainError,unavailable,blocked,verifyPremiumPlatformAccount,fakeFetch);
+const diagnostic=async stage=>{
+ consumed=false;
+ assert.deepEqual(await check(auth,503),{ok:false,newChargesCreated:0,stage});
+ assert.deepEqual(await check(auth,403),{ok:false});
+};
+await diagnostic('reader_disabled');
+env.STUDIO_PREMIUM_PROVIDER_READ_ENABLED='true';
+await diagnostic('receiver_config');
+env.MERCADOPAGO_PLATFORM_SELLER_ID='12345';env.MERCADOPAGO_ACCESS_TOKEN='APP_USR-'+'x'.repeat(25);
+await diagnostic('receiver_http_403');
+httpStatus=0;await diagnostic('receiver_network');
+httpStatus=200;await diagnostic('receiver_identity');
 console.log('PUBLICA_PRIVATE_JOB_OK: scoped tickets, denied browser JWTs, one-use authorization, closed gate, no output leaks');
