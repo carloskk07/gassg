@@ -40,9 +40,35 @@ A versão padrão mantém a rota de hospedagem, o painel, as três ofertas e o
 agendamento desativados. A prévia local e a exportação gratuita continuam
 disponíveis. Os testes isolados usam pedidos e pagamentos fictícios.
 
-A instalação deve respeitar a sequência dos arquivos `studio-publica-*-v1.sql`
-em `supabase/studio-candidates/` — storage, journey, finance, recovery,
-dispatch e moderation. Nunca instalar as fixtures de teste. Antes de ativar
+Gerar as duas etapas separadamente a partir da mesma revisão. Cada saída SQL
+exige uma migração atômica ou `psql -X -1 -v ON_ERROR_STOP=1`. Os seis
+arquivos em `supabase/studio-candidates/` são entradas do gerador. Aplicá-los
+diretamente junto com a base duplicaria objetos e alteraria o financeiro.
+
+1. `node scripts/studio-publica-install-v1.mjs foundation` gera a base
+   `studio_publica_foundation_closed_v1`. Ela cria nove tabelas com RLS
+   e 36 funções próprias, sem habilitar a interface, agendar tarefas,
+   criar ofertas ou alterar o preço e o processamento dos produtos atuais.
+   A restrição `studio_publica_staged_v1` impede liberar a venda, sinalizar
+   prontidão financeira ou iniciar a recuperação durante esta etapa.
+2. `node scripts/studio-publica-edge-v1.mjs studio-publica` e o mesmo comando
+   com `studio-publica-recovery` emitem os arquivos das funções. A geração
+   não publica nada. Conferir o SHA-256 de cada saída com o registrado no
+   teste da revisão. Manter as variáveis de ativação ausentes ou falsas.
+3. `node scripts/studio-publica-install-v1.mjs bridge` gera uma **mudança
+   separada no financeiro compartilhado**. Exige a base fechada, sem pedidos
+   ou ofertas de hospedagem. Revalida as definições existentes e remove a
+   restrição de instalação dentro da transação. Os controles seguem fechados.
+
+O teste `tests/studio-publica-install-v1.sh` usa apenas o PostgreSQL 17
+descartável do CI. Compara o financeiro antes e depois da primeira etapa,
+exercita as duas etapas, cria uma página sintética e duas vigências e
+confere as nove tabelas após restaurar um arquivo de dados em outro banco.
+A restauração depende das tabelas de origem de usuários, pedidos e recibos.
+No ambiente real, verificar se o executor de backup inclui essas nove
+tabelas e confirmar a restauração conjunta. Os leitores têm apenas SELECT
+nas tabelas da hospedagem e não podem executar as funções do módulo.
+Nunca instalar as fixtures de teste em produção. Antes de ativar
 a jornada, validar as permissões no ambiente de destino, a restauração,
 a moderação e os limites de resposta com arquivos completos. Verificar
 o agendamento, a rota e o recebedor. Aprovar o texto e o preço de cada
@@ -68,7 +94,7 @@ e a prova canônica; só o recibo confirmado permite entregar o prazo isolado,
 sem confundir a hospedagem com a entrega de um pacote digital. A renovação
 preserva o endereço e o saldo de dias.
 
-As tabelas e funções candidatas permanecem fora das migrações de produção.
+Os arquivos candidatos permanecem fora do fluxo automático de migrações.
 As travas independentes do banco começam fechadas, e o servidor inicia
 com `STUDIO_PUBLICA_ROUTE_ENABLED` e `STUDIO_PUBLICA_SALES_ENABLED` falsos.
 A homologação usa dados e respostas PSP de teste, nunca pagamentos reais.
@@ -89,8 +115,8 @@ de upstream com cache, redirecionamento ou resposta inválida. Não habilitar as
 
 ### Candidato financeiro por vigência
 
-Instalar `studio-publica-finance-v1.sql` somente após storage e journey,
-com revisão explícita. A transação recusa divergência das funções centrais
+Usar a etapa `bridge` apenas com revisão explícita da mudança financeira.
+A transação recusa divergência das funções centrais
 inspecionadas e não altera ofertas, valores financeiros nem controles.
 A classificação de pacotes digitais não muda; o pedido de hospedagem exige
 a vinculação à página e consentimento exato, incluindo a versão histórica

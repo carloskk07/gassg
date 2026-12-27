@@ -15,6 +15,8 @@ Deno.serve(async(req:Request)=>{
  if(req.headers.has("origin")||req.headers.has("authorization"))return json({ok:false},403);
  const token=req.headers.get("X-Tamao-Publica-Ticket")||"";
  if(!/^[0-9a-f]{64}$/.test(token)||!url||!secret)return json({ok:false},403);
+ const enabled=Deno.env.get("STUDIO_PUBLICA_RECOVERY_ENABLED")==="true";
+ if(!enabled)return json({ok:false,newChargesCreated:0},503);
  const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  try{
   const auth=await admin.rpc("studio_publica_dispatch_consume_v1",{p_ticket_sha:await sha256Hex(token)});
@@ -23,7 +25,7 @@ Deno.serve(async(req:Request)=>{
   const payload=await readJsonBody(req,{maxBytes:64});
   if(Object.keys(payload).length!==0)return json({ok:false},400);
   const result=await runPublicaRecoveryBatch({
-   enabled:Deno.env.get("STUDIO_PUBLICA_RECOVERY_ENABLED")==="true",
+   enabled,
    rpc:async(name:string,args:Record<string,unknown>)=>admin.rpc(name,args),
    verifyAccount:()=>verifyPremiumPlatformAccount((key:string)=>Deno.env.get(key)),
    provider:{
