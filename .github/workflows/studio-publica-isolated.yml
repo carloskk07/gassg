@@ -7,6 +7,8 @@ on:
       - 'tests/studio-publica-storage*-v1.sql'
       - 'supabase/studio-candidates/studio-publica-journey-v1.sql'
       - 'tests/studio-publica-journey*-v1.sql'
+      - 'supabase/studio-candidates/studio-publica-finance-v1.sql'
+      - 'tests/studio-publica-finance*-v1.sql'
       - 'tests/studio-publica-journey-v1.mjs'
       - 'supabase/functions/_shared/studio-publica-*.mjs'
       - 'supabase/functions/studio-publica/**'
@@ -21,6 +23,8 @@ on:
       - 'tests/studio-publica-storage*-v1.sql'
       - 'supabase/studio-candidates/studio-publica-journey-v1.sql'
       - 'tests/studio-publica-journey*-v1.sql'
+      - 'supabase/studio-candidates/studio-publica-finance-v1.sql'
+      - 'tests/studio-publica-finance*-v1.sql'
       - 'tests/studio-publica-journey-v1.mjs'
       - 'supabase/functions/_shared/studio-publica-*.mjs'
       - 'supabase/functions/studio-publica/**'
@@ -64,6 +68,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-journey-fixture-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-journey-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-journey-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-finance-fixture-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-finance-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-finance-v1.sql
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 8

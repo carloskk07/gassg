@@ -73,9 +73,10 @@ As tabelas e funções candidatas permanecem fora das migrações de produção.
 As três travas independentes do banco começam fechadas, e o servidor inicia
 com `STUDIO_PUBLICA_ROUTE_ENABLED` e `STUDIO_PUBLICA_SALES_ENABLED` falsos.
 A homologação usa dados e respostas PSP de teste, nunca pagamentos reais.
-Ainda faltam a classificação central dos novos produtos, cálculo e
-realização financeira por vigência/estorno, reconciliação agendada, aprovação
-e instalação das ofertas, ativação/teste real da rota pública e homologação comercial.
+O candidato financeiro separado estende somente as três combinações de
+produto/preço/prazo e reutiliza o comprovante de liquidação, a realização, a
+reconciliação e a rede centrais. Ainda faltam homologar a instalação no banco
+autorizado, aprovar as ofertas e termos, validar a rota real e liberar as travas comerciais.
 A interface privada candidata oferece importação do arquivo completo, prévia,
 consentimento, envio para revisão, seleção de oferta autorizada, QR Pix local,
 histórico de pedidos, retirada/retomada, vigência e visitas. O build normal
@@ -86,3 +87,22 @@ realiza pagamentos.
 O arquivo da função Pages e a inclusão condicional em _routes.json já estão implementados; a rota permanece excluída do build normal. O adaptador de rota implementa o acesso ao conteúdo aprovado, contador
 agregado de carregamentos, formulário de denúncia da versão atual e rejeição
 de upstream com cache, redirecionamento ou resposta inválida. Não habilitar as travas antes desses pontos.
+
+### Candidato financeiro por vigência
+
+Instalar `studio-publica-finance-v1.sql` somente após storage e journey,
+com revisão explícita. A transação recusa divergência das funções centrais
+inspecionadas e não altera ofertas, valores financeiros nem controles.
+A classificação de pacotes digitais não muda; o pedido de hospedagem exige
+a vinculação à página e consentimento exato, incluindo a versão histórica
+aprovada. O relatório real de liberação Mercado Pago permanece obrigatório.
+Cada período (inclusive renovação antecipada) só é realizado financeiramente
+após o vencimento daquele período integral, não na confirmação do Pix.
+Páginas bloqueadas exigem revisão; retirada voluntária não pausa a vigência.
+A política existente distribui 2% de indicação e 10% do líquido realizado
+via fundo coletivo, observando as elegibilidades, fechamento e carência de
+7 dias. Estornos, contestações e divergências de prova revertem os benefícios
+pendentes pelos gatilhos centrais. O candidato não libera resgate nem movimenta
+dinheiro. A homologação isolada reutiliza definições centrais inspecionadas
+e dados fictícios, sem simular recebimentos em produção. Antes da abertura,
+revalidar o worker real, termos de serviço e a integração com moderação/suporte.
