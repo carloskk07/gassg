@@ -73,7 +73,7 @@ returns text language sql stable security definer set search_path=pg_catalog as 
  when z.order_id is not null then case when r.state='confirmed' and n.net_cents=z.realized_net_cents
   and n.provider_payment_id=r.provider_payment_id and n.seller_id=a.seller_id and n.external_reference=a.external_reference
   and n.gross_cents=f.price_cents and n.release_at>=r.confirmed_at and z.realized_at>=n.release_at
-  and x.completed=z.service_completed_at and z.realized_at>=x.completed and z.realized_at<=statement_timestamp()
+  and x.completed=z.service_completed_at and z.realized_at>=x.completed and z.realized_at<=clock_timestamp()
   then 'realized' else 'review' end
  when r.state is distinct from 'confirmed' or n.order_id is null then 'awaiting_release'
  when t.order_id is null then 'awaiting_delivery'

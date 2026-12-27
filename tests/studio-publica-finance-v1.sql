@@ -111,8 +111,10 @@ begin
   if public.studio_premium_record_net_candidate_v1(ord,buyer,seller,payment,ref,prices[i],nets[i],release_at,report,proof)<>'recorded' then raise exception 'net not recorded';end if;
   if public.studio_premium_realization_status_candidate_v1(ord,buyer)<>'awaiting_recheck' then raise exception 'not ready for realization';end if;
   if not exists(select 1 from jsonb_array_elements(public.studio_premium_reconcile_page_candidate_v1('realization',null,2)->'items') x where x->>'orderId'=ord::text) then raise exception 'worker missed eligible term';end if;
-  if public.studio_premium_realize_candidate_v1(ord,buyer,seller,payment,ref,prices[i],nets[i],release_at,report,proof)<>'realized'
-  or public.studio_premium_realize_candidate_v1(ord,buyer,seller,payment,ref,prices[i],nets[i],release_at,report,proof)<>'replayed' then raise exception 'realization replay failure';end if;
+  s:=public.studio_premium_realize_candidate_v1(ord,buyer,seller,payment,ref,prices[i],nets[i],release_at,report,proof);
+  if s<>'realized' then raise exception 'first realization: %',s;end if;
+  s:=public.studio_premium_realize_candidate_v1(ord,buyer,seller,payment,ref,prices[i],nets[i],release_at,report,proof);
+  if s<>'replayed' then raise exception 'realization replay: %',s;end if;
   if public.studio_premium_realization_status_candidate_v1(ord,buyer)<>'realized' then raise exception 'realization status mismatch';end if;
   -- Model the collective fund's completed daily window without changing real dates.
   update public.studio_premium_realization_candidate_v1 set realized_at=v_now-interval '2 days' where order_id=ord;
