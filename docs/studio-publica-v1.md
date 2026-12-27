@@ -34,21 +34,20 @@ aprovação impedem a entrega pública. O arquivo permite recuperação local.
   um pedido a uma única página, confirmação e reversão da fonte financeira
   autoritativa. O modelo não é uma API financeira nem um banco de produção.
 
-## Ainda NÃO disponível para venda
+## O que falta para abrir as vendas
 
-O renderizador e a prévia podem ser publicados sem cobrar. A rota candidata
-não foi registrada. Os três SKUs não foram inseridos no catálogo aprovado.
-Nenhum Pix, saldo, pedido ou comissão foi criado.
+A versão padrão mantém a rota de hospedagem, o painel, as três ofertas e o
+agendamento desativados. A prévia local e a exportação gratuita continuam
+disponíveis. Os testes isolados usam pedidos e pagamentos fictícios.
 
-Antes de abrir vendas: persistência e transações com bloqueio por página e
-unicidade de pedido e comprovante; limites de espaço e envio no servidor,
-decodificação real de JPEG; moderação administrativa, denúncia e retirada;
-vincular os novos SKUs ao checkout, termos e recebimento central já existentes
-sem duplicar carteira ou destinatário; comprovar conciliação, entrega e reversão
-de ganhos/indicações/fundo usando a política vigente; verificar restauração e
-desempenho; QR real, publicação e renovação, histórico no Studio e contador de
-visitas agregado sem dados pessoais. Habilitar somente após homologação desses
-fluxos. Não reaproveitar ofertas de produtos existentes para liberar hospedagem.
+A instalação deve respeitar a sequência dos arquivos `studio-publica-*-v1.sql`
+em `supabase/studio-candidates/` — storage, journey, finance, recovery,
+dispatch e moderation. Nunca instalar as fixtures de teste. Antes de ativar
+a jornada, validar as permissões no ambiente de destino, a restauração,
+a moderação e os limites de resposta com arquivos completos. Verificar
+o agendamento, a rota e o recebedor. Aprovar o texto e o preço de cada
+oferta e homologar a operação com o provedor, incluindo renovação, estorno
+e conciliação. Manter a emissão fechada até concluir essas verificações.
 
 ## Jornada comercial e de administração (candidata)
 
@@ -70,12 +69,13 @@ sem confundir a hospedagem com a entrega de um pacote digital. A renovação
 preserva o endereço e o saldo de dias.
 
 As tabelas e funções candidatas permanecem fora das migrações de produção.
-As três travas independentes do banco começam fechadas, e o servidor inicia
+As travas independentes do banco começam fechadas, e o servidor inicia
 com `STUDIO_PUBLICA_ROUTE_ENABLED` e `STUDIO_PUBLICA_SALES_ENABLED` falsos.
 A homologação usa dados e respostas PSP de teste, nunca pagamentos reais.
-Ainda faltam a classificação central dos novos produtos, cálculo e
-realização financeira por vigência/estorno, reconciliação agendada, aprovação
-e instalação das ofertas, ativação/teste real da rota pública e homologação comercial.
+O candidato financeiro separado estende somente as três combinações de
+produto/preço/prazo e reutiliza o comprovante de liquidação, a realização, a
+reconciliação e a rede centrais. Ainda faltam homologar a instalação no banco
+autorizado, aprovar as ofertas e termos, validar a rota real e liberar as travas comerciais.
 A interface privada candidata oferece importação do arquivo completo, prévia,
 consentimento, envio para revisão, seleção de oferta autorizada, QR Pix local,
 histórico de pedidos, retirada/retomada, vigência e visitas. O build normal
@@ -86,3 +86,92 @@ realiza pagamentos.
 O arquivo da função Pages e a inclusão condicional em _routes.json já estão implementados; a rota permanece excluída do build normal. O adaptador de rota implementa o acesso ao conteúdo aprovado, contador
 agregado de carregamentos, formulário de denúncia da versão atual e rejeição
 de upstream com cache, redirecionamento ou resposta inválida. Não habilitar as travas antes desses pontos.
+
+### Candidato financeiro por vigência
+
+Instalar `studio-publica-finance-v1.sql` somente após storage e journey,
+com revisão explícita. A transação recusa divergência das funções centrais
+inspecionadas e não altera ofertas, valores financeiros nem controles.
+A classificação de pacotes digitais não muda; o pedido de hospedagem exige
+a vinculação à página e consentimento exato, incluindo a versão histórica
+aprovada. O relatório real de liberação Mercado Pago permanece obrigatório.
+Cada período (inclusive renovação antecipada) só é realizado financeiramente
+após o vencimento daquele período integral, não na confirmação do Pix.
+Páginas bloqueadas exigem revisão; retirada voluntária não pausa a vigência.
+A política existente distribui 2% de indicação e 10% do líquido realizado
+via fundo coletivo, observando as elegibilidades, fechamento e carência de
+7 dias. Estornos, contestações e divergências de prova revertem os benefícios
+pendentes pelos gatilhos centrais. O candidato não libera resgate nem movimenta
+dinheiro. A homologação isolada reutiliza definições centrais inspecionadas
+e dados fictícios, sem simular recebimentos em produção. Antes da abertura,
+revalidar o worker real, termos de serviço e a integração com moderação/suporte.
+
+### Recuperação independente do navegador
+
+O worker candidato processa no máximo dois pedidos ancorados e com emissão
+reivindicada por ciclo, mediante lease de três minutos. A confirmação de
+Pix depende de GET autenticado ao provedor, e a entrega é feita pelo mesmo
+RPC idempotente, inclusive se o cliente fechou o navegador. O banco gera para cada disparo uma autorização de uso único, válida
+por 45 segundos e restrita à recuperação da hospedagem. O serviço só recebe
+a autorização temporária e responde sem identificadores de clientes. O serviço tem duas travas independentes: a
+variável `STUDIO_PUBLICA_RECOVERY_ENABLED` e `recovery_enabled` no banco.
+Ambas ficam fechadas por padrão. Vendas novas também exigem um heartbeat
+privado recente do worker com conta verificada (máximo de 10 minutos).
+A fila é operacional, não um livro financeiro.
+O componente `studio-publica-dispatch-v1.sql` retarda o envio quando a fila
+está ociosa e mantém os controles fechados após a instalação. A cada minuto
+o agendador pode chamar `public.studio_publica_dispatch_tick_v1()` com o
+usuário proprietário. Nenhum cron de produção é criado pelo candidato.
+O teste usa um receptor HTTP local que descarta as requisições ao final.
+Falhas de transporte geram nova tentativa, preservando o recibo e a vigência.
+Um estorno confirmado percorre a rotina central de bloqueio. A apuração do
+líquido, da vigência cumprida e da rede continua a usar o agendador central
+de `coupon-net-auto`, separado da recuperação do Pix.
+
+O serviço aceita somente requisições de trabalho sem parâmetros, com leitura
+limitada a 64 bytes e cota adicional de dois disparos autorizados por minuto.
+Descarta a autorização ao usá-la, mesmo quando o pedido é inválido.
+
+### Revisão de páginas no Admin
+
+Com o recurso habilitado, o superadministrador acessa **Revisar páginas
+hospedadas** na área de descoberta. A fila mostra no máximo 25 páginas por vez
+e exclui as do próprio moderador. A versão aprovada e a enviada aparecem em
+quadros isolados, sem navegação. Os destinos dos links aparecem por escrito.
+
+A aprovação exige a mesma versão analisada e nenhuma denúncia pendente.
+Encerrar denúncias conserva o histórico e só reconhece a contagem exibida
+para a versão conferida. Se chegar outra denúncia, atualize a fila e confira
+novamente. A recusa mantém a versão aprovada. O bloqueio retira a página do
+ar e descarta o envio pendente. Cada decisão registra o responsável, a
+página, a versão e o horário em uma tabela privada. Nenhuma decisão de
+moderação autoriza uma cobrança ou um pagamento.
+
+### Recuperação do pedido pelo cliente
+
+A confirmação de compra inicia uma emissão e uma consulta automática ao
+mesmo pedido. Se a conexão cair na emissão, a interface só consulta o Pix.
+O QR e o código para copiar dependem da resposta verificada. A consulta
+manual permanece disponível depois que a operação terminar.
+
+Quando falta a autorização de emissão e ainda há tempo, o histórico permite
+retomar o pedido com confirmação explícita. Depois de 24 horas, somente um
+pedido sem autorização de emissão, recibo, benefício ou vigência pode ser
+substituído por esse motivo. Pedidos com emissão incerta continuam em
+conferência para evitar duplicidade.
+
+### Do editor para Minhas páginas
+
+Nas nove ferramentas, **Hospedar no TAMÃO** abre a conta em outra aba.
+O editor e a conta trocam uma cópia em memória por `BroadcastChannel`.
+Só um identificador aleatório temporário segue no link. A conta retira
+esse parâmetro do endereço e pede o projeto em um canal de resposta
+separado. A prévia deve continuar aberta e atualizada. A transferência
+só pode ocorrer uma vez em até dois minutos e termina se a prévia fechar.
+
+O projeto recebido passa pelo mesmo validador da importação de arquivo.
+O usuário precisa conferir o conteúdo, escolher o endereço e consentir
+antes do envio para análise. O projeto é descartado quando a sessão muda.
+Se o navegador não permitir a transferência ou o prazo terminar, use
+**Baixar projeto completo** na prévia e importe o arquivo na conta.
+A prévia da própria conta não oferece outra transferência.

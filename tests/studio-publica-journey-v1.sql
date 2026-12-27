@@ -40,6 +40,26 @@ begin
  if public.studio_publica_scope_v1(owner_id,page,order1)->>'issuable' is distinct from 'true' then raise exception 'issue gate invalid';end if;
  if public.studio_publica_issue_v1(owner_id,page,order1,'123456789','anchor')<>'tamao-studio-premium-'||replace(order1::text,'-','') then raise exception 'anchor invalid';end if;
  if public.studio_publica_issue_v1(owner_id,page,order1,'123456789','claim')<>'acquired' or public.studio_publica_issue_v1(owner_id,page,order1,'123456789','claim')<>'existing' then raise exception 'claim duplicate';end if;
+ if public.studio_publica_orders_v1(owner_id,page)#>>'{0,canRequest}' is distinct from 'false' then raise exception 'claimed Pix reoffered';end if;
+ -- An interrupted preflight differs from an uncertain provider POST.
+ perform public.studio_publica_change_v1(owner_id,page2,gen_random_uuid(),1,'submit',doc,null,true);
+ perform public.studio_publica_change_v1(moderator,page2,gen_random_uuid(),2,'approve',null,2,null);
+ b:=public.studio_publica_intent_v1(owner_id,page2,gen_random_uuid(),product,offer1,'p1','t1',290,30,sha);
+ order2:=(b->>'orderId')::uuid;
+ perform public.studio_publica_issue_v1(owner_id,page2,order2,'123456789','anchor');
+ if public.studio_publica_orders_v1(owner_id,page2)#>>'{0,canRequest}' is distinct from 'true' then raise exception 'interrupted preflight stranded';end if;
+ update public.studio_premium_orders_candidate_v1 set created_at=statement_timestamp()-interval '25 hours' where id=order2;
+ if public.studio_publica_orders_v1(owner_id,page2)#>>'{0,expiredUnissued}' is distinct from 'true' then raise exception 'unissued intent not expired';end if;
+ if public.studio_publica_issue_v1(owner_id,page2,order2,'123456789','claim') is distinct from 'expired' then raise exception 'stale Pix issued';end if;
+ b:=public.studio_publica_intent_v1(owner_id,page2,gen_random_uuid(),product,offer1,'p1','t1',290,30,sha);
+ order2:=(b->>'orderId')::uuid;
+ perform public.studio_publica_issue_v1(owner_id,page2,order2,'123456789','anchor');
+ if public.studio_publica_issue_v1(owner_id,page2,order2,'123456789','claim') is distinct from 'acquired' then raise exception 'replacement not issued';end if;
+ update public.studio_premium_orders_candidate_v1 set created_at=statement_timestamp()-interval '25 hours' where id=order2;
+ begin
+  perform public.studio_publica_intent_v1(owner_id,page2,gen_random_uuid(),product,offer1,'p1','t1',290,30,sha);
+  raise exception 'uncertain expired Pix duplicated';
+ exception when sqlstate '22023' then if sqlerrm<>'PENDING_ORDER' then raise;end if;end;
  update public.studio_publica_control_v1 set sales_enabled=false;
  if public.studio_publica_issue_v1(owner_id,page,order1,'123456789','claim')<>'disabled' then raise exception 'sale stop failed';end if;
  insert into public.studio_premium_receipts_candidate_v1 values(order1,'223456789','confirmed',0,statement_timestamp());

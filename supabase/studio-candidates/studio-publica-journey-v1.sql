@@ -180,15 +180,17 @@ begin
  perform 1 from public.studio_premium_controls_candidate_v1 where singleton for share;
  f:=public.studio_publica_offer_v1(p_product);
  if f is null or f->>'id' is distinct from p_offer::text or f->>'policyVersion' is distinct from p_policy or f->>'termsVersion' is distinct from p_terms or (f->>'grossCents')::integer is distinct from p_gross or (f->>'durationDays')::integer is distinct from p_days or f->>'approvalSha256' is distinct from p_sha then raise exception 'OFFER_UNAVAILABLE' using errcode='42501';end if;
- -- An anchored unresolved request must be recovered, even after its Pix
- -- deadline. A never-anchored expired intent may be replaced safely.
+ -- Only an issuance claim can authorize the provider POST. A failed
+ -- preflight may have created an anchor but no claim. After 24h no
+ -- claim can be acquired for that order. Keep uncertain payments locked.
  if exists(select 1 from public.studio_publica_bindings_v1 b
    join public.studio_premium_orders_candidate_v1 prior on prior.id=b.order_id
-   left join public.studio_premium_receipt_anchors_candidate_v1 a on a.order_id=b.order_id
+   left join public.studio_premium_issuance_claims_candidate_v1 c on c.order_id=b.order_id
+   left join public.studio_premium_grants_candidate_v1 g on g.order_id=b.order_id
    left join public.studio_premium_receipts_candidate_v1 r on r.order_id=b.order_id
    left join public.studio_publica_terms_v1 t on t.order_id=b.order_id
    where b.page_id=p_page and t.order_id is null and coalesce(r.state,'absent')<>'revoked'
-     and (a.order_id is not null or prior.created_at+interval '24 hours'>statement_timestamp())) then raise exception 'PENDING_ORDER' using errcode='22023';end if;
+     and (c.order_id is not null or r.order_id is not null or g.order_id is not null or prior.created_at+interval '24 hours'>statement_timestamp())) then raise exception 'PENDING_ORDER' using errcode='22023';end if;
  insert into public.studio_premium_orders_candidate_v1(owner_id,request_key,offer_id,terms_version)
  values(p_actor,p_key,p_offer,p_terms) returning id into v_order;
  binding:=public.studio_publica_bind_v1(p_actor,p_page,v_order);
@@ -203,8 +205,14 @@ begin
  return (select coalesce(jsonb_agg(to_jsonb(q) order by q."createdAt" desc,q."orderId"),'[]') from (
   select b.order_id as "orderId",b.product_key as "productKey",b.price_cents as "grossCents",b.duration_days as "durationDays",o.created_at as "createdAt",
   case when r.state='revoked' or g.state='revoked' then 'revoked' when g.state='held' or g.reversed_cents>0 or (g.order_id is not null and g.provider_payment_id is distinct from r.provider_payment_id) then 'held' else coalesce(r.state,'absent') end as "receiptState",t.starts_at as "startsAt",t.expires_at as "expiresAt",
-  (a.order_id is not null) as anchored
+  (a.order_id is not null) as anchored,
+  (c.order_id is null and r.order_id is null and g.order_id is null and t.order_id is null
+   and o.created_at+interval '24 hours'<=statement_timestamp()) as "expiredUnissued",
+  (c.order_id is null and r.order_id is null and g.order_id is null and t.order_id is null
+   and o.created_at<=clock_timestamp() and o.created_at+interval '24 hours'>clock_timestamp()+interval '31 minutes'
+   and public.studio_publica_offer_v1(b.product_key)->>'id'=o.offer_id::text) is true as "canRequest"
   from public.studio_publica_bindings_v1 b join public.studio_premium_orders_candidate_v1 o on o.id=b.order_id and o.owner_id=p_actor
+  left join public.studio_premium_issuance_claims_candidate_v1 c on c.order_id=b.order_id
   left join public.studio_premium_receipt_anchors_candidate_v1 a on a.order_id=b.order_id
   left join public.studio_premium_receipts_candidate_v1 r on r.order_id=b.order_id
   left join public.studio_premium_grants_candidate_v1 g on g.order_id=b.order_id

@@ -846,6 +846,24 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       const moneyAdapter=writeStudioMoneyAssets(dir);
       fs.writeFileSync(bootstrap,source.replace(hook,hook+'\n      globalThis.tamaoStudioAdminSync?.(app);\n      globalThis.tamaoStudioMoneySync?.(app);')+'\n'+adapter+'\n'+moneyAdapter,'utf8');
     }
+    // Independent of the free /criacao/ product. Keep the review client out
+    // of customer, partner and closed Admin builds.
+    if(role==='admin'&&studioPublicaUiEnabled(env)){
+      const dir=path.join(target,'js');
+      for(const name of ['studio-document-v1','studio-publica-document-v1','studio-publica-admin-v1']){
+        const text=fs.readFileSync(path.join(ROOT,'scripts',name+'.mjs'),'utf8')
+          .replaceAll("'./studio-document-v1.mjs'","'./studio-document-v1.js'")
+          .replaceAll("'./studio-publica-document-v1.mjs'","'./studio-publica-document-v1.js'");
+        fs.writeFileSync(path.join(dir,name+'.js'),text,'utf8');
+      }
+      const css='studio-publica-admin-v1.css';
+      fs.copyFileSync(path.join(ROOT,'scripts',css),path.join(dir,css));
+      const bootstrap=path.join(dir,'bootstrap.js'),source=fs.readFileSync(bootstrap,'utf8');
+      const hook='      if(couponForm)adminCouponCommercialAfterRender(couponForm);';
+      if(source.split(hook).length!==2)throw Error('Publica Admin render hook changed');
+      const adapter=fs.readFileSync(path.join(ROOT,'scripts','studio-publica-admin-portal-v1.js'),'utf8');
+      fs.writeFileSync(bootstrap,source.replace(hook,hook+'\n      globalThis.tamaoPublicaAdminSync?.(app);')+'\n'+adapter,'utf8');
+    }
     fs.writeFileSync(path.join(target,'_headers'),headers(role),'utf8');
     fs.writeFileSync(path.join(target,'_redirects'),
       role==='customer'?TAMAO_CLOUDFLARE_NATIVE_ROUTES:role==='merchant'?'/agenda https://tamao.com.br/agenda/ 301\n/agenda/ https://tamao.com.br/agenda/ 301\n/* /index.html 200\n':'/* /index.html 200\n','utf8');

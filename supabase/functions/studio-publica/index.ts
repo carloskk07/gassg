@@ -3,7 +3,8 @@
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
 import jpeg from "npm:jpeg-js@0.4.4";
-import {enforceApiQuota,DomainError,sha256Hex,readJsonBody} from "../_shared/domain.js";
+import {enforceApiQuota as enforceHashedQuota} from "../_shared/studio-publica-quota-v1.mjs";
+import {enforceApiQuota,readJsonBody} from "../_shared/domain.js";
 import {verifyPremiumPlatformAccount} from "../_shared/studio-premium-platform-account-candidate-v1.mjs";
 import {readMercadoPagoJson} from "../_shared/mercadopago.js";
 import {createStudioPublicaCommerce} from "../_shared/studio-publica-commerce-v1.mjs";
@@ -27,10 +28,7 @@ const provider={
 };
 const commerce=createStudioPublicaCommerce({salesEnabled:enabled("STUDIO_PUBLICA_SALES_ENABLED"),rpc,verifyAccount,provider});
 async function hashedQuota(key:string,limit:number,action:string){
- const hash=await sha256Hex(secret+":studio-publica-v1:"+key);
- const {data,error}=await admin.rpc("consume_hashed_api_quota",{p_key_hash:hash,p_action_name:action,p_limit:limit,p_window_seconds:60});
- if(error||!data)throw new DomainError("UNAVAILABLE","",503);
- if(data.allowed!==true)throw new DomainError("RATE_LIMITED","",429);
+ await enforceHashedQuota(admin,{secret,key,limit,actionName:action});
 }
 Deno.serve(createStudioPublicaHandler({
  enabled:enabled("STUDIO_PUBLICA_ROUTE_ENABLED"),

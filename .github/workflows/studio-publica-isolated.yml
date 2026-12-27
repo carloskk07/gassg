@@ -7,12 +7,25 @@ on:
       - 'tests/studio-publica-storage*-v1.sql'
       - 'supabase/studio-candidates/studio-publica-journey-v1.sql'
       - 'tests/studio-publica-journey*-v1.sql'
+      - 'supabase/studio-candidates/studio-publica-finance-v1.sql'
+      - 'tests/studio-publica-finance*-v1.sql'
+      - 'supabase/studio-candidates/studio-publica-recovery-v1.sql'
+      - 'tests/studio-publica-recovery*-v1.*'
+      - 'supabase/studio-candidates/studio-publica-dispatch-v1.sql'
+      - 'tests/studio-publica-dispatch-v1.sql'
+      - 'tests/studio-publica-dispatch-auth-v1.mjs'
+      - 'supabase/studio-candidates/studio-publica-moderation-v1.sql'
+      - 'tests/studio-publica-moderation-v1.sql'
+      - 'scripts/studio-publica-admin*'
+      - 'scripts/build-live-portals.mjs'
+      - 'supabase/functions/studio-publica-recovery/**'
       - 'tests/studio-publica-journey-v1.mjs'
       - 'supabase/functions/_shared/studio-publica-*.mjs'
       - 'supabase/functions/studio-publica/**'
       - 'scripts/studio-publica-route-v1.mjs'
       - 'scripts/studio-publica-workspace-v1.*'
       - 'tests/studio-publica-workspace-browser-v1.mjs'
+      - 'tests/studio-publica-build-v1.mjs'
       - '.github/workflows/studio-publica-isolated.yml'
   push:
     branches: [main]
@@ -21,12 +34,25 @@ on:
       - 'tests/studio-publica-storage*-v1.sql'
       - 'supabase/studio-candidates/studio-publica-journey-v1.sql'
       - 'tests/studio-publica-journey*-v1.sql'
+      - 'supabase/studio-candidates/studio-publica-finance-v1.sql'
+      - 'tests/studio-publica-finance*-v1.sql'
+      - 'supabase/studio-candidates/studio-publica-recovery-v1.sql'
+      - 'tests/studio-publica-recovery*-v1.*'
+      - 'supabase/studio-candidates/studio-publica-dispatch-v1.sql'
+      - 'tests/studio-publica-dispatch-v1.sql'
+      - 'tests/studio-publica-dispatch-auth-v1.mjs'
+      - 'supabase/studio-candidates/studio-publica-moderation-v1.sql'
+      - 'tests/studio-publica-moderation-v1.sql'
+      - 'scripts/studio-publica-admin*'
+      - 'scripts/build-live-portals.mjs'
+      - 'supabase/functions/studio-publica-recovery/**'
       - 'tests/studio-publica-journey-v1.mjs'
       - 'supabase/functions/_shared/studio-publica-*.mjs'
       - 'supabase/functions/studio-publica/**'
       - 'scripts/studio-publica-route-v1.mjs'
       - 'scripts/studio-publica-workspace-v1.*'
       - 'tests/studio-publica-workspace-browser-v1.mjs'
+      - 'tests/studio-publica-build-v1.mjs'
       - '.github/workflows/studio-publica-isolated.yml'
 permissions:
   contents: read
@@ -64,6 +90,16 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-journey-fixture-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-journey-v1.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-journey-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-finance-fixture-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-finance-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-finance-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-recovery-fixture-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-recovery-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-recovery-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-dispatch-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-dispatch-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-moderation-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-moderation-v1.sql
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -73,9 +109,13 @@ jobs:
         with:
           node-version: '24'
       - run: node tests/studio-publica-journey-v1.mjs
+      - run: node tests/studio-publica-recovery-v1.mjs
+      - run: node tests/studio-publica-dispatch-auth-v1.mjs
       - run: node tests/studio-publica-v1.mjs
       - run: node tests/studio-premium-pix-post-candidate-v1.mjs
       - run: node tests/studio-premium-provider-proof-v1.mjs
       - run: node tests/studio-sector-pix-candidate-v1.mjs
       - run: node tests/studio-premium-reconcile-candidate-v1.mjs
+      - run: node tests/studio-publica-build-v1.mjs
       - run: node tests/studio-publica-workspace-browser-v1.mjs
+        if: success() || failure()
