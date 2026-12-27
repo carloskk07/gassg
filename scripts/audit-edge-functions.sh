@@ -119,6 +119,18 @@ for f in $(find supabase/functions -mindepth 2 -maxdepth 2 -name 'index.ts' | so
       grep -q '\[functions.billing-payment-webhook-mercadopago\]' supabase/config.toml || { echo "$f missing config.toml entry"; exit 1; }
       ! grep -q '\[functions.merchant-sale-payment-webhook-mercadopago\]' supabase/config.toml || { echo "Mercado Pago must use one production Order webhook ingress"; exit 1; }
       ;;
+    supabase/functions/studio-publica-recovery/index.ts)
+      # Private job. No browser JWT or incoming order, only one atomic dispatch.
+      grep -Fq 'req.headers.get("X-Tamao-Publica-Ticket")' "$f" || { echo "$f missing scheduled ticket"; exit 1; }
+      grep -Fq 'admin.rpc("studio_publica_dispatch_consume_v1",{p_ticket_sha:await sha256Hex(token)})' "$f" || { echo "$f missing database ticket verification"; exit 1; }
+      grep -Fq 'if(auth.error||auth.data!==true)return json({ok:false},403);' "$f" || { echo "$f missing authorization gate"; exit 1; }
+      grep -Fq 'Deno.env.get("STUDIO_PUBLICA_RECOVERY_ENABLED")==="true"' "$f" || { echo "$f missing runtime opt-in"; exit 1; }
+      grep -Fq 'opts.method!=="GET"' "$f" || { echo "$f must enforce read-only provider calls"; exit 1; }
+      grep -Fq 'verifyPremiumPlatformAccount' "$f" || { echo "$f missing receiver verification"; exit 1; }
+      ! grep -Eq 'req\.(json|text|formData|url|body)|X-Tamao-Payment-Cron-Token|admin\.from\(' "$f" || { echo "$f unexpected input or authority"; exit 1; }
+      grep -Fq '[functions.studio-publica-recovery]' supabase/config.toml || { echo "$f missing private worker config"; exit 1; }
+      node tests/studio-publica-dispatch-auth-v1.mjs
+      ;;
     supabase/functions/payment-reconcile/index.ts)
       grep -q 'X-Tamao-Payment-Cron-Token' "$f" || { echo "$f missing private cron token"; exit 1; }
       grep -q 'platform_payment_reconciliation_authorize' "$f" || { echo "$f missing database token verification"; exit 1; }

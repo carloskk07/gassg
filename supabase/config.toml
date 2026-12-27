@@ -179,3 +179,12 @@ verify_jwt = false
 # Grouped Studio: bearer checked by Auth.getUser; independent commercial gate.
 [functions.studio-bundle-commerce]
 verify_jwt = false
+
+# Publica validates owner/admin sessions via Auth.getUser and public routes
+# via the bounded, read/visit/report-only publishable-key handler.
+[functions.studio-publica]
+verify_jwt = false
+
+# Only an expiring server-issued ticket authorizes a recovery batch.
+[functions.studio-publica-recovery]
+verify_jwt = false

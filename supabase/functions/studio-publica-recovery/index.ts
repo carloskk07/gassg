@@ -11,6 +11,7 @@ const secret=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default||Den
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return json({ok:false},405);
+ if(req.headers.has("origin")||req.headers.has("authorization"))return json({ok:false},403);
  const token=req.headers.get("X-Tamao-Publica-Ticket")||"";
  if(!/^[0-9a-f]{64}$/.test(token)||!url||!secret)return json({ok:false},403);
  const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
