@@ -1,0 +1,47 @@
+name: TAMÃO Publica storage — isolated PostgreSQL
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/studio-candidates/studio-publica-storage-v1.sql'
+      - 'tests/studio-publica-storage*-v1.sql'
+      - '.github/workflows/studio-publica-isolated.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/studio-candidates/studio-publica-storage-v1.sql'
+      - 'tests/studio-publica-storage*-v1.sql'
+      - '.github/workflows/studio-publica-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: publica_isolated_fixture_only
+          POSTGRES_DB: publica_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d publica_ci"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install only in disposable fixture database
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: publica_isolated_fixture_only
+          PGDATABASE: publica_ci
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-storage-fixture-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/studio-candidates/studio-publica-storage-v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/studio-publica-storage-v1.sql
