@@ -240,4 +240,4 @@ input.addEventListener('keydown',event=>{
 clear.addEventListener('click',reset);
 window.addEventListener('pageshow',filter);
 filter();
-})();`;
+})();`.replace(/^[ \t]*\/\/[^\n]*\n/gm,'');
