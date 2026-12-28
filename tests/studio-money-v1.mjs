@@ -179,9 +179,9 @@ try{
   const selected=selectionFor(p.key);
   assert.deepEqual([selected.title,selected.kind,selected.cents],[p.title,p.kind,p.cents],p.key);
   assert.ok(selected.benefit&&selected.benefit.length>10,p.key);
-  if(['calcular-porcentagem','calcular-margem-lucro','gerenciar-despesas','planejar-orcamento-familiar','controlar-receitas','controlar-metas','calcular-custo-por-quilometro','controlar-contas','calcular-ponto-equilibrio'].includes(p.slug)){
+  if(['calcular-porcentagem','calcular-margem-lucro','gerenciar-despesas','planejar-orcamento-familiar','controlar-receitas','controlar-metas','calcular-custo-por-quilometro','controlar-contas','calcular-ponto-equilibrio','organizar-lista-de-compras','registrar-vendas','calcular-valor-hora','comparar-embalagens'].includes(p.slug)){
    assert.ok(selected.benefit.includes('módulo fiscal'),p.key);
-   assert.equal(selected.cents,['calcular-porcentagem','controlar-metas'].includes(p.slug)?190:290);
+   assert.equal(selected.cents,['calcular-porcentagem','controlar-metas','organizar-lista-de-compras'].includes(p.slug)?190:p.slug==='registrar-vendas'?390:290);
   }
   assert.equal(p.kind==='extra'?selected.slug:selected.sector,p.kind==='extra'?p.slug:p.sector,p.key);
  }

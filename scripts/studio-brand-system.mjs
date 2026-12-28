@@ -197,9 +197,10 @@ function filter(){
  const fiscal=document.getElementById('fiscal-nav');
  let matches=[];
  if(fiscal?.querySelectorAll){
-  const topics=words.filter(w=>/^(?:das|simei|pgmei|nanoempreendedor|nano|autonomos?|motorista|entregador|corridas|entregas|aluguel|alugueis|imovel|imoveis|locacao|arrendamento|locador|irrf|holerite|contracheque|restituicao|simplificado|declaracao|fontes|ajuste|dependentes|cadunico|cashback)$/.test(w));
-  const tax=topics.length?topics:words.includes('imposto')&&words.includes('renda')?['ir']:
+  const topics=words.filter(w=>/^(?:das|simei|pgmei|cesta|ncm|supermercado|arroz|feijao|fator|fs12|pgdas|rbt12|fornecedores?|creditos?|nanoempreendedor|nano|autonomos?|motorista|entregador|corridas|entregas|aluguel|alugueis|imovel|imoveis|locacao|arrendamento|locador|irrf|holerite|contracheque|restituicao|simplificado|declaracao|fontes|ajuste|dependentes|cadunico|cashback)$/.test(w));
+  const tax=words.includes('fator')?['fator']:words.includes('simples')&&(words.length===1||words.some(w=>['nacional','das','imposto','rbt12'].includes(w)))?['simples','das']:topics.length?topics:words.includes('imposto')&&words.includes('renda')?['ir']:
    words.filter(w=>/^(?:reforma|tributaria|impostos?|tributos?|ibs|cbs|iva|mei|ir|irpf|cnpj)$/.test(w));
+  if(tax.includes('das')&&!words.includes('simples'))tax.push('mei');
   if(tax.includes('mei')&&words.some(w=>['limite','teto','faturamento'].includes(w)))tax.push('teto');
   if((tax.includes('ir')||tax.includes('irpf'))&&words.includes('2027'))tax.push('2027');
   for(const link of fiscal.querySelectorAll('a[data-find]')){

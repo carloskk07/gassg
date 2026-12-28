@@ -43,5 +43,14 @@ dl{margin:18px 0;padding-block:4px;border-block:1px solid #ffffff42;font-size:.9
 #comparison ul{padding-left:18px;margin:6px 0 0}#change{color:#104835;font-size:1.08rem}
 #answer #pin{background:var(--gold);color:#143c31;border-color:var(--gold);width:100%}#answer .actions button{flex:1 1 auto}
 .guide-link{margin-top:20px;font-weight:650}.guide-link a{color:var(--green);text-underline-offset:4px}
-@media print{#pinned>.actions,#pinned small,.guide-link{display:none}#comparison,#pinned{padding:6px;background:white;border:1px solid #999}.ts-header,.ts-footer,.trail,.actions,.premium,.tasks,.choose,button,main>section:last-child,.hero aside,.reading section:not(.refs),form>small{display:none!important}
+#locator{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:16px 0 10px}
+#locator label,.market-picker label{font-weight:700}#look{flex:1 1 280px;background:white}#found{display:block;margin-top:5px}#no-match{margin:-18px 0 28px}#no-match button{margin-top:12px}
+.history,.market-picker{background:#ecf6ee;border:1px solid #c7e5d1;border-radius:15px;padding:14px 16px}
+.history strong{font-size:.94rem;color:var(--green)}.history details{padding:8px 0 0;border:none}.history p,.history label{font-size:.87rem}
+#month-rows>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr));gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+#month-rows label{font-weight:620}#month-error{color:#8d241e;margin-top:8px}
+.market-picker input,#month-rows input{margin-top:6px;background:white}.market-picker small{color:#35574c}
+.product-list{margin:32px 0}.product-list ul{padding:0;margin:10px 0 0}.product-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;border-top:1px solid var(--line);padding:12px 0}
+.product-list small{margin-top:3px}.product-list button{font-size:.88rem;padding:9px 12px}
+@media print{.product-list,.market-picker,.history details,#pinned>.actions,#pinned small,.guide-link{display:none}#comparison,#pinned{padding:6px;background:white;border:1px solid #999}.ts-header,.ts-footer,.trail,.actions,.premium,.tasks,.choose,button,main>section:last-child,.hero aside,.reading section:not(.refs),form>small{display:none!important}
 main{width:100%;padding:0}.calculator,.fields,.reading{display:block}body,#answer,form,.refs{background:white!important}*{color:black!important;box-shadow:none!important}h1{font-size:20pt}form,#answer,.reading,.top{margin:4px 0;padding:8px;border:1px solid #999}.bar{margin-bottom:5px}.field{display:flex;gap:6px}.field small{display:none}input,select{width:auto;flex:1;height:22px;border:none;font-size:10pt;padding:0}dl>div{margin:4px 0}#answer{break-inside:avoid}#total{font-size:20pt}.reading{font-size:10pt}.refs a{display:inline;padding:0 8px}.note{margin:6px 0}}

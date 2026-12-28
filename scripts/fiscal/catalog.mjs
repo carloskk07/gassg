@@ -1,7 +1,12 @@
 // Stable canonical URLs. The vintage of each calculation stays explicit.
+import {fiscalRules} from './rules.mjs';
 export const root='reforma-tributaria';
 export const review='28/12/2026';
 export const sources={
+ cgsn:['Resolução CGSN 190/2026 · Período da receita e Fator R','https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-190-de-4-de-agosto-de-2026-724454118'],
+ sn:['Portal do Simples Nacional · Perguntas 5.3, 5.4 e 5.11 (PDF)','https://www8.receita.fazenda.gov.br/SIMPLESNACIONAL/arquivos/manual/perguntaosn.pdf'],
+ tables:['Lei Complementar 214/2025 · Tabelas do Simples para 2027 e 2028','https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm'],
+ basket:['Receita Federal · Alíquotas reduzidas e cesta básica (PDF)','https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/cartilhas-e-folhetos/cartilhas-da-reforma-tributaria-do-consumo/cartilha_receita_federal_cbs.pdf/%40%40download/file'],
  pf:['Receita Federal · CNPJ da pessoa física, perguntas 16 a 22 (PDF)','https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/programas-e-atividades/cnpj-da-pessoa-fisica/cnpj_para_pessoas_fisicas_guia_perguntas_respostas_1.2.pdf'],
  rent:['Receita Federal · Locação de imóveis (PDF)','https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/cartilhas-e-folhetos/cartilhas-da-reforma-tributaria-do-consumo/cartilha_receita_federal_locacao_imoveis.pdf/%40%40download/file'],
  index:['Receita e CGIBS · Ato Conjunto 13/2026, atualização dos limites (PDF)','https://cgibs.gov.br/upload/arquivos/202612/15064906-ato-conjunto-rfb-cgibs-13.pdf'],
@@ -23,6 +28,11 @@ export const sources={
 const reduction=['reduction','Redução da alíquota',{'0':'Sem redução','30':'Redução de 30%','60':'Redução de 60%','100':'Alíquota zero'},'Use só o enquadramento já confirmado para o item.'];
 const period=['period','Período em 2027',{test:'Janeiro e fevereiro · teste',live:'Março a dezembro'}];
 const months=Object.fromEntries('Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubro Novembro Dezembro'.split(' ').map((m,i)=>[i+1,m]));
+const competence=['month','Mês de apuração em 2027',months,'','3'];
+const age=['age','Tempo de atividade',Object.fromEntries(Array.from({length:14},(_,i)=>[i+1,i===13?'14º mês ou mais':(i+1)+'º mês'])),'Conte desde o mês de abertura.','14'];
+const receipts=['receipts','Receita acumulada (R$)','240.000,00','Some a receita de toda a empresa no intervalo indicado.'];
+const monthly=['monthly','Receita tributável do mês (R$)','20.000,00','Apenas as operações do anexo em análise.'];
+const productOptions=Object.fromEntries(Object.entries(fiscalRules().goods).map(([key,[name]])=>[key,name]));
 export const tools=[
  {id:'invoice',slug:'calculadora-ibs-cbs',short:'IBS e CBS na nota',tag:'Notas fiscais',
   query:'ibs cbs iva dual nota fiscal imposto reforma tributaria 2027 simulador calculadora',
@@ -146,6 +156,60 @@ export const tools=[
   guide:[['Como estimamos o DAS em 2027?','Para planejar a partir de março, usamos 5% do salário mínimo de R$ 1.743 e R$ 7 da tabela fixa do CGSN. A referência de R$ 94,15 não inclui juros ou multas e não vale para MEI Caminhoneiro. A guia oficial tem prioridade.'],
    ['Por que janeiro e fevereiro pedem a guia?','O comunicado de dezembro prevê a cobrança de CBS e IBS a partir de março. Para evitar presumir o valor de transição, copie o total da competência emitida pelo PGMEI.'],
    ['Como emitir o DAS sem pagar por esta ferramenta?','Acesse o serviço oficial abaixo. O TAMÃO não emite boletos nem recebe o valor do tributo. A opção Premium organiza vários meses para seu controle pessoal.']],
-  extra:'calcular-ponto-equilibrio',bonus:'Planejador anual do DAS',benefit:'Compare até doze guias, os valores reservados e a diferença por mês. Veja a necessidade de caixa total e a reserva diária de cada competência.'}
+  extra:'calcular-ponto-equilibrio',bonus:'Planejador anual do DAS',benefit:'Compare até doze guias, os valores reservados e a diferença por mês. Veja a necessidade de caixa total e a reserva diária de cada competência.'},
+ {id:'market',slug:'cesta-basica-aliquota-zero',short:'Cesta básica e NCM',tag:'Supermercado',
+  query:'cesta basica aliquota zero supermercado mercado compras ncm higiene alimento alimentos arroz feijao cafe pao leite carne ibs cbs reforma tributaria 2027',
+  title:'Cesta básica 2027 | Consulte IBS e CBS por produto e NCM | TAMÃO',
+  description:'Consulte alimentos e itens de higiene por nome ou NCM. Confira alíquota zero ou redução de 60% e calcule IBS e CBS sobre a base fiscal do item.',
+  heading:'Cesta básica e alíquota zero em 2027',
+  task:'Consultar o imposto de um produto',lead:'Pão francês e pão de forma recebem o mesmo tratamento? Procure pelo nome ou pelo código NCM da nota e confira a regra.',
+  note:'Seleção de produtos do regime regular para março a dezembro de 2027. A descrição e o código precisam coincidir com a lei. A consulta é gratuita mesmo sem informar valores.',
+  fields:[['product','Produto da lista',productOptions,'Confira a descrição completa na referência legal.','14'],['amount','Base fiscal do item (R$)','Exemplo de R$ 100,00','Opcional. Use a base de IBS e CBS da nota, antes desses tributos.']],
+  example:['48','100'],sources:['base','basket','comunicado'],action:'Calcular IBS e CBS',
+  guide:[['O que fica com alíquota zero?','Há produtos como arroz, feijão, café, pão francês e erva-mate no Anexo I da LC 214. Ovos e vários hortifrutis entram no Anexo XV. Há requisitos de composição e classificação. A lista desta página é uma seleção.'],
+   ['Redução de 60% faz o preço cair 60%?','A redução incide sobre a alíquota. Sobre uma base fiscal de R$ 100, a soma estimada passa de R$ 10,50 para R$ 4,20. O preço de prateleira também depende de custos e da margem da loja.'],
+   ['Como conferir pelo NCM?','O código da mercadoria pode constar no XML da nota. Algumas referências abrangem uma família de códigos. Se a descrição, o preparo ou a composição forem diferentes, consulte os anexos antes de aplicar a regra. A ausência na lista não determina a alíquota.']],
+  extra:'organizar-lista-de-compras',bonus:'Conferência de compras por produto',benefit:'Organize até 200 itens da lista e confira as bases, o tratamento e o total de IBS e CBS por compra.'},
+ {id:'simple',slug:'calculadora-simples-nacional-2027',short:'Simples Nacional',tag:'Micro e pequenas empresas',
+  query:'simples nacional das aliquota efetiva rbt12 pgdas faturamento receita empresa anexo comercio industria servicos imposto 2027 reforma tributaria',
+  title:'Calculadora Simples Nacional 2027 | DAS e RBT12 | TAMÃO',
+  description:'Calcule a alíquota efetiva do Simples Nacional e estime o DAS nos anexos I a V. Veja quais meses somar na RBT12 de 2027, inclusive no início da atividade.',
+  heading:'Calculadora do Simples Nacional 2027',
+  task:'Estimar o DAS e a alíquota efetiva',lead:'Confira os meses que entram no cálculo, veja a faixa de receita e estime quanto reservar para o DAS.',
+  note:'Simples integral, mercado interno, regime de competência e receita comum de um anexo. Até R$ 3,6 milhões de receita em 12 meses. Não use para MEI, Simples híbrido, retenções ou receitas com tratamento especial.',
+  fields:[competence,age,['annex','Anexo confirmado',{1:'I · Comércio',2:'II · Indústria',3:'III · Serviços',4:'IV · Serviços',5:'V · Serviços'},'Confira o enquadramento no PGDAS-D.'],monthly,receipts],
+  example:['3','14','1','20000','240000'],sources:['cgsn','tables','sn','comunicado'],action:'Estimar o DAS',
+  guide:[['Quais meses entram na RBT12 de 2027?','Na regra da Resolução CGSN 190, pula-se o mês imediatamente anterior ao da apuração. Em março de 2027, uma empresa com pelo menos 14 meses de atividade soma fevereiro de 2026 a janeiro de 2027. A receita de março entra no cálculo do DAS do mês.'],
+   ['Abri a empresa recentemente. Como calcular?','Os dois primeiros meses usam a primeira faixa. Do terceiro ao décimo terceiro mês, a ferramenta usa a média dos meses do intervalo indicado e multiplica por doze. Inclua zero nos meses sem receita.'],
+   ['Como é calculada a alíquota efetiva?','Multiplicamos a receita de referência pela alíquota nominal, subtraímos a parcela a deduzir e dividimos pela receita de referência. No comércio, R$ 240 mil no período resultam em 4,825%. Para R$ 20 mil no mês a estimativa é de R$ 965. O PGDAS-D apura o valor oficial.']],
+  extra:'registrar-vendas',bonus:'Mapa do Simples por competência',benefit:'Monte uma projeção de até doze meses com as vendas. A cada competência, confira o período considerado, a faixa e a reserva para o DAS.'},
+ {id:'factor',slug:'calculadora-fator-r',short:'Fator R',tag:'Prestadores de serviços',
+  query:'fator r simples nacional folha pro labore salario anexo iii v servicos autonomo 28 2027 rbt12 fs12 reforma tributaria',
+  title:'Calculadora Fator R 2027 | Anexo III ou V do Simples | TAMÃO',
+  description:'Calcule o Fator R com a folha e a receita do período correto de 2027. Compare o DAS dos anexos III e V e veja a distância até o limite de 28%.',
+  heading:'Calculadora do Fator R 2027',
+  task:'Conferir o Fator R e os anexos III e V',lead:'Veja se a folha registrada atinge 28% da receita considerada e compare o efeito no DAS do mês.',
+  note:'Somente serviços sujeitos ao Fator R no Simples integral. Cenário de mercado interno, sem retenções ou tratamento especial, com receita de referência até R$ 3,6 milhões.',
+  fields:[competence,age,receipts,['payroll','Folha e encargos no período (R$)','67.200,00','Use pagamentos elegíveis no mesmo intervalo da receita.'],monthly],
+  example:['3','14','240000','67200','20000'],sources:['cgsn','sn','tables','comunicado'],action:'Calcular Fator R',
+  guide:[['O que entra na folha?','Inclua remunerações e pró-labore informados, além da contribuição patronal previdenciária e do FGTS efetivamente recolhidos. Distribuição de lucros, aluguéis, estágios e valores pagos ao MEI ficam de fora. Confira a pergunta 5.11 do Simples.'],
+   ['Quando o serviço vai para o Anexo III?','Para atividades sujeitas ao Fator R, a razão entre folha e receita de pelo menos 28% indica o Anexo III. Abaixo disso, aplica-se o V. Não é uma escolha livre entre os dois. Nos dois primeiros meses, a regra de 2027 atribui 28%.'],
+   ['Um aumento de pró-labore hoje muda o mês atual?','O histórico considera pagamentos no intervalo mostrado. A diferença até 28% serve para conferir registros. Não orienta mudanças retroativas. A decisão sobre remuneração exige avaliar custos, INSS e IR com o contador.']],
+  extra:'calcular-valor-hora',bonus:'Histórico mensal do Fator R',benefit:'Confira a evolução da folha e da receita em até doze competências. Veja os meses abaixo de 28% e as diferenças entre os anexos.'},
+ {id:'suppliers',slug:'comparar-fornecedores-creditos-ibs-cbs',short:'Fornecedores e créditos',tag:'Compras da empresa',
+  query:'fornecedor fornecedores credito creditos comparar cotacao desconto custo frete ibs cbs compras empresa reforma tributaria 2027',
+  title:'Comparar fornecedores com créditos de IBS e CBS | TAMÃO',
+  description:'Compare o desembolso, o frete e o custo líquido de duas cotações. Descubra qual fornecedor custa menos após créditos de IBS e CBS já confirmados.',
+  heading:'Compare fornecedores com IBS e CBS',
+  task:'Escolher a cotação de menor custo',lead:'Uma proposta pode exigir menos dinheiro hoje e custar mais depois dos créditos. Veja os dois resultados antes de fechar o pedido.',
+  note:'Compare a mesma quantidade e especificação, em condições de pagamento equivalentes. Use o total da proposta com impostos e informe frete apenas se cobrado à parte.',
+  fields:[['mode','Como comparar?',{cash:'Sem aproveitar créditos',confirmed:'Tenho créditos confirmados'},'No Simples com IBS e CBS dentro do DAS, use a primeira opção.'],
+   ['priceA','Proposta A (R$)','1.000,00'],['priceB','Proposta B (R$)','1.050,00'],['freightA','Frete extra A (R$)','Opcional'],['freightB','Frete extra B (R$)','Opcional'],
+   ['creditA','Crédito utilizável A (R$)','Opcional'],['creditB','Crédito utilizável B (R$)','Opcional']],
+  example:['confirmed','1000','1050','20','10','0','80'],sources:['base','comunicado','simples'],action:'Comparar as propostas',
+  guide:[['Posso descontar todo o IBS e a CBS da nota?','Confirme o direito de crédito, o documento fiscal e a extinção do débito ou regra aplicável com sua contabilidade. Não calcule o crédito multiplicando a proposta pela alíquota geral. Em janeiro e fevereiro de 2027, o destaque de teste não entra nesta conta.'],
+   ['E se o fornecedor for do Simples Nacional?','O adquirente no regime regular pode ter crédito limitado ao que for devido pelo fornecedor no Simples, observadas as condições legais. Se o valor estiver pendente, faça também a comparação sem ele.'],
+   ['O que é o custo líquido?','É o total a pagar com frete, menos o crédito aproveitável informado. O crédito não reduz o boleto do fornecedor. Considere prazos, capital de giro, garantia e qualidade antes de decidir.']],
+  extra:'comparar-embalagens',bonus:'Classificação de cotações por custo',benefit:'Compare até 200 propostas equivalentes. Ordene por custo líquido e veja quanto cada uma supera a melhor oferta.'}
 ];
 export const fiscalPaths=Object.freeze([root,...tools.map(t=>root+'/'+t.slug)]);

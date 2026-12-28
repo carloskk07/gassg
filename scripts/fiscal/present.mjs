@@ -1,4 +1,4 @@
-import {fiscalRules} from './rules.mjs?v=2';
+import {fiscalRules} from './rules.mjs?v=3';
 const {brl,pct,...calc}=fiscalRules();
 const diff=n=>n===0?'Igual':(n>0?'+':'−')+brl(Math.abs(n));
 export function present(id,values){
@@ -6,6 +6,49 @@ export function present(id,values){
  const add=(name,value)=>rows.push([name,typeof value==='number'?brl(value):value]);
  const metric={annual:r.balance,mei:r.rest,rent:r.delta,nano:r.weighted,das:r.daily,invoice:r.increase};
  const out=(label,value,note,flag='')=>({metric:metric[id]??r.total,label,value:typeof value==='number'?brl(value):value,note,rows,flag});
+ if(id==='market'){
+  add('Produto',r.name);add('NCM ou família',r.codes);add('LC 214 · anexo e item',r.ref);
+  add(r.demo?'Base ilustrativa':'Base fiscal',r.base);add(r.zero?'CBS · 0%':'CBS · 4,16%',r.cbs);
+  add(r.zero?'IBS · 0%':'IBS · 0,04%',r.ibs);
+  add('Na alíquota geral',r.full);add('Diferença de tributos',r.saving);
+  return out(r.demo?'IBS e CBS por R$ 100 de base':'IBS e CBS sobre a base',r.total,
+   (r.detail?r.detail+' ':'')+'Confira a descrição e a classificação fiscal. A diferença é em relação à alíquota geral no mesmo período. O preço da loja pode variar.',
+   r.zero?'Alíquota zero':'Redução de 60% da alíquota');
+ }
+ if(id==='simple'||id==='factor'){
+  const transition=r.m<3?' Na transição de janeiro e fevereiro, confirme o intervalo no PGDAS-D.':'';
+  add('Período da receita',r.period);
+  if(r.count){add('Receita do intervalo',r.receipts);add('RBT12 para a faixa',r.rolling);}
+  if(id==='factor'){
+   if(r.count)add('Folha e encargos',r.payroll);
+   if(r.count&&r.receipts){
+    add('Folha correspondente a 28%',r.target);
+    add(r.margin<0?'Diferença abaixo de 28%':'Margem sobre 28%',Math.abs(r.margin));
+   }
+   add('Anexo indicado',r.annex);add('Alíquota efetiva',r.effectiveRate);
+   add('DAS estimado no anexo III',r.iii);add('DAS estimado no anexo V',r.v);add('Diferença entre cenários',r.difference);
+   return out('DAS estimado · Anexo '+r.annex,r.total,
+    (!r.count?'A regra dos dois primeiros meses considera 28%.':r.special?'Usamos a regra para receita ou folha igual a zero.':'O teste de 28% usa a razão exata antes de arredondar.')+
+    ' Os dois valores ajudam a conferir o enquadramento da atividade.'+transition,'Fator R · '+r.factorText);
+  }
+  add('Anexo e faixa',r.annex+' · '+r.band+'ª');add('Alíquota nominal',pct(r.bp));
+  add('Parcela a deduzir',r.deduction);add('Alíquota efetiva',r.effectiveRate);
+  add('Receita tributável do mês',r.monthly);add('Após a reserva do DAS',r.monthly-r.total);
+  return out('DAS estimado para a receita',r.total,
+   (!r.count?'Primeira faixa nos dois primeiros meses.':r.count<12?'A média do período foi multiplicada por doze.':'Usamos os doze meses indicados.')+
+   (r.annex==='IV'?' A contribuição patronal previdenciária do Anexo IV fica fora deste cálculo.':'')+
+   ' Confira no PGDAS-D. Não some IBS e CBS outra vez.'+transition,'Anexo '+r.annex+' · '+r.effectiveRate+' efetivos');
+ }
+ if(id==='suppliers'){
+  const winner=d=>d===0?'Empate':d<0?'Proposta A':'Proposta B';
+  add('Desembolso da proposta A',r.a.paid);add('Desembolso da proposta B',r.b.paid);
+  add('Menor saída de caixa',winner(r.cashGap));add('Crédito confirmado A',r.a.usable);add('Crédito confirmado B',r.b.usable);
+  add('Custo líquido A',r.a.net);add('Custo líquido B',r.b.net);add('Diferença de custo',Math.abs(r.gap));
+  return out('Menor custo líquido',r.total,
+   (r.gap*r.cashGap<0?'O pedido de menor custo líquido exige '+brl(Math.abs(r.cashGap))+' a mais no caixa. ':'')+
+   'O crédito pode ser aproveitado em outro momento. O desembolso inclui o frete e permanece integral.',
+   r.gap===0?'Mesmo custo líquido':winner(r.gap)+' tem o menor custo');
+ }
  if(id==='invoice'){
   add('Base informada',r.base);add('CBS calculada',r.cbs);add('IBS calculado',r.ibs);
   add('Destaque total',r.sum);add('Base com acréscimo estimado',r.total);
