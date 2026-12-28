@@ -83,6 +83,17 @@ assert.equal((await invoke({action:'mine'},'','public-key')).status,403);
 assert.equal((await invoke({action:'submit',pageId:page,requestId,expectedRevision:1,document:doc,confirmPublic:false})).status,400);
 assert.equal((await invoke({action:'submit',pageId:page,requestId,expectedRevision:1,document:doc,confirmPublic:true})).status,200);
 assert.deepEqual(calls.at(-1)[1].p_document,canonical);
+assert.equal(calls.at(-1)[0],'studio_publica_submit_v4');
+assert.equal(calls.at(-1)[1].p_keep,false);
+const save={action:'submit',pageId:page,requestId,expectedRevision:1,document:doc,confirmPublic:true,keepForFix:true};
+assert.equal((await invoke({...save,keepForFix:'true'})).status,400);
+assert.equal((await invoke(save)).status,200);
+assert.equal(calls.at(-1)[1].p_keep,true);
+const discard={action:'discard-fix',pageId:page,expectedRevision:4};
+assert.equal((await invoke(discard)).status,200);
+assert.deepEqual(calls.at(-1),['studio_publica_discard_fix_v4',{p_actor:owner,p_id:page,p_expected:4}]);
+assert.equal((await invoke({...discard,owner:page})).status,400);
+assert.equal((await invoke(discard,'https://admin.tamao.com.br')).status,403);
 assert.equal((await invoke({action:'catalog'})).body.offers.length,0);
 {
  const admin='https://admin.tamao.com.br',approval={action:'approve',pageId:page,requestId,expectedRevision:4,snapshotRevision:4};
@@ -90,6 +101,15 @@ assert.equal((await invoke({action:'catalog'})).body.offers.length,0);
  assert.equal((await invoke({...approval,actor:page},admin)).status,400);
  assert.equal((await invoke(approval,admin)).status,200);
  assert.deepEqual(calls.at(-1),['studio_publica_review_v1',{p_actor:owner,p_id:page,p_action:'approve',p_key:requestId,p_expected:4,p_snapshot:4,p_report_key:null}]);
+ const refusal={...approval,action:'reject',reason:'link',item:1};
+ assert.equal((await invoke(refusal)).status,403);
+ for(const extra of [{reason:'other'},{reason:'privacy'},{item:0},{item:13},{item:null},{note:'private'},{reason:'text',item:1.1}]){
+  assert.equal((await invoke({...refusal,...extra},admin)).status,400);
+ }
+ assert.equal((await invoke(refusal,admin)).status,200);
+ assert.deepEqual(calls.at(-1),['studio_publica_reject_v4',{p_actor:owner,p_id:page,p_key:requestId,p_expected:4,p_snapshot:4,p_reason:'link',p_item:1}]);
+ assert.equal((await invoke({...refusal,reason:'privacy',item:null},admin)).status,200);
+ console.log('PUBLICA_FEEDBACK_API_OK: moderator only, required reason and valid target, owner opt-in and removal');
  const resolve={...approval,action:'resolve',snapshotRevision:2,reportKey:'a'.repeat(64)};
  assert.equal((await invoke({...resolve,reportKey:'not-valid'},admin)).status,400);
  assert.equal((await invoke(resolve,admin)).status,200);
