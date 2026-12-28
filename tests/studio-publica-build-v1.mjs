@@ -37,7 +37,9 @@ try{
    assert.equal(has('js/studio-publica-admin-v1.css'),enabled&&admin);
    assert.equal(has('js/studio-publica-workspace-v1.js'),enabled&&customer);
    assert.equal(has('js/studio-publica-workspace-v1.edit.js'),enabled&&customer);
+   assert.equal(read('index.html').includes('class="tamao-account-entry" href="/?publica=1#studio"'),enabled&&customer);
    if(customer){
+    assert.equal(read('js/studio-account-route-v1.js').includes('const publicaEnabled=true;'),enabled);
     const offered=[];
     for(const path of STUDIO_TOOL_SLUGS){
      const html=read(path+'/index.html'),matches=html.match(/id="ts-publica-offer"/g)||[];
