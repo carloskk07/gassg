@@ -32,6 +32,7 @@ if(form){
   else note.focus();
  });
  $('#example').onclick=()=>{
+  if(!demo&&fields.some(e=>e.tagName==='INPUT'&&e.value)&&!confirm('Substituir os valores preenchidos pelo exemplo?'))return;
   fields.forEach((e,i)=>{e.value=example[i]});demo=true;
   if(compute())panel.focus();
  };

@@ -44,7 +44,7 @@ function offer(t,store){
  const key='studio_micro_'+t.extra.replaceAll('-','_'),p=store.get(key);
  if(!p)return '';
  const money=(p.cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
- return `<aside class="premium" aria-label="Opção Premium"><div><span class="eyebrow">Premium · uso offline</span><h2>${t.bonus}</h2><p>${t.benefit} Exporte em CSV ou imprima em PDF.</p><p>Incluído nas novas compras do extra <b>${esc(p.title)}</b>. Em Minhas compras, baixe e extraia o ZIP. Abra o HTML e selecione o módulo fiscal. Recuperação por ${p.days} dias.</p></div><div><a class="primary" target="_blank" rel="noopener noreferrer" href="/?pacote=${key}#studio">Ver pacote por ${money} →</a><small>Pix único · abre em outra aba</small></div></aside>`;
+ return `<aside class="premium" aria-label="Opção Premium"><div><span class="eyebrow">Premium · uso offline</span><h2>${t.bonus}</h2>${t.id==='cash'?'<p><b>O pagamento é opcional e serve apenas para organizar suas contas.</b> A compra não altera o benefício do governo.</p>':''}<p>${t.benefit} Exporte em CSV ou imprima em PDF.</p><p>Incluído nas novas compras do extra <b>${esc(p.title)}</b>. Em Minhas compras, baixe e extraia o ZIP. Abra o HTML e selecione o módulo fiscal. Recuperação por ${p.days} dias.</p></div><div><a class="primary" target="_blank" rel="noopener noreferrer" href="/?pacote=${key}#studio">Ver pacote por ${money} →</a><small>Pix único · sem renovação · abre em outra aba</small></div></aside>`;
 }
 function toolPage(t,store){
  const sample=present(t.id,Object.fromEntries(t.fields.map(([k],i)=>[k,t.example[i]])));

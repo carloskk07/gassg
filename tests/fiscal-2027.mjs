@@ -38,6 +38,8 @@ assert.equal(mei({...closing,year:2027,start:12}).limit,916667);
 assert.throws(()=>mei({...closing,start:10,through:9}));
 const family={people:3,income:'2614,50',period:'live',status:'yes',services:'18',gas:'5',other:'40'};
 assert.equal(cash(family).total,3100);
+assert.match(tools.find(t=>t.id==='cash').note,/cashback do governo é gratuito/);
+assert.equal(cash({...family,gas:'10',services:'0',other:'0'}).total,1000);
 assert.equal(cash({...family,income:'2614,51'}).total,0);
 assert.equal(cash({...family,status:'unknown'}).total,null);
 assert.equal(cash({...family,status:'no'}).total,0);

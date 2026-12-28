@@ -23,6 +23,7 @@ export function applyOfficialHomeSearch(html,origin){
  .replace('<h1>Preparando o TAMÃO</h1>','<h1>Compras, serviços e ferramentas do TAMÃO</h1>')
  .replace('<p>Carregando preços, serviços e vantagens disponíveis.</p>','<p><span data-nosnippet>Carregando preços, serviços e vantagens disponíveis.</span></p>')
  .replace(before,()=>links+fallback)
+ .replace('<span>Seu Studio:</span>','<span>Seu Studio:</span><a href="/reforma-tributaria/">Reforma tributária</a>')
  .replace('<a href="#rides">Caronas</a>','<a href="#rides">Caronas</a><a href="/caronas/">Como combinar uma carona</a>')
  .replace('<a href="/ferramentas/#ts-gestao">Ferramentas de gestão</a>','<a href="/ferramentas/#ts-gestao">Ferramentas de gestão</a><a href="/ferramentas/criar-portfolio/">Criar portfólio</a>')
  .replace('</head>',()=>'<script type="application/ld+json" data-tamao-site-identity="v1">'+JSON.stringify(identity)+'</script>\n</head>');

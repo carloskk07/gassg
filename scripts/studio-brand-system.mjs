@@ -194,7 +194,8 @@ function filter(){
  const fiscal=document.getElementById('fiscal-nav');
  let matches=[];
  if(fiscal?.querySelectorAll){
-  const tax=words.filter(w=>/^(?:reforma|tributaria|impostos?|tributos?|ibs|cbs|iva|mei|cadunico|cashback|ir|irrf|irpf|holerite|contracheque)$/.test(w));
+  const tax=words.includes('imposto')&&words.includes('renda')?['irrf']:
+   words.filter(w=>/^(?:reforma|tributaria|impostos?|tributos?|ibs|cbs|iva|mei|cadunico|cashback|ir|irrf|irpf|holerite|contracheque)$/.test(w));
   for(const link of fiscal.querySelectorAll('a[data-find]')){
    const keys=link.dataset.find.split(' ');
    const found=tax.length&&tax.every(w=>keys.includes(w.replace(/^impostos$/,'imposto'))||keys.includes(w));
