@@ -213,9 +213,11 @@ try{
  assert.equal(await ev('!!document.querySelector(".tp-share a")&&document.body.innerText.includes("validade estimada")'),true);
  await send('Emulation.setDeviceMetricsOverride',{width:320,height:780,deviceScaleFactor:1,mobile:true});
  // Simulated prepaid page in the same customer fixture, with no real PSP.
- await ev('window.pp={id:crypto.randomUUID(),status:"active",title:"Cardápio pago",slug:"cardapio-pago",pendingRevision:2,revision:2,approvedRevision:null,live:false,paymentFirst:true}; window.ppOrder={orderId:crypto.randomUUID(),productKey:"studio_publica_30",durationDays:30,grossCents:290,receiptState:"confirmed",expiresAt:null};installPrepaid(null,pp,'+JSON.stringify(document)+');mounted.refresh();');
+ await ev('window.pp={id:crypto.randomUUID(),status:"active",title:"Cardápio pago",slug:"cardapio-pago",pendingRevision:2,revision:2,approvedRevision:null,live:false,paymentFirst:true}; window.ppOrder={orderId:crypto.randomUUID(),productKey:"studio_publica_30",durationDays:30,grossCents:290,receiptState:"confirmed",expiresAt:null};installPrepaid(null,pp,'+JSON.stringify({...document,blocks:[{type:'link',label:'Contato',url:'https://example.org/contato'}]})+');mounted.refresh();');
  await until(()=>ev('document.querySelector(".tp-pages").innerText.includes("Cardápio pago")'),'prepaid list');
  await click('Cardápio pago');
+ await until(()=>ev('document.body.innerText.includes("Há links de exemplo")&&!document.querySelector(".tp-plans")'),'demo payment allowed');
+ await ev('installPrepaid(null,pp,'+JSON.stringify(document)+');mounted.refresh()');
  await until(()=>ev('document.body.innerText.includes("O prazo integral começa na aprovação")'),'plan missing before approval');
  assert.equal(await ev('!document.querySelector(".tp-share")&&document.documentElement.scrollWidth<=innerWidth+1'),true);
  await click('Conferir condições');
@@ -244,9 +246,9 @@ try{
     {kind:'tamao.studio.photos',version:1,slug,page:{title:'Origem',intro:'Olá',theme:'wine',layout:'list',contact:'https://example.org/',...(event?{date:'2028-02-29',place:'Praça'}:{})},
      items:[{name:'Item',body:'Revisão',picture:photos?pic:'',...(priced?{cat:'Grupo',price:'1,90'}:event?{hour:'09:40'}:{link:'https://example.org/'})}]};
    const unchanged=JSON.stringify(original);
-   const done=new Promise(resolve=>editPublicaCopy(document.querySelector('#app'),original,{address:'teste',source:'Teste',stillCurrent:()=>true,confirmDiscard:()=>true,onFinish:resolve}));
+   const done=new Promise(resolve=>editPublicaCopy(document.querySelector('.tp-workspace'),original,{address:'teste',source:'Teste',stillCurrent:()=>true,confirmDiscard:()=>true,onFinish:resolve}));
    const d=document.querySelector('.tp-edit');
-   if(d.scrollWidth>d.clientWidth+1)throw Error('overflow '+slug);
+   if(d.scrollWidth>d.clientWidth+1)throw Error('overflow '+slug+' '+d.clientWidth+' / '+d.scrollWidth+' '+Array.from(d.querySelectorAll('*')).filter(el=>el.getBoundingClientRect().right>d.getBoundingClientRect().right+1).map(el=>el.tagName+' '+(el.name||el.className)).join(','));
    const set=(key,value)=>{const f=d.querySelector('[name='+key+']');f.value=value;f.dispatchEvent(new Event('input'));};
    set('title','Atualizado');
    if(priced)set('price','23,90');
@@ -257,7 +259,7 @@ try{
     set('price','23,90');
    }
    stage.click();
-   const result=(await done).project.content;
+   const result=(await Promise.race([done,new Promise((_,reject)=>setTimeout(()=>reject(Error('editor timeout '+slug+' '+d.querySelector(':invalid')?.name+' '+d.querySelector('.tp-edit-status')?.textContent)),4000))])).project.content;
    if(unchanged!==JSON.stringify(original)||(result.page||result).title!=='Atualizado'||
     (priced&&result.items[0].price!=='23,90')||(photos&&result.items[0].picture!==pic)||
     (event&&result.items[0].hour!=='09:40'))throw Error('copy '+slug);

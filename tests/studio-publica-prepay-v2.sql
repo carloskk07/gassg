@@ -23,6 +23,12 @@ begin
   if o->>'termsVersion' is distinct from 'publica-20261228-v2' or strpos(o->>'terms','devolução integral')=0 then raise exception 'terms';end if;
   begin perform public.studio_publica_intent_v2(buyer,page,key_id,o->>'productKey',(o->>'id')::uuid,o->>'policyVersion',o->>'termsVersion',(o->>'grossCents')::int,(o->>'durationDays')::int,o->>'approvalSha256',1);
    raise exception 'stale intent';exception when serialization_failure then null;end;
+  begin
+   update public.studio_publica_pages_v1 set pending_document=jsonb_set(doc,'{content,blocks}',
+    '[{"type":"link","label":"Exemplo","url":"https://example.org/contato"}]') where id=page;
+   perform public.studio_publica_intent_v2(buyer,page,key_id,o->>'productKey',(o->>'id')::uuid,o->>'policyVersion',o->>'termsVersion',(o->>'grossCents')::int,(o->>'durationDays')::int,o->>'approvalSha256',2);
+   raise exception 'example links accepted';
+  exception when invalid_parameter_value then if sqlerrm<>'INVALID_DOCUMENT' then raise;end if;end;
   for u in 1..2 loop
    state:=public.studio_publica_intent_v2(buyer,page,key_id,o->>'productKey',(o->>'id')::uuid,o->>'policyVersion',o->>'termsVersion',(o->>'grossCents')::int,(o->>'durationDays')::int,o->>'approvalSha256',2);
    if u=2 and ord is distinct from (state->>'orderId')::uuid then raise exception 'duplicate order';end if;

@@ -15,6 +15,12 @@ const btn=(text,action,primary=false)=>{const b=el('button',text,primary?'tp-pri
 const validPage=p=>uuid(p?.id)&&slugOk(p.slug)&&Number.isSafeInteger(p.revision)&&p.revision>0&&['active','withdrawn','blocked'].includes(p.status);
 const first=p=>p?.paymentFirst===true&&!p.approvedRevision&&!!p.pendingRevision;
 const planVisible=p=>p?.status==='active'&&(!!p.approvedRevision||first(p));
+function exampleLink(doc){
+ const content=doc?.content||doc;
+ if(!content)return false;
+ const demo=value=>/^https:\/\/(?:[a-z0-9-]+\.)*example\.(?:org|com|net)\.?(?:[:/?#]|$)/i.test(value||'');
+ return demo(content.page?.contact)||(content.items||content.blocks||[]).some(item=>demo(item.link||item.url));
+}
 const refundLabels={queued:'Recusada · devolução integral em processamento',requested:'Estorno integral solicitado · aguardando confirmação',review:'Estorno em conferência · fale com o atendimento',confirmed:'Estorno integral confirmado'};
 const day=86400000;
 function remaining(p){
@@ -163,7 +169,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   const current=()=>scope()&&epoch===lease&&detail?.page===p;
   const {editPublicaCopy}=await import('./studio-publica-workspace-v1.edit.js');
   if(!current())return;
-  editor=editPublicaCopy(root,input,{source,address:p?addr(p.slug):'Projeto local',stillCurrent:current,confirmDiscard:confirmAction,
+  editor=editPublicaCopy(main,input,{source,address:p?addr(p.slug):'Projeto local',stillCurrent:current,confirmDiscard:confirmAction,
    onFinish:copy=>{
     editor=null;
     if(!copy||!current())return;
@@ -314,11 +320,14 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   const pending=orders.some(o=>!o.expiresAt&&o.expiredUnissued!==true&&o.receiptState!=='revoked');
   if(pending)workspace.append(el('p','Há um pedido em andamento. Consulte o histórico para continuar.','tp-muted'));
   if(!pending&&planVisible(p)&&!offers.length)workspace.append(el('p','Novas contratações indisponíveis no momento. Atualize em alguns minutos.','tp-muted'));
-  if(first(p)){
+  const example=first(p)&&!p.checkoutLocked&&exampleLink(detail.pending);
+  if(example){
+   workspace.append(el('p','Há links de exemplo nesta página. Use “Editar versão para pagamento” para conferir o contato e os links dos itens. Substitua os exemplos e envie a nova versão antes de pagar.','tp-stage'));
+  }else if(first(p)){
    workspace.append(el('p',p.reviewPaid?'Pix confirmado. Sua página está em análise. A vigência integral começa na aprovação.':
     'O arquivo passou pela verificação técnica. O Pix confirmado libera a análise humana. Em caso de recusa inicial, o TAMÃO solicita a devolução integral à conta de origem.','tp-stage'));
   }else if(p.pendingRevision&&!p.approvedRevision)workspace.append(el('p','Aguarde a revisão da página. Quando ela for aprovada, volte aqui e clique em Atualizar para escolher o plano.','tp-muted'));
-  if(!pending&&offers.length&&planVisible(p)&&!p.checkoutLocked){
+  if(!example&&!pending&&offers.length&&planVisible(p)&&!p.checkoutLocked){
    const shop=el('div',undefined,'tp-plans');shop.append(el('h3',p.live?'Renovar hospedagem':'Escolher hospedagem'),el('p',first(p)?'Confira os dados e os links antes de pagar. O conteúdo ficará reservado até a decisão.':'Pagamento avulso. A renovação preserva os dias ainda contratados.'));
    for(const o of offers){
     const card=el('div',undefined,'tp-plan');

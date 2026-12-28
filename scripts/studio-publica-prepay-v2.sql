@@ -125,6 +125,14 @@ begin
  then raise exception 'OFFER_UNAVAILABLE' using errcode='42501';end if;
  if not exists(select 1 from public.studio_premium_orders_candidate_v1 where owner_id=p_actor and request_key=p_key) then
   if d.revision<>p_expected then raise exception 'REVISION_CONFLICT' using errcode='40001';end if;
+  if d.approved_revision is null and exists(
+    select from (
+     select d.pending_document#>>'{content,page,contact}' as url
+     union all
+     select coalesce(item->>'link',item->>'url') from jsonb_array_elements(
+       coalesce(d.pending_document#>'{content,items}',d.pending_document#>'{content,blocks}','[]'::jsonb)) item
+    ) links where url~*'^https://([a-z0-9-]+[.])*example[.](com|org|net)[.]?([:/?#]|$)'
+  ) then raise exception 'INVALID_DOCUMENT' using errcode='22023';end if;
   if d.approved_revision is null and not exists(select 1 from public.platform_admins a where a.user_id<>p_actor and public.studio_publica_moderator_allowed_v1(a.user_id))
    then raise exception 'NO_REVIEWER' using errcode='42501';end if;
  end if;

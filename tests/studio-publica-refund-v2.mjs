@@ -45,6 +45,7 @@ const fetchImpl=async(path,opts)=>{
  assert.equal(opts.headers['X-Idempotency-Key'],key);sent++;
  if(mode==='timeout')throw Error('interrupted');
  if(mode==='no_funds')return response({},400);
+ if(mode==='unreadable')return new Response('{',{status:201});
  return response({id:1234,payment_id:payment,amount:2.9,status:'approved'},201);
 };
 const invoke=(extra={},body='{}')=>handlePublicaRefund(new Request('https://example.invalid',{method:'POST',body,
@@ -61,7 +62,7 @@ for(const bad of [{collector_id:'1234567'},{external_reference:'other'},{id:'123
 }
 overrides={};mode='held';used=false;await invoke();assert.equal(sent,0);assert.equal(writes,0);
 for(const [which,result,posts,records] of [['timeout','retry',1,0],['returned','confirmed',0,1],['no_funds','review',1,0],
- ['accepted','requested',1,0],['complete','confirmed',1,1],['check_only','requested',0,0]]){
+ ['accepted','requested',1,0],['unreadable','requested',1,0],['complete','confirmed',1,1],['check_only','requested',0,0]]){
  mode=which;send=mode!=='check_only';used=false;finish=null;sent=0;writes=0;reads=0;
  const res=await invoke();
  assert.equal(finish,result,which);assert.equal(sent,posts,which);assert.equal(writes,records,which);

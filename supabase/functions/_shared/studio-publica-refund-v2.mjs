@@ -47,7 +47,8 @@ async function processRefund(job,account,rpc,fetchImpl){
  const answer=await fetchImpl(url+'/refunds',{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
   headers:{Authorization:'Bearer '+account.token,'Content-Type':'application/json','X-Idempotency-Key':key},body:'{}'});
  if(!answer.ok)return result(answer.status>=500||[408,429].includes(answer.status)?'retry':'review');
- const refund=await readMercadoPagoJson(answer);
+ let refund;
+ try{refund=await readMercadoPagoJson(answer);}catch{return result('requested');}
  const id=String(refund?.id??'');
  if(!/^[0-9]{1,30}$/.test(id)||String(refund?.payment_id)!==payment||!['number','string'].includes(typeof refund.amount)
     ||!/^\d{1,3}(\.\d{1,2})?$/.test(String(refund.amount))||Number(refund.amount)!==gross/100||
@@ -71,7 +72,7 @@ export async function handlePublicaRefund(req,{rpc,verifyAccount,fetchImpl=fetch
   if(body!=='{}')return response(400);
   const claim=await rpc('studio_publica_refund_claim_v2',{p_sha:await sha256Hex(ticket)});
   const job=claim?.data;
-  if(claim?.error||!job||!(job.probe===true&&Object.keys(job).length===1||uuid(job.orderId)&&uuid(job.lease)))return response(403);
+  if(claim?.error||!job||!('probe' in Object(job)?job.probe===true&&Object.keys(job).length===1:uuid(job.orderId)&&uuid(job.lease)))return response(403);
   const verified=await verifyAccount(),account=verified?.account;
   if(verified?.kind!=='verified'||account?.verifiedPlatform!==true||!/^APP_USR-\S{20,}$/.test(account.token))return response(503);
   let out;
