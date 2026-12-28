@@ -304,8 +304,9 @@ async function tamaoClubSendAccess(email,{returnToCheckout=false,returnToSponsor
      userId!==runtime.session?.user?.id)throw Error('ACCOUNT_CONTEXT_CHANGED');
   const redirect=new URL('/',location.origin);
   // Auth uses the URL fragment for tokens. Preserve the destination in a
-  // query hint so the SDK can consume its fragment before opening the Club.
-  redirect.searchParams.set('entrada',returnToSponsor?'marca':(returnToCheckout?'pedido':'clube'));
+  // query hint so the SDK can consume its fragment before routing.
+  if(!returnToSponsor&&!returnToCheckout&&globalThis.tamaoPublicaLoginPending?.())redirect.search='?publica=1';
+  else redirect.searchParams.set('entrada',returnToSponsor?'marca':(returnToCheckout?'pedido':'clube'));
   const {error}=await client.auth.signInWithOtp({email:value,
     options:{emailRedirectTo:redirect.toString(),shouldCreateUser:false,captchaToken}});
   if(error)throw error;

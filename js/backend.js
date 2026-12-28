@@ -438,7 +438,7 @@ async function backendInit(){
       client.auth.onAuthStateChange((event,next)=>{
         if(['SIGNED_IN','USER_UPDATED'].includes(event)&&
           next?.user?.is_anonymous===false&&next.user.email_confirmed_at){
-          location.reload();
+          try{globalThis.tamaoStudioBeforeAuthReload?.()}finally{location.reload()}
         }
       });
       render();

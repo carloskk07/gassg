@@ -145,7 +145,13 @@ export function writeStudioAccountAssets(target,{publicaEnabled=false,publicatio
   fs.writeFileSync(route,text.replace(privateCopy,'Você pode solicitar a publicação voluntária de uma versão salva, sujeita à análise.'),'utf8');
  }
  const bootstrap=path.join(dir,'bootstrap.js');
- const original=fs.readFileSync(bootstrap,'utf8');
+ let original=fs.readFileSync(bootstrap,'utf8');
+ if(publicaEnabled===true){
+  // Email confirmation can open a fresh tab. Wait for Auth to clear its fragment.
+  const entry='  const intent=tamaoPublicEntryIntent();';
+  if(original.split(entry).length!==2)throw Error('Studio login entry hook changed');
+  original=original.replace(entry,"  if(location.search==='?publica=1'){go('studio');return true;}\n"+entry);
+ }
  const anchor="    tamaoEnsurePublicExperienceStyles(r);";
  if(original.split(anchor).length!==2)throw Error('Studio route hook changed');
  // Route asset is loaded only when a participant opens the private workspace.
