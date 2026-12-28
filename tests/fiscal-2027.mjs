@@ -4,8 +4,8 @@ import {batchReport} from '../scripts/fiscal/offline.mjs';
 import {tools,fiscalPaths} from '../scripts/fiscal/catalog.mjs';
 import {present} from '../scripts/fiscal/present.mjs';
 const f=fiscalRules(),{invoice,price,ir,mei,cash,annual,nano,rent,das}=f;
-assert.equal(new Set(fiscalPaths).size,10);
-assert.equal(new Set(tools.map(t=>t.extra)).size,9);
+assert.equal(new Set(fiscalPaths).size,14);
+assert.equal(new Set(tools.map(t=>t.extra)).size,13);
 for(const t of tools){
  assert.equal(t.fields.length,t.example.length);
  const report=present(t.id,Object.fromEntries(t.fields.map(([key],i)=>[key,t.example[i]])));
@@ -101,6 +101,63 @@ assert.equal(das({...reserve,saved:'100'}).daily,0);
 assert.throws(()=>das({...reserve,month:2}));
 assert.equal(das({...reserve,month:2,guide:'97,01'}).daily,521);
 assert.throws(()=>das({...reserve,days:'0'}));
+// Calendar and first-year rules from CGSN 190/2026, arts. 22 and 26.
+const {simple,factor,market,suppliers,windowFor}=f;
+assert.equal(windowFor(1,14).period,'12/2025 a 11/2026');
+assert.equal(windowFor(3,14).period,'02/2026 a 01/2027');
+assert.equal(windowFor(12,14).period,'11/2026 a 10/2027');
+assert.equal(windowFor(6,3).period,'04/2027');
+assert.equal(windowFor(7,4).count,2);
+const monthly={month:3,age:14,annex:1,receipts:'240000',monthly:'20000'};
+assert.equal(simple(monthly).total,96500);
+assert.equal(simple(monthly).effectiveRate,'4,825%');
+assert.equal(simple({...monthly,age:1,receipts:''}).total,80000);
+assert.equal(simple({...monthly,age:3,receipts:'20000'}).rolling,24000000);
+assert.equal(simple({...monthly,age:4,receipts:'40000'}).rolling,24000000);
+assert.equal(simple({...monthly,age:13,receipts:'220000'}).rolling,24000000);
+assert.throws(()=>simple({...monthly,age:2}));
+assert.throws(()=>simple({...monthly,receipts:'3600000,01'}));
+assert.throws(()=>simple({...monthly,annex:6}));
+for(const [i,expected] of [96500,106500,146000,112500,322500].entries()){
+ assert.equal(simple({...monthly,annex:i+1}).total,expected);
+ for(const [j,ceiling] of ['180000','360000','720000','1800000','3600000'].entries()){
+  assert.equal(simple({...monthly,annex:i+1,receipts:ceiling}).band,j+1);
+  if(j<4)assert.equal(simple({...monthly,annex:i+1,receipts:ceiling+',01'}).band,j+2);
+ }
+}
+assert.equal(factor({...monthly,payroll:'67200'}).third,true);
+assert.equal(factor({...monthly,payroll:'67199,99'}).third,false);
+assert.equal(factor({...monthly,payroll:'67200',receipts:'240000,01'}).third,false);
+const edgeRatio=factor({...monthly,payroll:'980000',receipts:'3500000,01'});
+assert.equal(edgeRatio.third,false);
+assert.equal(edgeRatio.margin,-1);
+assert.match(edgeRatio.factorText,/^27,999/);
+assert.equal(factor({...monthly,payroll:'980000',receipts:'3500000'}).factorText,'28%');
+assert.equal(factor({...monthly,payroll:'0'}).factorText,'1%');
+assert.equal(factor({...monthly,payroll:'1',receipts:'0'}).third,true);
+assert.equal(factor({...monthly,age:2,payroll:'',receipts:''}).third,true);
+assert.equal(factor({...monthly,age:3,payroll:'5600',receipts:'20000'}).total,146000);
+const basket=Object.entries(f.goods);
+assert.equal(basket.length,46);
+for(const [product,[name,codes,section]] of basket){
+ const r=market({product,amount:'100'});
+ assert.equal(r.name,name);
+ assert.ok(codes&&section);
+ assert.equal(r.total,+product<41?0:420);
+ assert.equal(r.full,1050);
+ assert.equal(r.saving+r.total,r.full);
+}
+assert.equal(market({product:14}).demo,true);
+assert.equal(market({product:48,amount:'100'}).cbs,416);
+assert.throws(()=>market({product:99}));
+assert.throws(()=>market({product:41,amount:'0'}));
+const offers={mode:'confirmed',priceA:'1000',priceB:'1050',freightA:'20',freightB:'10',creditB:'80'};
+assert.equal(suppliers(offers).total,98000);
+assert.equal(suppliers(offers).cashGap,-4000);
+assert.equal(suppliers(offers).gap,4000);
+assert.equal(suppliers({...offers,creditB:'40'}).gap,0);
+assert.throws(()=>suppliers({...offers,mode:'cash'}));
+assert.throws(()=>suppliers({...offers,creditB:'1060'}));
 const batch=(id,rows)=>batchReport(id,rows,2026,f);
 assert.equal(batch('price',[['A','85','5','20','0','0','105']]).raw[0][4],11050);
 assert.equal(batch('cash',[['3','18','5','40','22']]).raw[0][5],2200);
@@ -122,4 +179,19 @@ assert.equal(list.raw[0][1],7700000);
 assert.match(list.summary,/dois critérios atingidos/);
 assert.match(batch('das',[['3','94,15','24,15','14'],['4','94,15','100','15']]).summary,/Falta reservar R\$ 70,00/);
 assert.throws(()=>batch('das',[['3','94,15','0','14'],['3','94,15','0','15']]));
-console.log('FISCAL_2027_OK: tax periods, exact cents, thresholds, household criteria and nine private batch reports');
+const ledger=Array.from({length:16},(_,i)=>[String((i+11)%12+1).padStart(2,'0')+'/'+(2025+Math.floor((i+11)/12)),i===12?'80000':'20000','1']);
+const series=batchReport('simple',ledger,'full',f);
+assert.equal(series.rows.length,3);
+assert.equal(series.raw[0][3],24000000); // December excluded from January.
+assert.equal(series.raw[1][3],30000000); // December included in February.
+assert.equal(series.raw[0][7],96500);
+const ratios=batchReport('factor',ledger.map(([date,x])=>[date,x,'5600']),'full',f);
+assert.equal(ratios.raw[0][5],'III');
+assert.equal(ratios.raw[1][5],'V');
+assert.equal(batchReport('simple',ledger.slice(-3),'opening',f).raw[2][3],24000000);
+assert.throws(()=>batch('simple',ledger.slice(-3)));
+assert.throws(()=>batch('simple',[...ledger,ledger.at(-1)]));
+assert.equal(batch('market',[['1','100'],['48','25']]).raw[1][6],105);
+assert.equal(batch('suppliers',[['A','1000','20','0'],['B','1050','10','80']]).raw[0][0],'B');
+assert.throws(()=>batch('suppliers',[['A','1000','20','0'],['a','800','0','0']]));
+console.log('FISCAL_2027_OK: thirteen tools, thirteen private reports, exact thresholds, fiscal calendar and 46 grocery examples');
