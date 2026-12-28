@@ -8,6 +8,52 @@ import {buildLivePortals} from '../scripts/build-live-portals.mjs';
 import {studioPublicaUiEnabled} from '../scripts/build-studio-account-assets.mjs';
 import {STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
 import {PUBLICA_TOOLS} from '../scripts/studio-publica-document-v1.mjs';
+// Exercise the actual email options and a fresh page without the first tab's JS.
+async function checkPublicaLogin(read,boot,enabled){
+ const origin='https://tamao.com.br',sent=[];
+ let session=null;
+ const auth={
+  getSession:async()=>({data:{session}}),
+  signInWithOtp:async({options})=>{sent.push(options);return {};},
+  updateUser:async(_,options)=>{sent.push(options);return {data:{}};}
+ };
+ const ctx=vm.createContext({
+  document:{readyState:'loading',addEventListener(){}},URL,Intl,location:{origin},
+  liveRuntime:{client:{auth}},customerOriginSafe:()=>true,
+  chamaTurnstile:{challenge:async()=>'fixture'},tamaoPublicaLoginPending:()=>enabled
+ });
+ vm.runInContext(read('js/welcome-bonus.js')+'\n'+read('js/customer-registration-deferred.js'),ctx);
+ const email='cliente@example.invalid',profile={fullName:'Cliente Teste',phone:'51999999999'};
+ await ctx.tamaoClubSendAccess(email);
+ await ctx.tamaoRegisterIdentifiedAccount(email,profile);
+ await ctx.tamaoClubSendAccess(email,{returnToCheckout:true});
+ await ctx.tamaoRegisterIdentifiedAccount(email,{...profile,returnToSponsor:true});
+ session={user:{is_anonymous:true}};
+ await ctx.tamaoRegisterIdentifiedAccount(email,profile);
+ const target=origin+(enabled?'/?publica=1':'/?entrada=clube');
+ assert.deepEqual(sent.map(o=>o?.emailRedirectTo),[target,target,origin+'/?entrada=pedido',origin+'/?entrada=marca',enabled?target:undefined]);
+ assert.deepEqual(sent.slice(0,4).map(o=>o.shouldCreateUser),[false,true,false,true]);
+ const location=new URL(sent[0].emailRedirectTo),destinations=[];
+ const tab=vm.createContext({URLSearchParams,location,go:r=>destinations.push(r)});
+ const start=boot.indexOf('function tamaoPublicEntryIntent(){'),end=boot.indexOf('let renderLock=false;',start);
+ assert.ok(start>=0&&end>start);
+ vm.runInContext(boot.slice(start,end),tab);
+ location.hash='#access_token=fixture';
+ assert.equal(tab.tamaoPublicEntryRoute(),false);
+ assert.equal(location.hash,'#access_token=fixture');
+ location.hash='';
+ assert.equal(tab.tamaoPublicEntryRoute(),true);
+ assert.deepEqual(destinations,[enabled?'studio':'club']);
+ location.search='?publica=1';
+ location.hash='#club';
+ assert.equal(tab.tamaoPublicEntryRoute(),false);
+ location.hash='';
+ assert.equal(tab.tamaoPublicEntryRoute(),enabled);
+ for(const query of ['?publica=1&publica=1','?publica=1&pacote=studio_micro_example','?publica=https://example.invalid']){
+  location.search=query;
+  assert.equal(tab.tamaoPublicEntryRoute(),false);
+ }
+}
 const env={
  CHAMA_CUSTOMER_ORIGIN:'https://tamao.com.br',CHAMA_MERCHANT_ORIGIN:'https://parceiro.tamao.com.br',CHAMA_ADMIN_ORIGIN:'https://admin.tamao.com.br',
  CHAMA_TURNSTILE_SITE_KEY:'1x00000000000000000000AA',CHAMA_ALLOW_TEST_TURNSTILE:'1',CHAMA_SOURCE_SHA:'ci-publica-isolation'
@@ -39,6 +85,7 @@ try{
    assert.equal(has('js/studio-publica-workspace-v1.edit.js'),enabled&&customer);
    assert.equal(read('index.html').includes('class="tamao-account-entry" href="/?publica=1#studio"'),enabled&&customer);
    if(customer){
+    await checkPublicaLogin(read,boot,enabled);
     assert.equal(read('js/studio-account-route-v1.js').includes('const publicaEnabled=true;'),enabled);
     const offered=[];
     for(const path of STUDIO_TOOL_SLUGS){

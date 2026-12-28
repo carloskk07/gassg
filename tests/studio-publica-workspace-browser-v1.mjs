@@ -47,7 +47,7 @@ const hostingFixture=`<!doctype html><meta charset="utf-8"><meta name="viewport"
  window.addEventListener('hashchange',render);
 </script><script src="/js/studio-account-route-v1.js"></script><script>render()</script>`;
 const server=http.createServer((req,res)=>{
- if(['/?publica=1','/?publica=1&publica=1','/?publica=1&pacote=studio_micro_example'].includes(req.url)){
+ if(['/?publica=1','/?publica=1&source=fixture','/?publica=1&publica=1','/?publica=1&pacote=studio_micro_example'].includes(req.url)){
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(hostingFixture);return;
  }
  if(req.url==='/css/public-ux.css'){
@@ -58,7 +58,7 @@ const server=http.createServer((req,res)=>{
   res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});res.end(routeSource.replace('const publicaEnabled=false;','const publicaEnabled=true;'));return;
  }
  if(req.url==='/js/studio-account-workspace-v1.js'){
-  res.writeHead(200,{'Content-Type':'text/javascript'});res.end('export const mountStudioAccountWorkspace=()=>({dispose(){},sync(){}})');return;
+  res.writeHead(200,{'Content-Type':'text/javascript'});res.end('export const mountStudioAccountWorkspace=()=>({dispose(){},sync(){},hasUnsaved:()=>false})');return;
  }
  if(req.url==='/'||req.url.startsWith('/?publica=1')){
   if(req.url!=='/'&&!/^\/\?publica=1&publicaTransfer=[a-f0-9-]{36}$/.test(req.url)){res.writeHead(400).end();return;}
@@ -540,11 +540,20 @@ try{
  assert.equal(await ev('document.title==="Minhas páginas — TAMÃO Publica"&&document.querySelector(".tamao-account-entry").getAttribute("href")==="/#studio"&&document.documentElement.scrollWidth<=innerWidth+1&&lookups.length===0'),true,'guest hosting entry');
  assert.equal(await click('Entrar para gerenciar'),true);
  await until(()=>ev('route()==="club"&&!document.querySelector(".studio-page")'),'no login');
+ assert.equal(await ev('tamaoPublicaLoginPending()'),true,'email must return to hosting');
  await ev('liveRuntime.status="ready";liveRuntime.session={user:{id:crypto.randomUUID(),is_anonymous:false,email_confirmed_at:null}};render()');
  assert.equal(await ev('route()==="club"&&lookups.length===0'),true,'unconfirmed email returned to hosting');
  await ev('liveRuntime.session.user.email_confirmed_at=new Date().toISOString();render()');
  await until(()=>ev('route()==="studio"&&document.querySelector(".tp-workspace")?.innerText.includes("Você ainda não possui páginas")'),'hosting login lost destination');
  assert.equal(await ev('location.search==="?publica=1"&&document.querySelector(".studio-publica-access button").hidden&&document.querySelector(".studio-publica-access>h2").hidden&&lookups.join(",")==="studio-private,studio-publica"&&document.querySelector(".tp-workspace h2").textContent==="Minhas páginas"'),true,'hosting did not open automatically');
+ assert.equal(await ev('tamaoPublicaLoginPending()'),false,'login destination must be consumed');
+ // A guest tab receives a confirmed sign-in from another tab before reloading.
+ await send('Page.navigate',{url:base+'/?publica=1&source=fixture#studio'});
+ await until(()=>ev('location.search.includes("source=fixture")&&document.querySelector("[data-studio-access]")!==null'),'missing second guest');
+ assert.equal(await click('Entrar para gerenciar'),true);
+ await until(()=>ev('route()==="club"&&tamaoPublicaLoginPending()'),'missing reload destination');
+ await ev('tamaoStudioBeforeAuthReload()');
+ assert.equal(await ev('location.search==="?publica=1&source=fixture"&&route()==="studio"&&lookups.length===0'),true,'reload lost original tab');
  console.log('PUBLICA_DESTINATION_OK: 320 px guest, verified return, private editor and Premium separate, no order');
  console.log('STUDIO_PUBLICA_BROWSER_OK: private file import, preview, consent, moderation state, plans, Pix QR, confirmation, responsive layout and session isolation; simulated API only.');
 }finally{ws?.close();chrome.kill();server.close();await sleep(300);try{fs.rmSync(profile,{recursive:true,force:true});}catch{}}

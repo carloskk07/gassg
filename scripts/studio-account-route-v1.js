@@ -61,6 +61,11 @@
  const allowed=()=>globalThis.CHAMA_PORTAL_ROLE==='customer'&&
   globalThis.adminPortalRequested?.()!==true&&globalThis.merchantPortalRequested?.()!==true&&
   typeof customerOriginSafe==='function'&&customerOriginSafe();
+ // A confirmed session may also arrive in the original tab by an Auth event.
+ globalThis.tamaoPublicaLoginPending=()=>hosting&&returning&&allowed()&&route()==='club';
+ globalThis.tamaoStudioBeforeAuthReload=()=>{
+  if(globalThis.tamaoPublicaLoginPending())history.replaceState(history.state,'',location.pathname+location.search+'#studio');
+ };
  const verified=()=>typeof liveReady==='function'&&liveReady()&&
   liveRuntime.session?.user?.is_anonymous===false&&Boolean(liveRuntime.session?.user?.email_confirmed_at);
  const ownerKey=()=>verified()?JSON.stringify([String(liveRuntime.session.user.id||''),liveRuntime.authGeneration||0,String(liveRuntime.session.user.last_sign_in_at||'')]):'';
