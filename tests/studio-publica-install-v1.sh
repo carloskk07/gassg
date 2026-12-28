@@ -101,6 +101,9 @@ end $$;
 SQL
 db publica_prepay -1 < scripts/studio-publica-prepay-open-v2.sql
 db publica_prepay -1 < scripts/studio-publica-checkout-resume-v3.sql
+db publica_prepay -1 < scripts/studio-publica-feedback-v4.sql
+db publica_prepay < tests/studio-publica-feedback-v4.sql
+echo 'PUBLICA_FEEDBACK_OK: owner opt-in, restricted reasons, target, expiry and removal, same address, immutable consent, one refund, no premature new Pix'
 db publica_prepay < tests/studio-publica-checkout-resume-v3.sql
 echo 'PUBLICA_RESUME_OK: eleven scenarios, only cancelled unconfirmed Pix allows explicit new consent, old order and receipt kept'
 db publica_prepay -1 < tests/studio-publica-prepay-v2.sql

@@ -10,6 +10,7 @@ const ownerOrigins=new Set(['https://tamao.com.br','https://www.tamao.com.br']);
 const adminOrigins=new Set(['https://admin.tamao.com.br']);
 const adminActions=new Set(['queue','review-detail','approve','reject','block','resolve']);
 const publicActions=new Set(['view','visit','report']);
+const fixes=new Set(['text','link','contact','photo','price','event','privacy','rights','policy']);
 const reasons=new Set(['fraud','harassment','privacy','illegal','other']);
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const rev=v=>Number.isSafeInteger(v)&&v>0;
@@ -19,24 +20,27 @@ const fields={
  mine:[],detail:['pageId'],create:['pageId','slug'],submit:['pageId','requestId','expectedRevision','document','confirmPublic'],
  withdraw:['pageId','requestId','expectedRevision'],resume:['pageId','requestId','expectedRevision'],
  queue:[],'review-detail':['pageId'],approve:['pageId','requestId','expectedRevision','snapshotRevision'],
- reject:['pageId','requestId','expectedRevision','snapshotRevision'],block:['pageId','requestId','expectedRevision'],
+ 'discard-fix':['pageId','expectedRevision'],
+ reject:['pageId','requestId','expectedRevision','snapshotRevision','reason','item'],block:['pageId','requestId','expectedRevision'],
  resolve:['pageId','requestId','expectedRevision','snapshotRevision','reportKey'],
  catalog:[],intent:PUBLICA_INTENT_FIELDS,orders:['pageId'],contract:['pageId','orderId'],request:['pageId','orderId'],recover:['pageId','orderId'],
  view:['slug'],visit:['slug','revision'],report:['slug','revision','reason']
 };
 function validate(action,body){
- if(!Object.hasOwn(fields,action)||!exact(body,['action',...fields[action],...(action==='intent'&&body.termsVersion==='publica-20261228-v2'?['expectedRevision']:[])]))invalid();
+ if(!Object.hasOwn(fields,action)||!exact(body,['action',...fields[action],...(action==='submit'&&Object.hasOwn(body,'keepForFix')?['keepForFix']:[]),...(action==='intent'&&body.termsVersion==='publica-20261228-v2'?['expectedRevision']:[])]))invalid();
  for(const k of ['pageId','requestId','orderId'])if(Object.hasOwn(body,k)&&!uuid(body[k]))invalid();
  for(const k of ['expectedRevision','snapshotRevision','revision'])if(Object.hasOwn(body,k)&&!rev(body[k]))invalid();
  if(Object.hasOwn(body,'slug')&&!publicaSlug(body.slug))invalid();
  if(action==='report'&&!reasons.has(body.reason))invalid();
  if(action==='resolve'&&(typeof body.reportKey!=='string'||!/^[a-f0-9]{64}$/.test(body.reportKey)))invalid();
- if(action==='submit'&&body.confirmPublic!==true)invalid();
+ if(action==='submit'&&(body.confirmPublic!==true||Object.hasOwn(body,'keepForFix')&&typeof body.keepForFix!=='boolean'))invalid();
+ if(action==='reject'&&(!fixes.has(body.reason)||body.item!==null&&(!rev(body.item)||body.item>12||!['text','link','photo','price','event'].includes(body.reason))||
+  ['link','price','photo'].includes(body.reason)&&body.item===null))invalid();
 }
 function rpcError(e){
  const codes={'42501':403,'P0002':404,'40001':409,'22023':400,'23505':409};
  const status=codes[e?.code||e?.rpcCode]||503;
- const allowed=new Set(['REVISION_CONFLICT','REVIEW_STALE','PAGE_LIMIT','PENDING_ORDER','PAYMENT_CONFLICT','OFFER_UNAVAILABLE','PAGE_UNAVAILABLE','IDEMPOTENCY_CONFLICT','NOT_FOUND','FORBIDDEN','INVALID_DOCUMENT','NO_REVIEWER','INVALID_REQUEST']);
+ const allowed=new Set(['REVISION_CONFLICT','REVIEW_STALE','PAGE_LIMIT','PENDING_ORDER','PAYMENT_CONFLICT','OFFER_UNAVAILABLE','PAGE_UNAVAILABLE','IDEMPOTENCY_CONFLICT','NOT_FOUND','FORBIDDEN','INVALID_DOCUMENT','NO_REVIEWER','CORRECTION_REQUIRED','INVALID_REQUEST']);
  const message=e?.rpcMessage||e?.message;
  return new DomainError(allowed.has(message)?message:status===409?'CONFLICT':status===403?'FORBIDDEN':status===404?'NOT_FOUND':status===400?'INVALID_REQUEST':'UNAVAILABLE','',status);
 }
@@ -104,6 +108,8 @@ export function createStudioPublicaHandler({enabled=false,authenticate,validPubl
    if(action==='orders')return json({orders:await call('studio_publica_orders_v1',{p_actor,p_page:p_id})});
    if(action==='contract')return json(await call('studio_publica_contract_v1',{p_actor,p_page:p_id,p_order:body.orderId}));
    if(action==='request'||action==='recover')return json(await commerce.payment(actor,p_id,body.orderId,action));
+   if(action==='discard-fix')return json(await call('studio_publica_discard_fix_v4',{p_actor,p_id,p_expected:body.expectedRevision}));
+   if(action==='reject')return json(await call('studio_publica_reject_v4',{p_actor,p_id,p_key:body.requestId,p_expected:body.expectedRevision,p_snapshot:body.snapshotRevision,p_reason:body.reason,p_item:body.item}));
    if(adminActions.has(action))return json(await call('studio_publica_review_v1',{p_actor,p_id,p_key:body.requestId,p_expected:body.expectedRevision,p_action:action,p_snapshot:body.snapshotRevision??null,p_report_key:body.reportKey??null}));
    let document=null;
    if(action==='submit'){
@@ -111,8 +117,9 @@ export function createStudioPublicaHandler({enabled=false,authenticate,validPubl
      document=publicationDocument(body.document);
      for(const item of document.content.items||[]){if(item.picture&&await decodeJpeg(item.picture)!==true)throw Error('INVALID_JPEG');}
     }catch{throw new DomainError('INVALID_DOCUMENT','Revise o arquivo e as fotos.',400);}
+    return json(await call('studio_publica_submit_v4',{p_actor,p_id,p_key:body.requestId,p_expected:body.expectedRevision,p_document:document,p_confirm:true,p_keep:body.keepForFix===true}));
    }
-   return json(await call('studio_publica_change_v1',{p_actor,p_id,p_key:body.requestId,p_expected:body.expectedRevision,p_action:action,p_document:document,p_snapshot:body.snapshotRevision??null,p_confirm:action==='submit'?true:null}));
+   return json(await call('studio_publica_change_v1',{p_actor,p_id,p_key:body.requestId,p_expected:body.expectedRevision,p_action:action,p_document:null,p_snapshot:null,p_confirm:null}));
   }catch(e){
    const err=e instanceof DomainError?e:e?.rpcCode?rpcError(e):null;
    return json({error:err?.code||'UNAVAILABLE'},err?.status||503);

@@ -49,3 +49,13 @@
 .tp-resume>div{flex:1 1 235px;min-width:0}.tp-resume p{font-size:.92rem;line-height:1.45;padding-top:5px}
 .tp-resume button{flex:0 1 auto}.tp-clock{font-variant-numeric:tabular-nums;font-size:.94rem;font-weight:650}
 @media(max-width:440px){.tp-resume button{width:100%}}
+
+.tp-feedback{flex:1 0 100%;min-width:0;max-width:100%;padding:clamp(12px,2vw,20px);border:1px solid var(--tp-border);border-left:4px solid #bd882d;border-radius:14px;background:var(--tp-soft);display:grid;gap:8px;line-height:1.5}
+.tp-feedback strong{font-size:1.08rem}.tp-feedback small{font-size:.86rem}
+.tp-feedback-actions{display:flex;min-width:0;gap:10px;flex-wrap:wrap;align-items:center;padding-top:10px;border-top:1px solid var(--tp-border)}
+.tp-feedback-actions small{flex:1 0 100%;max-width:100%}
+.tp-workspace .tp-local>.tp-keep{display:flex;align-items:flex-start;gap:10px;font-size:.87rem;line-height:1.45;cursor:pointer}
+.tp-workspace .tp-local>.tp-keep[hidden]{display:none!important}
+.tp-keep input{margin:0}.tp-fix-hint{display:block;font-size:.86rem;font-weight:500;line-height:1.45;margin-top:6px}
+.tp-edit input[aria-describedby=tp-fix-hint],.tp-edit textarea[aria-describedby=tp-fix-hint]{border:2px solid #bd882d}
+@media(max-width:440px){.tp-feedback-actions button{width:100%;white-space:normal}}

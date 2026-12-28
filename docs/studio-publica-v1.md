@@ -303,3 +303,38 @@ permanecem no histórico. Outra contratação exige escolher o plano e aceitar
 as condições de novo. Na dúvida, consultar o pagamento original e evitar
 outra cobrança. Um Pix recusado pelo provedor fica em conferência. A
 recusa de uma página já paga pelo moderador segue a rotina de estorno.
+
+### Orientação de recusa e correção privada
+
+Em **Revisar páginas hospedadas**, o moderador escolhe a razão da recusa.
+Para link, preço e foto, o item é obrigatório. O servidor valida a posição
+na versão analisada. A decisão registra uma categoria e uma posição, sem
+campo livre para armazenar conteúdo da página. A primeira recusa solicita
+o estorno integral do Pix uma única vez. Recusar uma atualização preserva
+a publicação aprovada e a vigência em curso.
+
+Em **Minhas páginas**, o titular vê a orientação e o histórico de pagamentos.
+Uma opção desmarcada por padrão permite guardar a versão recusada para
+correção por até 168 horas após a decisão. Privacidade, direitos de uso,
+regras de publicação e denúncias em aberto impedem a cópia. Apenas o
+titular autenticado pode consultá-la no detalhe ou excluí-la antes do prazo.
+O acesso expira pelo relógio do banco. A rotina periódica de recuperação
+limpa até 50 cópias vencidas por execução. Exclusão, expiração e nova
+submissão não alteram os registros de pagamento ou a decisão do moderador.
+
+**Corrigir esta versão** abre o campo indicado, quando disponível. Sem cópia,
+importe o projeto corrigido ou edite a versão já aprovada. Confira a prévia
+e autorize o envio. O servidor compara o conteúdo com a última versão
+recusada para barrar reenvios idênticos no mesmo endereço. O reenvio
+não cria pedido. Enquanto o estorno estiver em fila, solicitado ou em
+conferência, outra cobrança no mesmo endereço fica bloqueada. Após a
+confirmação, a primeira publicação corrigida exige nova escolha de plano
+e novo Pix. A lista e o detalhe mostram **Aguardando estorno** após o
+reenvio. **Consultar estorno** atualiza a situação sem iniciar uma cobrança. A atualização de conteúdo aprovado continua gratuita.
+
+Com as versões anteriores já instaladas, aplique
+`scripts/studio-publica-feedback-v4.sql` em uma única transação. Atualize
+a função `studio-publica` pelo empacotador oficial e publique os portais.
+Instalação, permissões e transições são verificadas no banco descartável
+de `tests/studio-publica-install-v1.sh`. O teste de navegador usa apenas
+projetos e pagamentos fictícios, sem acesso ao provedor.

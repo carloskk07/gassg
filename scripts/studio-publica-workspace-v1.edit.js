@@ -34,7 +34,7 @@ async function photo(file){
  }finally{c.width=c.height=0;}
 }
 
-export function editPublicaCopy(root,input,{address,source,stillCurrent,confirmDiscard,onFinish}){
+export function editPublicaCopy(root,input,{address,source,correction=null,stillCurrent,confirmDiscard,onFinish}){
  const content=publicationDocument(input).content;
  const page=content.page||content,rows=content.items||content.blocks,tool=content.slug;
  const item=labels[tool]||'Bloco',limit=tool?12:MAX_BLOCKS;
@@ -197,6 +197,19 @@ export function editPublicaCopy(root,input,{address,source,stillCurrent,confirmD
  intro.append(node('h3','Editar página'),node('strong',address),node('p',source+' · Edite a cópia neste aparelho. O envio para análise exige sua autorização. Campos com * são obrigatórios.'));
  fields.append(basics,count,list,add);form.append(fields);
  foot.append(message,button('Cancelar',cancel),stage);
- dialog.append(intro,form,foot);repaint(rows[0]);root.append(dialog);dialog.showModal();
+ const target=correction?.item?rows[correction.item-1]:null;
+ if(correction)intro.append(node('strong',correction.summary),node('p',correction.hint));
+ dialog.append(intro,form,foot);repaint(target||rows[0]);root.append(dialog);dialog.showModal();
+ if(correction){
+  const group=panels.get(target)?.panel||basics;
+  const selector={link:'[name=link],[name=url]',price:'[name=price]',contact:'[name=contact]',
+   photo:'input[type=file]',event:'[name=hour],[name=date]',text:'[name=body],[name=title],[name=label]'}[correction.reason];
+  const field=selector&&group.querySelector(selector);
+  if(field){
+   const note=node('span',correction.hint,'tp-fix-hint');note.id='tp-fix-hint';
+   field.closest('label').append(note);field.setAttribute('aria-describedby',note.id);
+   field.focus({preventScroll:true});field.scrollIntoView({block:'center'});
+  }
+ }
  return {dispose:()=>close(null)};
 }
