@@ -72,7 +72,7 @@ returns boolean language sql stable security definer set search_path=pg_catalog 
  select exists(select 1 from public.studio_publica_control_v1 where singleton and refund_worker
    and refund_checked_at between clock_timestamp()-interval '10 minutes' and clock_timestamp())
  and not exists(select 1 from public.studio_publica_bindings_v1 b join public.studio_publica_reviews_v1 x on x.request_id=b.decision_id
-   where b.refunded_at is null and (b.refund_state='review' or x.reviewed_at<clock_timestamp()-interval '10 minutes'))
+   where b.refund_state is not null and b.refunded_at is null and (b.refund_state='review' or x.reviewed_at<clock_timestamp()-interval '10 minutes'))
  and exists(select 1 from public.platform_admins a where public.studio_publica_moderator_allowed_v1(a.user_id))
 $$;
 

@@ -49,6 +49,8 @@ begin
    for u in 1..2 loop perform public.studio_publica_review_v1(moderator,page,decision,2,'approve',2,null); end loop;
    if not exists(select 1 from public.studio_publica_terms_v1 where order_id=ord and expires_at-starts_at=interval '720 hours'
      and public.studio_publica_finance_completion_v1(ord,buyer)=starts_at) then raise exception 'approval term and accrual';end if;
+   update public.studio_publica_reviews_v1 set reviewed_at=clock_timestamp()-interval '11 minutes' where request_id=decision;
+   if not public.studio_publica_sale_ready_v1('studio_publica_90') then raise exception 'approved page blocked sales';end if;
    perform public.studio_publica_change_v1(buyer,page,gen_random_uuid(),3,'submit',doc,null,true);
    perform public.studio_publica_review_v1(moderator,page,gen_random_uuid(),4,'reject',4,null);
    if exists(select 1 from public.studio_publica_bindings_v1 where order_id=ord and refund_state is not null)
@@ -68,6 +70,8 @@ begin
    if not public.studio_publica_refund_finish_v2(ord,(job->>'lease')::uuid,'confirmed','123456') then raise exception 'finish';end if;
    order_state:=public.studio_publica_orders_v1(buyer,page)->0;
    if order_state->>'refundState' is distinct from 'requested' then raise exception 'false confirmation';end if;
+   update public.studio_publica_reviews_v1 set reviewed_at=clock_timestamp()-interval '11 minutes' where request_id=decision;
+   if public.studio_publica_sale_ready_v1('studio_publica_365') then raise exception 'overdue refund did not block sales';end if;
    update public.studio_publica_bindings_v1 set refund_next=clock_timestamp() where order_id=ord;
    perform public.studio_publica_refund_tick_v2(ord);
    select headers->>'X-Tamao-Refund-Ticket' into token from net.fixture_requests order by id desc limit 1;
@@ -78,7 +82,7 @@ begin
     'BRL',(o->>'grossCents')::int,'refunded',(o->>'grossCents')::int,false,receipt::timestamptz);
    perform public.studio_publica_refund_finish_v2(ord,(state->>'lease')::uuid,'confirmed','123456');
    if public.studio_publica_orders_v1(buyer,page)#>>'{0,refundState}' is distinct from 'confirmed'
-    or public.studio_publica_refund_tick_v2(ord) then raise exception 'no terminal refund';end if;
+    or public.studio_publica_refund_tick_v2(ord) or not public.studio_publica_sale_ready_v1('studio_publica_365') then raise exception 'no terminal refund or sales did not resume';end if;
   end if;
  end loop;
  update public.studio_publica_control_v1 set refund_checked_at=clock_timestamp()-interval '11 minutes';
