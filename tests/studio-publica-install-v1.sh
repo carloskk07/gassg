@@ -100,6 +100,9 @@ begin
 end $$;
 SQL
 db publica_prepay -1 < scripts/studio-publica-prepay-open-v2.sql
+db publica_prepay -1 < scripts/studio-publica-checkout-resume-v3.sql
+db publica_prepay < tests/studio-publica-checkout-resume-v3.sql
+echo 'PUBLICA_RESUME_OK: eleven scenarios, only cancelled unconfirmed Pix allows explicit new consent, old order and receipt kept'
 db publica_prepay -1 < tests/studio-publica-prepay-v2.sql
 echo 'PUBLICA_PREPAY_OK: consent, exact paid revision, approval and full term, free updates, refusal outbox, duplicate suppression, confirmation, no premature rewards'
 db publica_release < tests/studio-publica-install-catalog-v1.sql

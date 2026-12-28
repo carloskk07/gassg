@@ -143,8 +143,9 @@ inspecionadas e não altera ofertas, valores financeiros nem controles.
 A classificação de pacotes digitais não muda; o pedido de hospedagem exige
 a vinculação à página e consentimento exato, incluindo a versão histórica
 aprovada. O relatório real de liberação Mercado Pago permanece obrigatório.
-Cada período (inclusive renovação antecipada) só é realizado financeiramente
-após o vencimento daquele período integral, não na confirmação do Pix.
+A primeira versão das ofertas aguardava o vencimento de cada período para a
+realização financeira. Para as ofertas de 28/12/2026, vale a regra de início
+da vigência descrita na seção de pagamento antes da análise.
 Páginas bloqueadas exigem revisão; retirada voluntária não pausa a vigência.
 A política existente distribui 2% de indicação e 10% do líquido realizado
 via fundo coletivo, observando as elegibilidades, fechamento e carência de
@@ -182,7 +183,7 @@ usuário proprietário. A instalação do agendamento ocorre somente na etapa de
 O teste usa um receptor HTTP local que descarta as requisições ao final.
 Falhas de transporte geram nova tentativa, preservando o recibo e a vigência.
 Um estorno confirmado percorre a rotina central de bloqueio. A apuração do
-líquido, da vigência cumprida e da rede continua a usar o agendador central
+líquido, da vigência de cada oferta e da rede continua a usar o agendador central
 de `coupon-net-auto`, separado da recuperação do Pix.
 
 O serviço aceita somente requisições de trabalho sem parâmetros, com leitura
@@ -281,3 +282,24 @@ editável em Minhas páginas sem compartilhar dados com outro serviço.
    A troca preserva o conteúdo dos contratos anteriores e substitui apenas
    as três ofertas de hospedagem. Para interromper as vendas, desativar
    `sales_enabled` e manter a consulta de pagamentos e estornos.
+
+### Retomar o Pix em Minhas páginas
+
+Após a ativação da oferta de 28/12, aplicar em transação única
+`scripts/studio-publica-checkout-resume-v3.sql`. O ajuste preserva o
+contrato, os valores e os registros centrais. O painel usa a ação de
+consulta existente. **Retomar Pix** consulta o pedido escolhido sem gerar
+uma segunda cobrança. O QR e o código ficam somente na página aberta.
+A consulta automática ocorre com a página visível, inclusive no retorno
+do banco, com até cinco consultas por exibição e intervalo mínimo de oito
+segundos. **Consultar pagamento** permite nova consulta manual.
+
+Ao vencer o relógio, o código desaparece do painel. Para liberar outro
+pedido após a emissão, o histórico central precisa comprovar o cancelamento
+do Pix pelo provedor sem pagamento e o bloqueio correspondente, sem
+contestação, valor devolvido, concessão de acesso ou evidência financeira
+conflitante. O pedido cancelado, a reserva de emissão e o bloqueio original
+permanecem no histórico. Outra contratação exige escolher o plano e aceitar
+as condições de novo. Na dúvida, consultar o pagamento original e evitar
+outra cobrança. Um Pix recusado pelo provedor fica em conferência. A
+recusa de uma página já paga pelo moderador segue a rotina de estorno.
