@@ -22,7 +22,7 @@
  globalThis.tamaoStudioAccountCandidateClose=close;
  globalThis.tamaoStudioAccountHasUnsaved=()=>publica?.hasUnsaved()===true||current?.hasUnsaved()===true||extra?.hasUnsaved()===true||pro?.hasUnsaved()===true;
  globalThis.tamaoStudioAccountSync=()=>{publica?.refresh();current?.sync();extra?.refresh();pro?.refresh();};
- globalThis.tamaoStudioAccountCandidateMount=async root=>{
+ globalThis.tamaoStudioAccountCandidateMount=async (root,{hosting=false}={})=>{
   close();const lease=epoch;
   if(!root||!valid())throw Error('STUDIO_ACCOUNT_UNAVAILABLE');
   const module=await import('./studio-account-workspace-v1.js');
@@ -59,10 +59,14 @@
      const style=document.createElement('link');style.rel='stylesheet';style.href='/js/studio-publica-workspace-v1.css';document.head.append(style);publicaStyle=style;
      const mounted=mod.mountPublicaWorkspace(host,{available,currentAccount:account,invoke:(body,options)=>liveInvoke('studio-publica',body,{sessionGuard:()=>available()&&route()==='studio'&&options.sessionGuard()===true})});
      if(!available()){mounted.dispose();return;}publica=mounted;open.hidden=true;status.textContent='';
-     if(new URLSearchParams(location.search).get('publica')==='1')surface.scrollIntoView({block:'start'});
+     if(hosting){
+      title.hidden=description.hidden=true;
+      host.style.scrollMarginTop='90px';
+      host.scrollIntoView({block:'start'});
+     }
     }catch{if(available()){publicaStyle?.remove();publicaStyle=null;status.textContent='Hospedagens indisponíveis. As ferramentas gratuitas continuam disponíveis.';open.disabled=false;}}
    });
-   if(new URLSearchParams(location.search).get('publica')==='1')open.click();
+   if(hosting)open.click();
   }
   if(extraEnabled){
    const surface=document.createElement('section');surface.className='card studio-extra-access';

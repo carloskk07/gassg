@@ -64,6 +64,9 @@ export function writeStudioAccountAssets(target,{publicaEnabled=false,publicatio
   const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const publicaEnabled=false;';
   if(source.split(anchor).length!==2)throw Error('STUDIO_PUBLICA_UI_GATE');
   fs.writeFileSync(portal,source.replace(anchor,'const publicaEnabled=true;'),'utf8');
+  const route=path.join(dir,'studio-account-route-v1.js'),landing=fs.readFileSync(route,'utf8');
+  if(landing.split(anchor).length!==2)throw Error('STUDIO_PUBLICA_ROUTE_ANCHOR');
+  fs.writeFileSync(route,landing.replace(anchor,'const publicaEnabled=true;'),'utf8');
  }
  if(extraEnabled===true){
   const names=['studio-extra-workspace-candidate','studio-extra-workspace-ui-candidate','studio-extra-customer-transport-v1','studio-extra-customer-mount-v1'];
@@ -148,7 +151,7 @@ export function writeStudioAccountAssets(target,{publicaEnabled=false,publicatio
  // Route asset is loaded only when a participant opens the private workspace.
  const hook="    if((r==='studio'&&globalThis.CHAMA_PORTAL_ROLE==='customer')||globalThis.tamaoStudioPrivateRender){\n"+
  "      if(typeof globalThis.tamaoStudioPrivateRender==='function'){if(globalThis.tamaoStudioPrivateRender(document.querySelector('#app'),r))return;}\n"+
- "      else if(r==='studio'){const app=document.querySelector('#app');if(app&&!app.querySelector('[data-studio-opening]')){app.innerHTML=shell('<section class=\"page\" data-studio-opening><h1>Minhas criações</h1><p role=\"status\">Abrindo TAMÃO Studio…</p><a href=\"/#club\">Minha conta</a></section>');import('./studio-account-route-v1.js').then(()=>render()).catch(()=>{const box=document.querySelector('[data-studio-opening]');if(box)box.querySelector('p').textContent='Não foi possível abrir o Studio. Recarregue a página para tentar novamente.';});}return;}\n"+
+ "      else if(r==='studio'){const app=document.querySelector('#app');if(app&&!app.querySelector('[data-studio-opening]')){app.innerHTML=shell('<section class=\"page\" data-studio-opening><h1>Abrindo o Studio</h1><p role=\"status\">Consultando sua conta…</p><a href=\"/#club\">Minha conta</a></section>');import('./studio-account-route-v1.js').then(()=>render()).catch(()=>{const box=document.querySelector('[data-studio-opening]');if(box)box.querySelector('p').textContent='Não foi possível abrir o Studio. Recarregue a página para tentar novamente.';});}return;}\n"+
  "    }\n";
  fs.writeFileSync(bootstrap,original.replace(anchor,anchor+'\n'+hook),'utf8');
  const backend=path.join(dir,'backend.js'),source=fs.readFileSync(backend,'utf8');
@@ -159,5 +162,6 @@ export function writeStudioAccountAssets(target,{publicaEnabled=false,publicatio
  const menu='          <a class="tamao-account-entry" href="#tracking">';
  if(html.split(menu).length!==2)throw Error('Studio account menu hook changed');
  const entry='          <a class="tamao-account-entry" href="#studio"><span class="tamao-account-entry-copy"><strong>Minhas criações</strong><small>Editor e projetos privados</small></span><span class="tamao-account-arrow" aria-hidden="true">›</span></a>\n';
- fs.writeFileSync(index,html.replace(menu,entry+menu),'utf8');
+ const hosting=publicaEnabled===true?'          <a class="tamao-account-entry" href="/?publica=1#studio"><span class="tamao-account-entry-copy"><strong>Minhas páginas</strong><small>Hospedagem, correções e Pix</small></span><span class="tamao-account-arrow" aria-hidden="true">›</span></a>\n':'';
+ fs.writeFileSync(index,html.replace(menu,entry+hosting+menu),'utf8');
 }

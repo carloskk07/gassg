@@ -27,7 +27,39 @@ const files={
  '/js/studio-publica-workspace-v1.css':['scripts/studio-publica-workspace-v1.css','text/css'],
  '/js/qr-generator.js':['js/qr-generator.js','text/javascript']
 };
+// Run the customer route and hosting portal together with a disposable login.
+// Only the unrelated private editor and the remote service are substituted.
+const hostingFixture=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/css/public-ux.css"><style>*{box-sizing:border-box}body{font:16px system-ui;margin:0}</style>
+<a class="tamao-account-entry" href="#studio">Editor</a><main id="app"></main>
+<script>
+ window.CHAMA_PORTAL_ROLE='customer';window.route=()=>location.hash.slice(1);window.go=r=>{location.hash=r;};
+ window.liveRuntime={status:'guest',session:null};window.liveReady=()=>liveRuntime.status==='ready';
+ window.customerOriginSafe=()=>true;window.updatePublicPageIdentity=()=>{};window.shell=s=>s;window.lookups=[];
+ window.liveInvoke=async(name,b,options)=>{
+  if(!options.sessionGuard()||b.action!=='mine')throw Error('unexpected call');
+  lookups.push(name);return name==='studio-private'?{source:'studio_private_v1'}:{pages:[]};
+ };
+ window.render=()=>{
+  const app=document.querySelector('#app');
+  if(!tamaoStudioPrivateRender(app,route()))app.replaceChildren();
+ };
+ window.addEventListener('hashchange',render);
+</script><script src="/js/studio-account-route-v1.js"></script><script>render()</script>`;
 const server=http.createServer((req,res)=>{
+ if(['/?publica=1','/?publica=1&publica=1','/?publica=1&pacote=studio_micro_example'].includes(req.url)){
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(hostingFixture);return;
+ }
+ if(req.url==='/css/public-ux.css'){
+  res.writeHead(200,{'Content-Type':'text/css; charset=utf-8'});res.end(fs.readFileSync(path.join(root,'css/public-ux.css')));return;
+ }
+ if(['/js/studio-account-route-v1.js','/js/studio-account-portal-candidate.js'].includes(req.url)){
+  const routeSource=fs.readFileSync(path.join(root,'scripts',path.basename(req.url)),'utf8');
+  res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});res.end(routeSource.replace('const publicaEnabled=false;','const publicaEnabled=true;'));return;
+ }
+ if(req.url==='/js/studio-account-workspace-v1.js'){
+  res.writeHead(200,{'Content-Type':'text/javascript'});res.end('export const mountStudioAccountWorkspace=()=>({dispose(){},sync(){}})');return;
+ }
  if(req.url==='/'||req.url.startsWith('/?publica=1')){
   if(req.url!=='/'&&!/^\/\?publica=1&publicaTransfer=[a-f0-9-]{36}$/.test(req.url)){res.writeHead(400).end();return;}
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(fixture);return;}
@@ -500,5 +532,19 @@ try{
   await click('Fechar');
  }
  console.log('PUBLICA_INVITE_OK: all nine built editors at 320 px, rates before editing, free generation, optional hosting in preview');
+ // A hosting deep link must survive the sign-in round trip without creating an order.
+ for(const [search,heading] of [['?publica=1&publica=1','Minhas criações'],['?publica=1&pacote=studio_micro_example','Seu pacote Premium'],['?publica=1','Minhas páginas']]){
+  await send('Page.navigate',{url:base+'/'+search+'#studio'});
+  await until(()=>ev('location.search==='+JSON.stringify(search)+'&&document.readyState==="complete"&&document.querySelector("h1")?.textContent==='+JSON.stringify(heading)),'wrong Studio destination '+search);
+ }
+ assert.equal(await ev('document.title==="Minhas páginas — TAMÃO Publica"&&document.querySelector(".tamao-account-entry").getAttribute("href")==="/#studio"&&document.documentElement.scrollWidth<=innerWidth+1&&lookups.length===0'),true,'guest hosting entry');
+ assert.equal(await click('Entrar para gerenciar'),true);
+ await until(()=>ev('route()==="club"&&!document.querySelector(".studio-page")'),'no login');
+ await ev('liveRuntime.status="ready";liveRuntime.session={user:{id:crypto.randomUUID(),is_anonymous:false,email_confirmed_at:null}};render()');
+ assert.equal(await ev('route()==="club"&&lookups.length===0'),true,'unconfirmed email returned to hosting');
+ await ev('liveRuntime.session.user.email_confirmed_at=new Date().toISOString();render()');
+ await until(()=>ev('route()==="studio"&&document.querySelector(".tp-workspace")?.innerText.includes("Você ainda não possui páginas")'),'hosting login lost destination');
+ assert.equal(await ev('location.search==="?publica=1"&&document.querySelector(".studio-publica-access button").hidden&&document.querySelector(".studio-publica-access>h2").hidden&&lookups.join(",")==="studio-private,studio-publica"&&document.querySelector(".tp-workspace h2").textContent==="Minhas páginas"'),true,'hosting did not open automatically');
+ console.log('PUBLICA_DESTINATION_OK: 320 px guest, verified return, private editor and Premium separate, no order');
  console.log('STUDIO_PUBLICA_BROWSER_OK: private file import, preview, consent, moderation state, plans, Pix QR, confirmation, responsive layout and session isolation; simulated API only.');
 }finally{ws?.close();chrome.kill();server.close();await sleep(300);try{fs.rmSync(profile,{recursive:true,force:true});}catch{}}
