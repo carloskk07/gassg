@@ -2,7 +2,7 @@
 begin;
 do $test$
 declare buyer uuid:=gen_random_uuid(); other_user uuid:=gen_random_uuid(); moderator uuid; page uuid; o jsonb;
- ord uuid; ref text; payment text; idempotency uuid; decision uuid; before_doc jsonb; doc jsonb; fixed jsonb;
+ ord uuid; replacement uuid; ref text; payment text; idempotency uuid; decision uuid; before_doc jsonb; doc jsonb; fixed jsonb;
  detail jsonb; answer jsonb; job jsonb; chosen boolean; choice text; item int; ver int; free_update boolean;
 begin
  if current_database()<>'publica_prepay' or to_regclass('public.publica_fixture_finance') is null or to_regclass('net.fixture_requests') is null then raise exception 'WRONG_DB';end if;
@@ -85,8 +85,17 @@ begin
     raise exception 'charged before refund';exception when invalid_parameter_value then if sqlerrm<>'PENDING_ORDER' then raise;end if;end;
    if i=1 then
     if public.studio_publica_refund_finish_v2(ord,(job->>'lease')::uuid,'confirmed','123456') is distinct from true then raise exception 'refund failed';end if;
-    if (public.studio_publica_intent_v2(buyer,page,gen_random_uuid(),o->>'productKey',(o->>'id')::uuid,o->>'policyVersion',o->>'termsVersion',290,30,o->>'approvalSha256',ver+2)->>'orderId')::uuid is not distinct from ord
-     or (select count(*) from public.studio_publica_bindings_v1 where page_id=page)<>2 then raise exception 'corrected after refund';end if;
+    -- Read the new rows in a separate statement.
+    -- A subquery sharing the call's snapshot cannot observe its writes.
+    idempotency:=gen_random_uuid();
+    replacement:=(public.studio_publica_intent_v2(buyer,page,idempotency,o->>'productKey',(o->>'id')::uuid,o->>'policyVersion',o->>'termsVersion',290,30,o->>'approvalSha256',ver+2)->>'orderId')::uuid;
+    if replacement is null or replacement=ord then raise exception 'replacement order missing';end if;
+    if (public.studio_publica_intent_v2(buyer,page,idempotency,o->>'productKey',(o->>'id')::uuid,o->>'policyVersion',o->>'termsVersion',290,30,o->>'approvalSha256',ver+2)->>'orderId')::uuid is distinct from replacement
+     then raise exception 'duplicate corrected order';end if;
+    if (select count(*) from public.studio_publica_bindings_v1 where page_id=page)<>2
+     or not exists(select 1 from public.studio_publica_bindings_v1 where page_id=page and order_id=ord and refund_state='confirmed')
+     or not exists(select 1 from public.studio_publica_bindings_v1 where page_id=page and order_id=replacement and submitted_revision=ver+2 and refund_state is null)
+     then raise exception 'incorrect corrected order history';end if;
    end if;
   end if;
  end loop;
