@@ -10,7 +10,7 @@ export function applyOfficialHomeSearch(html,origin){
  const identity={"@context":"https://schema.org","@type":"WebSite","name":"TAMÃO","alternateName":["Tamao","tamao.com.br"],"url":origin+'/'};
  const fallback='<noscript><p>Ative o JavaScript para consultar produtos, fazer pedidos ou cadastrar sua empresa. Conheça também o <a href="/para-revendas/">TAMÃO para revendas</a> e a <a href="/indicacoes/">rede de indicações</a>.</p></noscript>';
  // Static routes stay available on slow connections before the app takes over.
- const links='<nav aria-label="Acesso rápido" style="display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.9rem;max-width:1100px;margin:0 auto;width:100%"><a href="/ferramentas/">Ferramentas grátis</a><a href="/como-funciona/">Como comprar</a><a href="/profissionais/">Profissionais</a><a href="/agenda/">Agenda</a><a href="/caronas/">Caronas</a></nav>';
+ const links='<nav aria-label="Acesso rápido" style="display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.9rem;max-width:1100px;margin:0 auto;width:100%"><a href="/ferramentas/">Ferramentas grátis</a><a href="/reforma-tributaria/">Reforma tributária</a><a href="/como-funciona/">Como comprar</a><a href="/profissionais/">Profissionais</a><a href="/agenda/">Agenda</a><a href="/caronas/">Caronas</a></nav>';
  const before='<noscript><p>Ative o JavaScript no navegador para consultar produtos, fazer pedidos ou cadastrar sua empresa.</p></noscript>';
  if(html.split(before).length!==2)throw Error('SEO_HOME_FALLBACK_CHANGED');
  return html
@@ -23,6 +23,7 @@ export function applyOfficialHomeSearch(html,origin){
  .replace('<h1>Preparando o TAMÃO</h1>','<h1>Compras, serviços e ferramentas do TAMÃO</h1>')
  .replace('<p>Carregando preços, serviços e vantagens disponíveis.</p>','<p><span data-nosnippet>Carregando preços, serviços e vantagens disponíveis.</span></p>')
  .replace(before,()=>links+fallback)
+ .replace('<span>Seu Studio:</span>','<span>Seu Studio:</span><a href="/reforma-tributaria/">Reforma tributária</a>')
  .replace('<a href="#rides">Caronas</a>','<a href="#rides">Caronas</a><a href="/caronas/">Como combinar uma carona</a>')
  .replace('<a href="/ferramentas/#ts-gestao">Ferramentas de gestão</a>','<a href="/ferramentas/#ts-gestao">Ferramentas de gestão</a><a href="/ferramentas/criar-portfolio/">Criar portfólio</a>')
  .replace('</head>',()=>'<script type="application/ld+json" data-tamao-site-identity="v1">'+JSON.stringify(identity)+'</script>\n</head>');

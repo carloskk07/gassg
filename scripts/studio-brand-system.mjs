@@ -191,8 +191,20 @@ function filter(){
   hide(link,!group.count);
   label(link,name+' · '+group.count);
  }
- const count=results.length;
-  single=count===1&&words.length?results[0].entry.card:null;
+ const fiscal=document.getElementById('fiscal-nav');
+ let matches=[];
+ if(fiscal?.querySelectorAll){
+  const tax=words.includes('imposto')&&words.includes('renda')?['irrf']:
+   words.filter(w=>/^(?:reforma|tributaria|impostos?|tributos?|ibs|cbs|iva|mei|cadunico|cashback|ir|irrf|irpf|holerite|contracheque)$/.test(w));
+  for(const link of fiscal.querySelectorAll('a[data-find]')){
+   const keys=link.dataset.find.split(' ');
+   const found=tax.length&&tax.every(w=>keys.includes(w.replace(/^impostos$/,'imposto'))||keys.includes(w));
+   hide(link,!!words.length&&!found);if(found)matches.push(link);
+  }
+  hide(fiscal,!!words.length&&!matches.length);
+ }
+ const count=results.length+matches.length;
+  single=count===1&&words.length?(matches[0]||results[0].entry.card):null;
  hide(empty,count!==0);
  label(status,count===0?'Nenhuma ferramenta encontrada':count===1?'1 ferramenta encontrada':count+' ferramentas encontradas');
  if(!shortcuts)return;

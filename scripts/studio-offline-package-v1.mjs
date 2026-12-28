@@ -1,5 +1,6 @@
 // This module belongs exclusively to the server package graph. Never copy the
 // renderer or its calculation functions into a public portal asset.
+import {fiscalEdition} from './fiscal/offline.mjs';
 import {professionalPage} from './studio-offline-editions-v1.mjs';
 import {archive} from './studio-collection/zip.js';
 import {studioSectorDeliverySpec} from '../supabase/functions/_shared/studio-sector-delivery-registry-candidate-v1.mjs';
@@ -120,13 +121,14 @@ export async function prepareStudioOfflinePackage(productKey,input){
   if(!content)throw Error('OFFLINE_TOOL_UNAVAILABLE');
  }else{
  const {calculate,...config}=definition;
- const script='"use strict";('+offlinePage.toString()+')({...'+JSON.stringify(config)+',calculate:'+calculate.toString()+'},('+offlineHelpers.toString()+')(),'+runOffline.toString()+','+sheetText.toString()+');';
+ const fiscal=fiscalEdition(spec.sector,sheetText);
+ const script='"use strict";('+offlinePage.toString()+')({...'+JSON.stringify(config)+',calculate:'+calculate.toString()+'},('+offlineHelpers.toString()+')(),'+runOffline.toString()+','+sheetText.toString()+');'+fiscal.script;
  if(script.toLowerCase().includes('</script'))throw Error('OFFLINE_SCRIPT');
  const hash=btoa(String.fromCharCode(...await sha(new Blob([script]))));
  content=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(spec.title)} · TAMÃO Studio</title><style>${css}</style></head>
-<body><main><header><b>TAMÃO STUDIO • EXTRA</b><h1>${esc(spec.title)}</h1><p>${esc(spec.description)}</p></header>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(spec.title)} · TAMÃO Studio</title><style>${css}${fiscal.css}</style></head>
+<body><main><header><b>TAMÃO STUDIO • EXTRA</b><h1>${esc(spec.title)}</h1><p>${esc(spec.description)}</p></header>${fiscal.markup}
 <section id="inputs"><h2>Seus dados</h2><p>${esc(definition.note)}</p><p>${definition.fields.some(f=>/Data|Vencimento|Nascimento|estudo|^Início$/.test(f))?'Preencha datas em dia/mês/ano. ':''}${definition.fields.some(f=>/R\$|%|m²|Base|Qtd|Quantidade|Preço/.test(f))?'Use vírgula para decimais, sem ponto de milhar.':''}</p>
 <div id="options"></div><div class="row"><button id="example">Carregar exemplo</button><button id="clear">Limpar dados</button><span id="count"></span></div>
 <details><summary>Colar da planilha</summary><p id="columns"></p><label>Copie as linhas sem títulos, na ordem acima<textarea rows="4" id="source" maxlength="1000000" spellcheck="false" autocomplete="off"></textarea></label><button id="paste">Usar linhas coladas</button></details>

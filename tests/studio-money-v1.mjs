@@ -161,7 +161,8 @@ assert.throws(()=>studioStoreIndex([{...batch.manifest[0],text:'Alterado'}]),/CO
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tamao-approved-test-'));
 try{
  fs.mkdirSync(path.join(dir,'js'));
- fs.writeFileSync(path.join(dir,'js','bootstrap.js'),'    tamaoEnsurePublicExperienceStyles(r);');
+ // Use the actual router for both the deferred Studio entry and email confirmation.
+ fs.copyFileSync(new URL('../js/bootstrap.js',import.meta.url),path.join(dir,'js','bootstrap.js'));
  fs.writeFileSync(path.join(dir,'js','backend.js'),'function liveForgetAccount(){}');
  fs.writeFileSync(path.join(dir,'index.html'),'          <a class="tamao-account-entry" href="#tracking">');
  writeStudioAccountAssets(dir);
@@ -178,6 +179,10 @@ try{
   const selected=selectionFor(p.key);
   assert.deepEqual([selected.title,selected.kind,selected.cents],[p.title,p.kind,p.cents],p.key);
   assert.ok(selected.benefit&&selected.benefit.length>10,p.key);
+  if(['calcular-porcentagem','calcular-margem-lucro','gerenciar-despesas','planejar-orcamento-familiar','controlar-receitas'].includes(p.slug)){
+   assert.ok(selected.benefit.includes('módulo fiscal'),p.key);
+   assert.equal(selected.cents,p.slug==='calcular-porcentagem'?190:290);
+  }
   assert.equal(p.kind==='extra'?selected.slug:selected.sector,p.kind==='extra'?p.slug:p.sector,p.key);
  }
  // Check the actual free pages, including all layout families, with closed,

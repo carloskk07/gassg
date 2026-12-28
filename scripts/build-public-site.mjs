@@ -1,3 +1,5 @@
+import {fiscalPaths} from './fiscal/catalog.mjs';
+import {writeFiscal} from './fiscal/build.mjs';
 import {validatePublicSitemap} from './validate-public-sitemap.mjs';
 import {applyOfficialHomeSearch} from './official-home-search-v1.mjs';
 import fs from 'node:fs';
@@ -134,7 +136,7 @@ function writeSeoPolicy(){
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
       '  <url><loc>'+publicOrigin+'/</loc></url>',
-      ...[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).concat('agenda').map(slug=>'  <url><loc>'+publicOrigin+'/'+slug+'/</loc></url>'),
+      ...[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).concat(fiscalPaths).concat('agenda').map(slug=>'  <url><loc>'+publicOrigin+'/'+slug+'/</loc></url>'),
       '</urlset>',
       ''
     ].join('\n'),'utf8');
@@ -147,6 +149,7 @@ function writeSeoPolicy(){
 writePublicLandingPages(out,{origin:publicOrigin,indexing:cloudflare&&indexing});
 writeDiscoveryLandingPages(out,{origin:publicOrigin,indexing:cloudflare&&indexing});
 writeStudioToolPages(out,{origin:publicOrigin,indexing:cloudflare&&indexing});
+writeFiscal(out,{origin:publicOrigin,indexing:cloudflare&&indexing});
 
 if(cloudflare){
   patchCloudflareIndex();
@@ -195,7 +198,7 @@ if(cloudflare){
     if(!html.includes('name="robots" content="index,follow"'))throw new Error('build indexável ainda contém noindex');
     if(!robots.includes('Allow: /')||!fs.existsSync(path.join(out,'sitemap.xml')))throw new Error('SEO público incompleto');
     if(headers.includes('X-Robots-Tag: noindex'))throw new Error('header noindex permaneceu no build público');
-    validatePublicSitemap(out,publicOrigin,['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda']);
+    validatePublicSitemap(out,publicOrigin,['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,...fiscalPaths,'agenda']);
   }else{
     if(!html.includes('noindex,nofollow,noarchive,nosnippet'))throw new Error('pré-lançamento precisa manter noindex');
     if(!robots.includes('Disallow: /'))throw new Error('pré-lançamento precisa bloquear crawling');
