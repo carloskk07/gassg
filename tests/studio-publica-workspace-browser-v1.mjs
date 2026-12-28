@@ -15,7 +15,7 @@ const site=path.join(profile,'test-site'),downloads=path.join(profile,'test-down
 fs.mkdirSync(downloads);
 writeStudioToolPages(site,{indexing:true,publicaEnabled:true});
 const document={version:1,theme:'midnight',title:'Minha vitrine',subtitle:'Projeto de teste',blocks:[{type:'text',heading:'Apresentação',body:'Conteúdo da vitrine'}]};
-const fixture='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/js/studio-publica-workspace-v1.css"><div id="app"></div><script type="module">import {mountPublicaWorkspace} from "/js/studio-publica-workspace-v1.js"; const owner={id:"a0000000-0000-4000-8000-000000000001",verified:true,sessionKey:"fixture"}, doc='+JSON.stringify(document)+', offerId="b0000000-0000-4000-8000-000000000001", orderId="c0000000-0000-4000-8000-000000000001"; let page=null,orders=[],submitted=null,approved=null;window.actor=owner;window.calls=[];window.approve=()=>{page={...page,approvedRevision:page.pendingRevision,pendingRevision:null,revision:page.revision+1};approved=submitted;};const plan={id:offerId,productKey:"studio_publica_30",currency:"BRL",grossCents:290,durationDays:30,terms:"Condições de teste. Não é uma oferta real.",approvalSha256:"a".repeat(64),policyVersion:"fixture",termsVersion:"fixture"};window.mounted=mountPublicaWorkspace(document.querySelector("#app"),{currentAccount:()=>window.actor,confirmAction:()=>true,invoke:async (body,opts)=>{if(!opts.sessionGuard())throw Error("STALE");calls.push(body);switch(body.action){case "mine":return {pages:page?[page]:[]};case "create":page={id:body.pageId,slug:body.slug,title:body.slug,revision:1,status:"active",approvedRevision:null,pendingRevision:null,views30:0,paidUntil:null,live:false};return page;case "submit":submitted=body.document;page={...page,title:doc.title,revision:page.revision+1,pendingRevision:page.revision+1};return page;case "detail":return {page,pending:page.pendingRevision?submitted:null,approved};case "orders":return {orders};case "catalog":return {offers:[plan]};case "contract":return {...plan,orderId,pageId:page.id,slug:page.slug,createdAt:new Date().toISOString(),approvalSha256:Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(plan.terms))),x=>x.toString(16).padStart(2,"0")).join("")};case "intent":orders=[{orderId,productKey:plan.productKey,durationDays:30,grossCents:290,receiptState:"absent",anchored:false,expiresAt:null}];return {state:"intent_created",orderId,pageId:page.id};case "request":orders[0].anchored=true;orders[0].canRequest=false;if(window.lostResponse)throw Error("TIMEOUT");return {state:"recover"};case "recover":if(window.pauseLookup)await new Promise(ok=>{window.releaseLookup=ok;});if(window.paid){page={...page,live:true,paidUntil:"2030-01-01T00:00:00Z",views30:7};orders[0]={...orders[0],receiptState:"confirmed",expiresAt:page.paidUntil};return {state:"delivered"};}return {state:"payable",pix:{copyPaste:"00020101021253039865802BR6304ABCD",grossCents:290,expiresAt:new Date(Date.now()+120000).toISOString()}};default:throw Error(body.action);}}});</script>';
+const fixture='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/js/studio-publica-workspace-v1.css"><div id="app"></div><script type="module">import {mountPublicaWorkspace} from "/js/studio-publica-workspace-v1.js"; const owner={id:"a0000000-0000-4000-8000-000000000001",verified:true,sessionKey:"fixture"}, doc='+JSON.stringify(document)+', offerId="b0000000-0000-4000-8000-000000000001", orderId="c0000000-0000-4000-8000-000000000001"; let page=null,orders=[],submitted=null,approved=null;window.actor=owner;window.calls=[];window.installPrepaid=(order,p,submittedCopy)=>{orders=order?[order]:[];page=p;submitted=submittedCopy;approved=null;plan.termsVersion=plan.policyVersion="publica-20261228-v2";};window.approve=()=>{page={...page,approvedRevision:page.pendingRevision,pendingRevision:null,revision:page.revision+1};approved=submitted;};const plan={id:offerId,productKey:"studio_publica_30",currency:"BRL",grossCents:290,durationDays:30,terms:"Condições de teste. Não é uma oferta real.",approvalSha256:"a".repeat(64),policyVersion:"fixture",termsVersion:"fixture"};window.mounted=mountPublicaWorkspace(document.querySelector("#app"),{currentAccount:()=>window.actor,confirmAction:()=>true,invoke:async (body,opts)=>{if(!opts.sessionGuard())throw Error("STALE");calls.push(body);switch(body.action){case "mine":return {pages:page?[page]:[]};case "create":page={id:body.pageId,slug:body.slug,title:body.slug,revision:1,status:"active",approvedRevision:null,pendingRevision:null,views30:0,paidUntil:null,live:false};return page;case "submit":submitted=body.document;page={...page,title:doc.title,revision:page.revision+1,pendingRevision:page.revision+1};return page;case "detail":return {page,pending:page.pendingRevision?submitted:null,approved};case "orders":return {orders};case "catalog":return {offers:[plan]};case "contract":return {...plan,orderId,pageId:page.id,slug:page.slug,createdAt:new Date().toISOString(),approvalSha256:Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(plan.terms))),x=>x.toString(16).padStart(2,"0")).join("")};case "intent":orders=[{orderId,productKey:plan.productKey,durationDays:30,grossCents:290,receiptState:"absent",anchored:false,expiresAt:null}];return {state:"intent_created",orderId,pageId:page.id};case "request":orders[0].anchored=true;orders[0].canRequest=false;if(window.lostResponse)throw Error("TIMEOUT");return {state:"recover"};case "recover":if(window.pauseLookup)await new Promise(ok=>{window.releaseLookup=ok;});if(window.paid){page={...page,live:true,paidUntil:"2030-01-01T00:00:00Z",views30:7};orders[0]={...orders[0],receiptState:"confirmed",expiresAt:page.paidUntil};return {state:"delivered"};}return {state:"payable",pix:{copyPaste:"00020101021253039865802BR6304ABCD",grossCents:290,expiresAt:new Date(Date.now()+120000).toISOString()}};default:throw Error(body.action);}}});</script>';
 const files={
  '/js/studio-publica-admin-portal-v1.js':['scripts/studio-publica-admin-portal-v1.js','text/javascript'],
  '/js/studio-publica-admin-v1.js':['scripts/studio-publica-admin-v1.mjs','text/javascript'],
@@ -23,6 +23,7 @@ const files={
  '/js/studio-publica-document-v1.mjs':['scripts/studio-publica-document-v1.mjs','text/javascript'],
  '/js/studio-document-v1.mjs':['scripts/studio-document-v1.mjs','text/javascript'],
  '/js/studio-publica-workspace-v1.js':['scripts/studio-publica-workspace-v1.js','text/javascript'],
+ '/js/studio-publica-workspace-v1.edit.js':['scripts/studio-publica-workspace-v1.edit.js','text/javascript'],
  '/js/studio-publica-workspace-v1.css':['scripts/studio-publica-workspace-v1.css','text/css'],
  '/js/qr-generator.js':['js/qr-generator.js','text/javascript']
 };
@@ -119,7 +120,7 @@ try{
  await click('Conferir prévia');await until(()=>ev('!!document.querySelector("dialog[open] iframe")'),'missing preview');
  await click('Fechar');await until(()=>ev('!document.querySelector("dialog[open]")'),'preview close failed');
  await ev('document.querySelector(".tp-local input[maxlength]").value="minha-vitrine";document.querySelector(".tp-consent input").click()');
- assert.equal(await click('Enviar para análise'),true);
+ assert.equal(await click('Conferir e escolher plano'),true);
  await until(()=>ev('document.body.innerText.includes("Conteúdo enviado para análise")'),'submitted page missing');
  assert.equal(await ev('calls.filter(c=>c.action==="intent").length'),0,'purchase before consent');
  await ev('window.approve()');await click('Atualizar');
@@ -188,6 +189,86 @@ try{
  assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth'),true,'desktop overflow');
  await ev('window.realNow=Date.now;Date.now=()=>Date.parse("2030-01-02T00:00:00Z");document.querySelector(".tp-page-qr a").click();Date.now=window.realNow');
  assert.equal(await ev('!!document.querySelector(".tp-share canvas,.tp-share a")'),false,'expired link remained available');
+ // Editing the live version must not publish, re-bill or clear the project on target change.
+ const nBefore=await ev('calls.length');
+ assert.equal(await click('Editar versão aprovada'),true);
+ await until(()=>ev('!!document.querySelector("dialog.tp-edit[open]")'),'account editor did not open');
+ assert.equal(await ev('document.querySelector(".tp-edit [name=title]").value'),'Minha vitrine');
+ await ev('const titleField=document.querySelector(".tp-edit [name=title]");titleField.value="Vitrine atualizada";titleField.dispatchEvent(new Event("input"));');
+ assert.equal(await click('Conferir alterações'),true);
+ await until(()=>ev('document.querySelector(".ts-publica-preview[open] iframe")?.srcdoc.includes("Vitrine atualizada")'),'local editing lost title');
+ await click('Fechar');
+ assert.equal(await ev('calls.length'),nBefore);
+ assert.equal(await ev('mounted.hasUnsaved()&&!document.querySelector(".tp-consent input").checked'),true);
+ await click('Nova página');
+ await until(()=>ev('!document.querySelector(".tp-local input[maxlength]").closest("label").hidden'),'new address unavailable');
+ await ev('document.querySelector(".tp-consent input").click()');
+ await click('Minha vitrine');
+ await until(()=>ev('document.querySelector(".tp-local .tp-address").textContent.endsWith("/minha-vitrine/")&&!document.querySelector("[aria-busy=true]")'),'local copy lost while selecting an existing address');
+ assert.equal(await ev('mounted.hasUnsaved()&&!document.querySelector(".tp-consent input").checked&&document.querySelector(".tp-local").innerText.includes("Vitrine atualizada")'),true);
+ await ev('document.querySelector(".tp-consent input").click()');
+ assert.equal(await click('Enviar atualização para análise'),true);
+ await until(()=>ev('calls.filter(c=>c.action==="submit").length===2&&!document.querySelector("[aria-busy=true]")'),'update not submitted');
+ assert.equal(await ev('calls.filter(c=>c.action==="create").length===1&&calls.filter(c=>c.action==="intent").length===1&&calls.filter(c=>c.action==="submit").at(-1).document.content.title==="Vitrine atualizada"'),true);
+ assert.equal(await ev('!!document.querySelector(".tp-share a")&&document.body.innerText.includes("validade estimada")'),true);
+ await send('Emulation.setDeviceMetricsOverride',{width:320,height:780,deviceScaleFactor:1,mobile:true});
+ // Simulated prepaid page in the same customer fixture, with no real PSP.
+ await ev('window.pp={id:crypto.randomUUID(),status:"active",title:"Cardápio pago",slug:"cardapio-pago",pendingRevision:2,revision:2,approvedRevision:null,live:false,paymentFirst:true}; window.ppOrder={orderId:crypto.randomUUID(),productKey:"studio_publica_30",durationDays:30,grossCents:290,receiptState:"confirmed",expiresAt:null};installPrepaid(null,pp,'+JSON.stringify({...document,blocks:[{type:'link',label:'Contato',url:'https://example.org/contato'}]})+');mounted.refresh();');
+ await until(()=>ev('document.querySelector(".tp-pages").innerText.includes("Cardápio pago")'),'prepaid list');
+ await click('Cardápio pago');
+ await until(()=>ev('document.body.innerText.includes("Há links de exemplo")&&!document.querySelector(".tp-plans")'),'demo payment allowed');
+ await ev('installPrepaid(null,pp,'+JSON.stringify(document)+');mounted.refresh()');
+ await until(()=>ev('document.body.innerText.includes("O prazo integral começa na aprovação")'),'plan missing before approval');
+ assert.equal(await ev('!document.querySelector(".tp-share")&&document.documentElement.scrollWidth<=innerWidth+1'),true);
+ await click('Conferir condições');
+ assert.equal(await ev('document.querySelector(".tp-checkout button").disabled'),true,'no consent');
+ await ev('window.paid=false;window.lostResponse=false;document.querySelector(".tp-checkout input").click()');
+ await click('Criar pedido e gerar Pix');
+ await until(()=>ev('calls.some(c=>c.action==="intent"&&c.expectedRevision===2)&&!!document.querySelector(".tp-pix textarea")'),'missing version-bound Pix');
+ await ev('installPrepaid(ppOrder,{...pp,checkoutLocked:true,reviewPaid:true},'+JSON.stringify(document)+');mounted.refresh()');
+ await until(()=>ev('document.body.innerText.includes("Pix confirmado. Sua página está em análise")'),'paid review missing');
+ assert.equal(await ev('!document.querySelector(".tp-plans,.tp-share")&&!document.body.innerText.includes("Editar versão")'),true);
+ for(const [refundState,message] of [['queued','devolução integral em processamento'],['requested','Estorno integral solicitado'],['review','Estorno em conferência'],['confirmed','Estorno integral confirmado']]){
+  await ev('installPrepaid({...ppOrder,refundState:'+JSON.stringify(refundState)+'},{...pp,pendingRevision:null,revision:3},null);mounted.refresh()');
+  await until(()=>ev('document.body.innerText.includes('+JSON.stringify(message)+')'),'missing refund state '+refundState);
+  assert.equal(await ev('!document.querySelector(".tp-pix,.tp-share,.tp-plans")&&document.documentElement.scrollWidth<=innerWidth+1'),true,'unexpected pay or share');
+ }
+ console.log('PUBLICA_CUSTOMER_V2_OK: local update, existing URL, fresh consent, payment before approval, locked version and all refund states');
+ const tested=await ev(`(async()=>{
+  const {editPublicaCopy}=await import('/js/studio-publica-workspace-v1.edit.js');
+  const {PUBLICA_TOOLS}=await import('/ferramentas/publica-document-v1.js');
+  const pic=document.createElement('canvas').toDataURL('image/jpeg',.8);
+  let tested=0;
+  for(const slug of PUBLICA_TOOLS){
+   const event=slug==='criar-pagina-evento',priced=['criar-cardapio','criar-vitrine','criar-catalogo'].includes(slug);
+   const photos=priced||['criar-portfolio','criar-pagina-comercial'].includes(slug);
+   const original=slug==='criar-pagina'?{version:1,theme:'forest',title:'Origem',subtitle:'',blocks:[{type:'text',body:'Corpo',heading:'Texto'}]}:
+    {kind:'tamao.studio.photos',version:1,slug,page:{title:'Origem',intro:'Olá',theme:'wine',layout:'list',contact:'https://example.org/',...(event?{date:'2028-02-29',place:'Praça'}:{})},
+     items:[{name:'Item',body:'Revisão',picture:photos?pic:'',...(priced?{cat:'Grupo',price:'1,90'}:event?{hour:'09:40'}:{link:'https://example.org/'})}]};
+   const unchanged=JSON.stringify(original);
+   const done=new Promise(resolve=>editPublicaCopy(document.querySelector('.tp-workspace'),original,{address:'teste',source:'Teste',stillCurrent:()=>true,confirmDiscard:()=>true,onFinish:resolve}));
+   const d=document.querySelector('.tp-edit');
+   if(d.scrollWidth>d.clientWidth+1)throw Error('overflow '+slug+' '+d.clientWidth+' / '+d.scrollWidth+' '+Array.from(d.querySelectorAll('*')).filter(el=>el.getBoundingClientRect().right>d.getBoundingClientRect().right+1).map(el=>el.tagName+' '+(el.name||el.className)).join(','));
+   const set=(key,value)=>{const f=d.querySelector('[name='+key+']');f.value=value;f.dispatchEvent(new Event('input'));};
+   set('title','Atualizado');
+   if(priced)set('price','23,90');
+   const stage=d.querySelector('footer .tp-primary');
+   if(priced){
+    set('price','-1');stage.click();
+    if(!d.open||!d.querySelector(':invalid'))throw Error('invalid price');
+    set('price','23,90');
+   }
+   stage.click();
+   const result=(await Promise.race([done,new Promise((_,reject)=>setTimeout(()=>reject(Error('editor timeout '+slug+' '+d.querySelector(':invalid')?.name+' '+d.querySelector('.tp-edit-status')?.textContent)),4000))])).project.content;
+   if(unchanged!==JSON.stringify(original)||(result.page||result).title!=='Atualizado'||
+    (priced&&result.items[0].price!=='23,90')||(photos&&result.items[0].picture!==pic)||
+    (event&&result.items[0].hour!=='09:40'))throw Error('copy '+slug);
+   tested++;
+  }
+  return tested;
+ })()`);
+ assert.equal(tested,9);
+ console.log('PUBLICA_EDIT_V2_OK: nine editable formats at 320 pixels, photos, prices, original preserved, no upload');
  await ev('window.actor={...window.actor,sessionKey:"changed"};mounted.refresh()');await until(()=>ev('document.querySelector("#app").childElementCount===0'),'session content leak');
  // Exercise the actual Admin portal adapter in the same disposable browser.
  await ev(`(async()=>{

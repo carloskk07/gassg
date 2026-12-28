@@ -60,7 +60,7 @@ export function writeStudioAccountAssets(target,{publicaEnabled=false,publicatio
   fs.copyFileSync(new URL('./'+name,import.meta.url),path.join(dir,name));
  }
  if(publicaEnabled===true){
-  for(const name of ['studio-publica-workspace-v1.js','studio-publica-workspace-v1.css'])fs.copyFileSync(new URL('./'+name,import.meta.url),path.join(dir,name));
+  for(const name of ['studio-publica-workspace-v1.js','studio-publica-workspace-v1.css','studio-publica-workspace-v1.edit.js'])fs.copyFileSync(new URL('./'+name,import.meta.url),path.join(dir,name));
   const portal=path.join(dir,'studio-account-portal-candidate.js'),source=fs.readFileSync(portal,'utf8'),anchor='const publicaEnabled=false;';
   if(source.split(anchor).length!==2)throw Error('STUDIO_PUBLICA_UI_GATE');
   fs.writeFileSync(portal,source.replace(anchor,'const publicaEnabled=true;'),'utf8');

@@ -12,7 +12,8 @@ const state=(s,extra={})=>({state:s,...extra});
 export const PUBLICA_INTENT_FIELDS=['pageId','productKey','offerId','policyVersion','termsVersion','requestId','termsAccepted','grossCents','durationDays','approvalSha256'];
 export function validPublicaIntent(x){
  const p=publicaPlan(x?.productKey);
- return !!p&&exact(x,PUBLICA_INTENT_FIELDS)&&uuid(x.pageId)&&uuid(x.offerId)&&uuid(x.requestId)&&version(x.policyVersion)&&version(x.termsVersion)&&x.termsAccepted===true&&x.grossCents===p.cents&&x.durationDays===p.days&&hash(x.approvalSha256);
+ const v2=x?.termsVersion==='publica-20261228-v2';
+ return !!p&&exact(x,v2?[...PUBLICA_INTENT_FIELDS,'expectedRevision']:PUBLICA_INTENT_FIELDS)&&(!v2||x.policyVersion===x.termsVersion&&Number.isSafeInteger(x.expectedRevision)&&x.expectedRevision>0)&&uuid(x.pageId)&&uuid(x.offerId)&&uuid(x.requestId)&&version(x.policyVersion)&&version(x.termsVersion)&&x.termsAccepted===true&&x.grossCents===p.cents&&x.durationDays===p.days&&hash(x.approvalSha256);
 }
 const resultFields=['id','productKey','policyVersion','termsVersion','grossCents','durationDays','currency','approvalSha256','terms'];
 async function cleanOffer(o,key){
@@ -48,7 +49,8 @@ export function createStudioPublicaCommerce({salesEnabled=false,rpc,verifyAccoun
  const intent=async(actor,body)=>{
   if(!uuid(actor?.id)||!validPublicaIntent(body))throw Error('INVALID_REQUEST');
   if(salesEnabled!==true||!await receiverReady())return state('disabled');
-  const result=await call('studio_publica_intent_v1',{p_actor:actor.id,p_page:body.pageId,p_key:body.requestId,p_product:body.productKey,p_offer:body.offerId,p_policy:body.policyVersion,p_terms:body.termsVersion,p_gross:body.grossCents,p_days:body.durationDays,p_sha:body.approvalSha256});
+  const v2=body.termsVersion==='publica-20261228-v2';
+  const result=await call(v2?'studio_publica_intent_v2':'studio_publica_intent_v1',{...(v2?{p_expected:body.expectedRevision}:{}),p_actor:actor.id,p_page:body.pageId,p_key:body.requestId,p_product:body.productKey,p_offer:body.offerId,p_policy:body.policyVersion,p_terms:body.termsVersion,p_gross:body.grossCents,p_days:body.durationDays,p_sha:body.approvalSha256});
   if(!exact(result,['orderId','pageId'])||!uuid(result.orderId)||result.pageId!==body.pageId)throw Error('PAYMENT_CONFLICT');
   return state('intent_created',result);
  };

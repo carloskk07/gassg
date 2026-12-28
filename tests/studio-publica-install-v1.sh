@@ -77,6 +77,31 @@ expect_closed
 db publica_release -c 'select public.studio_publica_recovery_heartbeat_v1()'
 db publica_release -1 < scripts/studio-publica-open-v1.sql
 expect_closed
+db publica_ci -c 'create database publica_prepay template publica_release'
+db publica_prepay -1 < scripts/studio-publica-prepay-v2.sql
+db publica_prepay <<'SQL'
+create schema extensions;
+create extension pgcrypto with schema extensions;
+create schema net;
+create table net.fixture_requests(id bigint generated always as identity primary key,url text,headers jsonb,body jsonb);
+create function net.http_post(url text,body jsonb default '{}',params jsonb default '{}',headers jsonb default '{}',timeout_milliseconds integer default 5000)
+returns bigint language sql as $$
+ insert into net.fixture_requests(url,headers,body) values($1,$4,$2) returning id
+$$;
+update public.studio_publica_control_v1 set refund_worker=true;
+select public.studio_publica_dispatch_tick_v1();
+do $$ declare hash text;
+begin
+ select encode(sha256(convert_to(headers->>'X-Tamao-Refund-Ticket','UTF8')),'hex') into strict hash
+ from net.fixture_requests where headers?'X-Tamao-Refund-Ticket';
+ if public.studio_publica_refund_claim_v2(hash) is distinct from '{"probe":true}'::jsonb
+ or public.studio_publica_refund_claim_v2(hash) is not null then raise exception 'probe replay'; end if;
+ perform public.studio_publica_refund_finish_v2(null,null,'probe',null);
+end $$;
+SQL
+db publica_prepay -1 < scripts/studio-publica-prepay-open-v2.sql
+db publica_prepay -1 < tests/studio-publica-prepay-v2.sql
+echo 'PUBLICA_PREPAY_OK: consent, exact paid revision, approval and full term, free updates, refusal outbox, duplicate suppression, confirmation, no premature rewards'
 db publica_release < tests/studio-publica-install-catalog-v1.sql
 sha256sum scripts/studio-publica-{contract,start,open}-v1.sql
 db publica_stage < tests/studio-publica-recovery-v1.sql
