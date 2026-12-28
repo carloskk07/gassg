@@ -3,10 +3,11 @@ import {fiscalRules} from '../scripts/fiscal/rules.mjs';
 import {batchReport} from '../scripts/fiscal/offline.mjs';
 import {tools,fiscalPaths} from '../scripts/fiscal/catalog.mjs';
 import {present} from '../scripts/fiscal/present.mjs';
-const f=fiscalRules(),{invoice,price,ir,mei,cash}=f;
-assert.equal(new Set(fiscalPaths).size,6);
-assert.equal(new Set(tools.map(t=>t.extra)).size,5);
+const f=fiscalRules(),{invoice,price,ir,mei,cash,annual,nano,rent,das}=f;
+assert.equal(new Set(fiscalPaths).size,10);
+assert.equal(new Set(tools.map(t=>t.extra)).size,9);
 for(const t of tools){
+ assert.equal(t.fields.length,t.example.length);
  const report=present(t.id,Object.fromEntries(t.fields.map(([key],i)=>[key,t.example[i]])));
  assert.ok(report.rows.length>=3&&report.note&&report.value);
 }
@@ -52,6 +53,54 @@ for(const [gross,inss,expected] of [['3036','257,73',0],['4000','373,41',0],['50
 assert.equal(ir({gross:'7350'}).reduction,0);
 assert.equal(ir({gross:'6000',dependents:'4'}).deduction,75836);
 assert.equal(ir({gross:'6000',inss:'649,60'}).reduction,17975);
+// Receita Federal, 2026 annual table. Use gross earnings for the reduction and combine sources.
+assert.equal(annual({first:'60000'}).balance,0);
+assert.equal(annual({first:'60000'}).flat.reduction,269415);
+assert.equal(annual({first:'60000,01'}).flat.reduction,269415);
+assert.equal(annual({first:'88200'}).flat.reduction,0);
+assert.equal(annual({first:'100000'}).flat.deduction,1764000);
+const two=annual({first:'36000',more:'36000',inss:'6480'});
+assert.equal(two.flat.tax,338701);
+assert.equal(two.flat.reduction,154833);
+assert.equal(two.full.reduction,two.flat.reduction);
+assert.equal(two.best,two.flat);
+assert.equal(annual({first:'36000',more:'36000',paid:'4000'}).balance,-61299);
+const school=annual({first:'100000',inss:'12000',education:'4500',dependents:'2'});
+assert.equal(school.allowed,356150);
+assert.equal(school.ignored,93850);
+assert.equal(school.full.deduction,2011166);
+assert.equal(school.best,school.full);
+assert.throws(()=>annual({first:'400000',more:'200000,01'}));
+assert.throws(()=>annual({first:'6000',paid:'6001'}));
+const work={through:9,choice:'yes',rides:'108000',ordinary:'12000'};
+assert.equal(nano(work).weighted,3900000);
+assert.equal(nano(work).forecast,5200000);
+assert.equal(nano(work).rideRoom,6399999);
+assert.equal(nano(work).regularRoom,1599999);
+assert.equal(nano({...work,rides:'219999,99',ordinary:'0'}).within,true);
+assert.equal(nano({...work,rides:'220000',ordinary:'0'}).within,false);
+assert.equal(nano({...work,rides:'0',ordinary:'55000'}).within,false);
+assert.match(present('nano',{...work,choice:'mei'}).note,/integral/);
+assert.match(present('nano',{...work,choice:'no'}).note,/impedimento/);
+assert.throws(()=>nano({choice:'unknown',through:1}));
+// Receita Federal, four examples in Cartilha de Locação and the strict current-year test.
+for(const [units,revenue,both] of [[1,'36000',false],[3,'360000',false],[5,'120000',false],[5,'360000',true],[4,'260500',false]]){
+ assert.equal(rent({units,revenue,period:'previous'}).both,both);
+}
+const realty={units:4,revenue:'312600',period:'current'};
+assert.equal(rent(realty).both,false);
+assert.equal(rent({...realty,revenue:'312600,01'}).both,true);
+assert.equal(rent({...realty,reference:'261000,01',revenue:'313200,01'}).both,false);
+assert.equal(rent({...realty,reference:'261000,01',revenue:'313200,02'}).both,true);
+assert.throws(()=>rent({...realty,reference:'0'}));
+const reserve={month:'3',days:'14',saved:'24,15',contribution:'8'};
+assert.equal(das(reserve).amount,9415);
+assert.equal(das(reserve).daily,500);
+assert.equal(das(reserve).sales,9);
+assert.equal(das({...reserve,saved:'100'}).daily,0);
+assert.throws(()=>das({...reserve,month:2}));
+assert.equal(das({...reserve,month:2,guide:'97,01'}).daily,521);
+assert.throws(()=>das({...reserve,days:'0'}));
 const batch=(id,rows)=>batchReport(id,rows,2026,f);
 assert.equal(batch('price',[['A','85','5','20','0','0','105']]).raw[0][4],11050);
 assert.equal(batch('cash',[['3','18','5','40','22']]).raw[0][5],2200);
@@ -62,4 +111,15 @@ assert.throws(()=>batch('ir',[['1','4000','0','0','0','0'],['1','4000','0','0','
 assert.equal(batch('ir',[['1','6000','649,60','0','0','382,88']]).raw[0][5],0);
 assert.equal(batch('invoice',[['A','1000','0','105','0']]).raw[0][4],100);
 assert.throws(()=>batch('invoice',Array(201).fill(['A','5','0','0','0'])));
-console.log('FISCAL_2027_OK: tax periods, exact cents, thresholds, family criteria and five private batch reports');
+assert.equal(batch('annual',[['A','36000','36000','4000','6480','0','0','0']]).raw[0][6],-61299);
+assert.equal(batch('nano',[['1','12000','1000'],['2','8000','2000']]).raw[1][4],800000);
+assert.throws(()=>batch('nano',[['2','10000','0']]));
+const list=batch('rent',[['U1','72000','1800'],['u1','5000','0'],['U2','72000','0'],['U3','72000','0'],['U4','72000','0']]);
+assert.equal(list.rows.length,4);
+const adjusted=batchReport('rent',[['U1','72000','1800'],['U2','72000','0'],['U3','72000','0'],['U4','72000','0']],2027,f,['300000','']);
+assert.doesNotMatch(adjusted.summary,/dois critérios atingidos/);
+assert.equal(list.raw[0][1],7700000);
+assert.match(list.summary,/dois critérios atingidos/);
+assert.match(batch('das',[['3','94,15','24,15','14'],['4','94,15','100','15']]).summary,/Falta reservar R\$ 70,00/);
+assert.throws(()=>batch('das',[['3','94,15','0','14'],['3','94,15','0','15']]));
+console.log('FISCAL_2027_OK: tax periods, exact cents, thresholds, household criteria and nine private batch reports');

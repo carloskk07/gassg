@@ -169,7 +169,10 @@ function label(node,value){if(node.textContent!==value)node.textContent=value;}
 let lastQuery,previousLinks='',single=null;
 ${QUICK_RUNTIME}
 function filter(){
- const words=searchTerms(quick.refresh()||input.value);
+ const rawQuery=quick.refresh()||input.value;
+ const words=searchTerms(rawQuery);
+ // "das" is normally a stop word. Preserve the acronym when searching for the MEI guide.
+ if(/^(?:das|(?:valor |guia |calcular |calculadora |emitir |boleto |quanto (?:custa |e ))(?:do )?das)(?: |$)/.test(normalize(rawQuery))||words.includes('mei')&&normalize(rawQuery).split(' ').includes('das'))words.push('das');
 
  const key=words.join(' ');
  if(key===lastQuery)return;
@@ -194,8 +197,11 @@ function filter(){
  const fiscal=document.getElementById('fiscal-nav');
  let matches=[];
  if(fiscal?.querySelectorAll){
-  const tax=words.includes('imposto')&&words.includes('renda')?['irrf']:
-   words.filter(w=>/^(?:reforma|tributaria|impostos?|tributos?|ibs|cbs|iva|mei|cadunico|cashback|ir|irrf|irpf|holerite|contracheque)$/.test(w));
+  const topics=words.filter(w=>/^(?:das|simei|pgmei|nanoempreendedor|nano|autonomos?|motorista|entregador|corridas|entregas|aluguel|alugueis|imovel|imoveis|locacao|arrendamento|locador|irrf|holerite|contracheque|restituicao|simplificado|declaracao|fontes|ajuste|dependentes|cadunico|cashback)$/.test(w));
+  const tax=topics.length?topics:words.includes('imposto')&&words.includes('renda')?['ir']:
+   words.filter(w=>/^(?:reforma|tributaria|impostos?|tributos?|ibs|cbs|iva|mei|ir|irpf|cnpj)$/.test(w));
+  if(tax.includes('mei')&&words.some(w=>['limite','teto','faturamento'].includes(w)))tax.push('teto');
+  if((tax.includes('ir')||tax.includes('irpf'))&&words.includes('2027'))tax.push('2027');
   for(const link of fiscal.querySelectorAll('a[data-find]')){
    const keys=link.dataset.find.split(' ');
    const found=tax.length&&tax.every(w=>keys.includes(w.replace(/^impostos$/,'imposto'))||keys.includes(w));

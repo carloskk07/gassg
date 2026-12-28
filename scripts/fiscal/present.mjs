@@ -1,10 +1,11 @@
-import {fiscalRules} from './rules.mjs';
+import {fiscalRules} from './rules.mjs?v=2';
 const {brl,pct,...calc}=fiscalRules();
 const diff=n=>n===0?'Igual':(n>0?'+':'−')+brl(Math.abs(n));
 export function present(id,values){
  const r=calc[id](values),rows=[];
  const add=(name,value)=>rows.push([name,typeof value==='number'?brl(value):value]);
- const out=(label,value,note,flag='')=>({label,value:typeof value==='number'?brl(value):value,note,rows,flag});
+ const metric={annual:r.balance,mei:r.rest,rent:r.delta,nano:r.weighted,das:r.daily,invoice:r.increase};
+ const out=(label,value,note,flag='')=>({metric:metric[id]??r.total,label,value:typeof value==='number'?brl(value):value,note,rows,flag});
  if(id==='invoice'){
   add('Base informada',r.base);add('CBS calculada',r.cbs);add('IBS calculado',r.ibs);
   add('Destaque total',r.sum);add('Base com acréscimo estimado',r.total);
@@ -42,6 +43,52 @@ export function present(id,values){
    r.status==='unknown'?'A renda está na faixa. Confirme os três requisitos do responsável antes de estimar a devolução.':
    !r.potential?'A renda está na faixa. Para simular, informe os valores de CBS dos itens elegíveis.':'Estimativa bruta pelos percentuais básicos. O benefício oficial depende da validação do cadastro, das compras e dos limites aplicáveis.';
   return out('Devolução estimada de CBS',r.total===null?'A confirmar':r.total,note);
+ }
+ if(id==='annual'){
+  add('Receita tributável anual',r.gross);add('Deduções legais',r.full.deduction);
+  if(r.allowed)add('Instrução do titular aceita',r.allowed);
+  if(r.ignored)add('Instrução acima do limite',r.ignored);
+  add('Desconto simplificado',r.flat.deduction);
+  add('IR no completo',r.full.tax);add('IR no simplificado',r.flat.tax);
+  add('Diferença entre modelos',r.delta);add('Base do modelo escolhido',r.best.base);
+  add('IR antes do redutor',r.best.before);add('Redução aplicada',r.best.reduction);add('IR já pago',r.paid);
+  const flag=r.delta===0?'Os dois modelos empatam':(r.best===r.full?'Completo':'Simplificado')+' com menor IR';
+  return out(r.balance<0?'Restituição estimada':r.balance>0?'Saldo estimado a pagar':'Saldo estimado',Math.abs(r.balance),
+   'Do menor imposto anual descontamos o IR já pago.'+(r.delta===0?' A base exibida é a do simplificado.':'')+' Confira os informes e valide no programa da Receita. O resultado não garante restituição.',flag);
+ }
+ if(id==='nano'){
+  add('Corridas e entregas · bruto',r.rides);add('Parcela de 25%',r.portion);
+  add('Outras receitas · 100%',r.ordinary);add('Critério de receita','Abaixo de '+brl(r.limit));
+  if(r.months<12){
+   add('Projeção pela média mensal',r.forecast);
+   if(r.within){add('Se receber só por corridas ou entregas',r.rideRoom);add('Se receber só de outras atividades',r.regularRoom);}
+  }
+  const message=r.choice==='mei'?'Você indicou ser MEI. Acompanhe o teto do MEI usando a receita bruta integral.':
+   r.choice==='no'?'O impedimento ou a atividade vedada impede este enquadramento. Confira sua situação com a Receita.':
+   !r.within?'O total considerado precisa ser inferior à referência anual. Verifique as obrigações de cadastro e o regime aplicável.':
+   r.choice==='unknown'?'Verifique ocupações permitidas, impedimentos e se você já é MEI antes de concluir.':
+   'Pelas respostas, os critérios avaliados são compatíveis com a faixa. Confirme a situação no guia da Receita.';
+  return out('Receita considerada',r.weighted,message+(r.within&&r.months<12?' Os dois valores adicionais são alternativas para o resto do ano. Não os some.':'')+
+   (r.rides%4?' O limite é verificado antes do arredondamento dos centavos.':''),
+   r.choice==='mei'?'Você informou ser MEI':r.choice==='no'?'Verifique o impedimento':!r.within?'Referência atingida':r.risk?'Projeção atinge a referência':'Receita abaixo da referência');
+ }
+ if(id==='rent'){
+  add('Unidades no período',String(r.units));add('Mínimo de quatro',r.units>=4?'Sim':'Não');
+  add('Receita informada',r.revenue);add(r.current?'Referência com 20%':'Referência anual',r.threshold);
+  add('Receita supera a referência',r.exceeds?'Sim':'Não');add('Diferença da receita',diff(r.delta));
+  const basis=r.estimate?'Referência aproximada de outubro de 2026. Confira o limite atualizado antes de concluir. ':'Cálculo com o limite-base informado. ';
+  return out('Critérios de locação atingidos',r.both?'2 de 2':r.units>=4||r.exceeds?'1 de 2':'0 de 2',basis+
+   (r.both?'Confira o enquadramento e a inscrição com a Receita.':'Os critérios de quantidade e receita precisam ocorrer juntos.')+
+   (r.current?' O teste de 2026 continua válido.':' Confira também o próprio ano de 2027.'),
+   r.estimate?'Referência de out/2026':r.current?'No próprio ano':'Pelo ano anterior');
+ }
+ if(id==='das'){
+  if(r.estimate){add('INSS estimado',r.inss);add('Tabela fixa do CGSN',r.fixedTax);}
+  add(r.estimate?'Guia estimada':'Guia informada',r.amount);add('Já reservado',r.saved);
+  add('Falta reservar',r.needed);
+  if(r.sales!==null)add('Vendas para cobrir a diferença',String(r.sales));
+  return out('Reserva por dia de trabalho',r.daily,(r.needed?'Arredondamos a reserva diária e a quantidade de vendas para cima.':'A reserva informada já cobre esse valor.')+' Confira a guia no PGMEI. Este cálculo não emite nem quita o DAS.',
+   r.estimate?'Estimativa para planejamento':'Valor indicado por você');
  }
  add('Deduções legais',r.legal);add('Desconto simplificado',60720);
  add('Dedução usada',r.simplified?'Simplificada':'Legal');add('Base tributável',r.base);
