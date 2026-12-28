@@ -489,7 +489,13 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
    if(!valid())return;
    if(['delivered','payment_confirmed','reversed','held'].includes(result.state)){await showSettlement(o,result.state);return;}
    if(issuing){
-    try{await loadOrders();if(!valid())return;if(first(detail?.page))detail.page.checkoutLocked=true;render();}
+    try{
+     await loadOrders();if(!valid())return;
+     // Keep a temporary checkout lock local. Never mutate the page returned
+     // by the account, which may be reused by the list or the next refresh.
+     if(first(detail?.page))detail={...detail,page:{...detail.page,checkoutLocked:true}};
+     render();
+    }
     catch{if(!valid())return;say('Atualize a página para conferir o histórico do pedido.');}
    }
    info.textContent=paymentStates[result.state]||'Consulte novamente para verificar a cobrança.';

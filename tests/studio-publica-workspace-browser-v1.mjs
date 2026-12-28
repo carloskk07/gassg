@@ -217,7 +217,7 @@ try{
  await until(()=>ev('document.querySelector(".tp-pages").innerText.includes("Cardápio pago")'),'prepaid list');
  await click('Cardápio pago');
  await until(()=>ev('document.body.innerText.includes("Há links de exemplo")&&!document.querySelector(".tp-plans")'),'demo payment allowed');
- await ev('installPrepaid(null,pp,'+JSON.stringify(document)+');mounted.refresh()');
+ await ev('Object.freeze(pp);installPrepaid(null,pp,'+JSON.stringify(document)+');mounted.refresh()');
  await until(()=>ev('document.body.innerText.includes("O prazo integral começa na aprovação")'),'plan missing before approval');
  assert.equal(await ev('!document.querySelector(".tp-share")&&document.documentElement.scrollWidth<=innerWidth+1'),true);
  await click('Conferir condições');
@@ -226,6 +226,7 @@ try{
  await click('Criar pedido e gerar Pix');
  await until(()=>ev('calls.some(c=>c.action==="intent"&&c.expectedRevision===2)&&!!document.querySelector(".tp-pix textarea")'),'missing version-bound Pix');
  // A lost tab never requires another order, even after expiry on the device.
+ assert.equal(await ev('!pp.checkoutLocked&&!document.querySelector(".tp-plans")&&!document.body.innerText.includes("Editar versão para pagamento")'),true,'temporary lock leaked into account or no lock');
  const beforeResume=await ev('calls.filter(c=>["intent","request"].includes(c.action)).length');
  const pendingCopy=JSON.stringify(document);
  await ev('window.pendingOrder={...ppOrder,anchored:true,receiptState:"pending",canRequest:false};installPrepaid(pendingOrder,{...pp,checkoutLocked:true},'+pendingCopy+');mounted.refresh()');
@@ -246,8 +247,8 @@ try{
  await until(()=>ev('document.body.innerText.includes("Aguarde a conferência")&&!document.querySelector(".tp-plans,.tp-pix,.tp-resume,.tp-workspace[aria-busy]")'),'ambiguous payment unlocked');
  await ev('window.releaseLookup();');
  assert.equal(await ev('!document.querySelector(".tp-pix,.tp-plans")'),true,'old QR returned');
- await ev('installPrepaid({...pendingOrder,receiptState:"held",cancelledUnpaid:true},pp,'+pendingCopy+');mounted.refresh()');
- await until(()=>ev('!!document.querySelector(".tp-plans")&&document.body.innerText.includes("Pix cancelado sem pagamento")&&!document.querySelector(".tp-workspace[aria-busy]")'),'provider cancellation not actionable');
+ await ev('installPrepaid({...pendingOrder,receiptState:"held",cancelledUnpaid:true},{...pp,checkoutLocked:false},'+pendingCopy+');mounted.refresh()');
+ await until(()=>ev('!!document.querySelector(".tp-plans")&&document.body.innerText.includes("Pix cancelado sem pagamento")&&!document.querySelector(".tp-workspace[aria-busy]")'),'provider cancellation not actionable').catch(async error=>{console.error(await ev('document.body.innerText.slice(0,800)'));throw error;});
  await click('Conferir condições');
  assert.equal(await ev('!document.querySelector(".tp-checkout input").checked&&document.querySelector(".tp-checkout button").disabled'),true,'consent reused');
  await ev('installPrepaid(pendingOrder,{...pp,checkoutLocked:true},'+pendingCopy+');mounted.refresh()');
