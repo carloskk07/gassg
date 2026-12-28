@@ -79,5 +79,60 @@ export function fiscalRules(){
   const total=before-reduction;
   return {gross,legal,deduction,base,bp,subtract,before,reduction,total,simplified:legal<=60720};
  }
- return {fixed,brl,pct,invoice,price,mei,cash,ir};
+ // Exercise 2027, ordinary taxable income subject to annual adjustment in 2026.
+ function annual(v){
+  const first=fixed(v.first,'Fonte principal'),more=fixed(v.more,'Demais fontes',true);
+  const gross=positive(first+more,'A renda tributável anual');
+  if(gross>60000000)fail('Acima de R$ 600 mil, confira a tributação mínima no programa oficial.');
+  const paid=fixed(v.paid,'IR já pago',true),inss=fixed(v.inss,'Previdência',true);
+  const dependents=integer(v.dependents||0,99,'o número de dependentes')*227508;
+  const education=fixed(v.education,'Instrução',true),allowed=Math.min(356150,education);
+  if(inss>gross||paid>gross)fail('Revise a previdência e o IR pago. Cada valor deve caber na renda do ano.');
+  const legal=inss+dependents+allowed+fixed(v.other,'Demais deduções',true);
+  const simple=Math.min(1764000,rate(gross,2000));
+  // Reduction is a function of gross taxable income, not the discounted base.
+  const cap=gross<=6000000?269415:gross>=8820000?0:round(842973000000n-95575n*BigInt(gross),1000000);
+  const simulate=deduction=>{
+   const base=Math.max(0,gross-deduction);
+   const [bp,subtract]=base<=2914560?[0,0]:base<=3391980?[750,218592]:base<=4501260?[1500,472991]:base<=5597616?[2250,810585]:[2750,1090466];
+   const before=Math.max(0,rate(base,bp)-subtract),reduction=Math.min(before,cap);
+   return {deduction,base,before,reduction,tax:before-reduction};
+  };
+  const full=simulate(legal),flat=simulate(simple),best=full.tax<flat.tax?full:flat;
+  return {gross,paid,allowed,ignored:education-allowed,full,flat,best,delta:Math.abs(full.tax-flat.tax),balance:best.tax-paid};
+ }
+ // Keep the strict test in quarter-cents. Rounding up for display must not change eligibility.
+ function nano(v){
+  const ordinary=fixed(v.ordinary,'Outras atividades',true),rides=fixed(v.rides,'Corridas e entregas',true);
+  if(!String(v.ordinary??'').trim()&&!String(v.rides??'').trim())fail('Informe a receita de pelo menos uma atividade.');
+  const choice=one(v.choice,['unknown','yes','no','mei']);
+  const months=integer(v.through,12,'o mês de apuração',1),limit=5500000;
+  const portions=4*ordinary+rides,within=portions<4*limit;
+  const maxMore=Math.max(0,4*limit-portions-1);
+  return {ordinary,rides,choice,limit,months,within,weighted:round(portions,4),portion:round(rides,4),
+   regularRoom:Math.floor(maxMore/4),rideRoom:maxMore,forecast:round(portions*3,months),risk:portions*3>=limit*months};
+ }
+ function rent(v){
+  const units=integer(v.units,999,'o número de imóveis',1),revenue=fixed(v.revenue,'Aluguéis do ano');
+  const current=one(v.period,['previous','current'])==='current';
+  const estimate=!String(v.reference??'').trim();
+  const base=estimate?26050000:positive(fixed(v.reference,'Limite atualizado'),'O limite anual');
+  // Compare exact multiples, including when the updated limit contains centavos.
+  const factor=current?6:5,exceeds=revenue*5>base*factor;
+  const threshold=Math.floor(base*factor/5);
+  return {units,revenue,current,base,estimate,threshold,exceeds,both:units>=4&&exceeds,delta:revenue-threshold};
+ }
+ function das(v){
+  const month=integer(v.month,12,'o mês de competência',1);
+  const estimate=!String(v.guide??'').trim();
+  if(month<3&&estimate)fail('Em janeiro e fevereiro, informe o valor da guia oficial do PGMEI para planejar a reserva.');
+  const inss=rate(174300,500),fixedTax=700;
+  const amount=estimate?inss+fixedTax:positive(fixed(v.guide,'Guia'),'O valor da guia');
+  const saved=fixed(v.saved,'Reserva',true),needed=Math.max(0,amount-saved);
+  const days=integer(v.days,31,'os dias de trabalho restantes',1);
+  const contribution=fixed(v.contribution,'Sobra por venda',true);
+  return {month,estimate,inss,fixedTax,amount,saved,needed,daily:Math.ceil(needed/days),
+   sales:contribution?Math.ceil(needed/contribution):null};
+ }
+ return {fixed,brl,pct,invoice,price,mei,cash,ir,annual,nano,rent,das};
 }
