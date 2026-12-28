@@ -9,6 +9,7 @@ import {verifyPremiumPlatformAccount} from "../_shared/studio-premium-platform-a
 import {readMercadoPagoJson} from "../_shared/mercadopago.js";
 import {createStudioPublicaCommerce} from "../_shared/studio-publica-commerce-v1.mjs";
 import {createStudioPublicaHandler} from "../_shared/studio-publica-api-v1.mjs";
+import {handlePublicaRefund} from "../_shared/studio-publica-refund-v2.mjs";
 import {publicaRuntime} from "../_shared/studio-publica-runtime-v1.mjs";
 const url=Deno.env.get("SUPABASE_URL")||"";
 const keys=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}"),secrets=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}");
@@ -31,7 +32,7 @@ const commerce=createStudioPublicaCommerce({salesEnabled:enabled("STUDIO_PUBLICA
 async function hashedQuota(key:string,limit:number,action:string){
  await enforceHashedQuota(admin,{secret,key,limit,actionName:action});
 }
-Deno.serve(createStudioPublicaHandler({
+const handler=createStudioPublicaHandler({
  enabled:enabled("STUDIO_PUBLICA_ROUTE_ENABLED"),
  authenticate:async(token:string)=>{const {data,error}=await auth.auth.getUser(token);return error?null:data.user;},
  validPublicKey:(key:string)=>key.length>0&&(key===pub||key===Deno.env.get("SUPABASE_ANON_KEY")),
@@ -50,4 +51,7 @@ Deno.serve(createStudioPublicaHandler({
   const image=jpeg.decode(bytes,{useTArray:true,formatAsRGBA:false,maxResolutionInMP:1,maxMemoryUsageInMB:32,tolerantDecoding:false});
   return image.width>0&&image.width<=900&&image.height>0&&image.height<=800&&image.data.length===image.width*image.height*3;
  }
-}));
+});
+Deno.serve((req:Request)=>req.headers.has("X-Tamao-Refund-Ticket")
+ ? handlePublicaRefund(req,{rpc,verifyAccount,enabled:enabled("STUDIO_PUBLICA_REFUND_ENABLED")})
+ : handler(req));

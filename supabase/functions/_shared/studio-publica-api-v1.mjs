@@ -25,7 +25,7 @@ const fields={
  view:['slug'],visit:['slug','revision'],report:['slug','revision','reason']
 };
 function validate(action,body){
- if(!Object.hasOwn(fields,action)||!exact(body,['action',...fields[action]]))invalid();
+ if(!Object.hasOwn(fields,action)||!exact(body,['action',...fields[action],...(action==='intent'&&body.termsVersion==='publica-20261228-v2'?['expectedRevision']:[])]))invalid();
  for(const k of ['pageId','requestId','orderId'])if(Object.hasOwn(body,k)&&!uuid(body[k]))invalid();
  for(const k of ['expectedRevision','snapshotRevision','revision'])if(Object.hasOwn(body,k)&&!rev(body[k]))invalid();
  if(Object.hasOwn(body,'slug')&&!publicaSlug(body.slug))invalid();
@@ -36,7 +36,7 @@ function validate(action,body){
 function rpcError(e){
  const codes={'42501':403,'P0002':404,'40001':409,'22023':400,'23505':409};
  const status=codes[e?.code||e?.rpcCode]||503;
- const allowed=new Set(['REVISION_CONFLICT','REVIEW_STALE','PAGE_LIMIT','PENDING_ORDER','PAYMENT_CONFLICT','OFFER_UNAVAILABLE','PAGE_UNAVAILABLE','IDEMPOTENCY_CONFLICT','NOT_FOUND','FORBIDDEN','INVALID_DOCUMENT','INVALID_REQUEST']);
+ const allowed=new Set(['REVISION_CONFLICT','REVIEW_STALE','PAGE_LIMIT','PENDING_ORDER','PAYMENT_CONFLICT','OFFER_UNAVAILABLE','PAGE_UNAVAILABLE','IDEMPOTENCY_CONFLICT','NOT_FOUND','FORBIDDEN','INVALID_DOCUMENT','NO_REVIEWER','INVALID_REQUEST']);
  const message=e?.rpcMessage||e?.message;
  return new DomainError(allowed.has(message)?message:status===409?'CONFLICT':status===403?'FORBIDDEN':status===404?'NOT_FOUND':status===400?'INVALID_REQUEST':'UNAVAILABLE','',status);
 }

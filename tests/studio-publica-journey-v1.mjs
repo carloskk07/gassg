@@ -1,3 +1,4 @@
+import './studio-publica-refund-v2.mjs';
 import assert from 'node:assert/strict';
 import {createStudioPublicaCommerce,validPublicaIntent} from '../supabase/functions/_shared/studio-publica-commerce-v1.mjs';
 import {createStudioPublicaHandler} from '../supabase/functions/_shared/studio-publica-api-v1.mjs';
