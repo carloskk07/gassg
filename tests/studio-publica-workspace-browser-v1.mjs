@@ -15,7 +15,7 @@ const site=path.join(profile,'test-site'),downloads=path.join(profile,'test-down
 fs.mkdirSync(downloads);
 writeStudioToolPages(site,{indexing:true,publicaEnabled:true});
 const document={version:1,theme:'midnight',title:'Minha vitrine',subtitle:'Projeto de teste',blocks:[{type:'text',heading:'Apresentação',body:'Conteúdo da vitrine'}]};
-const fixture='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/js/studio-publica-workspace-v1.css"><div id="app"></div><script type="module">import {mountPublicaWorkspace} from "/js/studio-publica-workspace-v1.js"; const owner={id:"a0000000-0000-4000-8000-000000000001",verified:true,sessionKey:"fixture"}, doc='+JSON.stringify(document)+', offerId="b0000000-0000-4000-8000-000000000001", orderId="c0000000-0000-4000-8000-000000000001"; let page=null,orders=[],submitted=null,approved=null;window.actor=owner;window.calls=[];window.installPrepaid=(order,p,submittedCopy)=>{orders=order?[order]:[];page=p;submitted=submittedCopy;approved=null;plan.termsVersion=plan.policyVersion="publica-20261228-v2";};window.approve=()=>{page={...page,approvedRevision:page.pendingRevision,pendingRevision:null,revision:page.revision+1};approved=submitted;};const plan={id:offerId,productKey:"studio_publica_30",currency:"BRL",grossCents:290,durationDays:30,terms:"Condições de teste. Não é uma oferta real.",approvalSha256:"a".repeat(64),policyVersion:"fixture",termsVersion:"fixture"};window.mounted=mountPublicaWorkspace(document.querySelector("#app"),{currentAccount:()=>window.actor,confirmAction:()=>true,invoke:async (body,opts)=>{if(!opts.sessionGuard())throw Error("STALE");calls.push(body);switch(body.action){case "mine":return {pages:page?[page]:[]};case "create":page={id:body.pageId,slug:body.slug,title:body.slug,revision:1,status:"active",approvedRevision:null,pendingRevision:null,views30:0,paidUntil:null,live:false};return page;case "submit":submitted=body.document;page={...page,title:doc.title,revision:page.revision+1,pendingRevision:page.revision+1};return page;case "detail":return {page,pending:page.pendingRevision?submitted:null,approved};case "orders":return {orders};case "catalog":return {offers:[plan]};case "contract":return {...plan,orderId,pageId:page.id,slug:page.slug,createdAt:new Date().toISOString(),approvalSha256:Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(plan.terms))),x=>x.toString(16).padStart(2,"0")).join("")};case "intent":orders=[{orderId,productKey:plan.productKey,durationDays:30,grossCents:290,receiptState:"absent",anchored:false,expiresAt:null}];return {state:"intent_created",orderId,pageId:page.id};case "request":orders[0].anchored=true;orders[0].canRequest=false;if(window.lostResponse)throw Error("TIMEOUT");return {state:"recover"};case "recover":if(window.pauseLookup)await new Promise(ok=>{window.releaseLookup=ok;});if(window.returnFromBank){page={...page,checkoutLocked:true,reviewPaid:true};orders[0]={...orders[0],receiptState:"confirmed"};return {state:"payment_confirmed"};}if(window.paid){page={...page,live:true,paidUntil:"2030-01-01T00:00:00Z",views30:7};orders[0]={...orders[0],receiptState:"confirmed",expiresAt:page.paidUntil};return {state:"delivered"};}return {state:"payable",pix:{copyPaste:"00020101021253039865802BR6304ABCD",grossCents:290,expiresAt:new Date(Date.now()+120000).toISOString()}};default:throw Error(body.action);}}});</script>';
+const fixture='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/js/studio-publica-workspace-v1.css"><div id="app"></div><script type="module">import {mountPublicaWorkspace} from "/js/studio-publica-workspace-v1.js"; const owner={id:"a0000000-0000-4000-8000-000000000001",verified:true,sessionKey:"fixture"}, doc='+JSON.stringify(document)+', offerId="b0000000-0000-4000-8000-000000000001", orderId="c0000000-0000-4000-8000-000000000001"; let page=null,orders=[],submitted=null,approved=null;window.actor=owner;window.calls=[];window.installPrepaid=(order,p,submittedCopy)=>{orders=order?[order]:[];page=p;submitted=submittedCopy;approved=null;plan.termsVersion=plan.policyVersion="publica-20261228-v2";};window.approve=()=>{page={...page,approvedRevision:page.pendingRevision,pendingRevision:null,revision:page.revision+1};approved=submitted;};const plan={id:offerId,productKey:"studio_publica_30",currency:"BRL",grossCents:290,durationDays:30,terms:"Condições de teste. Não é uma oferta real.",approvalSha256:"a".repeat(64),policyVersion:"fixture",termsVersion:"fixture"};window.mounted=mountPublicaWorkspace(document.querySelector("#app"),{currentAccount:()=>window.actor,confirmAction:()=>true,invoke:async (body,opts)=>{if(!opts.sessionGuard())throw Error("STALE");calls.push(body);switch(body.action){case "mine":return {pages:page?[page]:[]};case "create":page={id:body.pageId,slug:body.slug,title:body.slug,revision:1,status:"active",approvedRevision:null,pendingRevision:null,views30:0,paidUntil:null,live:false};return page;case "submit":submitted=body.document;window.fixData=null;page={...page,needsCorrection:false,title:doc.title,revision:page.revision+1,pendingRevision:page.revision+1};return page;case "detail":return {page,pending:page.pendingRevision?submitted:null,approved,feedback:window.fixData||null};case "discard-fix":window.fixData={...window.fixData,copy:null,until:null};return {removed:true};case "orders":return {orders};case "catalog":return {offers:[plan]};case "contract":return {...plan,orderId,pageId:page.id,slug:page.slug,createdAt:new Date().toISOString(),approvalSha256:Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(plan.terms))),x=>x.toString(16).padStart(2,"0")).join("")};case "intent":orders=[{orderId,productKey:plan.productKey,durationDays:30,grossCents:290,receiptState:"absent",anchored:false,expiresAt:null}];return {state:"intent_created",orderId,pageId:page.id};case "request":orders[0].anchored=true;orders[0].canRequest=false;if(window.lostResponse)throw Error("TIMEOUT");return {state:"recover"};case "recover":if(window.pauseLookup)await new Promise(ok=>{window.releaseLookup=ok;});if(window.returnFromBank){page={...page,checkoutLocked:true,reviewPaid:true};orders[0]={...orders[0],receiptState:"confirmed"};return {state:"payment_confirmed"};}if(window.paid){page={...page,live:true,paidUntil:"2030-01-01T00:00:00Z",views30:7};orders[0]={...orders[0],receiptState:"confirmed",expiresAt:page.paidUntil};return {state:"delivered"};}return {state:"payable",pix:{copyPaste:"00020101021253039865802BR6304ABCD",grossCents:290,expiresAt:new Date(Date.now()+120000).toISOString()}};default:throw Error(body.action);}}});</script>';
 const files={
  '/js/studio-publica-admin-portal-v1.js':['scripts/studio-publica-admin-portal-v1.js','text/javascript'],
  '/js/studio-publica-admin-v1.js':['scripts/studio-publica-admin-v1.mjs','text/javascript'],
@@ -268,6 +268,36 @@ try{
   assert.equal(await ev('!document.querySelector(".tp-pix,.tp-share,.tp-plans")&&document.documentElement.scrollWidth<=innerWidth+1'),true,'unexpected pay or share');
  }
  console.log('PUBLICA_CUSTOMER_V2_OK: local update, existing URL, fresh consent, payment before approval, locked version and all refund states');
+ const beforeFix=await ev('calls.filter(c=>["create","intent","request"].includes(c.action)).length');
+ await ev(`window.fixPage={...pp,pendingRevision:null,revision:3,checkoutLocked:false,needsCorrection:true};
+  window.fixOrder={...ppOrder,receiptState:"revoked",refundState:"requested"};
+  window.fixDoc={kind:"tamao.publica",version:1,content:{...(${JSON.stringify(document)}),blocks:[{type:"text",heading:"Nota",body:"Texto"},{type:"link",label:"Site",url:"https://tamao.com.br/"}]}};
+  window.loadFix=ms=>{window.fixData={reason:"link",item:2,revision:2,until:new Date(Date.now()+ms).toISOString(),reviewedAt:new Date().toISOString(),copy:fixDoc};installPrepaid(fixOrder,fixPage,null);mounted.refresh()};loadFix(-1000)`);
+ await until(()=>ev('document.querySelector(".tp-feedback")?.innerText.includes("Sem cópia privada")&&!document.querySelector(".tp-feedback button,.tp-workspace[aria-busy]")'),'expired copy visible');
+ await ev('loadFix(86400000)');
+ await until(()=>ev('!!document.querySelector(".tp-feedback button")&&!document.querySelector(".tp-workspace[aria-busy]")'),'private copy unavailable');
+ assert.equal(await click('Excluir cópia'),true);
+ await until(()=>ev('calls.some(c=>c.action==="discard-fix"&&c.pageId===pp.id&&c.expectedRevision===3)&&!document.querySelector(".tp-feedback button,.tp-workspace[aria-busy]")'),'private copy not removed');
+ await ev('loadFix(86400000)');
+ await until(()=>ev('!!document.querySelector(".tp-feedback button")&&!document.querySelector(".tp-workspace[aria-busy]")'),'copy missing');
+ assert.equal(await ev('document.querySelector(".tp-feedback strong").textContent==="Item 2 · Destino do link"&&!document.querySelector(".tp-plans,.tp-share")&&document.documentElement.scrollWidth<=innerWidth+1'),true);
+ assert.equal(await click('Corrigir esta versão'),true);
+ await until(()=>ev('document.activeElement.name==="url"&&!!document.querySelector(".tp-edit details[open] input[name=url]")'),'wrong correction target');
+ assert.equal(await ev('!!document.querySelector(".tp-fix-hint")&&document.querySelector(".tp-edit").scrollWidth<=document.querySelector(".tp-edit").clientWidth+1'),true);
+ await ev('document.activeElement.value="https://tamao.com.br/ferramentas/";document.activeElement.dispatchEvent(new Event("input"))');
+ await click('Conferir alterações');
+ await until(()=>ev('!!document.querySelector("dialog[open]")&&!document.querySelector(".tp-edit,.tp-workspace[aria-busy]")'),'corrected preview missing');
+ await click('Fechar');
+ await until(()=>ev('!document.querySelector("dialog[open],.tp-workspace[aria-busy]")'),'corrected preview still open');
+ assert.equal(await ev('!document.querySelector(".tp-consent input").checked&&!document.querySelector(".tp-keep input").checked&&calls.filter(c=>c.action==="submit").every(c=>c.keepForFix===false)'),true,'consent reused');
+ await ev('document.querySelector(".tp-consent input").click();document.querySelector(".tp-keep input").click()');
+ assert.equal(await click('Enviar correção'),true);
+ await until(()=>ev('document.body.innerText.includes("Correção recebida")&&!document.querySelector(".tp-feedback,.tp-plans,.tp-workspace[aria-busy]")'),'correction not held for refund');
+ assert.equal(await ev('calls.some(c=>c.action==="submit"&&c.pageId===pp.id&&c.keepForFix===true&&c.expectedRevision===3&&c.document.content.blocks[1].url==="https://tamao.com.br/ferramentas/")'),true);
+ await ev('installPrepaid({...fixOrder,refundState:"confirmed"},{...pp,revision:4,pendingRevision:4},calls.filter(c=>c.action==="submit").at(-1).document);mounted.refresh()');
+ await until(()=>ev('!!document.querySelector(".tp-plans")&&!document.querySelector(".tp-workspace[aria-busy]")'),'plan missing after refund');
+ assert.equal(await ev('calls.filter(c=>["create","intent","request"].includes(c.action)).length'),beforeFix,'correction issued a purchase');
+ console.log('PUBLICA_FEEDBACK_OWNER_OK: expiry, removal, second link, 320 px, optional consent, corrected content and no second order until refund');
  const tested=await ev(`(async()=>{
   const {editPublicaCopy}=await import('/js/studio-publica-workspace-v1.edit.js');
   const {PUBLICA_TOOLS}=await import('/ferramentas/publica-document-v1.js');
@@ -314,7 +344,7 @@ try{
   window.CHAMA_BACKEND={url:'https://edge.invalid',publishableKey:'test'};
   const doc=${JSON.stringify(document)};
   doc.blocks.push({type:'link',url:'https://example.com/',label:'Contato'});
-  const page={id:'b0000000-0000-4000-8000-000000000001',slug:'pagina-teste',revision:4,pendingRevision:4,approvedRevision:2,status:'active',reports:[{reason:'privacy',count:1}],reportKey:'a'.repeat(64)};
+  const page=window.adminPage={id:'b0000000-0000-4000-8000-000000000001',slug:'pagina-teste',revision:4,pendingRevision:4,approvedRevision:2,status:'active',reports:[{reason:'privacy',count:1}],reportKey:'a'.repeat(64)};
   window.modCalls=[];
   window.chamaFetch=async(url,opts)=>{
    if(url!=='https://edge.invalid/functions/v1/studio-publica'||opts.headers.Authorization!=='Bearer fixture'||opts.redirect!=='error'||opts.cache!=='no-store')throw Error('wrong endpoint');
@@ -325,6 +355,7 @@ try{
     case 'resolve':
      if(window.conflict)return Response.json({error:'REVIEW_STALE'},{status:409});
      page.reports=[];page.reportKey=null;return Response.json(page);
+    case 'reject':page.pendingRevision=null;page.revision++;return Response.json(page);
     case 'approve':page.approvedRevision=4;page.pendingRevision=null;page.revision=5;return Response.json(page);
     default:throw Error('unexpected action');
    }
@@ -357,6 +388,18 @@ try{
  await choose();assert.equal(await click('Aprovar esta versão'),true);
  await until(()=>ev('document.body.innerText.includes("Versão aprovada.")'),'moderation did not complete');
  assert.equal(await ev('modCalls.filter(p=>p.action==="approve"&&p.expectedRevision===4&&p.snapshotRevision===4&&!p.actor).length'),1);
+ await ev('adminPage.revision=6;adminPage.pendingRevision=6;');
+ await click('Atualizar fila');await choose();
+ assert.equal(await click('Recusar esta versão'),true);
+ await until(()=>ev('!!document.querySelector(".tpr-fix select[name=reason]")&&!document.querySelector(".tpr[aria-busy]")'),'no moderation form');
+ await click('Confirmar recusa');
+ assert.equal(await ev('!modCalls.some(p=>p.action==="reject")&&document.querySelector(".tpr-fix select[name=reason]").validity.valueMissing'),true);
+ await ev('window.reasonField=document.querySelector(".tpr-fix select[name=reason]"); reasonField.value="link";reasonField.dispatchEvent(new Event("change"))');
+ assert.equal(await ev('document.querySelector(".tpr-fix select[name=item]").value==="2"&&!reasonField.querySelector("option[value=photo]")&&document.documentElement.scrollWidth<=innerWidth+1'),true,'wrong target/overflow');
+ assert.equal(await click('Confirmar recusa'),true);
+ await until(()=>ev('document.body.innerText.includes("Envio recusado.")'),'rejection missing');
+ assert.equal(await ev('modCalls.filter(p=>p.action==="reject"&&p.reason==="link"&&p.item===2&&p.expectedRevision===6&&p.snapshotRevision===6&&!p.actor).length'),1);
+ console.log('PUBLICA_FEEDBACK_ADMIN_OK: mandatory reason, only compatible item and exact revision at 360 px');
  await ev('adminRuntime.data.currentAdmin.admin_role="finance"; syncReview()');
  assert.equal(await ev('document.querySelector(".admin-main").childElementCount'),0,'role change retained review');
  console.log('PUBLICA_ADMIN_BROWSER_OK: role, version comparison, inert links, report conflict, approval, desktop/mobile and access removal');

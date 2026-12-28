@@ -20,3 +20,11 @@
 .tpr button:disabled{opacity:.6;cursor:wait}
 .tpr button:focus-visible{outline:3px solid #b07512;outline-offset:2px}
 @container (min-width:760px){.tpr .tpr-layout{grid-template-columns:minmax(200px,25%) minmax(0,1fr)}.tpr .tpr-list{max-height:685px}}
+
+.tpr .tpr-fix{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;padding:clamp(12px,3vw,22px);border:1px solid #dfcba8;border-radius:16px;background:#fffaf0;color:#583610}
+.tpr .tpr-fix label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;font-weight:650}
+.tpr .tpr-fix select{box-sizing:border-box;font-size:1rem;color:#222;background:white;border:1px solid #a08c68;padding:8px;border-radius:10px;width:100%;max-width:100%;min-width:0;min-height:46px;text-overflow:ellipsis}
+.tpr .tpr-fix select:focus-visible{outline:3px solid #b07512;outline-offset:2px}
+.tpr .tpr-fix p{margin:0;line-height:1.5;font-size:.94rem}
+.tpr .tpr-fix [hidden],.tpr .tpr-actions[hidden]{display:none!important}
+@container (max-width:390px){.tpr .tpr-fix .tpr-actions button{width:100%}}

@@ -65,7 +65,8 @@ export function mountPublicaAdmin(root,{currentAdmin,invoke,confirmDecision=mess
  }
  const button=(label,fn,cls='secondary')=>{const n=make('button',label,cls);n.type='button';n.addEventListener('click',()=>run(fn));return n;};
  function paintList(){
-  list.replaceChildren();
+  const attention=list.querySelector('.tpr-reports');
+  list.replaceChildren();if(attention)list.append(attention);
   for(const row of rows){
    const buttonRow=button('',()=>open(row),'tpr-row');
    const count=row.reports.reduce((s,x)=>s+x.count,0);
@@ -112,12 +113,55 @@ export function mountPublicaAdmin(root,{currentAdmin,invoke,confirmDecision=mess
   if(detail.approved)content.append(preview(detail.approved,'Versão aprovada'));
   if(detail.pending)content.append(preview(detail.pending,'Versão enviada para análise'));
   for(const key of [row.reports.length?'resolve':null,row.pendingRevision&&!row.reports.length?'approve':null,row.pendingRevision?'reject':null,'block'].filter(Boolean)){
-   actions.append(button(decisions[key],()=>decide(row,key),key==='approve'?'primary':key==='block'?'tpr-block':'secondary'));
+   actions.append(button(decisions[key],()=>key==='reject'?requestFix(row,detail.pending,actions):decide(row,key),key==='approve'?'primary':key==='block'?'tpr-block':'secondary'));
   }
   body.append(content,actions);
   notice.textContent=row.reports.length?'Confira as denúncias antes de aprovar uma atualização.':'Confira o conteúdo e os destinos dos links antes de decidir.';
  }
- async function decide(row,action){
+ function requestFix(row,doc,actions){
+  if(selected!==row||!rows.includes(row)||!doc)throw Error('STALE');
+  const c=publicationDocument(doc).content,items=c.items||c.blocks;
+  const panel=make('section',undefined,'tpr-fix'),reason=make('select'),item=make('select');
+  const option=(value,label)=>Object.assign(make('option',label),{value});
+  const reasons=make('label','Motivo da recusa'),targets=make('label',c.items?'Item a corrigir':'Bloco a corrigir');
+  const hint=make('p');hint.setAttribute('role','status');
+  reason.required=true;reason.name='reason';item.name='item';
+  reasons.append(reason);targets.append(item);
+  const rules=[
+   ['text','Texto ou identificação','Conferir o título, a descrição ou os dados apresentados.',()=>true],
+   ['contact','Contato','Substituir ou corrigir o link de atendimento.',null,!!c.page?.contact],
+   ['link','Destino do link','Conferir o destino do link indicado e usar um endereço HTTPS público.',x=>x.link||x.url],
+   ['price','Preço ou condição de venda','Conferir o valor e as condições descritas para o item.',x=>!!x.price],
+   ['photo','Foto ilegível ou incorreta','Trocar a imagem do item por uma foto nítida e correspondente.',x=>!!x.picture],
+   ['event','Data, local ou horário','Conferir as informações do evento e da programação.',x=>!!x.hour,c.slug==='criar-pagina-evento'],
+   ['privacy','Privacidade','Remover dados ou imagens pessoais sem autorização.'],
+   ['rights','Direitos de uso','Usar somente material próprio ou autorizado.'],
+   ['policy','Regras de publicação','Conferir as condições de publicação e solicitar revisão ao atendimento em caso de dúvida.']
+  ].filter(([id,,,test,enabled])=>enabled??(!test||id==='text'||items.some(test)));
+  reason.append(option('','Escolha o motivo'));
+  for(const [id,label] of rules)reason.append(option(id,label));
+  function compose(){
+   const rule=rules.find(x=>x[0]===reason.value);
+   const test=rule?.[3],specific=['link','price','photo'].includes(reason.value);
+   item.replaceChildren();item.required=specific;
+   if(!specific)item.append(option('','Página inteira'));
+   const choices=items.map((x,i)=>test?.(x)?option(String(i+1),(i+1)+' · '+(x.name||x.label||x.heading||x.body||'Texto').slice(0,65)):null).filter(Boolean);
+   if(specific&&choices.length!==1)item.append(option('','Escolha o item'));
+   item.append(...choices);targets.hidden=!choices.length;
+   hint.textContent=rule?'Orientação para o titular · '+rule[2]+(['privacy','rights','policy'].includes(rule[0])||row.reports.length?' Sem cópia privada para correção.':''):'Selecione a orientação que o titular receberá na conta.';
+  }
+  reason.addEventListener('change',compose);compose();
+  const buttons=make('div',undefined,'tpr-actions');
+  buttons.append(button('Voltar',()=>{panel.remove();actions.hidden=false;actions.querySelector('button')?.focus();}),
+   button('Confirmar recusa',()=>{
+    if(!reason.reportValidity()||!item.reportValidity())return;
+    return decide(row,'reject',{reason:reason.value,item:item.value?Number(item.value):null},reason.selectedOptions[0].textContent);
+   },'tpr-block'));
+  panel.append(make('h4','O que precisa mudar?'),reasons,targets,hint,
+   make('p',row.reviewPaid?'A recusa solicita a devolução integral do Pix.':'A última versão aprovada e a vigência serão preservadas.'),buttons);
+  actions.hidden=true;body.append(panel);reason.focus();
+ }
+ async function decide(row,action,feedback=null,label=''){
   if(selected!==row||!rows.includes(row))throw Error('STALE');
   const msg={approve:'Aprovar a versão enviada? A exibição pública depende de uma hospedagem válida.',reject:'Recusar o envio? A versão aprovada será preservada.',block:'Bloquear esta página? Ela sairá do ar e a alteração pendente será descartada.',resolve:'Encerrar as denúncias revisadas e manter a página disponível?'};
   if(row.reviewPaid===true){
@@ -125,10 +169,15 @@ export function mountPublicaAdmin(root,{currentAdmin,invoke,confirmDecision=mess
    msg.reject='Recusar e solicitar imediatamente a devolução integral do Pix?';
    msg.block='Bloquear esta página e solicitar a devolução integral do Pix?';
   }
+  if(action==='reject'){
+   if(!feedback)throw Error('INVALID');
+   msg.reject=label+(feedback.item?' · posição '+feedback.item:'')+'. '+msg.reject;
+  }
   if(!await confirmDecision(row.slug+' — '+msg[action])||!valid())return;
   const payload={action,pageId:row.id,requestId:requestId(),expectedRevision:row.revision};
   if(action==='resolve')Object.assign(payload,{snapshotRevision:row.approvedRevision,reportKey:row.reportKey});
   else if(action!=='block')payload.snapshotRevision=row.pendingRevision;
+  if(action==='reject')Object.assign(payload,feedback);
   const reply=await call(payload);
   if(reply.id!==row.id||reply.revision!==row.revision+(action==='resolve'?0:1)||
    (action==='block'&&reply.status!=='blocked')||(action==='approve'&&reply.approvedRevision!==row.pendingRevision)||

@@ -122,6 +122,10 @@ do $patch$
 declare r record; src text;
 begin
  for r in select * from (values
+ ('studio_publica_intent_v2',$a$  if d.revision<>p_expected then raise exception 'REVISION_CONFLICT' using errcode='40001';end if;$a$,
+ $a$  if d.revision<>p_expected then raise exception 'REVISION_CONFLICT' using errcode='40001';end if;
+  if exists(select 1 from public.studio_publica_bindings_v1 b where b.page_id=p_page and b.refund_state in ('queued','requested','review'))
+   then raise exception 'PENDING_ORDER' using errcode='22023';end if;$a$),
  ('studio_publica_apply_change_v1',$a$ update public.studio_publica_pages_v1 set
   revision=d.revision+1,$a$,
  $a$ if p_action='submit' and d.declined_hash=sha256(convert_to(p_document::text,'UTF8'))

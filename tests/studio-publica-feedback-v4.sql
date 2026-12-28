@@ -3,7 +3,7 @@ begin;
 do $test$
 declare buyer uuid:=gen_random_uuid(); other_user uuid:=gen_random_uuid(); moderator uuid; page uuid; o jsonb;
  ord uuid; ref text; payment text; idempotency uuid; decision uuid; before_doc jsonb; doc jsonb; fixed jsonb;
- detail jsonb; answer jsonb; chosen boolean; choice text; item int; ver int; free_update boolean;
+ detail jsonb; answer jsonb; job jsonb; chosen boolean; choice text; item int; ver int; free_update boolean;
 begin
  if current_database()<>'publica_prepay' or to_regclass('public.publica_fixture_finance') is null or to_regclass('net.fixture_requests') is null then raise exception 'WRONG_DB';end if;
  if has_function_privilege('service_role','public.studio_publica_expire_fixes_v4()','execute') then raise exception 'grants';end if;
@@ -75,8 +75,19 @@ begin
    exists(select 1 from public.studio_publica_pages_v1 where id=page and (fix_key is not null or keep_for_fix or fix_document is not null or declined_hash is not null))
    or (select count(*) from public.studio_publica_bindings_v1 where page_id=page)<>1 then raise exception 'replacement';end if;
   if not free_update then
+   if i=1 then
+    select public.studio_publica_refund_claim_v2(encode(sha256(convert_to(headers->>'X-Tamao-Refund-Ticket','UTF8')),'hex'))
+     into strict job from net.fixture_requests where body='{}'::jsonb;
+    if public.studio_premium_record_receipt_candidate_v1(ord,buyer,ref,'123456789',payment,repeat('b',64),'BRL',290,'refunded',290,false,
+     (select confirmed_at from public.studio_premium_receipts_candidate_v1 where order_id=ord)) is distinct from 'revoked' then raise exception 'receipt not reversed';end if;
+   end if;
    begin perform public.studio_publica_intent_v2(buyer,page,gen_random_uuid(),o->>'productKey',(o->>'id')::uuid,o->>'policyVersion',o->>'termsVersion',290,30,o->>'approvalSha256',ver+2);
     raise exception 'charged before refund';exception when invalid_parameter_value then if sqlerrm<>'PENDING_ORDER' then raise;end if;end;
+   if i=1 then
+    if public.studio_publica_refund_finish_v2(ord,(job->>'lease')::uuid,'confirmed','123456') is distinct from true then raise exception 'refund failed';end if;
+    if (public.studio_publica_intent_v2(buyer,page,gen_random_uuid(),o->>'productKey',(o->>'id')::uuid,o->>'policyVersion',o->>'termsVersion',290,30,o->>'approvalSha256',ver+2)->>'orderId')::uuid is not distinct from ord
+     or (select count(*) from public.studio_publica_bindings_v1 where page_id=page)<>2 then raise exception 'corrected after refund';end if;
+   end if;
   end if;
  end loop;
 end $test$;
