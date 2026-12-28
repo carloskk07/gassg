@@ -1,6 +1,7 @@
 // Release-only customer assets. Keep canonical shared modules under scripts/
 // and do not add startup payload or ship these assets to Partner/Admin.
 import fs from 'node:fs';
+import {tools as fiscalTools} from './fiscal/catalog.mjs';
 import path from 'node:path';
 import {MONEY_PRODUCTS} from './studio-money-catalog-v1.mjs';
 import {previewFor} from './studio-showcase-preview-v1.mjs';
@@ -105,8 +106,9 @@ export function writeStudioAccountAssets(target,{publicaEnabled=false,publicatio
     // Public copy only. Price and eligibility are still checked at checkout.
     const selections=store.map(({key,cents})=>{
      const p=MONEY_PRODUCTS.find(item=>item.key===key);
+     const fiscal=fiscalTools.find(t=>t.extra===p.slug);
      return [key,{kind:p.kind,title:p.title,cents,slug:p.slug||null,sector:p.sector||null,
-      benefit:p.kind==='extra'?previewFor(p.slug).benefit:p.description}];
+      benefit:p.kind==='extra'?previewFor(p.slug).benefit+(fiscal?' Inclui o módulo fiscal “'+fiscal.bonus+'” no mesmo arquivo.':''):p.description}];
     });
     const landing=path.join(dir,'studio-account-route-v1.js');
     const template=fs.readFileSync(landing,'utf8'),slot='const loadSelection=null;';
@@ -151,6 +153,11 @@ export function writeStudioAccountAssets(target,{publicaEnabled=false,publicatio
   const entry='  const intent=tamaoPublicEntryIntent();';
   if(original.split(entry).length!==2)throw Error('Studio login entry hook changed');
   original=original.replace(entry,"  if(location.search==='?publica=1'){go('studio');return true;}\n"+entry);
+ }
+ if(store){
+  const marker='  const intent=tamaoPublicEntryIntent();';
+  if(original.split(marker).length!==2)throw Error('Studio product entry hook changed');
+  original=original.replace(marker,"  if(/^\\?pacote=studio_(micro|suite|planner)_[a-z0-9_]{1,90}$/.test(location.search)){go('studio');return true;}\n"+marker);
  }
  const anchor="    tamaoEnsurePublicExperienceStyles(r);";
  if(original.split(anchor).length!==2)throw Error('Studio route hook changed');

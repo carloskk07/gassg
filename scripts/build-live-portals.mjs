@@ -1,3 +1,7 @@
+import {fiscalPaths} from './fiscal/catalog.mjs';
+import {writeFiscal} from './fiscal/build.mjs';
+import {publicStudioStoreIndex} from './build-studio-store-index-v1.mjs';
+import {MONEY_PRODUCTS} from './studio-money-catalog-v1.mjs';
 import {validatePublicSitemap} from './validate-public-sitemap.mjs';
 import {applyOfficialHomeSearch} from './official-home-search-v1.mjs';
 import {tamaoPagesFunctionsRouting,studioPublicEnabled,studioPublicaEnabled} from './cloudflare-functions-routes-v1-1074.mjs';
@@ -310,7 +314,7 @@ function writePortalRobots(target,role){
       'utf8'
     );
     const landingUrls=role==='customer'
-      ?[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).concat('agenda').map(slug=>'  <url><loc>'+origin+'/'+slug+'/</loc></url>\n').join('')
+      ?[...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS].concat(STUDIO_TOOL_SLUGS).concat(fiscalPaths).concat('agenda').map(slug=>'  <url><loc>'+origin+'/'+slug+'/</loc></url>\n').join('')
       :'';
     fs.writeFileSync(
       path.join(target,'sitemap.xml'),
@@ -827,9 +831,12 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
       const account=studioPrivateEnabled(env);
       const approvedPackages=account?releasedStudioTerms(env):null;
       writeStudioShowcase(target,approvedPackages);
+      const released=new Map(approvedPackages?publicStudioStoreIndex(approvedPackages).map(p=>[p.key,p]):[]);
+      const products=MONEY_PRODUCTS.filter(p=>released.has(p.key)&&p.kind==='extra').map(p=>({...released.get(p.key),title:p.title}));
+      writeFiscal(target,{origin:'https://tamao.com.br',indexing:true,products});
       if(account)writeStudioAccountAssets(target,{approvedPackages,publicaEnabled:studioPublicaUiEnabled(env),publicationEnabled:studioPublicEnabled(env),extraEnabled:studioExtraUiEnabled(env),proPreviewEnabled:studioProPreviewEnabled(env),sectorPreviewEnabled:studioSectorPreviewEnabled(env),bundlePreviewEnabled:approvedPackages!==null&&env.TAMAO_STUDIO_BUNDLE_UI!=='0'});
     }
-    if(role==='customer')validatePublicSitemap(target,'https://tamao.com.br',['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda']);
+    if(role==='customer')validatePublicSitemap(target,'https://tamao.com.br',['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,...fiscalPaths,'agenda']);
     if(role==='merchant')validatePublicSitemap(target,'https://parceiro.tamao.com.br',['']);
     // Admin-only moderation assets are never shipped in customer/merchant or
     // default-disabled builds. Lazy import uses the existing Admin session.

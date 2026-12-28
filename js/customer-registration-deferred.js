@@ -13,7 +13,9 @@ async function tamaoRegisterIdentifiedAccount(email,{fullName='',phone='',return
   const profile={full_name:name,phone:digits};
   const {data:{session},error:sessionError}=await liveRuntime.client.auth.getSession();
   if(sessionError)throw sessionError;
-  const publica=!returnToSponsor&&!returnToCheckout&&globalThis.tamaoPublicaLoginPending?.();
+  const product=!returnToSponsor&&!returnToCheckout&&globalThis.tamaoStudioPurchaseReturn?.();
+  const studio=product?'?pacote='+encodeURIComponent(product):
+    !returnToSponsor&&!returnToCheckout&&globalThis.tamaoPublicaLoginPending?.()?'?publica=1':'';
   if(session?.user){
     if(session.user.email_confirmed_at){
       if(session.user.email?.toLowerCase()!==value)throw Error('Entre na conta deste e-mail.');
@@ -32,7 +34,7 @@ async function tamaoRegisterIdentifiedAccount(email,{fullName='',phone='',return
       return {alreadyPermanent:true,profileUpdated:true};
     }
     const {data,error}=await liveRuntime.client.auth.updateUser({email:value,data:profile},
-      publica?{emailRedirectTo:new URL('/?publica=1',location.origin).href}:undefined);
+      studio?{emailRedirectTo:new URL('/'+studio,location.origin).href}:undefined);
     if(error)throw error;
     liveRuntime.identityUpgradePending=value;
     return {pending:true,email:value,user:data?.user||null};
@@ -41,7 +43,7 @@ async function tamaoRegisterIdentifiedAccount(email,{fullName='',phone='',return
   const captchaToken=await globalThis.chamaTurnstile.challenge('customer_login');
   if(!captchaToken)throw Error('Verificação de segurança indisponível.');
   const redirect=new URL('/',location.origin);
-  if(publica)redirect.search='?publica=1';
+  if(studio)redirect.search=studio;
   else redirect.searchParams.set('entrada',returnToSponsor?'marca':(returnToCheckout?'pedido':'clube'));
   const {error}=await liveRuntime.client.auth.signInWithOtp({
     email:value,options:{emailRedirectTo:redirect.toString(),shouldCreateUser:true,

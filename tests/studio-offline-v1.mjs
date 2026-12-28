@@ -1,4 +1,6 @@
 import '../scripts/studio-offline-assets-build-v1.mjs';
+import './fiscal-2027.mjs';
+import {tools as fiscalTools} from '../scripts/fiscal/catalog.mjs';
 import {editions} from '../scripts/studio-offline-catalog-v1.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -74,6 +76,7 @@ for(const spec of STUDIO_OFFLINE_PACKAGES){
  const page=html.toString(),script=page.match(/<script>([\s\S]+)<\/script>/)[1];
  assert.ok(page.includes("script-src 'sha256-"+hash(script,'base64')+"'"));
  assert.match(page,/connect-src 'none'/);
+ assert.equal(page.includes('id="fiscal-bonus"'),fiscalTools.some(t=>productKey==='studio_micro_'+t.extra.replaceAll('-','_')),productKey);
  assert.doesNotMatch(script,/\b(fetch|XMLHttpRequest|localStorage|sessionStorage|sendBeacon|eval)\b|\.innerHTML/);
  const recovered=await recoverStudioPackage(request,{load:async()=>saved});
  assert.equal(recovered.kind,'recovered');assert.equal(recovered.package.sha256,pack.package.sha256);

@@ -27,6 +27,7 @@
  }
  // The link identifies a product only. Never trust a title, amount or consent
  // from URL parameters. This summary cannot initiate an order or grant access.
+ let selectedKey='';
  async function describeSelection(intro){
   if(!loadSelection)return;
   if(!document.getElementById('studio-selection-style')){
@@ -43,6 +44,7 @@
    lead.textContent='Escolha outra opção do Studio.';
    description.textContent='';back.href='/ferramentas/#premium';back.textContent='Ver pacotes disponíveis';return;
   }
+  selectedKey=requested[0];
   const type={extra:'Extra',suite:'Suíte',planner:'Planejador'}[offer.kind];
   intro.querySelector('.studio-kicker').textContent='STUDIO PREMIUM · '+type.toUpperCase();
   title.textContent=offer.title;
@@ -63,8 +65,10 @@
   typeof customerOriginSafe==='function'&&customerOriginSafe();
  // A confirmed session may also arrive in the original tab by an Auth event.
  globalThis.tamaoPublicaLoginPending=()=>hosting&&returning&&allowed()&&route()==='club';
+ // Only a key found in the released catalog can cross to a separate email tab.
+ globalThis.tamaoStudioPurchaseReturn=()=>buying&&returning&&allowed()&&route()==='club'?selectedKey:'';
  globalThis.tamaoStudioBeforeAuthReload=()=>{
-  if(globalThis.tamaoPublicaLoginPending())history.replaceState(history.state,'',location.pathname+location.search+'#studio');
+  if(globalThis.tamaoPublicaLoginPending()||globalThis.tamaoStudioPurchaseReturn())history.replaceState(history.state,'',location.pathname+location.search+'#studio');
  };
  const verified=()=>typeof liveReady==='function'&&liveReady()&&
   liveRuntime.session?.user?.is_anonymous===false&&Boolean(liveRuntime.session?.user?.email_confirmed_at);

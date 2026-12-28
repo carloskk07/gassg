@@ -305,7 +305,9 @@ async function tamaoClubSendAccess(email,{returnToCheckout=false,returnToSponsor
   const redirect=new URL('/',location.origin);
   // Auth uses the URL fragment for tokens. Preserve the destination in a
   // query hint so the SDK can consume its fragment before routing.
-  if(!returnToSponsor&&!returnToCheckout&&globalThis.tamaoPublicaLoginPending?.())redirect.search='?publica=1';
+  const product=!returnToSponsor&&!returnToCheckout&&globalThis.tamaoStudioPurchaseReturn?.();
+  if(product)redirect.searchParams.set('pacote',product);
+  else if(!returnToSponsor&&!returnToCheckout&&globalThis.tamaoPublicaLoginPending?.())redirect.search='?publica=1';
   else redirect.searchParams.set('entrada',returnToSponsor?'marca':(returnToCheckout?'pedido':'clube'));
   const {error}=await client.auth.signInWithOtp({email:value,
     options:{emailRedirectTo:redirect.toString(),shouldCreateUser:false,captchaToken}});

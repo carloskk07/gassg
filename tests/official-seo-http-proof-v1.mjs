@@ -1,3 +1,4 @@
+import {fiscalPaths} from '../scripts/fiscal/catalog.mjs';
 import assert from 'node:assert/strict';
 import {publicPageIdentity,checkDistinctPages} from '../scripts/public-page-identity.mjs';
 import {STUDIO_SUSPENDED_SLUGS} from '../scripts/studio-collection/catalog.mjs';
@@ -7,7 +8,7 @@ import {PUBLIC_LANDING_SLUGS} from '../scripts/build-public-landing-pages.mjs';
 import {DISCOVERY_LANDING_SLUGS} from '../scripts/build-discovery-landings.mjs';
 import {STUDIO_TOOL_SLUGS} from '../scripts/build-studio-tool-pages.mjs';
 const origin='https://tamao.com.br';
-const required=['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,'agenda'].map(s=>origin+'/'+(s?s+'/':''));
+const required=['',...PUBLIC_LANDING_SLUGS,...DISCOVERY_LANDING_SLUGS,...STUDIO_TOOL_SLUGS,...fiscalPaths,'agenda'].map(s=>origin+'/'+(s?s+'/':''));
 const agenda=origin+'/agenda/';
 const withdrawn=STUDIO_SUSPENDED_SLUGS.map(slug=>origin+'/ferramentas/'+slug+'/');
 const missing=origin+'/ferramentas/atalho-inexistente-tamao/';

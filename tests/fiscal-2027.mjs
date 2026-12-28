@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import {fiscalRules} from '../scripts/fiscal/rules.mjs';
+import {batchReport} from '../scripts/fiscal/offline.mjs';
+import {tools,fiscalPaths} from '../scripts/fiscal/catalog.mjs';
+import {present} from '../scripts/fiscal/present.mjs';
+const f=fiscalRules(),{invoice,price,ir,mei,cash}=f;
+assert.equal(new Set(fiscalPaths).size,6);
+assert.equal(new Set(tools.map(t=>t.extra)).size,5);
+for(const t of tools){
+ const report=present(t.id,Object.fromEntries(t.fields.map(([key],i)=>[key,t.example[i]])));
+ assert.ok(report.rows.length>=3&&report.note&&report.value);
+}
+for(const v of ['1.234,56','1234.56','R$ 1.234,56'])assert.equal(f.fixed(v),123456);
+for(const v of ['1.2.3','-1','1e4','NaN','','12,345','1,000.00'])assert.throws(()=>f.fixed(v));
+const bill={base:'1000',period:'test',reduction:'0'};
+assert.deepEqual(invoice(bill),{base:100000,cbs:10400,ibs:100,sum:10500,dc:null,di:null,test:true,increase:0,total:100000});
+assert.equal(invoice({...bill,period:'live'}).total,110500);
+assert.equal(invoice({...bill,reduction:'60'}).sum,4200);
+assert.equal(invoice({...bill,reduction:'30'}).sum,7350);
+assert.equal(invoice({...bill,reduction:'100'}).sum,0);
+assert.equal(invoice({...bill,cbs:'104,01',ibs:'0,99'}).di,-1);
+assert.throws(()=>invoice({...bill,cbs:'104'}));
+assert.throws(()=>invoice({...bill,reduction:'20'}));
+const sample={cost:'85',credit:'5',margin:'20',fee:'0',reduction:'0',current:'105'};
+assert.equal(price(sample).total,11050);
+assert.equal(price(sample).delta,550);
+assert.equal(price({...sample,fee:'10'}).base,11429);
+assert.throws(()=>price({...sample,margin:'95',fee:'5'}));
+assert.throws(()=>price({...sample,credit:'85'}));
+const closing={start:1,through:12,year:2026,revenue:'81000'};
+assert.equal(mei(closing).rest,0);
+assert.equal(mei({...closing,revenue:'97200'}).band,'up20');
+assert.equal(mei({...closing,revenue:'97200,01'}).band,'over20');
+assert.equal(mei({...closing,start:7,revenue:'30000',through:10}).forecast,4500000);
+assert.equal(mei({...closing,start:7}).limit,4050000);
+assert.equal(mei({...closing,year:2027}).limit,11000000);
+assert.equal(mei({...closing,year:2027,start:12}).limit,916667);
+assert.throws(()=>mei({...closing,start:10,through:9}));
+const family={people:3,income:'2614,50',period:'live',status:'yes',services:'18',gas:'5',other:'40'};
+assert.equal(cash(family).total,3100);
+assert.equal(cash({...family,income:'2614,51'}).total,0);
+assert.equal(cash({...family,status:'unknown'}).total,null);
+assert.equal(cash({...family,status:'no'}).total,0);
+assert.equal(cash({...family,period:'test'}).total,0);
+assert.throws(()=>cash({...family,people:0}));
+// Receita Federal, examples of application of Law 15.270/2025.
+for(const [gross,inss,expected] of [['3036','257,73',0],['4000','373,41',0],['5000','0',0],['6000','649,60',38288],['7607,20','0',101627]]){
+ assert.equal(ir({gross,inss}).total,expected);
+}
+assert.equal(ir({gross:'7350'}).reduction,0);
+assert.equal(ir({gross:'6000',dependents:'4'}).deduction,75836);
+assert.equal(ir({gross:'6000',inss:'649,60'}).reduction,17975);
+const batch=(id,rows)=>batchReport(id,rows,2026,f);
+assert.equal(batch('price',[['A','85','5','20','0','0','105']]).raw[0][4],11050);
+assert.equal(batch('cash',[['3','18','5','40','22']]).raw[0][5],2200);
+assert.equal(batch('mei',[['11','6000'],['12','4000']]).raw[1][4],350000);
+assert.throws(()=>batch('mei',[['1','200'],['3','300']]));
+assert.throws(()=>batch('cash',[['2','0','0','0','0']]));
+assert.throws(()=>batch('ir',[['1','4000','0','0','0','0'],['1','4000','0','0','0','0']]));
+assert.equal(batch('ir',[['1','6000','649,60','0','0','382,88']]).raw[0][5],0);
+assert.equal(batch('invoice',[['A','1000','0','105','0']]).raw[0][4],100);
+assert.throws(()=>batch('invoice',Array(201).fill(['A','5','0','0','0'])));
+console.log('FISCAL_2027_OK: tax periods, exact cents, thresholds, family criteria and five private batch reports');

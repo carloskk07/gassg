@@ -10,7 +10,7 @@ export function applyOfficialHomeSearch(html,origin){
  const identity={"@context":"https://schema.org","@type":"WebSite","name":"TAMÃO","alternateName":["Tamao","tamao.com.br"],"url":origin+'/'};
  const fallback='<noscript><p>Ative o JavaScript para consultar produtos, fazer pedidos ou cadastrar sua empresa. Conheça também o <a href="/para-revendas/">TAMÃO para revendas</a> e a <a href="/indicacoes/">rede de indicações</a>.</p></noscript>';
  // Static routes stay available on slow connections before the app takes over.
- const links='<nav aria-label="Acesso rápido" style="display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.9rem;max-width:1100px;margin:0 auto;width:100%"><a href="/ferramentas/">Ferramentas grátis</a><a href="/como-funciona/">Como comprar</a><a href="/profissionais/">Profissionais</a><a href="/agenda/">Agenda</a><a href="/caronas/">Caronas</a></nav>';
+ const links='<nav aria-label="Acesso rápido" style="display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.9rem;max-width:1100px;margin:0 auto;width:100%"><a href="/ferramentas/">Ferramentas grátis</a><a href="/reforma-tributaria/">Reforma tributária</a><a href="/como-funciona/">Como comprar</a><a href="/profissionais/">Profissionais</a><a href="/agenda/">Agenda</a><a href="/caronas/">Caronas</a></nav>';
  const before='<noscript><p>Ative o JavaScript no navegador para consultar produtos, fazer pedidos ou cadastrar sua empresa.</p></noscript>';
  if(html.split(before).length!==2)throw Error('SEO_HOME_FALLBACK_CHANGED');
  return html
