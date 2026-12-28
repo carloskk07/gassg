@@ -69,7 +69,7 @@ export function mountPublicaAdmin(root,{currentAdmin,invoke,confirmDecision=mess
   for(const row of rows){
    const buttonRow=button('',()=>open(row),'tpr-row');
    const count=row.reports.reduce((s,x)=>s+x.count,0);
-   const label=[row.pendingRevision?'Versão para revisar':'',count?count+(count===1?' denúncia':' denúncias'):''].filter(Boolean).join(' · ');
+   const label=[row.reviewPaid?'Pix confirmado · primeira publicação':row.pendingRevision?'Versão para revisar':'',count?count+(count===1?' denúncia':' denúncias'):''].filter(Boolean).join(' · ');
    buttonRow.append(make('strong',row.slug),make('small',label));buttonRow.setAttribute('aria-pressed',String(selected?.id===row.id));list.append(buttonRow);
   }
  }
@@ -78,6 +78,18 @@ export function mountPublicaAdmin(root,{currentAdmin,invoke,confirmDecision=mess
   const result=await call({action:'queue'});
   if(!Array.isArray(result.pages)||result.pages.length>25)throw Error('INVALID');
   rows=result.pages.map(validateRow);paintList();
+  const refunds=Array.isArray(result.refunds)?result.refunds.slice(0,25):[];
+  if(refunds.length){
+   const attention=make('section',undefined,'tpr-reports');
+   attention.append(make('strong','Estornos de hospedagem em acompanhamento'));
+   for(const r of refunds){
+    if(!uuid(r?.orderId)||![290,690,2490].includes(r.grossCents)||!['queued','requested','review'].includes(r.state))continue;
+    const state=r.state==='review'?'Conferir saldo e devolução no Mercado Pago':r.state==='queued'?'Em processamento':'Aguardando confirmação';
+    attention.append(make('p',state+' · R$ '+(r.grossCents/100).toFixed(2).replace('.',',')+' · Pedido '+r.orderId));
+   }
+   attention.append(make('small','Antes de qualquer ação manual, confira a devolução no pagamento original. Não envie outro Pix.'));
+   list.prepend(attention);
+  }
   notice.textContent=message+(rows.length?(rows.length===25?'Exibindo as 25 primeiras páginas.':'Selecione uma página para conferir o conteúdo.'):'Nenhuma página pendente de revisão.');
  }
  async function open(row){
@@ -89,6 +101,8 @@ export function mountPublicaAdmin(root,{currentAdmin,invoke,confirmDecision=mess
   const content=make('div',undefined,'tpr-versions'),actions=make('div',undefined,'tpr-actions');
   selected=row;paintList();
   body.append(make('h3',row.slug));
+  if(row.reviewPaid===true)body.append(make('p','Primeira hospedagem paga. Ao aprovar, você libera a página pelo período integral. Recusar ou bloquear solicita a devolução integral do Pix.'));
+  else if(row.approvedRevision&&row.pendingRevision)body.append(make('p','Atualização sem nova cobrança. Recusá-la mantém a versão aprovada e o prazo contratado.'));
   if(row.reports.length){
    const reports=make('div',undefined,'tpr-reports');
    reports.append(make('strong','Denúncias da versão aprovada'));
@@ -106,6 +120,11 @@ export function mountPublicaAdmin(root,{currentAdmin,invoke,confirmDecision=mess
  async function decide(row,action){
   if(selected!==row||!rows.includes(row))throw Error('STALE');
   const msg={approve:'Aprovar a versão enviada? A exibição pública depende de uma hospedagem válida.',reject:'Recusar o envio? A versão aprovada será preservada.',block:'Bloquear esta página? Ela sairá do ar e a alteração pendente será descartada.',resolve:'Encerrar as denúncias revisadas e manter a página disponível?'};
+  if(row.reviewPaid===true){
+   msg.approve='Publicar agora e iniciar a vigência integral da hospedagem paga?';
+   msg.reject='Recusar e solicitar imediatamente a devolução integral do Pix?';
+   msg.block='Bloquear esta página e solicitar a devolução integral do Pix?';
+  }
   if(!await confirmDecision(row.slug+' — '+msg[action])||!valid())return;
   const payload={action,pageId:row.id,requestId:requestId(),expectedRevision:row.revision};
   if(action==='resolve')Object.assign(payload,{snapshotRevision:row.approvedRevision,reportKey:row.reportKey});
@@ -114,6 +133,9 @@ export function mountPublicaAdmin(root,{currentAdmin,invoke,confirmDecision=mess
   if(reply.id!==row.id||reply.revision!==row.revision+(action==='resolve'?0:1)||
    (action==='block'&&reply.status!=='blocked')||(action==='approve'&&reply.approvedRevision!==row.pendingRevision)||
    (action==='reject'&&reply.pendingRevision!==null))throw Error('STALE');
+  if(row.reviewPaid===true&&['block','reject'].includes(action)){
+   await refresh('Decisão registrada. A devolução integral entrou na fila de estorno. ');return;
+  }
   await refresh(({approve:'Versão aprovada.',reject:'Envio recusado.',block:'Página bloqueada.',resolve:'Denúncias encerradas.'})[action]+' ');
  }
  header.append(make('h2','Hospedagem de páginas'),button('Atualizar fila',()=>refresh()));

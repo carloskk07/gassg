@@ -36,6 +36,7 @@ try{
    assert.equal(has('js/studio-publica-admin-v1.js'),enabled&&admin);
    assert.equal(has('js/studio-publica-admin-v1.css'),enabled&&admin);
    assert.equal(has('js/studio-publica-workspace-v1.js'),enabled&&customer);
+   assert.equal(has('js/studio-publica-workspace-v1.edit.js'),enabled&&customer);
    if(customer){
     const offered=[];
     for(const path of STUDIO_TOOL_SLUGS){
@@ -44,7 +45,7 @@ try{
      if(!matches.length){assert.ok(!html.includes('ts-host-next'),path+' stray hosting pitch');continue;}
      offered.push(path);
      for(const price of ['R$ 2,90','R$ 6,90','R$ 24,90'])assert.ok(html.includes(price),path+' '+price);
-     assert.ok(html.includes('Sem renovação automática')&&html.includes('análise gratuita'));
+     assert.ok(html.includes('Sem renovação automática')&&html.includes('verificação técnica é gratuita')&&html.includes('devolução integral do Pix'));
      assert.ok(html.includes('href="/?publica=1#studio" target="_blank" rel="noopener noreferrer"'));
     }
     assert.deepEqual(offered.sort(),enabled?PUBLICA_TOOLS.map(slug=>'ferramentas/'+slug).sort():[]);

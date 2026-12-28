@@ -57,8 +57,8 @@ export function withHostingOffer(html,path){
 <span>Um link para ${subject}<small>Hospedagem opcional · ${starting}</small></span></summary>
 <div class="ts-host-body"><p>${use}</p><div class="ts-host-example">Exemplo de endereço<br><bdi>tamao.com.br/publica/${sample}/</bdi></div>
 <ul class="ts-host-rates" aria-label="Preços por página">${rates}</ul>
-<p>Abra <strong>Conferir página completa</strong> e escolha <strong>Hospedar no TAMÃO</strong>. Entre na conta, escolha um endereço disponível e envie a página para análise gratuita.</p>
-<p>Após a aprovação, escolha o prazo e pague uma vez por Pix. Sem renovação automática. O link e o QR Code funcionam enquanto a página estiver no ar.</p>
+<p>Abra <strong>Conferir página completa</strong> e escolha <strong>Hospedar no TAMÃO</strong>. Entre na conta, escolha o endereço e confira o projeto. A verificação técnica é gratuita.</p>
+<p>Na primeira publicação, o Pix confirmado inicia a análise. O prazo começa na aprovação. Em caso de recusa, solicitamos a devolução integral do Pix. Sem renovação automática. O link e o QR Code funcionam enquanto a página estiver no ar.</p>
 <p>Criar e baixar o HTML ou o projeto editável continua grátis.</p>
 <a class="ts-host-manage" href="/?publica=1#studio" target="_blank" rel="noopener noreferrer">Minhas hospedagens <span aria-hidden="true">↗</span></a></div></details>`;
  const next=action=>`<div class="ts-host-next"><div><strong>Hospedar no TAMÃO</strong><small>Na prévia, confira a página e escolha se quer hospedá-la. A partir de ${starting}.</small></div>${action}</div>`;

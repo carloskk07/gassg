@@ -232,3 +232,52 @@ antes do envio para análise. O projeto é descartado quando a sessão muda.
 Se o navegador não permitir a transferência ou o prazo terminar, use
 **Baixar projeto completo** na prévia e importe o arquivo na conta.
 A prévia da própria conta não oferece outra transferência.
+
+### Primeira publicação com Pix antes da análise humana
+
+A atualização de 28/12/2026 usa as nove tabelas existentes. A conferência dos
+dados, dos links e das fotos acontece antes do Pix. O aceite da oferta
+`publica-20261228-v2` inclui a revisão conferida pelo titular. O primeiro pedido
+reserva essa versão. O moderador só pode decidir depois da confirmação do Pix
+pelo recibo central sem bloqueios. A aprovação e a liberação da vigência
+ocorrem na mesma transação. O tempo de espera pela decisão não consome o prazo.
+
+A recusa ou o bloqueio inicial grava uma única solicitação de devolução
+integral e aciona o envio depois do commit. Se o envio falhar, a rotina
+agendada o recupera. A devolução é feita no pagamento de origem, com a mesma
+chave de idempotência por pedido. O serviço confere o recebedor, a referência,
+a moeda, o valor, o meio de pagamento e o estado no Mercado Pago. A solicitação
+aceita passa a ser consultada sem novo POST. A confirmação requer leitura
+do pagamento reembolsado e recibo central integralmente revertido. Uma
+resposta incerta nunca é apresentada como estorno confirmado.
+
+Em **Admin → Descoberta → Revisar páginas hospedadas**, confira os estornos
+pendentes. Em caso de divergência, localize o pedido no histórico, confira
+o saldo e a situação do pagamento original no Mercado Pago. Evite qualquer
+Pix avulso ou segunda devolução. Uma pendência em conferência ou com mais de
+dez minutos suspende novas vendas de hospedagem. O acompanhamento continua
+durante a suspensão. O botão de atualizar na conta mostra a situação atual.
+
+Para as ofertas novas, o cálculo da rede pode avançar após a aprovação e o
+início do período contratado, condicionado ao valor líquido liberado e à
+reconciliação. Permanecem as regras de carência e as retenções por contestação.
+O sistema não distribui valores apenas por receber o Pix. Renovações usam o fim
+do prazo anterior, quando futuro. Uma alteração de conteúdo não cria pedido.
+Recusá-la preserva a versão aprovada. O titular pode preparar uma cópia
+editável em Minhas páginas sem compartilhar dados com outro serviço.
+
+#### Ordem de atualização a partir da versão de 27/12
+
+1. Executar os testes de instalação, devolução e navegador. Aplicar
+   `scripts/studio-publica-prepay-v2.sql` em transação única. Os controles
+   de antecipação e do novo serviço começam desligados.
+2. Publicar a função `studio-publica` gerada pelo empacotador oficial.
+   A rota do trabalho interno exige um bilhete aleatório de uso único.
+   `STUDIO_PUBLICA_REFUND_ENABLED=false` suspende o processamento. A consulta
+   periódica original continua separada e somente leitura no provedor.
+3. Habilitar `refund_worker` no controle de hospedagem e verificar a resposta da
+   sondagem sem compra. Conferir os três portais e a revisão implantada.
+4. Aplicar `scripts/studio-publica-prepay-open-v2.sql` em transação única.
+   A troca preserva o conteúdo dos contratos anteriores e substitui apenas
+   as três ofertas de hospedagem. Para interromper as vendas, desativar
+   `sales_enabled` e manter a consulta de pagamentos e estornos.

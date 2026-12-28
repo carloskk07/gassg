@@ -85,7 +85,12 @@ export function createStudioPublicaHandler({enabled=false,authenticate,validPubl
     return accepted===true?json({accepted:true}):json({error:'NOT_FOUND'},404);
    }
    const p_actor=actor.id,p_id=body.pageId;
-   if(action==='mine'||action==='queue')return json({pages:await call('studio_publica_'+action+'_v1',{p_actor})});
+   if(action==='mine'||action==='queue'){
+    const pages=await call('studio_publica_'+action+'_v1',{p_actor});
+    if(action==='mine')return json({pages});
+    const refunds=await call('studio_publica_refund_attention_v2',{p_actor});
+    return json({pages,refunds});
+   }
    if(action==='detail'||action==='review-detail')return json(await call('studio_publica_detail_v1',{p_actor,p_id,p_moderator:action==='review-detail'}));
    if(action==='create')return json(await call('studio_publica_create_bounded_v1',{p_actor,p_id,p_slug:body.slug}));
    if(action==='catalog'){

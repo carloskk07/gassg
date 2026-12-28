@@ -282,6 +282,19 @@ begin
  return output;
 end $$;
 
+-- Superadmin only. No customer identity, Pix, financial token or document.
+create function public.studio_publica_refund_attention_v2(p_actor uuid)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog as $$
+begin
+ if not public.studio_publica_moderator_allowed_v1(p_actor) then raise exception 'FORBIDDEN' using errcode='42501';end if;
+ return (select coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) from (
+  select b.order_id as "orderId",b.price_cents as "grossCents",b.refund_state as state,m.reviewed_at as "since"
+  from public.studio_publica_bindings_v1 b join public.studio_publica_reviews_v1 m on m.request_id=b.decision_id
+  where b.refund_state is not null and b.refunded_at is null
+  order by (b.refund_state='review') desc,m.reviewed_at limit 25
+ ) q);
+end $$;
+
 -- No new cron role or stored credential. The existing minute tick also
 -- recovers a missed dispatch. Refunds survive a sales pause.
 alter function public.studio_publica_dispatch_tick_v1() rename to studio_publica_recovery_tick_v2;
@@ -299,7 +312,7 @@ begin
  for fn in select oid,proname from pg_proc p where pronamespace='public'::regnamespace and
  (proname ~ '^studio_publica_.*_v2$' or proname in ('studio_publica_intent_v1','studio_publica_change_v1','studio_publica_review_v1','studio_publica_dispatch_tick_v1')) loop
   execute format('revoke all on function %s from public,anon,authenticated,service_role',fn.oid::regprocedure);
-  if fn.proname in ('studio_publica_intent_v1','studio_publica_change_v1','studio_publica_review_v1','studio_publica_intent_v2','studio_publica_refund_claim_v2','studio_publica_refund_finish_v2')
+  if fn.proname in ('studio_publica_intent_v1','studio_publica_change_v1','studio_publica_review_v1','studio_publica_intent_v2','studio_publica_refund_claim_v2','studio_publica_refund_finish_v2','studio_publica_refund_attention_v2')
   then execute format('grant execute on function %s to service_role',fn.oid::regprocedure);end if;
  end loop;
 end $acl$;

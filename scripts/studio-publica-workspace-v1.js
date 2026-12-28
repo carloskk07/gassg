@@ -1,18 +1,35 @@
 // Authenticated customer workspace. Only server-confirmed page/offer/receipt
 // states are rendered as available. Local project imports remain private
 // until explicit submission. No token, Pix or document in browser storage.
-import {publicationTitle} from '/ferramentas/publica-document-v1.js';
+import {publicationTitle,publicationDocument} from '/ferramentas/publica-document-v1.js';
 import {showPublicaPreview,receivePublicaProject,preparePublicaCopy,PUBLICA_IMPORT_BYTES} from '/ferramentas/publica-preview-v1.js';
 const plans=Object.freeze({studio_publica_30:[30,290],studio_publica_90:[90,690],studio_publica_365:[365,2490]});
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
-const slugOk=x=>typeof x==='string'&&x.length>=4&&x.length<=48&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
+const reserved=new Set(['admin','api','login','conta','studio','tamao','privacidade','termos','suporte','configuracoes','novo','editar','assets','index','sitemap','robots','denunciar','publica','pagamento','checkout']);
+const slugOk=x=>!reserved.has(x)&&typeof x==='string'&&x.length>=4&&x.length<=48&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
 const addr=x=>'https://tamao.com.br/publica/'+x+'/';
 const money=x=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(x/100);
 const date=x=>{const n=Date.parse(x);return Number.isFinite(n)?new Date(n).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'medium',timeStyle:'short'}):'—';};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,action,primary=false)=>{const b=el('button',text,primary?'tp-primary':'tp-secondary');b.type='button';b.addEventListener('click',action);return b;};
 const validPage=p=>uuid(p?.id)&&slugOk(p.slug)&&Number.isSafeInteger(p.revision)&&p.revision>0&&['active','withdrawn','blocked'].includes(p.status);
-const pageStatus=p=>p.status==='blocked'?'Bloqueada':p.status==='withdrawn'?'Retirada':p.live===true?'No ar':p.pendingRevision?'Em análise':p.approvedRevision?'Aprovada · sem hospedagem':'Rascunho';
+const first=p=>p?.paymentFirst===true&&!p.approvedRevision&&!!p.pendingRevision;
+const planVisible=p=>p?.status==='active'&&(!!p.approvedRevision||first(p));
+const refundLabels={queued:'Recusada · devolução integral em processamento',requested:'Estorno integral solicitado · aguardando confirmação',review:'Estorno em conferência · fale com o atendimento',confirmed:'Estorno integral confirmado'};
+const day=86400000;
+function remaining(p){
+ const left=Date.parse(p.paidUntil)-Date.now();
+ if(p.status!=='active'||!p.live||!Number.isFinite(left))return '';
+ if(left<=0)return 'Atualize para conferir a validade';
+ if(left<day)return 'Vence em menos de 24 horas';
+ return 'Vence em '+Math.ceil(left/day)+(left===day?' dia':' dias');
+}
+function estimate(p,o){
+ if(first(p))return 'O prazo integral começa na aprovação.';
+ const start=Math.max(Date.now(),Date.parse(p.paidUntil)||0);
+ return 'Com confirmação agora, validade estimada até '+date(start+o.durationDays*day)+' (Brasília).';
+}
+const pageStatus=p=>p.status==='blocked'?'Bloqueada':p.status==='withdrawn'?'Retirada':p.live===true?'No ar':first(p)&&!p.reviewPaid?(p.checkoutLocked?'Consultar Pix':'Aguardando pagamento'):p.pendingRevision?'Em análise':p.approvedRevision?'Aprovada · sem hospedagem':'Rascunho';
 const paymentStates={disabled:'Novas cobranças indisponíveis.',review:'Cobrança em conferência. Consulte novamente, sem gerar outro pedido.',recover:'Pix em recuperação. Consulte novamente em instantes.',not_issued:'Pedido ainda sem emissão. Atualize o histórico para continuar.',expired:'O código expirou. Não use o Pix anterior.',not_payable:'Nenhum Pix pendente foi localizado.',payment_confirmed:'Pagamento confirmado. Aguardando liberação da hospedagem.',delivered:'Hospedagem liberada. Confira a vigência e o endereço.',held:'Pagamento ou benefício em conferência.',reversed:'Pagamento revertido.'};
 let qrPromise;
 function qrLibrary(){
@@ -40,7 +57,7 @@ function validOffer(o){
 }
 export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>true,confirmAction=message=>confirm(message),requestId=()=>crypto.randomUUID()}){
  let disposed=false,busy=false,ready=false,initial=currentAccount(),pages=[],selected=null,detail=null,orders=[],offers=[],project=null,draft=null,attempt=null,pix=null,timer=null,epoch=0,localFileLease=0;
- const handoff=new AbortController();let transferChecked=false;
+ const handoff=new AbortController();let transferChecked=false,editor=null,needsRefresh=false;
  const scope=()=>{const a=currentAccount();return !disposed&&root.isConnected&&available()&&a?.verified===true&&initial?.id===a.id&&initial?.sessionKey===a.sessionKey;};
  const call=async body=>{const lease=epoch;if(!scope())throw Error('AUTH');const r=await invoke(body,{sessionGuard:()=>scope()&&lease===epoch});if(!scope()||lease!==epoch)throw Error('STALE');if(!r||r.error)throw Error(r?.error||'UNAVAILABLE');return r;};
  const main=el('section',undefined,'tp-workspace');
@@ -52,43 +69,77 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
  const projectName=el('p','Nenhum projeto selecionado.','tp-muted'),preview=btn('Conferir prévia',()=>run(async()=>{if(project)await showPublicaPreview(root,project,{stillCurrent:scope,offerHosting:false});})),submit=btn('Enviar para análise',()=>run(submitProject),true);
  const consent=el('input');consent.type='checkbox';consent.id='tp-consent-'+requestId();const consentLabel=el('label','Autorizo publicar o conteúdo e os contatos deste arquivo após análise e contratação.');consentLabel.htmlFor=consent.id;
  const consentRow=el('div',undefined,'tp-consent');consentRow.append(consent,consentLabel);
- const slugLabel=el('label','Endereço personalizado');slugLabel.append(slug,el('small','tamao.com.br/publica/…'));
- local.append(el('h3','Importar arquivo do Studio'),el('p','Escolha o projeto completo em JSON e reserve o endereço. A análise é gratuita. Depois da aprovação, escolha o prazo e pague por Pix.'),
-  el('p','30 dias por R$ 2,90 · 90 dias por R$ 6,90 · 365 dias por R$ 24,90. Sem renovação automática.','tp-muted'),
-  file,projectName,slugLabel,consentRow,preview,submit);
+ const slugLabel=el('label','Endereço personalizado'),example=el('small','tamao.com.br/publica/…');slugLabel.append(slug,example);
+ const localTitle=el('h3'),guide=el('p'),target=el('p',undefined,'tp-address'),pricing=el('p','30 dias por R$ 2,90 · 90 dias por R$ 6,90 · 365 dias por R$ 24,90. Sem renovação automática.','tp-muted');
+ const revise=btn('Editar cópia',()=>run(()=>openEditor(project,'Cópia local')));
+ const remove=btn('Descartar cópia',()=>run(async()=>{
+  if(!project||!confirmAction('Descartar esta cópia local? O conteúdo salvo na conta será mantido.'))return;
+  clearProject();say('Cópia local descartada.');
+ }));
+ const fileLabel=el('label','Importar projeto do Studio (JSON)');fileLabel.append(file);
+ local.append(localTitle,guide,pricing,target,fileLabel,projectName,slugLabel,revise,preview,remove,consentRow,submit);
  header.append(btn('Atualizar',()=>run(refresh)));
  main.append(header,notice,list,workspace,local,history,checkout);root.replaceChildren(main);
  function clearPix(){pix=null;clearTimeout(timer);timer=null;checkout.replaceChildren();}
  function clearProject(){project=null;draft=null;attempt=null;file.value='';slug.value='';consent.checked=false;projectName.textContent='Nenhum projeto selecionado.';localFileLease++;}
  function say(s){notice.textContent=s;}
- function renderLocal(){const p=detail?.page;for(const node of [list,workspace,local,history,checkout])node.hidden=!ready;slugLabel.hidden=!!selected||!!draft?.created;slug.disabled=!!draft;file.disabled=busy||p?.status==='blocked';preview.disabled=busy||!project;submit.disabled=busy||!project||!consent.checked||p?.status==='blocked';}
- const errorMessage=e=>({PENDING_ORDER:'Existe um pedido pendente. Consulte o histórico antes de iniciar outro.',REVISION_CONFLICT:'A página mudou. Atualize os dados e confira antes de reenviar.',OFFER_UNAVAILABLE:'Esta oferta não está mais disponível. Atualize a página.',PAGE_LIMIT:'Você atingiu o limite de páginas.'}[e?.message]||'Não foi possível concluir. Confira o estado da página ou do pedido e tente novamente.');
+ function renderLocal(){
+  const p=detail?.page,existing=!!selected,locked=p?.status==='blocked'||p?.checkoutLocked===true;
+  for(const node of [list,workspace,local,history,checkout])node.hidden=!ready;
+  local.hidden=!ready||locked&&!project;
+  localTitle.textContent=existing?'Atualizar esta página':'Criar uma página';
+  target.textContent=p?addr(p.slug):'';target.hidden=!p;
+  guide.textContent=locked?'Esta página não pode receber alterações agora. A cópia continua disponível para outro destino.':p?.approvedRevision?
+   (p.pendingRevision?'O envio substitui a versão em análise. ':'')+'A atualização passa por análise gratuita e mantém o endereço, o QR Code e o prazo contratado.'+(p.live?' A versão atual continua no ar durante a vigência.':''):
+   'Confira os textos, as fotos e os links. A primeira publicação exige Pix confirmado e aprovação. O prazo começa quando a página entra no ar.'+(!existing&&pages.length?' Para manter um endereço, selecione uma página na lista acima.':'');
+  pricing.hidden=!!p?.approvedRevision;slugLabel.hidden=existing;slug.disabled=busy;
+  file.disabled=busy||locked;consent.disabled=busy||needsRefresh||!project||existing&&!p||locked;
+  preview.disabled=busy||!project;revise.disabled=busy||!project;remove.disabled=busy;
+  revise.hidden=remove.hidden=!project;
+  submit.disabled=consent.disabled||!consent.checked;
+  submit.textContent=p?.approvedRevision?'Enviar atualização para análise':'Conferir e escolher plano';
+  consentLabel.textContent=existing?'Autorizo publicar esta versão no endereço acima após aprovação e com hospedagem vigente.':'Autorizo publicar o conteúdo e os contatos deste projeto após pagamento e aprovação.';
+  example.textContent=slug.value.trim()?addr(slug.value.trim()):'tamao.com.br/publica/…';
+ }
+ slug.addEventListener('input',()=>{
+  if(draft&&!draft.created&&draft.slug!==slug.value.trim())draft=null;
+  consent.checked=false;renderLocal();
+ });
+ const errorMessage=e=>({NO_REVIEWER:'Não há outro moderador disponível para analisar a sua página. Nenhum Pix foi emitido.',INVALID_DOCUMENT:'Confira o projeto e substitua fotos ilegíveis antes de continuar.',PENDING_ORDER:'Existe um pedido pendente. Consulte o histórico antes de iniciar outro.',REVISION_CONFLICT:'A página mudou. Atualize os dados e confira antes de reenviar.',OFFER_UNAVAILABLE:'Esta oferta não está mais disponível. Atualize a página.',PAGE_LIMIT:'Você atingiu o limite de páginas.'}[e?.code||e?.message]||'Não foi possível concluir. Confira o estado da página ou do pedido e tente novamente.');
  async function run(fn){
-  if(busy||!scope())return;busy=true;renderLocal();main.setAttribute('aria-busy','true');
+  if(busy||editor||!scope())return;busy=true;renderLocal();main.setAttribute('aria-busy','true');
   try{await fn();}catch(e){if(scope())say(errorMessage(e));}finally{busy=false;if(scope()){main.removeAttribute('aria-busy');renderLocal();}}
  }
- function shouldDiscard(){return !project||confirmAction('Descartar o arquivo selecionado? O original permanece no aparelho.');}
  async function select(id){
-  if(!shouldDiscard())return;
-  epoch++;clearProject();clearPix();selected=id;detail=null;offers=[];orders=[];render();
-  if(id)await loadSelected();else say('Selecione um arquivo para criar sua página.');
+  if(selected===id&&project&&(!id||detail)&&!needsRefresh){local.scrollIntoView({block:'nearest'});return;}
+  const destination=pages.find(p=>p.id===id);
+  if(id&&(!destination||project&&(destination.status==='blocked'||destination.checkoutLocked))){say('Esta página ainda não pode receber a cópia.');return;}
+  if(project&&!confirmAction('Manter a cópia local para '+(id?'atualizar '+addr(destination.slug):'criar uma nova página')+'? O envio ainda precisa da sua autorização.'))return;
+  epoch++;clearPix();attempt=null;draft=null;slug.value='';consent.checked=false;needsRefresh=false;
+  selected=id;detail=null;offers=[];orders=[];render();
+  if(id)await loadSelected();
+  say(project?'Cópia mantida. Confira o destino e autorize o envio quando estiver pronto.':id?'Página selecionada.':'Selecione um arquivo para criar sua página.');
+  if(project)local.scrollIntoView({block:'start'});
  }
  async function loadOrders(){
   const result=await call({action:'orders',pageId:selected});if(!Array.isArray(result.orders))throw Error('UNAVAILABLE');orders=result.orders.filter(o=>uuid(o.orderId)&&plans[o.productKey]&&o.grossCents===plans[o.productKey][1]&&o.durationDays===plans[o.productKey][0]);
  }
  async function loadSelected(){
   const info=await call({action:'detail',pageId:selected});
-  if(!validPage(info.page)||info.page.id!==selected)throw Error('UNAVAILABLE');detail=info;
-  await loadOrders();
+  if(!validPage(info.page)||info.page.id!==selected||info.page.slug!==pages.find(p=>p.id===selected)?.slug)throw Error('UNAVAILABLE');
+  await loadOrders();detail=info;
   offers=[];
-  if(info.page.status==='active'&&info.page.approvedRevision){try{const a=await call({action:'catalog'});if(Array.isArray(a.offers))offers=a.offers.filter(validOffer);}catch{/* sales remain hidden */}}
+  if(planVisible(info.page)){try{const a=await call({action:'catalog'});if(Array.isArray(a.offers))offers=a.offers.filter(validOffer);}catch{/* sales remain hidden */}}
   render();
  }
  async function refresh(){
-  clearPix();ready=false;renderLocal();const result=await call({action:'mine'});
+  const previous=detail?.page;clearPix();ready=false;needsRefresh=true;renderLocal();const result=await call({action:'mine'});
   if(!Array.isArray(result.pages)||result.pages.length>20||!result.pages.every(validPage))throw Error('UNAVAILABLE');pages=result.pages;ready=true;
   if(selected&&pages.some(p=>p.id===selected))await loadSelected();else {selected=null;detail=null;render();}
-  say('Páginas atualizadas.');
+  const changed=project&&previous&&(previous.id!==selected||previous.revision!==detail?.page?.revision);
+  if(changed||!selected&&project){attempt=null;consent.checked=false;}
+  needsRefresh=false;
+  say(changed?'A página mudou. A cópia local foi mantida. Confira a versão da conta e o destino antes de autorizar de novo.':'Páginas atualizadas.');
   if(!transferChecked&&!project&&!selected&&scope()){
    transferChecked=true;
    const waiting=receivePublicaProject({stillCurrent:scope,signal:handoff.signal});
@@ -98,12 +149,29 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
     if(!scope()||selected||project)return;
     if(!copy){say('Não foi possível trazer o projeto. Volte à prévia, baixe o projeto completo e importe o arquivo aqui.');return;}
     setLocalProject(copy);
-    say('Projeto recebido do editor. Confira a prévia, escolha o endereço e autorize o envio. Nada foi publicado ou cobrado.');
+    say('Projeto recebido do editor. '+(pages.length?'Selecione uma página para atualizar ou crie um endereço. ':'Escolha o endereço. ')+'Nada foi publicado ou cobrado.');
    }
   }
  }
  function setLocalProject(p){
   project=p;attempt=null;consent.checked=false;projectName.textContent=publicationTitle(p);
+ }
+ async function openEditor(input,source){
+  if(!input||!ready||needsRefresh)return;
+  if(project&&input!==project&&!confirmAction('Substituir a cópia local se confirmar as alterações?'))return;
+  const lease=epoch,p=detail?.page;
+  const current=()=>scope()&&epoch===lease&&detail?.page===p;
+  const {editPublicaCopy}=await import('./studio-publica-workspace-v1.edit.js');
+  if(!current())return;
+  editor=editPublicaCopy(root,input,{source,address:p?addr(p.slug):'Projeto local',stillCurrent:current,confirmDiscard:confirmAction,
+   onFinish:copy=>{
+    editor=null;
+    if(!copy||!current())return;
+    file.value='';setLocalProject(copy.project);renderLocal();local.scrollIntoView({block:'start'});
+    say((copy.changed?copy.message+' ':'')+'Cópia pronta. Confira a prévia e autorize o envio. Nenhuma alteração foi publicada.');
+    run(()=>showPublicaPreview(root,copy.project,{stillCurrent:current,offerHosting:false}));
+   }
+  });
  }
  file.addEventListener('change',()=>run(async()=>{
   const chosen=file.files?.[0],lease=++localFileLease;if(!chosen)return;
@@ -122,18 +190,42 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
  }));
  consent.addEventListener('change',renderLocal);
  async function submitProject(){
-  if(!project||!consent.checked)return;
+  if(!project||!consent.checked||needsRefresh||selected&&!detail||detail?.page?.checkoutLocked||detail?.page?.status==='blocked')return;
   if(!selected){
-   if(!draft){if(!slugOk(slug.value.trim())){say('Escolha um endereço com 4 a 48 letras minúsculas, números e hífens.');return;}draft={id:requestId(),slug:slug.value.trim(),created:false};}
-   const r=await call({action:'create',pageId:draft.id,slug:draft.slug});
-   if(!validPage(r)||r.id!==draft.id)throw Error('UNAVAILABLE');
+   const name=slug.value.trim();
+   if(!slugOk(name)){say('Escolha um endereço não reservado com 4 a 48 letras minúsculas, números e hífens.');consent.checked=false;return;}
+   if(pages.some(p=>p.slug===name)){say('Este endereço já é seu. Selecione a página na lista para atualizá-la.');consent.checked=false;return;}
+   if(!draft||draft.slug!==name)draft={id:requestId(),slug:name,created:false};
+   let r;
+   try{r=await call({action:'create',pageId:draft.id,slug:draft.slug});}
+   catch(e){
+    consent.checked=false;
+    if(e?.message==='CONFLICT'||e?.status===409){draft=null;say('Endereço indisponível. Escolha outro para o mesmo projeto.');return;}
+    if(e?.message==='PAGE_LIMIT')throw e;
+    say('Confira se o endereço está disponível e tente novamente. A cópia foi mantida.');return;
+   }
+   if(!validPage(r)||r.id!==draft.id||r.slug!==draft.slug)throw Error('UNAVAILABLE');
    draft.created=true;selected=r.id;detail={page:r};renderLocal();
   }
   const revision=detail?.page?.revision;if(!Number.isSafeInteger(revision))throw Error('UNAVAILABLE');
-  if(!attempt)attempt={id:requestId(),revision};
-  const r=await call({action:'submit',pageId:selected,requestId:attempt.id,expectedRevision:attempt.revision,document:project,confirmPublic:true});
+  if(!attempt){
+   const pending=detail.pending;
+   if(pending&&JSON.stringify(publicationDocument(pending))===JSON.stringify(project)){
+    consent.checked=false;say('Esta versão já está na conta. Consulte a situação da página.');return;
+   }
+   if(pending&&!confirmAction('Substituir a versão enviada para '+addr(detail.page.slug)+' pela cópia que você conferiu?'))return;
+   attempt={id:requestId(),revision};
+  }
+  let r;
+  try{r=await call({action:'submit',pageId:selected,requestId:attempt.id,expectedRevision:attempt.revision,document:project,confirmPublic:true});}
+  catch(e){
+   consent.checked=false;
+   if(e?.message==='REVISION_CONFLICT'||e?.status===409){needsRefresh=true;attempt=null;await refresh();say('A versão mudou. Confira o conteúdo atual antes de reenviar.');return;}
+   throw e;
+  }
   if(!validPage(r)||r.id!==selected)throw Error('UNAVAILABLE');
-  clearProject();await refresh();say('Conteúdo enviado para análise. Nenhum pagamento foi solicitado.');
+  clearProject();await refresh();
+  say(first(detail?.page)?'Verificação técnica concluída. Escolha o plano e pague por Pix para iniciar a análise humana.':'Conteúdo enviado para análise. Nenhum pagamento foi solicitado.');
  }
  let sharingTimer;
  function sharing(p){
@@ -197,7 +289,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   clearTimeout(sharingTimer);
   list.replaceChildren();const newPage=btn('Nova página',()=>run(()=>select(null)),true);list.append(newPage);
   if(!pages.length)list.append(el('p','Você ainda não possui páginas hospedadas.','tp-muted'));
-  for(const p of pages){const b=btn((p.title||p.slug)+' · '+pageStatus(p),()=>run(()=>select(p.id)));b.setAttribute('aria-pressed',String(selected===p.id));list.append(b);}
+  for(const p of pages){const b=btn([p.title||p.slug,p.title&&p.title!==p.slug?'/'+p.slug:'',pageStatus(p),remaining(p)].filter(Boolean).join(' · '),()=>run(()=>select(p.id)));b.setAttribute('aria-pressed',String(selected===p.id));list.append(b);}
   workspace.replaceChildren();history.replaceChildren();renderLocal();
   if(!detail)return;
   const p=detail.page,stats=el('div',undefined,'tp-stats');
@@ -207,28 +299,41 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   stats.append(status,expiry,views);workspace.append(el('h3',p.title||p.slug),stats);
   const address=el('p',addr(p.slug),'tp-address');workspace.append(address);
   sharing(p);
-  for(const [name,doc] of [['Prévia da versão aprovada',detail.approved],['Prévia da versão em análise',detail.pending]])if(doc)workspace.append(btn(name,()=>run(()=>showPublicaPreview(root,doc,{stillCurrent:scope,offerHosting:false}))));
-  if(p.status!=='blocked')workspace.append(btn(p.status==='withdrawn'?'Retomar publicação':'Retirar publicação',()=>run(async()=>{
+  if(p.live&&remaining(p))workspace.append(el('p',remaining(p)+' · Renove quando quiser, sem perder os dias restantes.','tp-muted'));
+  if(p.pendingRevision&&p.approvedRevision)workspace.append(el('p','Atualização em análise. A versão aprovada continua disponível durante a vigência.','tp-muted'));
+  for(const [name,doc] of [['versão aprovada',detail.approved],[first(p)&&!p.reviewPaid?'versão para pagamento':'versão em análise',detail.pending]])if(doc){
+   const section=el('div',undefined,'tp-version');
+   section.append(btn('Prévia da '+name,()=>run(()=>showPublicaPreview(root,doc,{stillCurrent:scope,offerHosting:false}))));
+   if(p.status!=='blocked'&&!p.checkoutLocked)section.append(btn('Editar '+name,()=>run(()=>openEditor(doc,name)),true));
+   workspace.append(section);
+  }
+  if(p.status!=='blocked'&&!p.checkoutLocked&&(!first(p)||p.status==='withdrawn'))workspace.append(btn(p.status==='withdrawn'?'Retomar publicação':'Retirar publicação',()=>run(async()=>{
    const action=p.status==='withdrawn'?'resume':'withdraw';if(!confirmAction(action==='withdraw'?'Retirar esta página do ar? O prazo contratado não é pausado.':'Retomar a página se houver prazo e versão aprovados?'))return;
    await call({action,pageId:p.id,requestId:requestId(),expectedRevision:p.revision});await refresh();
   })));
   const pending=orders.some(o=>!o.expiresAt&&o.expiredUnissued!==true&&o.receiptState!=='revoked');
   if(pending)workspace.append(el('p','Há um pedido em andamento. Consulte o histórico para continuar.','tp-muted'));
-  if(!pending&&p.status==='active'&&p.approvedRevision&&!offers.length)workspace.append(el('p','Novas contratações indisponíveis no momento. Atualize em alguns minutos.','tp-muted'));
-  if(p.pendingRevision&&!p.approvedRevision)workspace.append(el('p','Aguarde a revisão da página. Quando ela for aprovada, volte aqui e clique em Atualizar para escolher o plano.','tp-muted'));
-  if(!pending&&offers.length&&p.status==='active'){
-   const shop=el('div',undefined,'tp-plans');shop.append(el('h3',p.live?'Renovar hospedagem':'Escolher hospedagem'),el('p','Pagamento avulso. A renovação preserva os dias ainda contratados.'));
-   for(const o of offers){const card=el('div',undefined,'tp-plan');card.append(el('strong',o.durationDays+' dias'),el('span',money(o.grossCents)),btn('Conferir condições',()=>showTerms(o),true));shop.append(card);}
+  if(!pending&&planVisible(p)&&!offers.length)workspace.append(el('p','Novas contratações indisponíveis no momento. Atualize em alguns minutos.','tp-muted'));
+  if(first(p)){
+   workspace.append(el('p',p.reviewPaid?'Pix confirmado. Sua página está em análise. A vigência integral começa na aprovação.':
+    'O arquivo passou pela verificação técnica. O Pix confirmado libera a análise humana. Em caso de recusa inicial, o TAMÃO solicita a devolução integral à conta de origem.','tp-stage'));
+  }else if(p.pendingRevision&&!p.approvedRevision)workspace.append(el('p','Aguarde a revisão da página. Quando ela for aprovada, volte aqui e clique em Atualizar para escolher o plano.','tp-muted'));
+  if(!pending&&offers.length&&planVisible(p)&&!p.checkoutLocked){
+   const shop=el('div',undefined,'tp-plans');shop.append(el('h3',p.live?'Renovar hospedagem':'Escolher hospedagem'),el('p',first(p)?'Confira os dados e os links antes de pagar. O conteúdo ficará reservado até a decisão.':'Pagamento avulso. A renovação preserva os dias ainda contratados.'));
+   for(const o of offers){
+    const card=el('div',undefined,'tp-plan');
+    card.append(el('strong',o.durationDays+' dias'),el('span',money(o.grossCents)),el('small',estimate(p,o)),btn('Conferir condições',()=>showTerms(o),true));shop.append(card);
+   }
    workspace.append(shop);
   }
   history.append(el('h3','Pedidos e pagamentos'));
   if(!orders.length)history.append(el('p','Nenhum pedido nesta página.','tp-muted'));
   for(const o of orders){
    const row=el('div',undefined,'tp-order');
-   const canRequest=o.canRequest===true&&o.expiredUnissued!==true&&o.receiptState==='absent'&&p.status==='active'&&offers.some(f=>f.productKey===o.productKey);
-   const label=o.receiptState==='revoked'?'Revertido':o.receiptState==='held'?'Em conferência':
+   const canRequest=!o.refundState&&o.canRequest===true&&o.expiredUnissued!==true&&o.receiptState==='absent'&&p.status==='active'&&offers.some(f=>f.productKey===o.productKey);
+   const label=Object.hasOwn(refundLabels,o.refundState)?refundLabels[o.refundState]:o.receiptState==='revoked'?'Revertido':o.receiptState==='held'?'Em conferência':
     o.expiredUnissued===true?'Prazo encerrado sem emissão':o.expiresAt?'Vigência até '+date(o.expiresAt):
-    o.receiptState==='confirmed'?'Confirmado · entrega em análise':canRequest?'Emissão não concluída':'Aguardando confirmação';
+    o.receiptState==='confirmed'?(first(p)?'Pix confirmado · aguardando decisão':'Confirmado · entrega em análise'):canRequest?'Emissão não concluída':'Aguardando confirmação';
    row.append(el('div',o.durationDays+' dias · '+money(o.grossCents)+' · '+label));
    const receipt=el('details',undefined,'tp-contract'),summary=el('summary','Condições do pedido');
    receipt.append(summary);
@@ -253,23 +358,30 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
     }catch{content.remove();receipt.open=false;if(scope()&&receipt.isConnected)say('Não foi possível conferir as condições. Abra o pedido novamente.');}
    });
    row.append(receipt);
-   if(o.expiredUnissued!==true)row.append(btn('Consultar pedido',()=>run(()=>payment(o,'recover'))));
+   if(o.refundState){
+    row.append(el('small','Pedido '+o.orderId+'. A confirmação depende do Mercado Pago e do banco de origem.'));
+    if(o.refundState!=='confirmed'){
+     row.append(btn('Atualizar estorno',()=>run(refresh)));
+     const help=el('a','Atendimento');help.href='/#contact';help.target='_blank';help.rel='noopener noreferrer';row.append(help);
+    }
+   }
+   if(!o.refundState&&o.expiredUnissued!==true)row.append(btn('Consultar pedido',()=>run(()=>payment(o,'recover'))));
    if(canRequest)row.append(btn('Gerar Pix',()=>run(async()=>{if(confirmAction('Gerar Pix de '+money(o.grossCents)+' para esta página?'))await payment(o,'request');}),true));
    history.append(row);
   }
  }
  function showTerms(o){
   if(busy||!ready||!scope()||!orders||!detail)return;
-  clearPix();const note=el('p',addr(detail.page.slug)+' · '+o.durationDays+' dias por '+money(o.grossCents)+' · pagamento único','tp-address');const terms=el('pre',o.terms,'tp-terms');
+  clearPix();const current=detail.page;const note=el('p',addr(detail.page.slug)+' · '+o.durationDays+' dias por '+money(o.grossCents)+' · pagamento único','tp-address');const terms=el('pre',o.terms,'tp-terms');
   const check=el('input');check.type='checkbox';const l=el('label','Li e aceito estas condições.');l.prepend(check);
   let request=requestId();const pay=btn('Criar pedido e gerar Pix',()=>run(async()=>{
-   if(!check.checked||!scope()||!confirmAction('Confirmar compra de '+money(o.grossCents)+'?'))return;
-   const p=detail.page;const r=await call({action:'intent',pageId:p.id,productKey:o.productKey,offerId:o.id,policyVersion:o.policyVersion,termsVersion:o.termsVersion,requestId:request,termsAccepted:true,grossCents:o.grossCents,durationDays:o.durationDays,approvalSha256:o.approvalSha256});
+   if(!check.checked||!scope()||current!==detail?.page||!pay.isConnected||!confirmAction('Confirmar '+o.durationDays+' dias por '+money(o.grossCents)+' para '+addr(current.slug)+'?'+(first(current)?' A página só entra no ar depois da aprovação.':'')))return;
+   const p=detail.page;const r=await call({action:'intent',...(o.termsVersion==='publica-20261228-v2'?{expectedRevision:p.revision}:{}),pageId:p.id,productKey:o.productKey,offerId:o.id,policyVersion:o.policyVersion,termsVersion:o.termsVersion,requestId:request,termsAccepted:true,grossCents:o.grossCents,durationDays:o.durationDays,approvalSha256:o.approvalSha256});
    if(r.state!=='intent_created'||!uuid(r.orderId)||r.pageId!==p.id)throw Error('OFFER_UNAVAILABLE');
    const order={orderId:r.orderId,productKey:o.productKey,grossCents:o.grossCents,durationDays:o.durationDays};
    await payment(order,'request');
   }),true);
-  pay.disabled=true;check.addEventListener('change',()=>{pay.disabled=!check.checked;});checkout.append(el('h3','Condições da hospedagem'),note,terms,l,pay);checkout.scrollIntoView({block:'nearest'});
+  pay.disabled=true;check.addEventListener('change',()=>{pay.disabled=!check.checked;});checkout.append(el('h3','Condições da hospedagem'),note,el('p',estimate(current,o)),terms,l,pay);checkout.scrollIntoView({block:'nearest'});
  }
  async function payment(o,action){
   clearPix();const id=selected,lease=epoch,valid=()=>scope()&&id===selected&&lease===epoch;
@@ -296,8 +408,13 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
    }else result=await consult();
    if(!valid())return;
    if(result.state==='delivered'){await refresh();say(paymentStates.delivered);return;}
+   if(result.state==='payment_confirmed'||result.state==='reversed'||result.state==='held'){
+    await refresh();
+    if(scope())say(result.state==='payment_confirmed'&&detail?.page?.reviewPaid?'Pix confirmado. A análise da sua página está em andamento.':paymentStates[result.state]);
+    return;
+   }
    if(issuing){
-    try{await loadOrders();if(!valid())return;render();}
+    try{await loadOrders();if(!valid())return;if(first(detail?.page))detail.page.checkoutLocked=true;render();}
     catch{if(!valid())return;say('Atualize a página para conferir o histórico do pedido.');}
    }
    info.textContent=paymentStates[result.state]||'Consulte novamente para verificar a cobrança.';
@@ -322,8 +439,8 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   }
  }
  function dispose(){
-  disposed=true;epoch++;handoff.abort();clearTimeout(sharingTimer);clearPix();clearProject();root.replaceChildren();
+  disposed=true;epoch++;editor?.dispose();handoff.abort();clearTimeout(sharingTimer);clearPix();clearProject();root.replaceChildren();
  }
  run(refresh);
- return {mounted:true,hasUnsaved:()=>scope()&&!!project,refresh:()=>{if(!scope())dispose();else if(!project)run(refresh);},dispose};
+ return {mounted:true,hasUnsaved:()=>scope()&&!!(project||editor),refresh:()=>{if(!scope())dispose();else if(!project)run(refresh);},dispose};
 }
