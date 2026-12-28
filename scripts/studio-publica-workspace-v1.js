@@ -14,7 +14,7 @@ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefine
 const btn=(text,action,primary=false)=>{const b=el('button',text,primary?'tp-primary':'tp-secondary');b.type='button';b.addEventListener('click',action);return b;};
 const validPage=p=>uuid(p?.id)&&slugOk(p.slug)&&Number.isSafeInteger(p.revision)&&p.revision>0&&['active','withdrawn','blocked'].includes(p.status);
 const first=p=>p?.paymentFirst===true&&!p.approvedRevision&&!!p.pendingRevision;
-const planVisible=p=>p?.status==='active'&&(!!p.approvedRevision||first(p));
+const planVisible=p=>p?.status==='active'&&!p.refundPending&&(!!p.approvedRevision||first(p));
 function exampleLink(doc){
  const content=doc?.content||doc;
  if(!content)return false;
@@ -50,7 +50,7 @@ function estimate(p,o){
  const start=Math.max(Date.now(),Date.parse(p.paidUntil)||0);
  return 'Com confirmação agora, validade estimada até '+date(start+o.durationDays*day)+' (Brasília).';
 }
-const pageStatus=p=>p.status==='blocked'?'Bloqueada':p.status==='withdrawn'?'Retirada':p.needsCorrection===true?(p.live?'No ar · ajuste solicitado':'Ajuste solicitado'):p.live===true?'No ar':first(p)&&!p.reviewPaid?(p.checkoutLocked?'Consultar Pix':'Aguardando pagamento'):p.pendingRevision?'Em análise':p.approvedRevision?'Aprovada · sem hospedagem':'Rascunho';
+const pageStatus=p=>p.status==='blocked'?'Bloqueada':p.status==='withdrawn'?'Retirada':p.needsCorrection===true?(p.live?'No ar · ajuste solicitado':'Ajuste solicitado'):p.live===true?'No ar':p.refundPending?'Aguardando estorno':first(p)&&!p.reviewPaid?(p.checkoutLocked?'Consultar Pix':'Escolher plano'):p.pendingRevision?'Em análise':p.approvedRevision?'Aprovada · sem hospedagem':'Rascunho';
 const paymentStates={disabled:'Novas cobranças indisponíveis.',review:'Cobrança em conferência. Consulte novamente, sem gerar outro pedido.',recover:'Pix em recuperação. Consulte novamente em instantes.',not_issued:'Pedido ainda sem emissão. Atualize o histórico para continuar.',expired:'O Pix venceu. Aguarde a confirmação de cancelamento antes de escolher outro plano. Se já pagou, consulte o mesmo pedido.',not_payable:'Nenhum Pix pendente foi localizado.',payment_confirmed:'Pagamento confirmado. Aguardando liberação da hospedagem.',delivered:'Hospedagem liberada. Confira a vigência e o endereço.',held:'Pagamento ou benefício em conferência.',reversed:'Pagamento revertido.'};
 let qrPromise;
 function qrLibrary(){
@@ -122,7 +122,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   preview.disabled=busy||!project;revise.disabled=busy||!project;remove.disabled=busy;
   revise.hidden=remove.hidden=!project;
   submit.disabled=consent.disabled||!consent.checked;
-  submit.textContent=p?.approvedRevision?'Enviar atualização para análise':orders.some(refundPending)?'Enviar correção':'Conferir e escolher plano';
+  submit.textContent=p?.approvedRevision?'Enviar atualização para análise':p?.refundPending?'Enviar correção':'Conferir e escolher plano';
   consentLabel.textContent=p?.approvedRevision?'Autorizo publicar esta versão no endereço acima após aprovação e com hospedagem vigente.':'Autorizo publicar o conteúdo e os contatos deste projeto após pagamento e aprovação.';
   example.textContent=slug.value.trim()?addr(slug.value.trim()):'tamao.com.br/publica/…';
  }
@@ -152,9 +152,11 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
  async function loadSelected(){
   const info=await call({action:'detail',pageId:selected});
   if(!validPage(info.page)||info.page.id!==selected||info.page.slug!==pages.find(p=>p.id===selected)?.slug)throw Error('UNAVAILABLE');
-  await loadOrders();detail=info;
+  await loadOrders();
+  // During a refund transition, wait for both reads to agree before offering another Pix.
+  detail={...info,page:{...info.page,refundPending:info.page.refundPending===true||orders.some(refundPending)}};
   offers=[];
-  if(planVisible(info.page)){try{const a=await call({action:'catalog'});if(Array.isArray(a.offers))offers=a.offers.filter(validOffer);}catch{/* sales remain hidden */}}
+  if(planVisible(detail.page)){try{const a=await call({action:'catalog'});if(Array.isArray(a.offers))offers=a.offers.filter(validOffer);}catch{/* sales remain hidden */}}
   render();
  }
  async function refresh(){
@@ -255,7 +257,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   }
   if(!validPage(r)||r.id!==selected)throw Error('UNAVAILABLE');
   clearProject();await refresh();
-  if(first(detail?.page)&&orders.some(refundPending)){say('Correção recebida. Aguarde a confirmação do estorno para escolher outro plano.');return;}
+  if(first(detail?.page)&&detail.page.refundPending){say('Correção recebida. Aguarde a confirmação do estorno para escolher outro plano.');return;}
   say(first(detail?.page)?'Verificação técnica concluída. Escolha o plano e pague por Pix para iniciar a análise humana.':'Conteúdo enviado para análise. Nenhum pagamento foi solicitado.');
  }
  let sharingTimer;
@@ -326,7 +328,8 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   box.append(el('small',(p.approvedRevision?'Atualização recusada':'Primeira publicação recusada')+' · '+date(fb.reviewedAt)+' (Brasília)'),
    el('strong',summary),el('p',hint),
    el('p',p.approvedRevision?'A versão aprovada e o prazo contratado foram mantidos. A análise da correção é gratuita.':
-    'Confira a devolução do Pix em Pedidos e pagamentos. O reenvio é gratuito. Para uma nova análise, escolha o plano e confirme um novo pagamento.','tp-muted'),actions);
+    p.refundPending?'Você já pode corrigir e reenviar a página sem pagar. Um novo Pix só fica disponível após a confirmação do estorno.':
+    'Confira a devolução em Pedidos e pagamentos. Reenvie a correção sem custo. Para iniciar uma nova análise, escolha o plano e confirme um novo pagamento.','tp-muted'),actions);
   workspace.append(box);
   const expires=Date.parse(fb.until);
   const current=()=>scope()&&selected===p.id&&detail?.page===p&&box.isConnected;
@@ -366,7 +369,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   clearTimeout(sharingTimer);clearTimeout(correctionTimer);
   list.replaceChildren();const newPage=btn('Nova página',()=>run(()=>select(null)),true);list.append(newPage);
   if(!pages.length)list.append(el('p','Você ainda não possui páginas hospedadas.','tp-muted'));
-  for(const p of pages){const b=btn([p.title||p.slug,p.title&&p.title!==p.slug?'/'+p.slug:'',pageStatus(p),remaining(p)].filter(Boolean).join(' · '),()=>run(()=>select(p.id)));b.setAttribute('aria-pressed',String(selected===p.id));list.append(b);}
+  for(const p of pages){const b=btn([p.title||p.slug,p.title&&p.title!==p.slug?'/'+p.slug:'',pageStatus(detail?.page?.id===p.id?detail.page:p),remaining(p)].filter(Boolean).join(' · '),()=>run(()=>select(p.id)));b.setAttribute('aria-pressed',String(selected===p.id));list.append(b);}
   workspace.replaceChildren();history.replaceChildren();renderLocal();
   if(!detail)return;
   const p=detail.page,stats=el('div',undefined,'tp-stats');
@@ -379,7 +382,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   sharing(p);
   if(p.live&&remaining(p))workspace.append(el('p',remaining(p)+' · Renove quando quiser, sem perder os dias restantes.','tp-muted'));
   if(p.pendingRevision&&p.approvedRevision)workspace.append(el('p','Atualização em análise. A versão aprovada continua disponível durante a vigência.','tp-muted'));
-  for(const [name,doc] of [['versão aprovada',detail.approved],[first(p)&&!p.reviewPaid?'versão para pagamento':'versão em análise',detail.pending]])if(doc){
+  for(const [name,doc] of [['versão aprovada',detail.approved],[p.refundPending?'versão corrigida':first(p)&&!p.reviewPaid?'versão para pagamento':'versão em análise',detail.pending]])if(doc){
    const section=el('div',undefined,'tp-version');
    section.append(btn('Prévia da '+name,()=>run(()=>showPublicaPreview(root,doc,{stillCurrent:scope,offerHosting:false}))));
    if(p.status!=='blocked'&&!p.checkoutLocked)section.append(btn('Editar '+name,()=>run(()=>openEditor(doc,name)),true));
@@ -390,19 +393,22 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
    await call({action,pageId:p.id,requestId:requestId(),expectedRevision:p.revision});await refresh();
   })));
   const pending=orders.find(o=>o.refundState?refundPending(o):outstanding(o));
-  if(pending&&resumable(pending)&&p.status==='active'){
+  if(p.refundPending){
+   if(first(p))workspace.append(el('p','Sua correção está salva. Aguarde a confirmação do estorno para escolher um plano. Nenhuma nova cobrança foi gerada.','tp-stage'));
+   workspace.append(btn('Consultar estorno',()=>run(refresh)));
+  }else if(pending&&resumable(pending)&&p.status==='active'){
    const resume=el('section',undefined,'tp-resume');
    const caption=el('div');
    caption.append(el('strong',pending.durationDays+' dias · '+money(pending.grossCents)),el('p','Consulte o Pix deste pedido. Se já pagou, aguarde a confirmação e evite pagar de novo.'));
    resume.append(caption,btn('Retomar Pix',()=>run(()=>payment(pending,'recover')),true));
    workspace.append(resume);
-  }else if(pending&&!p.reviewPaid)workspace.append(el('p',pending.refundState?'Acompanhe a devolução em Pedidos e pagamentos.':'Há um pedido em andamento. Consulte o histórico para continuar.','tp-muted'));
+  }else if(pending&&!p.reviewPaid)workspace.append(el('p','Há um pedido em andamento. Consulte o histórico para continuar.','tp-muted'));
   if(!pending&&closedUnpaid(orders[0])&&planVisible(p)&&offers.length&&!p.checkoutLocked)workspace.append(el('p','O Pix anterior foi cancelado sem pagamento. Confira sua página e escolha um plano para criar outro pedido.','tp-stage'));
   if(!pending&&planVisible(p)&&!offers.length)workspace.append(el('p','Novas contratações indisponíveis no momento. Atualize em alguns minutos.','tp-muted'));
-  const example=first(p)&&!p.checkoutLocked&&exampleLink(detail.pending);
+  const example=!p.refundPending&&first(p)&&!p.checkoutLocked&&exampleLink(detail.pending);
   if(example){
    workspace.append(el('p','Há links de exemplo nesta página. Use “Editar versão para pagamento” para conferir o contato e os links dos itens. Substitua os exemplos e envie a nova versão antes de pagar.','tp-stage'));
-  }else if(first(p)&&(!pending||p.reviewPaid)){
+  }else if(!p.refundPending&&first(p)&&(!pending||p.reviewPaid)){
    workspace.append(el('p',p.reviewPaid?'Pix confirmado. Sua página está em análise. A vigência integral começa na aprovação.':
     'O arquivo passou pela verificação técnica. O Pix confirmado libera a análise humana. Em caso de recusa inicial, o TAMÃO solicita a devolução integral à conta de origem.','tp-stage'));
   }else if(!first(p)&&p.pendingRevision&&!p.approvedRevision)workspace.append(el('p','Aguarde a revisão da página. Quando ela for aprovada, volte aqui e clique em Atualizar para escolher o plano.','tp-muted'));
@@ -418,7 +424,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   if(!orders.length)history.append(el('p','Nenhum pedido nesta página.','tp-muted'));
   for(const o of orders){
    const row=el('div',undefined,'tp-order');
-   const canRequest=!closedUnpaid(o)&&!o.refundState&&o.canRequest===true&&o.expiredUnissued!==true&&o.receiptState==='absent'&&p.status==='active'&&offers.some(f=>f.productKey===o.productKey);
+   const canRequest=!p.refundPending&&!closedUnpaid(o)&&!o.refundState&&o.canRequest===true&&o.expiredUnissued!==true&&o.receiptState==='absent'&&p.status==='active'&&offers.some(f=>f.productKey===o.productKey);
    const label=closedUnpaid(o)?'Pix cancelado sem pagamento':Object.hasOwn(refundLabels,o.refundState)?refundLabels[o.refundState]:o.receiptState==='revoked'?'Revertido':o.receiptState==='held'?'Em conferência':
     o.expiredUnissued===true?'Prazo encerrado sem emissão':o.expiresAt?'Vigência até '+date(o.expiresAt):
     o.receiptState==='confirmed'?(first(p)?'Pix confirmado · aguardando decisão':'Confirmado · entrega em análise'):canRequest?'Emissão não concluída':'Aguardando confirmação';
@@ -463,7 +469,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   }
  }
  function showTerms(o){
-  if(busy||!ready||!scope()||!orders||!detail)return;
+  if(busy||!ready||!scope()||!orders||!detail||!planVisible(detail.page))return;
   clearPix();const current=detail.page;const note=el('p',addr(detail.page.slug)+' · '+o.durationDays+' dias por '+money(o.grossCents)+' · pagamento único','tp-address');const terms=el('pre',o.terms,'tp-terms');
   const check=el('input');check.type='checkbox';const l=el('label','Li e aceito estas condições.');l.prepend(check);
   let request=requestId();const pay=btn('Criar pedido e gerar Pix',()=>run(async()=>{

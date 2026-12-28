@@ -329,7 +329,8 @@ recusada para barrar reenvios idênticos no mesmo endereço. O reenvio
 não cria pedido. Enquanto o estorno estiver em fila, solicitado ou em
 conferência, outra cobrança no mesmo endereço fica bloqueada. Após a
 confirmação, a primeira publicação corrigida exige nova escolha de plano
-e novo Pix. A atualização de conteúdo aprovado continua gratuita.
+e novo Pix. A lista e o detalhe mostram **Aguardando estorno** após o
+reenvio. **Consultar estorno** atualiza a situação sem iniciar uma cobrança. A atualização de conteúdo aprovado continua gratuita.
 
 Com as versões anteriores já instaladas, aplique
 `scripts/studio-publica-feedback-v4.sql` em uma única transação. Atualize

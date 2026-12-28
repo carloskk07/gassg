@@ -294,8 +294,19 @@ try{
  assert.equal(await click('Enviar correção'),true);
  await until(()=>ev('document.body.innerText.includes("Correção recebida")&&!document.querySelector(".tp-feedback,.tp-plans,.tp-workspace[aria-busy]")'),'correction not held for refund');
  assert.equal(await ev('calls.some(c=>c.action==="submit"&&c.pageId===pp.id&&c.keepForFix===true&&c.expectedRevision===3&&c.document.content.blocks[1].url==="https://tamao.com.br/ferramentas/")'),true);
- await ev('installPrepaid({...fixOrder,refundState:"confirmed"},{...pp,revision:4,pendingRevision:4},calls.filter(c=>c.action==="submit").at(-1).document);mounted.refresh()');
+ const waitingRefund=()=>ev('[".tp-pages",".tp-stats"].every(s=>document.querySelector(s)?.innerText.includes("Aguardando estorno"))&&document.body.innerText.includes("Editar versão corrigida")&&!document.body.innerText.includes("Aguardando pagamento")&&!document.querySelector(".tp-plans,.tp-pix,.tp-resume,.tp-workspace[aria-busy]")');
+ assert.equal(await waitingRefund(),true,'correction suggested payment before refund confirmation');
+ // The status in the detail can lag behind the payment history or vice versa.
+ await ev('window.loadCorrected=flag=>installPrepaid({...fixOrder,refundState:"confirmed"},{...pp,revision:4,pendingRevision:4,refundPending:flag},calls.filter(c=>c.action==="submit").at(-1).document);loadCorrected(true)');
+ assert.equal(await click('Consultar estorno'),true);
+ await until(()=>ev('document.body.innerText.includes("Estorno integral confirmado")&&!document.querySelector(".tp-workspace[aria-busy]")'),'status did not refresh');
+ assert.equal(await waitingRefund(),true,'lagging detail released checkout');
+ await ev('loadCorrected(false)');
+ assert.equal(await click('Consultar estorno'),true);
  await until(()=>ev('!!document.querySelector(".tp-plans")&&!document.querySelector(".tp-workspace[aria-busy]")'),'plan missing after refund');
+ assert.equal(await ev('!document.body.innerText.includes("Aguardando estorno")&&document.querySelector(".tp-stats").innerText.includes("Escolher plano")'),true);
+ await click('Conferir condições');
+ assert.equal(await ev('!document.querySelector(".tp-checkout input").checked&&document.querySelector(".tp-checkout button").disabled'),true,'old consent after refund');
  assert.equal(await ev('calls.filter(c=>["create","intent","request"].includes(c.action)).length'),beforeFix,'correction issued a purchase');
  console.log('PUBLICA_FEEDBACK_OWNER_OK: expiry, removal, second link, 320 px, optional consent, corrected content and no second order until refund');
  const tested=await ev(`(async()=>{
@@ -309,6 +320,14 @@ try{
    const original=slug==='criar-pagina'?{version:1,theme:'forest',title:'Origem',subtitle:'',blocks:[{type:'text',body:'Corpo',heading:'Texto'}]}:
     {kind:'tamao.studio.photos',version:1,slug,page:{title:'Origem',intro:'Olá',theme:'wine',layout:'list',contact:'https://example.org/',...(event?{date:'2028-02-29',place:'Praça'}:{})},
      items:[{name:'Item',body:'Revisão',picture:photos?pic:'',...(priced?{cat:'Grupo',price:'1,90'}:event?{hour:'09:40'}:{link:'https://example.org/'})}]};
+   const targets=slug==='criar-pagina'?[['text',null,'title'],['text',1,'body']]:
+    [['text',1,'body'],['contact',null,'contact'],...(priced?[['price',1,'price']]:event?[['event',null,'date'],['event',1,'hour']]:[['link',1,'link']]),...(photos?[['photo',1,'file']]:[])];
+   for(const [reason,item,key] of targets){
+    const form=editPublicaCopy(document.querySelector('.tp-workspace'),original,{address:'teste',source:'Teste',stillCurrent:()=>true,confirmDiscard:()=>true,onFinish:()=>{},correction:{reason,item,summary:'Ajuste',hint:'Conferir o campo indicado.'}});
+    const focus=document.activeElement;
+    if((focus.name||focus.type)!==key||!focus.getAttribute('aria-describedby')||!focus.getClientRects().length||item&&!focus.closest('details[open]'))throw Error('focus '+slug+' '+key);
+    form.dispose();
+   }
    const unchanged=JSON.stringify(original);
    const done=new Promise(resolve=>editPublicaCopy(document.querySelector('.tp-workspace'),original,{address:'teste',source:'Teste',stillCurrent:()=>true,confirmDiscard:()=>true,onFinish:resolve}));
    const d=document.querySelector('.tp-edit');

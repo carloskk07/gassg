@@ -6,15 +6,16 @@ declare buyer uuid:=gen_random_uuid(); other_user uuid:=gen_random_uuid(); moder
  detail jsonb; answer jsonb; job jsonb; chosen boolean; choice text; item int; ver int; free_update boolean;
 begin
  if current_database()<>'publica_prepay' or to_regclass('public.publica_fixture_finance') is null or to_regclass('net.fixture_requests') is null then raise exception 'WRONG_DB';end if;
- if has_function_privilege('service_role','public.studio_publica_expire_fixes_v4()','execute') then raise exception 'grants';end if;
+ if has_function_privilege('service_role','public.studio_publica_expire_fixes_v4()','execute')
+ or has_function_privilege('service_role','public.studio_publica_refund_pending_v4(uuid)','execute') then raise exception 'grants';end if;
  insert into auth.users(id,email_confirmed_at) values(buyer,statement_timestamp()),(other_user,statement_timestamp());
  select user_id into strict moderator from public.platform_admins where active and admin_role='superadmin';
  before_doc:='{"kind":"tamao.publica","version":1,"content":{"title":"Versão ativa","subtitle":"","version":1,"theme":"forest","blocks":[]}}';
  doc:='{"kind":"tamao.publica","version":1,"content":{"title":"Revisar","subtitle":"","version":1,"theme":"forest","blocks":[{"type":"link","label":"Site","url":"https://tamao.com.br/"}]}}';
  fixed:=jsonb_set(doc,'{content,blocks,0,url}','"https://tamao.com.br/ferramentas/"');
- for i in 1..8 loop
+ for i in 1..9 loop
   page:=gen_random_uuid();decision:=gen_random_uuid();payment:=(996000000+i)::text;
-  chosen:=i<>3;free_update:=i=2;choice:=case i when 4 then 'privacy' when 5 then 'rights' when 6 then 'policy' else 'link' end;
+  chosen:=i<>3;free_update:=i in (2,9);choice:=case i when 4 then 'privacy' when 5 then 'rights' when 6 then 'policy' else 'link' end;
   item:=case when choice='link' then 1 end;
   perform public.studio_publica_create_bounded_v1(buyer,page,'correcao-'||i);
   idempotency:=gen_random_uuid();
@@ -31,6 +32,9 @@ begin
   if free_update then
    perform public.studio_publica_review_v1(moderator,page,gen_random_uuid(),2,'approve',2,null);
    perform public.studio_publica_submit_v4(buyer,page,gen_random_uuid(),3,doc,true,chosen);
+   if i=9 then
+    insert into public.studio_publica_reports_v1(page_id,revision,reason,reports) values(page,2,'privacy',1);
+   end if;
    ver:=4;
   end if;
   delete from net.fixture_requests;
@@ -53,7 +57,7 @@ begin
   detail:=public.studio_publica_detail_v1(buyer,page,false);
   if detail#>>'{page,needsCorrection}' is distinct from 'true' or detail#>>'{feedback,reason}' is distinct from choice
    or (detail#>>'{feedback,item}')::int is distinct from item then raise exception 'missing reason';end if;
-  if chosen and choice='link' then
+  if chosen and choice='link' and i<>9 then
    if detail#>'{feedback,copy}' is distinct from doc or (detail#>>'{feedback,until}')::timestamptz>clock_timestamp()+interval '168 hours' then raise exception 'copy missing';end if;
   elsif detail#>>'{feedback,copy}' is not null or detail#>>'{feedback,until}' is not null then raise exception 'retained without permission';end if;
   begin perform public.studio_publica_submit_v4(buyer,page,gen_random_uuid(),ver+1,doc,true,true);raise exception 'unchanged';
@@ -71,6 +75,10 @@ begin
   end if;
   perform public.studio_publica_submit_v4(buyer,page,gen_random_uuid(),ver+1,fixed,true,false);
   detail:=public.studio_publica_detail_v1(buyer,page,false);
+  if (detail#>>'{page,refundPending}')::boolean is distinct from (not free_update)
+   or not exists(select 1 from jsonb_array_elements(public.studio_publica_mine_v1(buyer)) p
+    where p->>'id'=page::text and (p->>'refundPending')::boolean=(not free_update))
+   then raise exception 'incorrect refund summary';end if;
   if detail?'feedback' or detail->'pending' is distinct from fixed or
    exists(select 1 from public.studio_publica_pages_v1 where id=page and (fix_key is not null or keep_for_fix or fix_document is not null or declined_hash is not null))
    or (select count(*) from public.studio_publica_bindings_v1 where page_id=page)<>1 then raise exception 'replacement';end if;
@@ -85,6 +93,8 @@ begin
     raise exception 'charged before refund';exception when invalid_parameter_value then if sqlerrm<>'PENDING_ORDER' then raise;end if;end;
    if i=1 then
     if public.studio_publica_refund_finish_v2(ord,(job->>'lease')::uuid,'confirmed','123456') is distinct from true then raise exception 'refund failed';end if;
+    if public.studio_publica_detail_v1(buyer,page,false)#>>'{page,refundPending}' is distinct from 'false'
+     then raise exception 'refund summary not released';end if;
     -- Read the new rows in a separate statement.
     -- A subquery sharing the call's snapshot cannot observe its writes.
     idempotency:=gen_random_uuid();

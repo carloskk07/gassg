@@ -116,6 +116,15 @@ grant execute on function public.studio_publica_submit_v4(uuid,uuid,uuid,bigint,
  public.studio_publica_reject_v4(uuid,uuid,uuid,bigint,bigint,text,integer),
  public.studio_publica_discard_fix_v4(uuid,uuid,bigint) to service_role;
 
+-- The same decision drives the account summary and the new-order gate.
+-- A reversed receipt alone is not confirmation of the provider refund.
+create function public.studio_publica_refund_pending_v4(p_page uuid)
+returns boolean language sql stable set search_path=pg_catalog as $$
+ select exists(select 1 from public.studio_publica_bindings_v1 b
+  where b.page_id=p_page and b.refund_state in ('queued','requested','review'))
+$$;
+revoke all on function public.studio_publica_refund_pending_v4(uuid) from public,anon,authenticated,service_role;
+
 -- Apply the same lifecycle rules to old clients. Public projection, moderation
 -- queue, receipt, issuance, delivery and network logic stay untouched.
 do $patch$
@@ -124,7 +133,7 @@ begin
  for r in select * from (values
  ('studio_publica_intent_v2',$a$  if d.revision<>p_expected then raise exception 'REVISION_CONFLICT' using errcode='40001';end if;$a$,
  $a$  if d.revision<>p_expected then raise exception 'REVISION_CONFLICT' using errcode='40001';end if;
-  if exists(select 1 from public.studio_publica_bindings_v1 b where b.page_id=p_page and b.refund_state in ('queued','requested','review'))
+  if public.studio_publica_refund_pending_v4(p_page)
    then raise exception 'PENDING_ORDER' using errcode='22023';end if;$a$),
  ('studio_publica_apply_change_v1',$a$ update public.studio_publica_pages_v1 set
   revision=d.revision+1,$a$,
@@ -138,7 +147,8 @@ begin
   declined_hash=case when p_action in ('withdraw','resume') then d.declined_hash end,
   revision=d.revision+1,$a$),
  ('studio_publica_summary_v1',$a$'paymentFirst',(select prepay_enabled$a$,
-  $a$'needsCorrection',p.fix_key is not null,'paymentFirst',(select prepay_enabled$a$),
+  $a$'needsCorrection',p.fix_key is not null,'refundPending',public.studio_publica_refund_pending_v4(p.id),
+  'paymentFirst',(select prepay_enabled$a$),
  ('studio_publica_detail_v1',$a$'approved',d.approved_document);$a$,
   $a$'approved',d.approved_document)||
    case when p_moderator is false and d.owner_id=p_actor and d.status<>'blocked' and d.fix_key is not null then
