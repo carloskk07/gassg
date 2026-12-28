@@ -21,6 +21,9 @@ function exampleLink(doc){
  const demo=value=>/^https:\/\/(?:[a-z0-9-]+\.)*example\.(?:org|com|net)\.?(?:[:/?#]|$)/i.test(value||'');
  return demo(content.page?.contact)||(content.items||content.blocks||[]).some(item=>demo(item.link||item.url));
 }
+const closedUnpaid=o=>o?.cancelledUnpaid===true&&o.receiptState==='held'&&!o.refundState&&!o.expiresAt;
+const outstanding=o=>!o.expiresAt&&o.expiredUnissued!==true&&o.receiptState!=='revoked'&&!closedUnpaid(o);
+const resumable=o=>outstanding(o)&&!o.refundState&&o.anchored===true&&o.canRequest!==true&&['absent','pending'].includes(o.receiptState);
 const refundLabels={queued:'Recusada · devolução integral em processamento',requested:'Estorno integral solicitado · aguardando confirmação',review:'Estorno em conferência · fale com o atendimento',confirmed:'Estorno integral confirmado'};
 const day=86400000;
 function remaining(p){
@@ -36,7 +39,7 @@ function estimate(p,o){
  return 'Com confirmação agora, validade estimada até '+date(start+o.durationDays*day)+' (Brasília).';
 }
 const pageStatus=p=>p.status==='blocked'?'Bloqueada':p.status==='withdrawn'?'Retirada':p.live===true?'No ar':first(p)&&!p.reviewPaid?(p.checkoutLocked?'Consultar Pix':'Aguardando pagamento'):p.pendingRevision?'Em análise':p.approvedRevision?'Aprovada · sem hospedagem':'Rascunho';
-const paymentStates={disabled:'Novas cobranças indisponíveis.',review:'Cobrança em conferência. Consulte novamente, sem gerar outro pedido.',recover:'Pix em recuperação. Consulte novamente em instantes.',not_issued:'Pedido ainda sem emissão. Atualize o histórico para continuar.',expired:'O código expirou. Não use o Pix anterior.',not_payable:'Nenhum Pix pendente foi localizado.',payment_confirmed:'Pagamento confirmado. Aguardando liberação da hospedagem.',delivered:'Hospedagem liberada. Confira a vigência e o endereço.',held:'Pagamento ou benefício em conferência.',reversed:'Pagamento revertido.'};
+const paymentStates={disabled:'Novas cobranças indisponíveis.',review:'Cobrança em conferência. Consulte novamente, sem gerar outro pedido.',recover:'Pix em recuperação. Consulte novamente em instantes.',not_issued:'Pedido ainda sem emissão. Atualize o histórico para continuar.',expired:'O Pix venceu. Aguarde a confirmação de cancelamento antes de escolher outro plano. Se já pagou, consulte o mesmo pedido.',not_payable:'Nenhum Pix pendente foi localizado.',payment_confirmed:'Pagamento confirmado. Aguardando liberação da hospedagem.',delivered:'Hospedagem liberada. Confira a vigência e o endereço.',held:'Pagamento ou benefício em conferência.',reversed:'Pagamento revertido.'};
 let qrPromise;
 function qrLibrary(){
  if(typeof globalThis.qrcode==='function')return Promise.resolve(globalThis.qrcode);
@@ -62,7 +65,7 @@ function validOffer(o){
  const p=plans[o?.productKey];return p&&uuid(o.id)&&o.currency==='BRL'&&o.durationDays===p[0]&&o.grossCents===p[1]&&typeof o.terms==='string'&&o.terms.trim()&&o.terms.length<=40000&&/^[a-f0-9]{64}$/.test(o.approvalSha256)&&typeof o.policyVersion==='string'&&typeof o.termsVersion==='string';
 }
 export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>true,confirmAction=message=>confirm(message),requestId=()=>crypto.randomUUID()}){
- let disposed=false,busy=false,ready=false,initial=currentAccount(),pages=[],selected=null,detail=null,orders=[],offers=[],project=null,draft=null,attempt=null,pix=null,timer=null,epoch=0,localFileLease=0;
+ let disposed=false,busy=false,ready=false,initial=currentAccount(),pages=[],selected=null,detail=null,orders=[],offers=[],project=null,draft=null,attempt=null,pix=null,stopWatching=null,epoch=0,localFileLease=0;
  const handoff=new AbortController();let transferChecked=false,editor=null,needsRefresh=false;
  const scope=()=>{const a=currentAccount();return !disposed&&root.isConnected&&available()&&a?.verified===true&&initial?.id===a.id&&initial?.sessionKey===a.sessionKey;};
  const call=async body=>{const lease=epoch;if(!scope())throw Error('AUTH');const r=await invoke(body,{sessionGuard:()=>scope()&&lease===epoch});if(!scope()||lease!==epoch)throw Error('STALE');if(!r||r.error)throw Error(r?.error||'UNAVAILABLE');return r;};
@@ -86,7 +89,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
  local.append(localTitle,guide,pricing,target,fileLabel,projectName,slugLabel,revise,preview,remove,consentRow,submit);
  header.append(btn('Atualizar',()=>run(refresh)));
  main.append(header,notice,list,workspace,local,history,checkout);root.replaceChildren(main);
- function clearPix(){pix=null;clearTimeout(timer);timer=null;checkout.replaceChildren();}
+ function clearPix(){stopWatching?.();stopWatching=null;pix=null;checkout.replaceChildren();}
  function clearProject(){project=null;draft=null;attempt=null;file.value='';slug.value='';consent.checked=false;projectName.textContent='Nenhum projeto selecionado.';localFileLease++;}
  function say(s){notice.textContent=s;}
  function renderLocal(){
@@ -317,16 +320,23 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
    const action=p.status==='withdrawn'?'resume':'withdraw';if(!confirmAction(action==='withdraw'?'Retirar esta página do ar? O prazo contratado não é pausado.':'Retomar a página se houver prazo e versão aprovados?'))return;
    await call({action,pageId:p.id,requestId:requestId(),expectedRevision:p.revision});await refresh();
   })));
-  const pending=orders.some(o=>!o.expiresAt&&o.expiredUnissued!==true&&o.receiptState!=='revoked');
-  if(pending)workspace.append(el('p','Há um pedido em andamento. Consulte o histórico para continuar.','tp-muted'));
+  const pending=orders.find(outstanding);
+  if(pending&&resumable(pending)&&p.status==='active'){
+   const resume=el('section',undefined,'tp-resume');
+   const caption=el('div');
+   caption.append(el('strong',pending.durationDays+' dias · '+money(pending.grossCents)),el('p','Consulte o Pix deste pedido. Se já pagou, aguarde a confirmação e evite pagar de novo.'));
+   resume.append(caption,btn('Retomar Pix',()=>run(()=>payment(pending,'recover')),true));
+   workspace.append(resume);
+  }else if(pending&&!p.reviewPaid)workspace.append(el('p',pending.refundState?'Acompanhe a devolução em Pedidos e pagamentos.':'Há um pedido em andamento. Consulte o histórico para continuar.','tp-muted'));
+  if(!pending&&closedUnpaid(orders[0])&&planVisible(p)&&offers.length&&!p.checkoutLocked)workspace.append(el('p','O Pix anterior foi cancelado sem pagamento. Confira sua página e escolha um plano para criar outro pedido.','tp-stage'));
   if(!pending&&planVisible(p)&&!offers.length)workspace.append(el('p','Novas contratações indisponíveis no momento. Atualize em alguns minutos.','tp-muted'));
   const example=first(p)&&!p.checkoutLocked&&exampleLink(detail.pending);
   if(example){
    workspace.append(el('p','Há links de exemplo nesta página. Use “Editar versão para pagamento” para conferir o contato e os links dos itens. Substitua os exemplos e envie a nova versão antes de pagar.','tp-stage'));
-  }else if(first(p)){
+  }else if(first(p)&&(!pending||p.reviewPaid)){
    workspace.append(el('p',p.reviewPaid?'Pix confirmado. Sua página está em análise. A vigência integral começa na aprovação.':
     'O arquivo passou pela verificação técnica. O Pix confirmado libera a análise humana. Em caso de recusa inicial, o TAMÃO solicita a devolução integral à conta de origem.','tp-stage'));
-  }else if(p.pendingRevision&&!p.approvedRevision)workspace.append(el('p','Aguarde a revisão da página. Quando ela for aprovada, volte aqui e clique em Atualizar para escolher o plano.','tp-muted'));
+  }else if(!first(p)&&p.pendingRevision&&!p.approvedRevision)workspace.append(el('p','Aguarde a revisão da página. Quando ela for aprovada, volte aqui e clique em Atualizar para escolher o plano.','tp-muted'));
   if(!example&&!pending&&offers.length&&planVisible(p)&&!p.checkoutLocked){
    const shop=el('div',undefined,'tp-plans');shop.append(el('h3',p.live?'Renovar hospedagem':'Escolher hospedagem'),el('p',first(p)?'Confira os dados e os links antes de pagar. O conteúdo ficará reservado até a decisão.':'Pagamento avulso. A renovação preserva os dias ainda contratados.'));
    for(const o of offers){
@@ -339,8 +349,8 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
   if(!orders.length)history.append(el('p','Nenhum pedido nesta página.','tp-muted'));
   for(const o of orders){
    const row=el('div',undefined,'tp-order');
-   const canRequest=!o.refundState&&o.canRequest===true&&o.expiredUnissued!==true&&o.receiptState==='absent'&&p.status==='active'&&offers.some(f=>f.productKey===o.productKey);
-   const label=Object.hasOwn(refundLabels,o.refundState)?refundLabels[o.refundState]:o.receiptState==='revoked'?'Revertido':o.receiptState==='held'?'Em conferência':
+   const canRequest=!closedUnpaid(o)&&!o.refundState&&o.canRequest===true&&o.expiredUnissued!==true&&o.receiptState==='absent'&&p.status==='active'&&offers.some(f=>f.productKey===o.productKey);
+   const label=closedUnpaid(o)?'Pix cancelado sem pagamento':Object.hasOwn(refundLabels,o.refundState)?refundLabels[o.refundState]:o.receiptState==='revoked'?'Revertido':o.receiptState==='held'?'Em conferência':
     o.expiredUnissued===true?'Prazo encerrado sem emissão':o.expiresAt?'Vigência até '+date(o.expiresAt):
     o.receiptState==='confirmed'?(first(p)?'Pix confirmado · aguardando decisão':'Confirmado · entrega em análise'):canRequest?'Emissão não concluída':'Aguardando confirmação';
    row.append(el('div',o.durationDays+' dias · '+money(o.grossCents)+' · '+label));
@@ -374,7 +384,11 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
      const help=el('a','Atendimento');help.href='/#contact';help.target='_blank';help.rel='noopener noreferrer';row.append(help);
     }
    }
-   if(!o.refundState&&o.expiredUnissued!==true)row.append(btn('Consultar pedido',()=>run(()=>payment(o,'recover'))));
+   if(o.receiptState==='held'&&!o.refundState&&!closedUnpaid(o)){
+    const help=el('a','Atendimento');help.href='/#contact';help.target='_blank';help.rel='noopener noreferrer';
+    row.append(el('small','Pedido '+o.orderId+' · Aguarde a conferência. Se houver débito, guarde o comprovante.'),help);
+   }
+   if(!closedUnpaid(o)&&!o.refundState&&o.expiredUnissued!==true)row.append(btn('Consultar pedido',()=>run(()=>payment(o,'recover'))));
    if(canRequest)row.append(btn('Gerar Pix',()=>run(async()=>{if(confirmAction('Gerar Pix de '+money(o.grossCents)+' para esta página?'))await payment(o,'request');}),true));
    history.append(row);
   }
@@ -391,6 +405,63 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
    await payment(order,'request');
   }),true);
   pay.disabled=true;check.addEventListener('change',()=>{pay.disabled=!check.checked;});checkout.append(el('h3','Condições da hospedagem'),note,el('p',estimate(current,o)),terms,l,pay);checkout.scrollIntoView({block:'nearest'});
+ }
+ async function showSettlement(o,state){
+  await refresh();
+  if(!scope())return;
+  const current=orders.find(x=>x.orderId===o.orderId);
+  if(closedUnpaid(current))say('Pix cancelado sem pagamento. Nenhuma nova cobrança foi criada.');
+  else if(current?.refundState&&Object.hasOwn(refundLabels,current.refundState))say(refundLabels[current.refundState]);
+  else say(state==='payment_confirmed'&&detail?.page?.reviewPaid?'Pix confirmado. A análise da sua página está em andamento.':paymentStates[state]);
+ }
+ // Only consult the same order. Stop on session/page changes, elapsed time or
+ // replacement QR. No automatic request, local storage or payment initiation.
+ function watchPayment(o,code,expires,panel,info,check,valid,consult){
+  const listeners=new AbortController(),signal=listeners.signal;
+  const active=()=>!signal.aborted&&pix===code&&valid()&&panel.isConnected;
+  const clock=el('span',undefined,'tp-clock');panel.prepend(clock);
+  const cadence=[15000,30000,60000,120000,180000];
+  let reading=false,last=Date.now(),count=0,next=last+cadence[0],ticker;
+  function stop(){listeners.abort();clearInterval(ticker);}
+  function hide(message){
+   stop();pix=null;panel.replaceChildren();panel.remove();info.textContent=message;check.disabled=false;
+  }
+  async function tick(returned=false){
+   if(!active()){stop();if(pix===code&&!valid()){pix=null;panel.replaceChildren();panel.remove();}return;}
+   const now=Date.now(),left=Math.ceil((expires-now)/1000);
+   if(left<=0){hide(paymentStates.expired);return;}
+   const pair=x=>String(x).padStart(2,'0');
+   clock.textContent='Tempo restante · '+pair(Math.floor(left/3600))+':'+pair(Math.floor(left/60)%60)+':'+pair(left%60);
+   if(document.hidden||navigator.onLine===false||reading||busy||editor||count>=cadence.length||
+     now-last<8000||(!returned&&now<next))return;
+   last=now;reading=true;check.disabled=true;
+   try{
+    const r=await consult();
+    if(!active()||busy||editor)return;
+    if(['payment_confirmed','delivered','held','reversed'].includes(r.state)){
+     hide('Atualizando a situação do pedido…');
+     await run(()=>showSettlement(o,r.state));return;
+    }
+    if(r.state==='expired'){hide(paymentStates.expired);return;}
+    if(r.state==='payable'&&r.pix?.grossCents===o.grossCents&&r.pix?.copyPaste===code.copyPaste&&Date.parse(r.pix.expiresAt)>=expires){
+     info.textContent='Aguardando pagamento Pix.';
+    }else hide(paymentStates[r.state]||'Use “Consultar pagamento” para conferir o Pix deste pedido.');
+   }catch{if(active())info.textContent='Conexão interrompida. Se já pagou, consulte este mesmo pedido.';}
+   finally{
+    reading=false;count++;last=Date.now();next=last+(cadence[count]||0);
+    if(active()){
+     check.disabled=false;
+     if(count>=cadence.length)info.textContent='Use “Consultar pagamento” para atualizar a situação do Pix.';
+    }
+   }
+  }
+  const resume=()=>{if(!document.hidden)void tick(true);};
+  document.addEventListener('visibilitychange',resume,{signal});
+  window.addEventListener('focus',resume,{signal});
+  window.addEventListener('online',resume,{signal});
+  window.addEventListener('pageshow',resume,{signal});
+  ticker=setInterval(()=>void tick(),1000);void tick();
+  return stop;
  }
  async function payment(o,action){
   clearPix();const id=selected,lease=epoch,valid=()=>scope()&&id===selected&&lease===epoch;
@@ -416,12 +487,7 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
     }
    }else result=await consult();
    if(!valid())return;
-   if(result.state==='delivered'){await refresh();say(paymentStates.delivered);return;}
-   if(result.state==='payment_confirmed'||result.state==='reversed'||result.state==='held'){
-    await refresh();
-    if(scope())say(result.state==='payment_confirmed'&&detail?.page?.reviewPaid?'Pix confirmado. A análise da sua página está em andamento.':paymentStates[result.state]);
-    return;
-   }
+   if(['delivered','payment_confirmed','reversed','held'].includes(result.state)){await showSettlement(o,result.state);return;}
    if(issuing){
     try{await loadOrders();if(!valid())return;if(first(detail?.page))detail.page.checkoutLocked=true;render();}
     catch{if(!valid())return;say('Atualize a página para conferir o histórico do pedido.');}
@@ -430,12 +496,12 @@ export function mountPublicaWorkspace(root,{currentAccount,invoke,available=()=>
    if(action==='recover'&&result.state==='payable'){
     const code=result.pix,expires=Date.parse(code?.expiresAt);
     if(code?.grossCents!==o.grossCents||typeof code.copyPaste!=='string'||code.copyPaste.length>1024||!/^000201[ -~]+6304[0-9A-F]{4}$/.test(code.copyPaste)||!Number.isFinite(expires)||expires<=Date.now()){info.textContent='Pix inválido ou expirado. Consulte novamente.';return;}
-    info.textContent='Aguardando pagamento Pix.';
+    info.textContent='Aguardando pagamento Pix. Vamos conferir automaticamente quando você voltar do banco.';
     pix=code;const canvas=el('canvas');canvas.hidden=true;canvas.setAttribute('aria-label','QR Code Pix');canvas.setAttribute('role','img');
     const text=el('textarea');text.readOnly=true;text.rows=3;text.value=code.copyPaste;text.setAttribute('aria-label','Pix copia e cola');
     const copy=btn('Copiar Pix',()=>run(async()=>{if(pix!==code||!valid()||Date.now()>=expires)return;try{await navigator.clipboard.writeText(code.copyPaste);say('Pix copiado. Confira valor e recebedor no banco.');}catch{text.focus();text.select();say('Copie manualmente o código selecionado.');}}));
     copy.disabled=true;const panel=el('div',undefined,'tp-pix');panel.append(el('strong',money(o.grossCents)),canvas,text,copy,el('small','Válido até '+date(code.expiresAt)+'. Confira o valor e o recebedor antes de pagar.'));checkout.append(panel);
-    timer=setTimeout(()=>{if(valid()&&pix===code){pix=null;panel.remove();say('O código Pix expirou. Consulte a cobrança.');}},Math.min(2147483647,expires-Date.now()));
+    stopWatching=watchPayment(o,code,expires,panel,info,check,valid,consult);
     try{const library=await qrLibrary();if(valid()&&pix===code){const qr=library(0,'M');qr.addData(code.copyPaste);qr.make();const n=qr.getModuleCount(),size=5;canvas.width=canvas.height=(n+8)*size;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#000';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*size,(y+4)*size,size,size);canvas.hidden=false;}}
     catch{canvas.remove();info.textContent='Use o Pix copia e cola. Não foi possível desenhar o QR Code.';}
     finally{if(valid()&&pix===code)copy.disabled=false;}
