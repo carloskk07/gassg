@@ -146,12 +146,31 @@ try{
  }
  const finder=home.match(/<template id="home-finder-template">([\s\S]*?)<\/template>/)[1];
  assert.match(finder,/role="combobox"/);
- for(const path of ['/ferramentas/','/reforma-tributaria/'])assert(finder.includes('href="'+path+'"'));
- const topics=home.match(/<section class="th-tax"([\s\S]*?)<\/section>/)[1];
- assert.equal((topics.match(/aria-controls="th-topics-/g)||[]).length,3);
- const destinations=[...topics.matchAll(/href="\/reforma-tributaria\/([a-z0-9-]+)\/"/g)].map(m=>m[1]);
- assert.equal(new Set(destinations).size,9);
- assert(destinations.every(slug=>fiscalTools.some(t=>t.slug===slug)));
+ assert(finder.includes('href="/ferramentas/"'));
+ assert(finder.includes('aria-controls="th-services"'));
+ assert.doesNotMatch(finder,/reforma-tributaria|th-tax/);
+ const sections=home.match(/<template id="tamao-home-journeys-template">([\s\S]*?)<\/template>/)[1];
+ const services=sections.match(/<section id="th-services"[\s\S]*?<\/section>/)[0];
+ const studio=sections.match(/<nav class="th-tools"[\s\S]*?<\/nav>/)[0];
+ const business=sections.match(/<section class="th-section th-business"[\s\S]*?<\/section>/)[0];
+ assert.ok(sections.indexOf(services)<sections.indexOf(studio)&&sections.indexOf(studio)<sections.indexOf(business));
+ const targets=[...sections.matchAll(/href="([^"]+)"/g)].map(x=>x[1]);
+ assert.equal(new Set(targets).size,targets.length,'a single visible route per destination');
+ for(const dest of ['/#professionals','/agenda/','/?servico=moto#professionals','/?servico=carro#professionals','/?servico=fretes#professionals','/?servico=entregas#professionals','/#rides'])
+  assert(services.includes('href="'+dest+'"'),dest);
+ for(const dest of ['/#advertise','/#merchants','/#sponsors'])assert(business.includes('href="'+dest+'"'));
+ assert.equal((sections.match(/href="\/reforma-tributaria\//g)||[]).length,1);
+ assert(studio.includes('href="/reforma-tributaria/"'));
+ assert.equal((studio.match(/<a /g)||[]).length,8);
+ const transit=services.match(/<nav class="th-transport"[\s\S]*?<\/nav>/)[0];
+ const symbols=[...transit.matchAll(/<path d="([^"]+)"/g)].map(x=>x[1]);
+ assert.equal(symbols.length,5);
+ assert.equal(new Set(symbols).size,5,'each transport option has its own symbol');
+ assert.doesNotMatch(home,/<section class="tamao-quick-paths"|id="tamao-home-(?:benefits|strip)-template"|<section class="th-tax"/);
+ const rewards=home.match(/<template id="tamao-coupon-home-template">([\s\S]*?)<\/template>/)[1];
+ for(const control of ['tamao-coupon-price-board','data-coupon-price','tamao-welcome-signup','data-welcome-signup-status',"go('club')","go('earn')",'th-conditions'])
+  assert.equal(rewards.split(control).length,2,'one preserved campaign control '+control);
+ assert.doesNotMatch(rewards,/tamao-coupon-banner-tags|tamao-coupon-banner-scene/);
  assert(!applyOfficialHomeSearch(rawHome,'https://parceiro.tamao.com.br').includes('home-directory'));
  assert.throws(()=>applyOfficialHomeSearch(home,'https://tamao.com.br'),/SEO_HOME_CONTRACT_CHANGED/);
  const agenda=read('agenda/index.html');

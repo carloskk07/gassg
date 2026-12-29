@@ -118,6 +118,10 @@ function openPrelaunchCustomerLead(){
   const reveal=()=>{
     const section=document.getElementById('early-access');
     if(!section)return;
+    const wrapper=section.closest?.('.th-notice');
+    if(wrapper?.hidden&&document.querySelector('.th-coverage-action[aria-expanded="false"]')){
+      document.querySelector('.th-coverage-action').click();
+    }else if(wrapper)wrapper.open=true;
     prepareLeadPostal(section,enteredPostal);
     section.scrollIntoView({behavior:'smooth',block:'start'});
     setTimeout(()=>section.querySelector('#prelaunch-phone')?.focus(),250);

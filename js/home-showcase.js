@@ -62,6 +62,9 @@ function homeQuoteBasketMarkup(cart){
   '<button type="button" class="primary" onclick="homeQuoteGoToOrder()"'+(units?'':' disabled')+'>Ver cesta e consultar →</button>';
 }
 
+function homeCompactProductName(label){
+ return label.replace('Botijão de cozinha 13 kg','Gás 13 kg').replace('Carvão — saco ','Carvão ');
+}
 // Expand a product directly below its price; never use research prices as checkout offers.
 function homeQuoteProductPicker(item){
  const code=String(item?.code||'').trim().toUpperCase();
@@ -70,11 +73,11 @@ function homeQuoteProductPicker(item){
  const previousPostal=typeof state==='object'?String(state?.postalCode||''):'';
  const zipId='city-price-postal-'+code,qtyId='city-price-qty-'+code;
  return '<details name="tamao-city-quote" class="city-price-product-pick" data-city-quote-code="'+code+'">'+
-  '<summary aria-label="Selecionar '+esc(label)+' e consultar pelo CEP">'+
-   '<span class="city-price-product-heading"><span class="city-price-product-icon" aria-hidden="true">'+esc(products[code]?.icon||'🛒')+'</span><span class="city-price-caption">'+esc(label)+'</span></span>'+
+  '<summary aria-label="Selecionar '+esc(label)+(item.compact?', '+esc(price)+', '+esc(item.caption)+',':'')+' e consultar pelo CEP">'+
+   '<span class="city-price-product-heading"><span class="city-price-product-icon" aria-hidden="true">'+esc(products[code]?.icon||'🛒')+'</span><span class="city-price-caption">'+esc(item.compact?homeCompactProductName(label):label)+'</span></span>'+
    (item.caption?'<small>'+esc(item.caption)+'</small>':'')+
    '<strong class="city-price-amount">'+esc(price)+'</strong>'+
-   '<span class="city-price-product-hint">Selecionar e consultar <span aria-hidden="true">↘</span></span>'+
+   '<span class="city-price-product-hint">'+(item.compact?'Consultar por CEP':'Selecionar e consultar')+' <span aria-hidden="true">↘</span></span>'+
   '</summary>'+
   '<div class="city-price-product-form">'+
    '<div class="city-price-product-fields">'+
@@ -93,7 +96,7 @@ function homeQuoteProductPicker(item){
  '<button type="button" class="secondary small city-price-quick-add" '+
  'onclick="homeQuoteQuickAdd(\''+code+'\')" '+
  'aria-label="Adicionar uma unidade de '+esc(label)+' à cesta">'+
- '＋ Adicionar à cesta</button>';
+ (item.compact?'＋ Adicionar':'＋ Adicionar à cesta')+'</button>';
 }
 
 // TAMÃO V1.341 — trustworthy city-first pricing presentation.
@@ -115,19 +118,24 @@ function homeRegionalPriceBoard(region){
    .sort((a,b)=>(b.toCents-b.fromCents)-(a.toCents-a.fromCents))[0]||null;
  const spreadValue=spread?BRL.format((spread.toCents-spread.fromCents)/100):'';
  const spreadName=spread?customerProductName(spread.code,products[spread.code]||{name:spread.code}):'';
+ const guided=Boolean(globalThis.document?.getElementById?.('home-finder-template'));
  const liveCards=real.slice(0,6).map(p=>{
   const label=customerProductName(p.code,products[p.code]||{name:p.code});
   const price=BRL.format(p.fromCents/100);
+  const origin=Number(p.merchantCount)+(p.merchantCount===1?' revenda elegível':' revendas elegíveis');
+  if(guided){
+   const range=p.toCents>p.fromCents?price+' a '+BRL.format(p.toCents/100):price;
+   return '<article class="city-price-card verified">'+
+    homeQuoteProductPicker({code:p.code,label,price:range,caption:origin,compact:true})+'</article>';
+  }
   const band=p.toCents>p.fromCents?'até '+BRL.format(p.toCents/100)+' em outras revendas':'preço informado pela revenda';
   return '<article class="city-price-card verified">'+
    '<span class="city-price-kind"><i class="city-price-dot"></i> PREÇO DE REVENDA</span>'+
    homeQuoteProductPicker({code:p.code,label,price,
     caption:p.toCents>p.fromCents?'A partir de':'Preço informado'})+
-   '<small>'+esc(band)+'</small><span class="city-price-origin">'+Number(p.merchantCount)+
-   (p.merchantCount===1?' revenda elegível':' revendas elegíveis')+'</span></article>';
+   '<small>'+esc(band)+'</small><span class="city-price-origin">'+origin+'</span></article>';
  }).join('');
  // No indicative prices without verified supply.
- const guided=Boolean(globalThis.document?.getElementById?.('home-finder-template'));
  const message='<strong>Sem ofertas confirmadas em '+esc(place)+'</strong><p>O pedido só avança com uma revenda e um preço confirmados.</p>';
  const cards=real.length?liveCards:
    guided?'<div class="th-coverage" data-coverage="'+(verified?'empty':'pending')+'">'+
@@ -151,7 +159,7 @@ function homeRegionalPriceBoard(region){
  return '<section class="city-price-board tamao-quote-first'+(real.length?'':' tamao-quote-no-offer')+'" aria-label="Produtos e disponibilidade em '+esc(place)+'">'+
   '<div class="city-price-heading"><div><span class="section-kicker">O ESSENCIAL, PERTO DE VOCÊ</span>'+
    '<h1>Faltou em casa? <span>Tá na mão.</span></h1><p>Escolha os produtos. Confira preço e entrega pelo seu CEP.</p>'+quickPostal+'</div>'+controls+'</div>'+
-  (real.length?'<details class="tamao-city-market" open><summary>Preços informados na cidade'+(checkedLabel?' <small>Atualizado '+esc(checkedLabel)+'</small>':'')+'</summary><div class="city-price-grid">'+cards+'</div>'+
+  (real.length?'<details class="tamao-city-market" open><summary>Preços informados na cidade'+(checkedLabel?' <small>Atualizado '+esc(checkedLabel)+'</small>':'')+'</summary><div class="city-price-grid'+(guided?' th-prices':'')+'">'+cards+'</div>'+
    (globalThis.liveReady?.()===true?'<button type="button" class="secondary small" onclick="homeRefreshQuotePrices()">Atualizar preços informados</button>':'')+
    '<p class="city-price-disclaimer">Preço final, descontos e entrega são confirmados na consulta por CEP.</p></details>':
    '<div class="tamao-storefront-availability">'+cards+'</div>')+

@@ -34,7 +34,7 @@ const send=(method,params={})=>new Promise((resolve,reject)=>{
  pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));
 });
 const routes=[
- {name:'home',hash:'',icon:'.tamao-quick-path-icon,.tamao-benefit-emoji'},
+ {name:'home',hash:'',icon:'.tamao-benefit-emoji'},
  {name:'learn',hash:'#learn',icon:'.learn-premium .learn-benefit-symbol'},
  {name:'sponsors',hash:'#sponsors',icon:'.sponsor-premium-format-icon'},
  {name:'earn',hash:'#earn',icon:'.earn-benefit-symbol'},
@@ -60,6 +60,19 @@ try{
    assert.ok(item.scroll<=width+2,`Horizontal overflow ${page.name}@${width}: ${JSON.stringify(item)}`);
    if(['home','learn','sponsors','contact'].includes(page.name)){
     assert.match(item.mask,/data:image\/svg\+xml/i,`Finished icon missing in ${page.name}@${width}: ${JSON.stringify(item)}`);
+   }
+   if(page.name==='home'){
+    // The legacy shortcuts already have SVGs. The benefit badges still use masks.
+    const shortcuts=await send('Runtime.evaluate',{expression:`[...document.querySelectorAll('.tamao-quick-path-icon')].map(el=>{
+     const icons=el.querySelectorAll('svg'),svg=icons[0],bounds=svg?.getBoundingClientRect();
+     const single=icons.length===1&&bounds.width>=16&&bounds.height>=16&&getComputedStyle(svg).visibility==='visible';
+     const extra=['::before','::after'].some(p=>!['none','normal'].includes(getComputedStyle(el,p).content));
+     return single&&!extra?svg.querySelector('path')?.getAttribute('d'):null;
+    })`,returnByValue:true});
+    const shapes=shortcuts.result.value;
+    assert.equal(shapes.length,6);
+    assert.ok(shapes.every(Boolean),'Render exactly one visible SVG per shortcut without a second CSS icon');
+    assert.equal(new Set(shapes).size,6,'Each shortcut needs its own symbol');
    }
    if(page.name==='contact'){
     const form=await send('Runtime.evaluate',{expression:"JSON.stringify((()=>({icons:[...document.querySelectorAll('.contact-purpose-grid .trust-card>span')].map(e=>getComputedStyle(e,'::before').maskImage),submit:document.querySelector('#public-request-submit').getBoundingClientRect().height,font:parseFloat(getComputedStyle(document.querySelector('#public-contact-value')).fontSize),ack:document.querySelector('#public-request-ack').checked}))())",returnByValue:true});

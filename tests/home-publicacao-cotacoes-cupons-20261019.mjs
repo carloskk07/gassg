@@ -67,6 +67,20 @@ assert.match(eligible,/PREÇO DE REVENDA/);
 assert.match(eligible,/Preço final, descontos e entrega são confirmados/);
 assert.ok(!eligible.includes('Pesquisa local informada em 15/10/2026.'),
  'eligible current data must replace local research');
+// With the public home template, show each verified price or range once.
+quoteContext.globalThis.document={getElementById:id=>id==='home-finder-template'?{}:null};
+quoteContext.globalThis.liveRuntime.cityPriceSnapshot.products.push(
+ {code:'P13',fromCents:11500,toCents:11900,merchantCount:2});
+const compact=quoteContext.priceBoard({city:'São Gabriel',state:'RS'});
+assert.match(compact,/city-price-grid th-prices/);
+assert.equal((compact.match(/class="city-price-card verified"/g)||[]).length,2);
+assert.match(compact,/>R\$ 16\.90<\/strong>/);
+assert.match(compact,/>R\$ 115\.00 a R\$ 119\.00<\/strong>/);
+assert.match(compact,/>2 revendas elegíveis<\/small>/);
+assert.doesNotMatch(compact,/preço informado pela revenda/i);
+assert.match(compact,/Preço final, descontos e entrega são confirmados/);
+assert.match(compact,/homeQuoteQuickAdd\('P13'\)/);
+assert.match(compact,/id="city-price-postal-P13"/);
 quoteContext.globalThis.liveRuntime.cityPriceSnapshot.real=false;
 assert.ok(!quoteContext.priceBoard({city:'São Gabriel',state:'RS'})
   .includes('class="city-price-card verified"'),

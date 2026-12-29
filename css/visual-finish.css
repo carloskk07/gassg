@@ -23,7 +23,7 @@
  --vf-spark:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22black%22%3E%3Cpath%20d%3D%22m12%201%203%208%208%203-8%203-3%208-3-8-8-3%208-3%203-8Z%22%2F%3E%3C%2Fsvg%3E");
  --vf-forest:#106445;--vf-ink:#163d2c;--vf-gold:#a77a3e;
 }
-:where(.tamao-benefit-emoji,.tamao-quick-path-icon,.tamao-visitor-paths .visitor-path-icon,
+:where(.tamao-benefit-emoji,.tamao-visitor-paths .visitor-path-icon,
 .tamao-home-service .intent-icon,.tamao-home-coupon-icon,.sponsor-premium-format-icon,
 .learn-premium .learn-benefit-symbol,.tamao-network-connections .tamao-network-center>span,
 .tamao-network-connections .tamao-network-node>span,
@@ -32,7 +32,7 @@
  display:grid;place-items:center;flex-shrink:0;
  color:var(--vf-forest);font-size:0!important;
 }
-:where(.tamao-benefit-emoji,.tamao-quick-path-icon,.tamao-visitor-paths .visitor-path-icon,
+:where(.tamao-benefit-emoji,.tamao-visitor-paths .visitor-path-icon,
 .tamao-home-service .intent-icon,.tamao-home-coupon-icon,.sponsor-premium-format-icon,
 .learn-premium .learn-benefit-symbol,.tamao-network-connections .tamao-network-center>span,
 .tamao-network-connections .tamao-network-node>span,
@@ -42,10 +42,6 @@
  mask:var(--vf-symbol) center/contain no-repeat
 }
 /* Home paths and benefits: stable, brand-colored icons instead of emoji stickers. */
-.tamao-quick-paths .tamao-quick-path:nth-child(1) .tamao-quick-path-icon{--vf-symbol:var(--vf-bag)}
-.tamao-quick-paths .tamao-quick-path:nth-child(2) .tamao-quick-path-icon{--vf-symbol:var(--vf-calendar)}
-.tamao-quick-paths .tamao-quick-path:nth-child(3) .tamao-quick-path-icon{--vf-symbol:var(--vf-search)}
-.tamao-quick-paths .tamao-quick-path:nth-child(4) .tamao-quick-path-icon{--vf-symbol:var(--vf-ticket)}
 .tamao-all-benefits .tamao-benefit-tile:nth-child(1) .tamao-benefit-emoji{--vf-symbol:var(--vf-search)}
 .tamao-all-benefits .tamao-benefit-tile:nth-child(2) .tamao-benefit-emoji{--vf-symbol:var(--vf-ticket);color:#9e7131}
 .tamao-all-benefits .tamao-benefit-tile:nth-child(3) .tamao-benefit-emoji{--vf-symbol:var(--vf-hand)}
@@ -65,7 +61,7 @@
 .tamao-home-support-grid .tamao-home-service:nth-child(5) .intent-icon{--vf-symbol:var(--vf-calendar)}
 .tamao-home-coupon-rail .tamao-home-coupon-icon{--vf-symbol:var(--vf-ticket);width:45px;height:45px;border-radius:14px;background:#fff6dd;color:#8f681b}
 .tamao-home-coupon-rail .tamao-home-coupon-icon::before{width:25px;height:25px}
-.tamao-all-benefits .tamao-benefit-emoji,.tamao-quick-path-icon,.tamao-visitor-paths .visitor-path-icon{
+.tamao-all-benefits .tamao-benefit-emoji,.tamao-quick-path:not(.tamao-quick-path-primary) .tamao-quick-path-icon,.tamao-visitor-paths .visitor-path-icon{
  background-image:linear-gradient(140deg,#e6f4e9,#f9fbf4);
  border:1px solid #d0e4d3;box-shadow:0 5px 13px #123b2810
 }

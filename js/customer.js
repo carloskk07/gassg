@@ -435,14 +435,14 @@ function homeProductGroup(code,product){
 }
 let homePreferredProductGroup='all';
 function homeFilterProducts(group){
-  const chosen=['all','gas','water','other'].includes(group)?group:'all';
+  const chosen=['all','gas','water','other','catalog'].includes(group)?group:'all';
   homePreferredProductGroup=chosen;
   const grid=document.getElementById('home-discover-grid');
   if(!grid)return false;
   let visible=0;
   const cards=grid.querySelectorAll('[data-tamao-discover-kind]');
   for(const card of cards){
-    const matched=chosen==='all'||card.dataset.tamaoDiscoverKind===chosen;
+    const matched=chosen==='catalog'||(chosen==='all'?!card.hasAttribute?.('data-variant'):card.dataset.tamaoDiscoverKind===chosen);
     const show=matched&&(chosen!=='all'||visible<6);
     card.hidden=!show;
     if(show)visible++;
@@ -450,10 +450,13 @@ function homeFilterProducts(group){
   for(const button of document.querySelectorAll('[data-tamao-filter]')){
     button.setAttribute('aria-pressed',String(button.dataset.tamaoFilter===chosen));
   }
+  const more=grid.querySelector?.('.th-all-products');
+  if(more)more.hidden=chosen!=='all';
+  grid.classList?.toggle('th-variants',chosen!=='all');
   const status=document.getElementById('home-discover-status');
   if(status)status.textContent=chosen==='all'
     ?visible+' produtos em destaque.'
-    :visible+' '+(visible===1?'produto nesta categoria.':'produtos nesta categoria.');
+    :chosen==='catalog'?visible+' produtos no catálogo.':visible+' '+(visible===1?'produto nesta categoria.':'produtos nesta categoria.');
   return true;
 }
 function homeRestoreProductFilter(){
@@ -630,6 +633,11 @@ function home(){
     ['all','Destaques'],['gas','Gás'],['water','Água'],['other','Outros']
   ].filter(([kind])=>kind==='all'||discoveryCounts[kind]>0).map(([kind,label])=>
     `<button type="button" data-tamao-filter="${kind}" aria-pressed="${kind==='all'}" onclick="homeFilterProducts('${kind}')">${label}</button>`).join('');
+  const regionalPriceSection=!testDemo&&typeof homeRegionalPriceBoard==='function'
+    ?homeRegionalPriceBoard(homeRegion):'';
+  const guided=Boolean(globalThis.document?.getElementById?.('home-finder-template'));
+  const featured=new Set();
+  let shown=0;
   const publicEntryKind=typeof tamaoPublicEntryIntent==='function'?tamaoPublicEntryIntent():'';
   const homeIntentKind=publicEntryKind==='agua'&&discoveryCounts.water>0?'water'
     :publicEntryKind==='gas'&&discoveryCounts.gas>0?'gas':'';
@@ -645,17 +653,22 @@ function home(){
       const art=typeof tamaoProductArt==='function'
         ?tamaoProductArt(code,product,'hero'):esc(product.icon||'🛍️');
       const group=homeProductGroup(code,product);
-      return `<button type="button" class="home-discover-tile" data-tamao-discover-kind="${group}" ${index>=6?'hidden':''} onclick="homeChooseProduct('${code}')" aria-label="Escolher ${esc(name)} e conferir a entrega">`+
+      const family=/^(CHARCOAL|WOOD|ICE)/.exec(code)?.[0]||group;
+      const extra=guided&&featured.has(family);
+      featured.add(family);
+      if(!extra&&index<6)shown++;
+      const label=guided&&typeof homeCompactProductName==='function'?homeCompactProductName(name):name;
+      return `<button type="button" class="home-discover-tile" data-tamao-discover-kind="${group}" data-name="${esc(name)}" ${extra?'data-variant hidden':index>=6?'hidden':''} onclick="homeChooseProduct('${code}')" aria-label="Escolher ${esc(name)} e conferir a entrega">`+
         `<span class="home-discover-art" aria-hidden="true">${art}</span>`+
-        `<strong>${esc(name)}</strong><span class="home-discover-action">Selecionar produto <span aria-hidden="true">→</span></span></button>`;
+        `<strong>${esc(label)}</strong><span class="home-discover-action">Selecionar produto <span aria-hidden="true">→</span></span></button>`;
     }).join('');
+  const seeMore=guided&&discoveryEntries.length>shown
+    ?'<button class="th-all-products" type="button" onclick="homeFilterProducts(\'catalog\');homeDiscoverFocus()" aria-controls="home-discover-grid"><span aria-hidden="true">＋</span><strong>Ver todos</strong></button>':'';
   const emptyRegion=regionVerified&&cityPrices.length===0;
   const acquisitionOpen=!testDemo&&(preview||!ready||market?.realSupplyConfigured===false
     ||(emptyRegion&&!hasConfirmedCityOffers)
     ||(outsideOriginalMarket&&!hasConfirmedCityOffers)
     ||(cityChecked&&!hasConfirmedCityOffers));
-  const regionalPriceSection=!testDemo&&typeof homeRegionalPriceBoard==='function'
-    ?homeRegionalPriceBoard(homeRegion):'';
   const o=globalThis.liveRuntime;
   const trackedOrderCard=ready&&o?.session?.user?.id&&o.orderId&&
     !['SETTLED','CANCELLED'].includes(o.order?.status)
@@ -669,18 +682,20 @@ function home(){
     ${discoveryTiles?`<section id="home-discover" class="home-discover tamao-home-catalog" aria-label="Produtos do TAMÃO">
       <div class="home-discover-heading"><div><h2 tabindex="-1">O que você precisa hoje?</h2></div><span class="tamao-storefront-step">1. Produto → 2. Seu CEP → 3. Ofertas</span></div>
       <div class="home-discover-filter" role="group" aria-label="Categorias">${discoveryFilters}</div>
-      <p id="home-discover-status" class="home-discover-status" role="status">${Math.min(6,discoveryEntries.length)} produtos em destaque.</p>
-      <div id="home-discover-grid" class="home-discover-grid">${discoveryTiles}</div>
+      <p id="home-discover-status" class="home-discover-status" role="status">${shown} produtos em destaque.</p>
+      <div id="home-discover-grid" class="home-discover-grid">${discoveryTiles}${seeMore}</div>
     </section>`:''}
+    ${reorderCard}
     ${globalThis.document?.getElementById('tamao-home-journeys-template')?.innerHTML||''}
     ${globalThis.document?.getElementById('tamao-home-strip-template')?.innerHTML||''}
     ${couponBanner}
     ${typeof tamaoHomeValueOverview==='function'?tamaoHomeValueOverview():''}
     ${adHomeSlot}
-    ${tamaoDiscoveryEntryHub()}
-    ${reorderCard}
-    ${acquisitionOpen?prelaunchCustomerLeadSection():''}
-  `);
+    ${guided?'':tamaoDiscoveryEntryHub()}
+    ${!acquisitionOpen?'':guided?
+      '<details class="th-notice"><summary>Solicitar aviso de entrega pelo WhatsApp</summary>'+prelaunchCustomerLeadSection()+'</details>'
+      :prelaunchCustomerLeadSection()}
+  </div>`);
   const heroVisualCodes=[...new Set(['P13','WATER20',...discoveryEntries.map(([code])=>code)])]
     .filter(code=>discoveryEntries.some(([entryCode])=>entryCode===code))
     .slice(0,2);
