@@ -611,7 +611,7 @@ function agendaDirectoryCards(){
  return s.directory.map((p,index)=>
    '<a class="agenda-directory-card" data-agenda-directory-card data-agenda-index="'+index+'"'+
     (s.directoryMode==='server'||agendaDirectoryMatches(p,query)?'':' hidden')+
-    ' href="'+esc(agendaShareLink(p.slug))+'"><span class="agenda-directory-identity">'+
+    ' href="'+esc(agendaShareLink(p.slug))+'" onclick="agendaRememberDirectory(event)"><span class="agenda-directory-identity">'+
     (agendaPhotoUrl(p.photo_path)?'<img class="agenda-directory-photo" loading="lazy" src="'+esc(agendaPhotoUrl(p.photo_path))+'" alt="">':
      '<span class="agenda-directory-placeholder" aria-hidden="true">'+esc(agendaDirectoryInitials(p.title))+'</span>')+
     '<strong>'+esc(p.title)+'</strong><span class="agenda-directory-city">'+esc(p.city)+'</span></span>'+
@@ -793,6 +793,15 @@ function agendaMyBookingsView(){
     '" onclick="agendaCancel(this.dataset.id)">Cancelar reserva</button></article>';
   }).join('')+'</section>';
 }
+// Some browsers rebuild the previous document instead of keeping it in memory.
+// Keep only the catalog selection on this history entry, never an edited free-text query.
+function agendaRememberDirectory(event){
+ if(!agendaRuntime.searchOrigin||event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.button>0)return;
+ try{
+  const area=agendaDirectoryArea()||{city:'',state:'',name:'',term:'',key:''};
+  history.replaceState({...history.state,tamaoDirectory:{...area,at:Date.now()}},'');
+ }catch{}
+}
 // Consume the intent once, before the first directory request. A profile,
 // sign-in callback or plain refresh must not inherit someone else's search.
 function agendaReadSearch(){
@@ -800,13 +809,22 @@ function agendaReadSearch(){
  if(!/^\/agenda\/?$/.test(path)||location.search||location.hash&&location.hash!=='#buscar')return null;
  if(location.hash==='#buscar')return {city:'',state:'',name:'',term:'',key:''};
  try{
-  const id='tamao-agenda-search-v1';
-  const raw=sessionStorage.getItem(id);
-  if(!raw)return null;
-  sessionStorage.removeItem(id);
-  const {at,city,state,name,term,key}=JSON.parse(raw);
+  const back=globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.type==='back_forward';
+  let source;
+  if(back){
+   source=history.state?.tamaoDirectory;
+   if(!source)return null;
+  }else{
+   const id='tamao-agenda-search-v1';
+   const raw=sessionStorage.getItem(id);
+   if(!raw)return null;
+   sessionStorage.removeItem(id);
+   source=JSON.parse(raw);
+  }
+  const {at,city,state,name,term,key}=source;
   const word=(text,max)=>typeof text==='string'&&text.length<=max&&/^[\p{L}\p{M} .'-]*$/u.test(text);
-  if(!Number.isFinite(at)||at>Date.now()||Date.now()-at>60000||
+  const lifetime=back?30*60*1000:60000;
+  if(!Number.isFinite(at)||at>Date.now()||Date.now()-at>lifetime||
    !word(city,50)||!word(name,28)||!word(term,28)||typeof state!=='string'||state&&!/^[A-Z]{2}$/.test(state)||
    typeof key!=='string'||key.length>45||key&&!agendaSlugPattern.test(key)||
    Boolean(name)!==Boolean(term)||Boolean(name)!==Boolean(key))return null;
