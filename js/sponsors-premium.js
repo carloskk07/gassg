@@ -211,12 +211,22 @@ globalThis.tamaoSponsorDemoConsume=()=>{
 sponsorDemoRestore();
 
 function sponsorJumpTo(id){
- if(!['sponsor-formats','sponsor-pricing','sponsor-faq','sponsor-placements','sponsor-account-step'].includes(id))return false;
+ if(!['sponsor-formats','sponsor-pricing','sponsor-faq','sponsor-placements','sponsor-account-step','sponsor-demo-company'].includes(id))return false;
  const section=document.getElementById(id);
  if(!section)return false;
+ if(id==='sponsor-placements')section.open=true;
  const reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true;
  section.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});
  section.focus?.({preventScroll:true});
+ return true;
+}
+// Account access is independent of the campaign preview and credit choice.
+function sponsorOpenAccount(){
+ const email=document.getElementById('sponsor-account-login-email');
+ if(!email)return sponsorJumpTo('sponsor-pricing');
+ email.closest('details').open=true;
+ email.focus({preventScroll:true});
+ email.scrollIntoView({block:'center',behavior:'auto'});
  return true;
 }
 function sponsorsLandingPremium(){
@@ -228,13 +238,14 @@ function sponsorsLandingPremium(){
   <div class="sponsor-hero-copy">
    <span class="sponsor-premium-eyebrow"><span class="sponsor-premium-dot" aria-hidden="true"></span> PUBLICIDADE LOCAL NO TAMÃO</span>
    <h1 class="page-title">Sua marca merece <em>ser vista</em> por quem vive a sua cidade.</h1>
-   <p class="page-lead">Apresente sua empresa, seus serviços e suas novidades em um espaço pensado para conectar negócios e pessoas. Escolha a região e prepare sua campanha com clareza.</p>
+   <p class="page-lead">Escolha a cidade, prepare um anúncio e direcione os interessados ao site da sua empresa.</p>
    <p class="sponsor-premium-starting"><strong>R$ 0,02 por visualização elegível</strong> <span>· Recargas a partir de R$ 19,90, sem pacote de dias</span></p>
    <div class="sponsor-premium-actions">
     <button type="button" class="primary sponsor-premium-main-cta" onclick="sponsorDemoContinue()">Criar meu anúncio <span aria-hidden="true">→</span></button>
     <button type="button" class="sponsor-premium-link" onclick="sponsorJumpTo('sponsor-formats')">Conhecer os formatos <span aria-hidden="true">↗</span></button>
    </div>
-   <div class="sponsor-premium-hero-proof"><span>✓ Sem precisar ter revenda</span><span>✓ Escolha sua região</span><span>✓ Proposta gratuita</span></div>
+   <button type="button" class="sponsor-account-link" onclick="sponsorOpenAccount()">Acessar minha conta de anúncios</button>
+   <div class="sponsor-premium-hero-proof"><span>Sem precisar ter revenda</span><span>Envio gratuito para análise</span></div>
   </div>
   <aside class="sponsor-premium-visual" data-demo-placement="${demo.placement}" aria-label="Prévia ilustrativa de anúncio identificado">
    <div class="sponsor-premium-browser"><span class="sponsor-premium-browser-dots" aria-hidden="true">● ● ●</span><strong>TAMÃO</strong><small>Prévia de anúncio</small></div>
@@ -260,7 +271,7 @@ function sponsorsLandingPremium(){
   </aside>
  </div>
    <div class="sponsor-demo-panel">
-     <div class="sponsor-demo-panel-head"><span class="sponsor-demo-studio-kicker">ESTÚDIO DE ANÚNCIOS</span><strong>Sua campanha começa aqui.</strong><small>Teste a apresentação sem criar conta. Personalize sua marca e escolha o valor de crédito para montar a proposta.</small></div>
+     <div class="sponsor-demo-panel-head"><span class="sponsor-demo-studio-kicker">ESTÚDIO DE ANÚNCIOS</span><strong>Prévia da campanha</strong><small>Teste a apresentação sem criar conta. Personalize sua marca e escolha o valor de crédito para montar a proposta.</small></div>
      <div class="sponsor-demo-name-field">
        <label for="sponsor-demo-company">Nome da empresa <span>(opcional)</span></label>
        <input id="sponsor-demo-company" class="input" maxlength="48" autocomplete="organization" type="text" placeholder="Ex.: Minha empresa" value="${sponsorDemoEscape(tamaoSponsorDemoState.company)}" oninput="sponsorDemoType()">
@@ -279,10 +290,10 @@ function sponsorsLandingPremium(){
      </div>
      <div class="sponsor-demo-message-field">
        <label for="sponsor-demo-message">Sua mensagem <span>(opcional · até 48 caracteres)</span></label>
-       <input id="sponsor-demo-message" class="input" maxlength="48" type="text" placeholder="Ou use o texto sugerido ao lado" value="${sponsorDemoEscape(tamaoSponsorDemoState.message)}" oninput="sponsorDemoMessage()">
+       <input id="sponsor-demo-message" class="input" maxlength="48" type="text" placeholder="Ou use o texto sugerido" value="${sponsorDemoEscape(tamaoSponsorDemoState.message)}" oninput="sponsorDemoMessage()">
      </div>
      <div class="sponsor-demo-budget-field">
-       <span class="sponsor-demo-control-label">Escolha quanto carregar em créditos</span>
+       <span class="sponsor-demo-control-label">Simule uma recarga de créditos</span>
        <div class="sponsor-demo-plans" role="group" aria-label="Escolha um valor de créditos publicitários">
          ${Object.values(TAMAO_SPONSOR_DEMO_PLANS).map(plan=>'<button type="button" data-sponsor-demo-budget="'+plan.value+'" aria-pressed="'+String(tamaoSponsorDemoState.budget===plan.value)+'" onclick="sponsorDemoBudget('+plan.value+')"><strong>'+plan.price+'</strong><small>'+'créditos</small></button>').join('')}
        </div>
@@ -290,25 +301,22 @@ function sponsorsLandingPremium(){
      </div>
      <div class="sponsor-demo-action">
        <span class="sponsor-demo-plan-summary">Sua escolha: <strong data-sponsor-demo="planLabel">${sponsorDemoEscape(demo.planLabel)}</strong></span>
-       <p class="sponsor-demo-view-estimate" role="note"><span>Potencial matemático do saldo</span><strong>Até <span data-sponsor-demo="viewEstimate">${sponsorDemoEscape(demo.viewEstimate)}</span> visualizações faturáveis</strong><small>Não é garantia de entrega: depende da audiência, da revisão e do inventário.</small></p>
+       <p class="sponsor-demo-view-estimate" role="note"><span>Limite com esse saldo</span><strong>Até <span data-sponsor-demo="viewEstimate">${sponsorDemoEscape(demo.viewEstimate)}</span> visualizações faturáveis</strong><small>Não é garantia de entrega: depende da audiência, da revisão e do inventário.</small></p>
        <button type="button" class="sponsor-demo-continue" onclick="sponsorDemoContinue()">Continuar com esta proposta <span aria-hidden="true">→</span></button>
        <small>Teste livre, sem cadastro. Confirme seus dados somente quando decidir enviar.</small>
      </div>
      <p id="sponsor-demo-status" class="sponsor-demo-feedback" role="status" aria-live="polite">Personalize sua proposta. Não é necessário pagar para preparar ou enviar o anúncio.</p>
    </div>
 </header>
-<div class="sponsor-premium-trust-rail" aria-label="O que sua empresa encontra no TAMÃO">
- <div><span aria-hidden="true">⌖</span><strong>Presença por cidade</strong><small>Você indica a região de interesse.</small></div>
- <div><span aria-hidden="true">✦</span><strong>Sua marca identificada</strong><small>Conteúdo patrocinado claramente sinalizado.</small></div>
- <div><span aria-hidden="true">◷</span><strong>Saldo e consumo</strong><small>Desconto por visualização elegível.</small></div>
- <div><span aria-hidden="true">▤</span><strong>Acompanhamento</strong><small>Status da campanha em sua conta.</small></div>
-</div>
-<section class="sponsor-premium-placements" id="sponsor-placements" tabindex="-1" aria-label="Onde sua marca pode aparecer">
- <div class="sponsor-premium-section-heading">
-  <span class="section-kicker">VEJA ONDE SUA MARCA PODE APARECER</span>
-  <h2>Uma divulgação que combina com a experiência do TAMÃO.</h2>
-  <p>O público reconhece sua marca em espaços de publicidade identificada. Conheça dois contextos de apresentação previstos na plataforma.</p>
- </div>
+<nav class="sponsor-premium-trust-rail sponsor-shortcuts" aria-label="Atalhos do anunciante">
+ <ol class="sponsor-premium-steps">
+  <li><button type="button" onclick="sponsorJumpTo('sponsor-demo-company')">Personalizar prévia</button></li>
+  <li><button type="button" onclick="sponsorJumpTo('sponsor-pricing')">Conta e créditos</button></li>
+  <li><button type="button" onclick="sponsorJumpTo('sponsor-faq')">Dúvidas</button></li>
+ </ol>
+</nav>
+<details class="sponsor-premium-placements" id="sponsor-placements">
+ <summary>Onde meu anúncio pode aparecer?</summary>
  <div class="sponsor-placement-gallery">
   <article class="sponsor-placement-frame">
    <div class="sponsor-placement-browser"><strong>TAMÃO</strong><small>Início • Produtos e serviços</small><span aria-hidden="true">● ● ●</span></div>
@@ -330,35 +338,18 @@ function sponsorsLandingPremium(){
   </article>
  </div>
  <p class="sponsor-placement-caveat">Representações ilustrativas dos espaços já previstos na plataforma. A posição, a duração e a veiculação efetiva dependem de inventário, revisão e condições aprovadas; não representam campanha ativa.</p>
- <div class="sponsor-placement-action"><button type="button" class="secondary" onclick="sponsorJumpTo('sponsor-pricing')">Preparar meu anúncio para avaliação <span aria-hidden="true">→</span></button></div>
-</section>
-<section class="sponsor-premium-why" aria-label="Vantagens de anunciar no TAMÃO">
- <div class="sponsor-premium-section-heading"><span class="section-kicker">VISIBILIDADE PARA QUEM EMPREENDE</span><h2>Mais presença para o seu negócio, sem complicar sua rotina.</h2><p>Você não precisa vender produtos pelo TAMÃO para divulgar a sua marca. Campanhas independentes seguem critérios de revisão, região e disponibilidade.</p></div>
- <div class="sponsor-premium-value-grid">
-  <article><span aria-hidden="true">01</span><h3>Mostre o que a empresa faz</h3><p>Apresente sua mensagem em um anúncio identificado e direcione interessados ao seu site oficial.</p></article>
-  <article><span aria-hidden="true">02</span><h3>Escolha o contexto local</h3><p>Indique a cidade que faz sentido para sua campanha e o orçamento que pretende investir.</p></article>
-  <article><span aria-hidden="true">03</span><h3>Tenha clareza em cada etapa</h3><p>Envie a proposta, acompanhe sua situação e conheça as condições antes da ativação.</p></article>
- </div>
-</section>
+ <div class="sponsor-placement-action"><button type="button" class="secondary" onclick="sponsorDemoContinue()">Usar esta prévia <span aria-hidden="true">→</span></button></div>
+</details>
 <section class="section sponsor-formats sponsor-premium-formats" id="sponsor-formats" tabindex="-1" aria-label="Formatos para sua campanha">
- <div class="sponsor-premium-section-heading"><span class="section-kicker">ESCOLHA SEU OBJETIVO</span><h2>Publicidade para diferentes momentos do seu negócio.</h2><p>Comece com um anúncio identificado ou converse sobre uma ação de benefícios e parcerias regionais.</p></div>
- <div class="sponsor-format-grid">
+ <div class="sponsor-premium-section-heading"><h2>Publicidade para diferentes momentos do seu negócio.</h2></div>
+ <div class="sponsor-format-grid sponsor-premium-value-grid">
   <article><span>01 / VISIBILIDADE</span><span class="sponsor-premium-format-icon" aria-hidden="true">✦</span><h3>Anúncio da sua empresa</h3><p>Apresente sua marca em áreas elegíveis do TAMÃO, conforme a cidade e a disponibilidade de espaços.</p><button type="button" onclick="sponsorJumpTo('sponsor-pricing')">Criar anúncio da minha empresa <span aria-hidden="true">→</span></button></article>
   <article><span>02 / RELACIONAMENTO</span><span class="sponsor-premium-format-icon" aria-hidden="true">♡</span><h3>Ações com benefícios</h3><p>Converse sobre campanhas com vantagens para clientes, orçamento e regras previamente combinados.</p><button type="button" onclick="openSponsorContact('relationship')">Conversar sobre benefícios <span aria-hidden="true">→</span></button></article>
   <article><span>03 / COMÉRCIO LOCAL</span><span class="sponsor-premium-format-icon" aria-hidden="true">◇</span><h3>Parceria regional</h3><p>Estude ações com revendas elegíveis, quando houver parceiros e operação disponíveis na cidade.</p><button type="button" onclick="openSponsorContact('local')">Explorar parceria regional <span aria-hidden="true">→</span></button></article>
  </div>
- <p class="sponsor-premium-format-note">Para criar um anúncio independente, use o formulário abaixo. As outras opções começam com uma conversa sem compromisso.</p>
-</section>
-<section class="sponsor-premium-how" aria-label="Como criar um anúncio">
- <div class="sponsor-premium-section-heading"><span class="section-kicker">DO RASCUNHO À PUBLICAÇÃO</span><h2>Você sabe o que acontece em cada etapa.</h2></div>
- <ol class="sponsor-premium-steps">
-  <li><span>01</span><div><h3>Prepare a proposta</h3><p>Personalize a marca, escolha cidade e orçamento e confirme sua conta.</p></div></li>
-  <li><span>02</span><div><h3>Receba a análise</h3><p>O TAMÃO revisa o conteúdo. Depois, você pode carregar créditos por Pix e acompanhar o saldo.</p></div></li>
-  <li><span>03</span><div><h3>Divulgue com controle</h3><p>Com anúncio publicado e crédito disponível, acompanhe visualizações elegíveis e descontos no extrato. Pause quando quiser.</p></div></li>
- </ol>
 </section>
 <section class="sponsor-premium-workspace" id="sponsor-pricing" tabindex="-1" aria-label="Planejar e cadastrar anúncio">
- <div class="sponsor-premium-section-heading"><span class="section-kicker">CRIE SUA CAMPANHA</span><h2>Comece com uma proposta clara.</h2><p>Envie a peça para análise e acompanhe o saldo de publicidade na sua conta, sem pacote de dias.</p></div>
+ <div class="sponsor-premium-section-heading"><span class="section-kicker">CRIE SUA CAMPANHA</span><h2>Conta e créditos de publicidade</h2></div>
  <div id="tamao-credit-mount" aria-live="polite"></div>
  ${(globalThis.tamaoAdsPlannerLoad?.(),globalThis.tamaoAdsPlannerSection?.()||'<p role="status">Carregando opções de campanha…</p>')}
 </section>
@@ -374,8 +365,8 @@ function sponsorsLandingPremium(){
  </div>
 </section>
 <section class="sponsor-premium-closing" aria-label="Comece a divulgar sua empresa">
- <div><span class="section-kicker">SUA MARCA MERECE DESTAQUE</span><h2>Comece com uma apresentação que passa confiança.</h2><p>Prepare seu anúncio ou converse sobre uma ação regional. O primeiro contato não gera cobrança.</p></div>
- <div class="sponsor-premium-closing-actions"><button type="button" class="primary" onclick="sponsorJumpTo('sponsor-pricing')">Preparar meu anúncio <span aria-hidden="true">→</span></button><button type="button" class="secondary" onclick="openSponsorContact()">Conversar sobre publicidade</button></div>
+ <div><h2>Precisa de ajuda para anunciar?</h2><p>Converse com a equipe sobre sua campanha. O primeiro contato não gera cobrança.</p></div>
+ <div class="sponsor-premium-closing-actions"><button type="button" class="primary" onclick="openSponsorContact()">Conversar sobre publicidade</button><button type="button" class="secondary" onclick="go('merchants')">Quero cadastrar uma revenda</button></div>
 </section>
 </section>`);
 }
@@ -383,3 +374,4 @@ function sponsorsLandingPremium(){
 
 globalThis.tamaoSponsorPremiumLanding=sponsorsLandingPremium;
 globalThis.sponsorJumpTo=sponsorJumpTo;
+globalThis.sponsorOpenAccount=sponsorOpenAccount;

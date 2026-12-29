@@ -134,8 +134,8 @@ export const highlights=`<section id="th-services" class="th-section" aria-label
  <h2 id="th-business-title">Para o seu negócio</h2>
  <nav class="th-business-links" aria-label="Trabalhe com o TAMÃO">
   ${feature('clock','Criar minha agenda','Receba reservas pelo seu link.','/agenda/?agenda=1&amp;criar=1')}
-  ${feature('shop','Cadastrar revenda','Ofereça produtos na sua cidade.','/#merchants')}
-  ${feature('tag','Divulgar marca','Conheça a publicidade local.','/#sponsors')}
+  ${feature('shop','Cadastrar revenda','Venda gás, água e outros produtos.','/#merchants')}
+  ${feature('tag','Divulgar marca','Crie um anúncio para sua cidade.','/#sponsors')}
  </nav>
  <nav class="th-personal" aria-label="Recursos para negócios"><a href="/ferramentas/#ts-gestao">Ferramentas de gestão</a><a href="${toolURL('criar-portfolio')}">Criar portfólio</a></nav>
 </section>`;

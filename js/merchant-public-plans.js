@@ -19,6 +19,19 @@ function merchantPublicPlansValid(data){
         Number.isSafeInteger(p.purchaseAmountCents)&&p.purchaseAmountCents>=100&&
         p.purchaseAmountCents<=10000000&&p.creditGrantCents===p.purchaseAmountCents));
 }
+// A late price response must not clear an open contact form, its validation
+// or an in-flight submission. Retain the DOM only during this same-page render.
+function refreshMerchantRatesPage(){
+ if(typeof route!=='function'||!['merchants','earn'].includes(route())||typeof render!=='function')return;
+ const panel=route()==='merchants'&&globalThis.document?.querySelector?.('.merchant-secondary-lead');
+ const focus=panel?.contains?.(globalThis.document.activeElement)?globalThis.document.activeElement:null;
+ render();
+ if(!panel||panel.isConnected||route()!=='merchants')return;
+ const replacement=document.querySelector('.merchant-secondary-lead');
+ if(!replacement)return;
+ replacement.replaceWith(panel);
+ focus?.focus({preventScroll:true});
+}
 async function tamaoMerchantPublicPlansLoad(){
  if(globalThis.__CHAMA_TEST__===true||
     typeof CHAMA_BACKEND==='undefined'||!CHAMA_BACKEND.url||
@@ -47,7 +60,7 @@ async function tamaoMerchantPublicPlansLoad(){
    merchantPublicPlansState.checkedAt=Date.now();
    merchantPublicPlansState.status='ready';
    merchantPublicPlansState.error=null;
-   if(typeof route==='function'&&['merchants','earn'].includes(route())&&typeof render==='function')render();
+   refreshMerchantRatesPage();
    return plans;
   }catch(error){
    // Never call old hardcoded numbers "current" when the official read fails.
@@ -55,7 +68,7 @@ async function tamaoMerchantPublicPlansLoad(){
    merchantPublicPlansState.status='unavailable';
    merchantPublicPlansState.error=String(error?.message||error);
    merchantPublicPlansState.checkedAt=Date.now()-90000; // retry after 30s
-   if(typeof route==='function'&&['merchants','earn'].includes(route())&&typeof render==='function')render();
+   refreshMerchantRatesPage();
    return null;
   }finally{if(before.pending===job)before.pending=null}
  })();
@@ -423,11 +436,11 @@ function merchantPlanReceiptHydrate(){
   grid.insertAdjacentElement('afterend',receipt);
  }
  if(!section.querySelector('.merchant-v1119-ways')){
-  const ways=document.createElement('section');
+  const ways=document.createElement('details');
   ways.className='merchant-v1119-ways';
   ways.setAttribute('aria-label','Duas maneiras de começar');
   ways.innerHTML=`
-  <div class="merchant-v1119-ways-title"><span>DECIDA COM CLAREZA</span><h3>O seu jeito de começar.</h3></div>
+  <summary>Escolher Flex Diário ou créditos antecipados?</summary>
   <div class="merchant-v1119-ways-grid">
    <article class="merchant-v1119-way"><span>01 / SEM RECARGA</span><strong>Flex Diário</strong><b data-merchant-way-flex>—</b>
     <p>Tarifa por pedido concluído, sem comprar créditos antes.</p>
@@ -441,7 +454,11 @@ function merchantPlanReceiptHydrate(){
   <p class="merchant-v1119-ways-note">Cadastro gratuito nos dois caminhos. Os pacotes são opcionais e ficam no Financeiro da revenda.</p>`;
   section.insertBefore(ways,section.querySelector('.merchant-v1117-ticketbar')||grid);
   ways.querySelector('[data-merchant-way-signup]')?.addEventListener('click',()=>openMerchantPortal(true));
-  ways.querySelector('[data-merchant-way-compare]')?.addEventListener('click',()=>grid.scrollIntoView({block:'start',behavior:'auto'}));
+  ways.querySelector('[data-merchant-way-compare]')?.addEventListener('click',()=>{
+   const first=grid.querySelector('[data-merchant-compare-plan]');
+   first?.focus({preventScroll:true});
+   grid.scrollIntoView({block:'start',behavior:'auto'});
+  });
  }
  const flex=plans[0],lowest=prepaid.reduce((best,next)=>next.bps<best.bps?next:best);
  section.querySelector('[data-merchant-way-flex]').textContent=(flex.bps/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';

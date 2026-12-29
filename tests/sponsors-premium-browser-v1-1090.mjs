@@ -79,6 +79,22 @@ try{
    'Sponsor headline and preview misaligned at '+width+': '+JSON.stringify(geometry));
   const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true});
   fs.writeFileSync(path.join(out,'sponsors-premium-v1-1090-'+width+'.png'),Buffer.from(shot.data,'base64'));
+  // Account access must work without accepting a preview or initiating a purchase.
+  const access=await evaluate(`(()=>{
+   const before=globalThis.tamaoSponsorDemoBudget();
+   const login=document.getElementById('sponsor-account-login-email');
+   document.querySelector('.sponsor-account-link').click();
+   const signedIn=login.closest('details').open&&document.activeElement===login;
+   const unchanged=globalThis.tamaoSponsorDemoBudget()===before;
+   login.closest('details').open=false;
+   const examples=document.getElementById('sponsor-placements');
+   const compact=!examples.open;
+   examples.querySelector('summary').click();
+   const preview=examples.open&&examples.querySelector('.sponsor-placement-gallery').offsetHeight>0;
+   examples.open=false;
+   return {signedIn,unchanged,compact,preview};
+  })()`);
+  assert.deepEqual(access,{signedIn:true,unchanged:true,compact:true,preview:true});
   const actions=await evaluate("(async()=>{\n const one=document.querySelector('[data-sponsor-demo-budget=\"1990\"]');\n one.click();\n const summary=document.querySelector('[data-sponsor-demo=planLabel]').textContent;\n document.querySelector('.sponsor-premium-main-cta').click();\n const focused=document.activeElement?.id||'';\n const faq=document.querySelector('.sponsor-premium-faq details');\n const beforeFaq=faq.open;\n faq.querySelector('summary').click();\n await new Promise(r=>requestAnimationFrame(r));\n return {summary,focused,beforeFaq,faqOpened:faq.open,\n hash:location.hash,buttons:[...document.querySelectorAll('[data-sponsor-demo-budget]')]\n .map(x=>x.getAttribute('aria-pressed'))};\n})()");
   assert.equal(actions.summary,'R$ 19,90 em créditos');
   assert.equal(actions.focused,'sponsor-pricing');

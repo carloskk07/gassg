@@ -99,6 +99,17 @@ assert.ok(!acquisition.includes("if(contactName.length<2)return prelaunchMerchan
 assert.ok(acquisition.includes("if(!consent)return prelaunchMerchantFieldError('partner-consent'"));
 assert.ok(acquisition.includes("leadType:'merchant'"),'lead still uses server onboarding');
 
+// Reseller support is a different request from permission to discuss ads.
+assert.match(merchant,/tamao_help=revenda&amp;modulo=merchants#contact/);
+assert.match(merchant,/<details class="merchant-secondary-lead"><summary>[^<]*publicidade/i);
+assert.match(form,/não cadastra a revenda/);
+assert.match(form,/apresentar opções de publicidade/);
+assert.equal((form.match(/name="partner-interest"/g)||[]).length,6);
+assert.doesNotMatch(form,/🔥/);
+formSandbox.prelaunchLeadSent=()=>true;
+assert.match(formSandbox.page(),/não cria anúncios nem cadastra uma revenda/);
+assert.doesNotMatch(formSandbox.page(),/id="partner-phone"/);
+
 // Narrow screens and keyboard navigation must remain supported.
 for(const token of ['.merchant-conversion-start','.merchant-lead-options',
  '.sponsor-format-grid','.sponsor-format-grid article button:focus-visible',

@@ -139,9 +139,19 @@
    return [manage,book];
   if(/^(agenda|agendar|agendamento|agendamentos|horarios?)$/.test(q))return [book,manage];
   if(/^(minhas reservas|meus agendamentos|ver minhas reservas|consultar meus horarios)$/.test(q))return [book];
+  const ads=find('/#sponsors'),shop=find('/#merchants');
+  if(/\b(anunciar|divulgar|promover|publicidade|anuncio|propaganda)\b.*\b(marca|loja|empresa|negocio|comercio|revenda|produtos?)\b/.test(q)||
+    /^(tamao ads|publicidade( local| no tamao)?|patrocinio|minhas campanhas|(como |quanto custa )?anunciar no tamao)$/.test(q))
+   return [ads];
+  if(/^(ja sou parceiro|minha revenda|portal (do parceiro|das revendas))$/.test(q)||
+     /\b(painel|acessar|entrar|portal)\b.*\brevendas?\b/.test(q))
+   return typeof globalThis.openMerchantPortal==='function'?
+    [entry('Acessar painel da revenda','','','Parceiro',()=>globalThis.openMerchantPortal()),shop]:[shop];
+  if(/\b(taxas?|pacotes?|cadastro|cadastrar|abrir|ser|sou)\b.*\brevendas?\b/.test(q)||q==='quero revender')
+   return [shop];
   const local=localChoices(q);
   if(local)return local;
-  if(/\b(vender|revender|revenda)\b.*\b(gas|agua|lenha|carvao|produtos|botijao)\b/.test(q))return [find('/#merchants')];
+  if(/\b(vender|revender|revenda)\b.*\b(gas|agua|lenha|carvao|gelo|produtos|botijao)\b/.test(q))return [find('/#merchants')];
   if(/\b(ganhar dinheiro|renda extra|ganhar uma renda|trabalhar|quero trabalho|como ganhar)\b/.test(q)&&
     !/\b(moto|mototaxi|mototaxista|carro|motorista|taxi|taxista|fretes?|carretos?|entregas?|entregador|motoboy|caronas?)\b/.test(q))
    return [entry('Oferecer serviços ou carona','','','Trabalho',openWork),share,find('/#merchants')];
