@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import vm from 'node:vm';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {EXPANDED_SLUGS} from '../scripts/build-studio-expanded-free-pages.mjs';
@@ -363,6 +364,23 @@ try{
   await evaluate("document.getElementById('qr-clear').click()");
   assert.equal(await evaluate("document.getElementById('qr-input').value"),'');
  }
+ // The owner shares the final assigned slug, including a suffix after a name collision.
+ // Render the actual Agenda SVG in Chrome and read the pixels with the independent decoder.
+ const agenda=vm.createContext({});
+ for(const name of ['qr-generator','agenda']){
+  const file=new URL('../js/'+name+'.js',import.meta.url);
+  vm.runInContext(fs.readFileSync(file,'utf8'),agenda,{filename:name+'.js'});
+ }
+ for(const slug of ['barbearia-central-a1b2c3','a'.repeat(60)]){
+  const svg=agenda.agendaQrSvg(slug);
+  assert.ok(svg.startsWith('<svg'));
+  const uri='data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64');
+  const data=await evaluate("(async()=>{const img=new Image();img.src="+JSON.stringify(uri)+";await img.decode();const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0);return c.toDataURL().split(',')[1]})()");
+  const png=PNG.sync.read(Buffer.from(data,'base64'));
+  const decoded=jsQR(new Uint8ClampedArray(png.data),png.width,png.height);
+  assert.equal(decoded?.data,'https://tamao.com.br/agenda/'+slug);
+ }
+ console.log('Agenda SVG decoded in Chrome for both final URLs.');
  const pixels=[];
  for(const [width,theme] of [[320,'forest'],[1280,'sand']]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<600});

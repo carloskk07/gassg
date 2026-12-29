@@ -6,6 +6,7 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const icons={
  pin:'M12 22s8-8 8-13A8 8 0 1 0 4 9c0 5 8 13 8 13ZM15 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
  calendar:'M4 5h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM3 10h18M8 3v4m8-4v4m-8 8 3 3 5-5',
+ clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3.5 2',
  trade:'M3 8h18v12H3ZM8 8V4h8v4M3 12l9 3 9-3m-9 1v4',
  moto:'M8 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm14 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM5 17l5-7h6m3 7-5-12h-3m-8 5h4l4 7H5l-2-3m8 3 5-7',
  auto:'M4 10 6 5h12l2 5 2 2v6H2v-6l2-2Zm0 0h16M4 18v3m16-3v3M6 14h2m8 0h2',
@@ -132,6 +133,7 @@ export const highlights=`<section id="th-services" class="th-section" aria-label
 <section class="th-section th-business" aria-labelledby="th-business-title">
  <h2 id="th-business-title">Para o seu negócio</h2>
  <nav class="th-business-links" aria-label="Trabalhe com o TAMÃO">
+  ${feature('clock','Criar minha agenda','Receba reservas pelo seu link.','/agenda/?agenda=1&amp;criar=1')}
   ${feature('shop','Cadastrar revenda','Ofereça produtos na sua cidade.','/#merchants')}
   ${feature('tag','Divulgar marca','Conheça a publicidade local.','/#sponsors')}
  </nav>

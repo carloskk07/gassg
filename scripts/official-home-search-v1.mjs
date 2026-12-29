@@ -32,7 +32,10 @@ function customerSections(html){
  // The account menu goes directly to the member's panel. The public guide stays in the header.
  const entry='<a class="tamao-account-entry" href="#earn">';
  if(html.split(entry).length!==2)throw Error('HOME_ACCOUNT_ENTRY_CHANGED');
- return html.replace(entry,'<a class="tamao-account-entry" href="#refer">');
+ const manage='<a class="tamao-account-entry" href="/agenda/">';
+ if(html.split(manage).length!==2)throw Error('HOME_AGENDA_ENTRY_CHANGED');
+ return html.replace(entry,'<a class="tamao-account-entry" href="#refer">')
+  .replace(manage,'<a class="tamao-account-entry" href="/agenda/?agenda=1&amp;criar=1">');
 }
 export function applyOfficialHomeSearch(html,origin){
  if(origin!=='https://tamao.com.br')return html;
