@@ -520,11 +520,12 @@ function home(){
   const regionLabel=homeRegion.city+' • '+homeRegion.state;
   const deliveryRegionHint=rememberedRegion?'CEP de entrega em '+rememberedRegion.city:'Informe seu CEP';
   const citySnapshot=globalThis.liveRuntime?.cityPriceSnapshot;
-  const cityPrices=citySnapshot?.city===homeRegion.city&&
+  const regionVerified=citySnapshot?.city===homeRegion.city&&
     citySnapshot?.state===homeRegion.state&&
     citySnapshot?.source==='public_city_price_board_v1_341'&&
     citySnapshot?.real===true&&citySnapshot?.notAQuote===true&&
-    Array.isArray(citySnapshot.products)?citySnapshot.products:[];
+    Array.isArray(citySnapshot.products);
+  const cityPrices=regionVerified?citySnapshot.products:[];
   const cityEvidence=ready?globalThis.liveRuntime?.lastCityCheck:null;
   const cityChecked=Boolean(cityEvidence
     &&cityEvidence.postalCode===String(state.postalCode||'').replace(/\D/g,'')
@@ -648,7 +649,9 @@ function home(){
         `<span class="home-discover-art" aria-hidden="true">${art}</span>`+
         `<strong>${esc(name)}</strong><span class="home-discover-action">Selecionar produto <span aria-hidden="true">→</span></span></button>`;
     }).join('');
+  const emptyRegion=regionVerified&&cityPrices.length===0;
   const acquisitionOpen=!testDemo&&(preview||!ready||market?.realSupplyConfigured===false
+    ||(emptyRegion&&!hasConfirmedCityOffers)
     ||(outsideOriginalMarket&&!hasConfirmedCityOffers)
     ||(cityChecked&&!hasConfirmedCityOffers));
   const regionalPriceSection=!testDemo&&typeof homeRegionalPriceBoard==='function'

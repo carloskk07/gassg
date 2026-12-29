@@ -47,12 +47,18 @@ async function tamaoGuestCityPriceBoard(){
  if(sequence!==tamaoGuestPriceBoardSeq||globalThis.liveRuntime!==rt||rt.authGeneration!==generation||
     globalThis.liveReady?.()===true||current?.city!==city||current?.state!==uf)
    return null;
+ rt.cityPriceProblem=null;
  rt.cityPriceSnapshot=data;
  rt.lastCityPriceBoardAt=Date.now();
  if(route()==='home')render();
  return data;
  })();
  try{return await request.promise}
+ catch(error){
+  if(sequence===tamaoGuestPriceBoardSeq&&globalThis.liveRuntime===rt&&rt.authGeneration===generation&&
+     globalThis.liveReady?.()!==true)globalThis.tamaoCityLookupFailed?.({city,state:uf});
+  throw error;
+ }
  finally{if(tamaoGuestBoardPending===request)tamaoGuestBoardPending=null;}
 }
 globalThis.tamaoGuestCityPriceBoard=tamaoGuestCityPriceBoard;

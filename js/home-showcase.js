@@ -127,15 +127,21 @@ function homeRegionalPriceBoard(region){
    (p.merchantCount===1?' revenda elegível':' revendas elegíveis')+'</span></article>';
  }).join('');
  // No indicative prices without verified supply.
+ const guided=Boolean(globalThis.document?.getElementById?.('home-finder-template'));
+ const message='<strong>Sem ofertas confirmadas em '+esc(place)+'</strong><p>O pedido só avança com uma revenda e um preço confirmados.</p>';
  const cards=real.length?liveCards:
-   '<div class="city-price-empty" role="status"><strong>Sem ofertas confirmadas em '+esc(place)+'</strong><p>O pedido só avança com uma revenda e um preço confirmados.</p></div>';
- const quickPostal=globalThis.document?.getElementById?.('home-finder-template')?
+   guided?'<div class="th-coverage" data-coverage="'+(verified?'empty':'pending')+'">'+
+    '<div class="th-availability" role="status">'+(verified?message:
+     '<strong>Preços da cidade</strong><p>Consulte a disponibilidade de entrega pelo CEP.</p>')+'</div>'+
+    '<button type="button" class="th-coverage-action" hidden></button></div>':
+   '<div class="city-price-empty" role="status">'+message+'</div>';
+ const quickPostal=guided?
    '<form class="th-postal" onsubmit="event.preventDefault();startHomeBrowse()">'+
     '<label for="home-address">CEP de entrega <span>(opcional)</span></label>'+
     '<div><input class="city-price-product-postal" type="text" id="home-address" inputmode="numeric" maxlength="9" placeholder="00000-000" aria-label="CEP de entrega opcional" autocomplete="postal-code" oninput="homeQuoteSyncPostal(this)" pattern="[0-9]{5}-?[0-9]{3}" title="Digite os 8 números do CEP ou deixe em branco.">'+
     '<button type="submit">Montar cesta <span aria-hidden="true">→</span></button></div></form>':'';
  const controls='<div class="city-price-controls">'+
-   '<span class="tamao-storefront-location"><small>SUA REGIÃO</small><strong>'+esc(place)+'</strong></span>'+
+   '<span class="tamao-storefront-location"><small>'+(region?.origin==='showcase'?'CIDADE DE REFERÊNCIA':region?.origin==='chosen'?'CIDADE ESCOLHIDA':'CIDADE DO CEP')+'</small><strong>'+esc(place)+'</strong></span>'+
    '<details class="city-price-chooser"><summary>Alterar cidade</summary>'+
     '<div class="city-price-chooser-fields">'+
      '<label>Cidade<input id="home-city-name" maxlength="80" autocomplete="address-level2" value="'+esc(city)+'"></label>'+
@@ -174,12 +180,14 @@ function homeQuoteCouponRail(){
 
 // TAMAO_GUEST_PRICE_LOADER_START
 // Deferred public pricing: no Auth SDK on the first home render.
-globalThis.addEventListener?.('load',()=>{
- if(!globalThis.liveRequested?.())return;
+function loadGuestPriceBoard(){
+ if(!globalThis.liveRequested?.()||globalThis.tamaoGuestCityPriceBoard)return;
  const el=document.createElement('script');
  const tag=document.querySelector('script[src*="home-showcase.js"]')?.src||'';
  const v=tag?new URL(tag).searchParams.get('v'):'';
  el.src='./js/guest-price-board.js'+(v?'?v='+encodeURIComponent(v):'');
+ el.onerror=()=>{if(!globalThis.liveReady?.())globalThis.tamaoCityLookupFailed?.(homeMarketRegion())};
  el.async=true;document.head.appendChild(el);
-});
+}
+globalThis.addEventListener?.('load',loadGuestPriceBoard);
 // TAMAO_GUEST_PRICE_LOADER_END

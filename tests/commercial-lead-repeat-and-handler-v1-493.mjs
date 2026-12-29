@@ -121,7 +121,7 @@ const inputs={
   '#prelaunch-result':{textContent:'',className:''},
   '#prelaunch-name':{value:'Pessoa de Teste'},
   '#prelaunch-phone':{value:'55999990000'},
-  '#prelaunch-postal':{value:'97300000'},
+  '#prelaunch-postal':{value:'97100000'},
   '#prelaunch-consent':{checked:true},
   '#prelaunch-website':{value:''},
   '#partner-submit':{disabled:false,textContent:'Cadastrar empresa'},
@@ -134,7 +134,7 @@ const inputs={
   '#partner-note':{value:''},
   '#partner-website':{value:''}
 };
-const intake=[];
+const intake=[],marks=new Map();
 const closedCommerce=vm.createContext({
   document:{
     getElementById:()=>null,
@@ -142,11 +142,12 @@ const closedCommerce=vm.createContext({
     querySelectorAll:selector=>selector==='input[name="prelaunch-interest"]:checked'
       ?[{value:'gas'}]:[]
   },
-  localStorage:{setItem:()=>{},getItem:()=>null,removeItem:()=>{}},
-  state:{postalCode:'97300000',cart:{}},
+  localStorage:{setItem:(key,value)=>marks.set(key,value),getItem:()=>null,removeItem:()=>{}},
+  state:{postalCode:'97300000',address:'Original',cart:{P13:1}},
+  products:{},
   liveRuntime:{marketStatus:{commerce_enabled:false,online_merchants:0}},
   prelaunchLeadSubmit:async payload=>{
-    intake.push(payload);return {message:'Cadastro recebido.'};
+    intake.push(payload);return {message:'Cadastro recebido.',region:{city:'Outra cidade',state:'RS'}};
   },
   toast:message=>{throw new Error('Unexpected lead validation: '+message)},
   prelaunchMerchantFieldError:(_field,message)=>{throw new Error(message)}
@@ -154,6 +155,12 @@ const closedCommerce=vm.createContext({
 vm.runInContext(ui.slice(leadStart,leadFinish)+
   ';this.submitCustomer=submitPrelaunchCustomerLead;this.submitMerchant=submitPrelaunchMerchantLead;',closedCommerce);
 await closedCommerce.submitCustomer();
+assert.equal(marks.get('tamao-prelaunch-customer-sent-v1'),'97100000');
+assert.equal(intake[0].postalCode,'97100000');
+assert.deepEqual(closedCommerce.state,{postalCode:'97300000',address:'Original',cart:{P13:1}},
+  'a notice must not change the checkout ZIP, address or basket');
+assert.deepEqual([...closedCommerce.customerLeadInterestSelection({CHARCOAL10:1,WOOD_100:2,ICE_CRUSH5:1})],
+  ['charcoal','firewood','ice']);
 await closedCommerce.submitMerchant();
 assert.equal(intake.length,2,'PRELAUNCH recruitment must not require a commercial offer');
 assert.equal(intake[0].leadType,'customer');

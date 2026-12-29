@@ -100,6 +100,34 @@ assert.deepEqual(requested({WATER20:1}),['water'],'Water-only basket must not pr
 assert.deepEqual(requested({WATER20:1,P13:1,P13_CONTAINER:1}),['gas','water']);
 assert.deepEqual(requested({ICE5:1,SPECIAL:1}),['ice','other']);
 
+// An opt-in CEP belongs to the notice. The purchase change above must remain
+// the only one that invalidates the old street, number and quote.
+{
+  const state={postalCode:'97300000',address:'Rua Validada',addressNumber:'12',cart:{WATER20:1}};
+  const notice={value:'97300-000'},consent={checked:true},input={value:'90000-000'};
+  const actions=[];
+  const section={
+    dataset:{},scrollIntoView:()=>actions.push('scroll'),
+    querySelector:key=>({'#prelaunch-postal':notice,'#prelaunch-consent':consent,
+      '#prelaunch-phone':{focus:()=>actions.push('phone')}})[key]||null
+  };
+  const document={
+    getElementById:id=>id==='early-access'?section:null,
+    querySelector:key=>key==='#home-address'?input:null
+  };
+  const ctx=vm.createContext({state,document,setTimeout:fn=>fn(),toast:()=>actions.push('invalid')});
+  const digits=functionSource(acquisition,'function leadPostalDigits(','function openPrelaunchCustomerLead()');
+  vm.runInContext(digits+customerLead+';openPrelaunchCustomerLead()',ctx);
+  assert.equal(notice.value,'90000-000');
+  assert.equal(consent.checked,false,'a new CEP requires fresh WhatsApp consent');
+  assert.deepEqual(actions,['scroll','phone']);
+  assert.deepEqual(state,{postalCode:'97300000',address:'Rua Validada',addressNumber:'12',cart:{WATER20:1}});
+  input.value='123';input.focus=()=>actions.push('focus');
+  ctx.openPrelaunchCustomerLead();
+  assert.deepEqual(actions.slice(2),['focus','invalid']);
+  assert.equal(notice.value,'90000-000');
+}
+
 const routeActions=[];
 let route='home';
 const merchantDoc={
@@ -123,8 +151,6 @@ for(const piece of [
 ])assert.ok(customer.includes(piece),'Missing seamless buyer journey: '+piece);
 for(const piece of [
   "document.querySelector('#home-address')||document.querySelector('#postal-code')",
-  "state.addressNumber=''",
-  "state.postalCode=enteredPostal",
   "function customerLeadInterestSelection(",
   "checkedInterest('water')",
   "checkedInterest('gas')",

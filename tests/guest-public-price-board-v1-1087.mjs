@@ -43,8 +43,10 @@ const board={
  products:[{code:'P13',fromCents:11590,toCents:12500,merchantCount:2,updatedAt:now}]
 };
 let renders=0,requests=[],nextData=board,selected={city:'São Gabriel',state:'RS'};
+const reported=[];
 const runtime={status:'disabled',cityPriceSnapshot:null,lastCityPriceBoardAt:0};
 const ctx={
+ tamaoCityLookupFailed:region=>{reported.push(region.city);runtime.cityPriceProblem=region},
  CHAMA_BACKEND:{url:'https://example.supabase.co',publishableKey:'sb_publishable_example'},
  customerOriginSafe:()=>true,homeMarketRegion:()=>selected,
  liveRuntime:runtime,liveRequested:()=>true,liveReady:()=>false,
@@ -76,11 +78,13 @@ selected={city:'Outra Cidade',state:'RS'};
 nextData={...board,city:'Outra Cidade',products:[{...board.products[0],fromCents:-1}]};
 await assert.rejects(()=>ctx.tamaoGuestCityPriceBoard(),/integrity failed/);
 assert.equal(runtime.cityPriceSnapshot,board,'Invalid public prices cannot replace trusted ones');
+assert.deepEqual(reported,['Outra Cidade'],'malformed prices should offer a retry, never a false empty result');
 
 nextData={...board,city:'Outra Cidade'};
 await ctx.tamaoGuestCityPriceBoard();
 assert.equal(runtime.cityPriceSnapshot.city,'Outra Cidade');
 assert.equal(requests.length,3);
+assert.equal(runtime.cityPriceProblem,null,'valid retry clears the failed state');
 
 let edgeHandler=null,quotaAllowed=true,remoteBoard={...board},rpcCalls=[];
 const EdgeEnv={
@@ -178,5 +182,14 @@ console.log('PASS V1.1087: rate-limited public Edge, strict aggregate projection
  const fresh=ctx.tamaoGuestCityPriceBoard();
  assert.equal(pending.length,5,'future timestamp must not keep stale prices');
  pending[4](board);await fresh;
+ runtime.cityPriceSnapshot=null;
+ const stale=ctx.tamaoGuestCityPriceBoard();
+ selected={city:'Nova Cidade',state:'RS'};
+ const current=ctx.tamaoGuestCityPriceBoard();
+ pending[6]({...board,city:selected.city,productCount:0,products:[]});await current;
+ pending[5]({});await assert.rejects(stale,/integrity failed/);
+ assert.deepEqual(reported,['Outra Cidade'],'a stale error cannot replace a verified empty board');
+ assert.equal(runtime.cityPriceSnapshot.productCount,0);
+ assert.equal(runtime.cityPriceProblem,null);
  console.log('CITY_GUEST_OK: twelve guest callers share one fetch, stale city and session ignored, future cache retried.');
 }

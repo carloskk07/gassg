@@ -62,19 +62,108 @@
   if(key==='orcamento'&&item.url==='/ferramentas/gerar-orcamento/')score+=12;
   return score+(item.name===tokens.join(' ')?25:0)+(gas13?6:0);
  }
+ function priceFailure(panel){
+  panel.dataset.coverage='error';
+  panel.querySelector('strong').textContent='Não foi possível consultar os preços';
+  panel.querySelector('p').textContent='Confira sua conexão e tente de novo.';
+  const retry=panel.querySelector('button');
+  retry.hidden=retry.disabled=false;
+  retry.textContent='Tentar novamente';
+  retry.onclick=async()=>{
+   retry.disabled=true;retry.textContent='Consultando…';
+   try{
+    if(globalThis.liveReady?.()){
+     const result=await globalThis.liveRefreshCityPriceBoard({force:true});
+     if(result&&route()==='home')render();
+    }else if(globalThis.tamaoGuestCityPriceBoard)await globalThis.tamaoGuestCityPriceBoard();
+    else return loadGuestPriceBoard();
+   }catch{/* Only the current request can signal failure. */}
+   if(retry.isConnected&&retry.disabled)priceFailure(panel);
+  };
+ }
+ function matches(region,current){
+  return region?.city===current.city&&region.state===current.state;
+ }
+ globalThis.tamaoCityLookupFailed=region=>{
+  if(!matches(region,homeMarketRegion()))return;
+  if(globalThis.liveRuntime)globalThis.liveRuntime.cityPriceProblem=region;
+  const panel=document.querySelector('.th-coverage');
+  if(panel)priceFailure(panel);
+ };
+ function bindCoverage(app,prev,postal,region){
+  const panel=app.querySelector('.th-coverage');
+  let lead=app.querySelector('#early-access');
+  const failure=matches(globalThis.liveRuntime?.cityPriceProblem,region);
+  if(failure&&panel)priceFailure(panel);
+  if(!lead)return;
+  const bottom=lead.parentNode;
+  const saved=prev?.lead,open=saved?.classList.contains('th-open');
+  if(saved&&(open||saved.dataset.edited)&&!saved.dataset.renew){
+   lead.replaceWith(saved);lead=saved;
+  }
+  if(saved?.dataset.renew)prepareLeadPostal(lead,leadPostalDigits(saved.dataset.noticePostal||postal?.value));
+  lead.oninput=e=>{
+   lead.dataset.edited='1';
+   if(e.target.matches('#prelaunch-phone,#prelaunch-postal'))lead.querySelector('#prelaunch-consent').checked=false;
+  };
+  lead.classList.remove('th-open');
+  lead.onkeydown=null;
+  if(!failure&&panel?.dataset.coverage==='empty'){
+   const button=panel.querySelector('button');
+   panel.querySelector('p').textContent='Peça um aviso grátis pelo WhatsApp quando houver entrega no seu CEP.';
+   button.hidden=false;
+   button.setAttribute('aria-controls','early-access');
+   function show(expanded){
+    button.textContent=expanded?'Fechar aviso':lead.querySelector('.lead-success-card,.lead-result.success')?'Ver aviso':'Pedir aviso';
+    lead.classList.toggle('th-open',expanded);
+    if(expanded)panel.after(lead);
+    else if(lead.parentNode!==bottom)bottom.append(lead);
+   }
+   show(Boolean(open));
+   if(open&&saved?.dataset.renew)lead.querySelector('#prelaunch-phone')?.focus({preventScroll:true});
+   lead.onkeydown=e=>{
+    if(e.key==='Escape'&&lead.classList.contains('th-open')){
+     show(false);button.focus();
+    }
+   };
+   button.onclick=()=>{
+    if(lead.classList.contains('th-open')){
+     show(false);button.focus();return;
+    }
+    if(postal?.value&&!postal.reportValidity())return;
+    if(!lead.dataset.edited){
+     prepareLeadPostal(lead,leadPostalDigits(postal?.value));
+     const group=app.querySelector('[data-tamao-filter][aria-pressed="true"]')?.dataset.tamaoFilter;
+     if(!Object.values(state.cart||{}).some(q=>q>0)){
+      for(const box of lead.querySelectorAll('[name="prelaunch-interest"]'))
+       box.checked=(group==='gas'||group==='water')&&box.value===group;
+     }
+    }
+    show(true);
+    (lead.querySelector('#prelaunch-phone:enabled')||lead.querySelector('button.secondary'))?.focus({preventScroll:true});
+    lead.scrollIntoView({block:'start',behavior:'instant'});
+   };
+  }
+  if(prev?.leadFocus?.isConnected)prev.leadFocus.focus({preventScroll:true});
+ }
  // Keep drafts and focus through a same-page price refresh only.
  globalThis.tamaoCaptureHome=app=>{
   const find=app.querySelector('#th-query');
   if(!find)return;
   const active=document.activeElement;
   const postal=app.querySelector('#home-address');
-  return {text:find.value,open:find.getAttribute('aria-expanded')==='true',zip:postal?.value,
+  const lead=app.querySelector('#early-access');
+  return {scope:find.homeScope,lead,leadFocus:lead?.contains(active)?active:null,
+   text:find.value,open:find.getAttribute('aria-expanded')==='true',zip:postal?.value,
    focus:active===find?'search':active===postal?'postal':'',caret:active?.selectionStart,
    profile:app.querySelector('.th-profiles [aria-pressed="true"]')?.getAttribute('aria-controls')};
  };
  globalThis.tamaoBindHome=(app,prev)=>{
   const find=app.querySelector('#th-query');
   if(!find)return;
+  const region=homeMarketRegion(),rt=globalThis.liveRuntime;
+  find.homeScope=JSON.stringify([region.city,region.state,rt?.authGeneration,rt?.session?.user?.id]);
+  if(prev?.scope!==find.homeScope)prev=null;
   const profiles=[...app.querySelectorAll('.th-profiles button')];
   function choose(button){
    for(const el of profiles){
@@ -166,6 +255,7 @@
   if(prev?.zip&&postal){
    for(const field of app.querySelectorAll('.city-price-product-postal'))field.value=prev.zip;
   }
+  bindCoverage(app,prev,postal,region);
   const field=prev?.focus==='search'?find:prev?.focus==='postal'?postal:null;
   if(field){
    field.focus({preventScroll:true});
