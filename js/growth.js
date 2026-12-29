@@ -1168,7 +1168,7 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 </section>
 
 <section class="merchant-v1114-pricing" id="merchant-terms" tabindex="-1" aria-label="Condições comerciais da parceria">
-<div class="merchant-v1114-pricing-heading"><span class="section-kicker">TRANSPARÊNCIA COMERCIAL</span><h2>Quanto custa vender pelo TAMÃO?</h2></div>
+<div class="merchant-v1114-pricing-heading"><span class="section-kicker">TRANSPARÊNCIA COMERCIAL</span><h2>Saiba exatamente o que a plataforma cobra.</h2></div>
 <div class="merchant-v1114-pricing-grid">
 <div class="merchant-v1114-pricing-rate"><span>FLEX DIÁRIO · SEM RECARGA</span><strong>${merchantFeeLabel}</strong><small>por pedido concluído; com pacotes, a taxa pode cair até ${policyPercent(cheapest/10000)}</small></div>
 <div class="merchant-v1114-pricing-example">
@@ -1202,11 +1202,11 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 </div>
 <p class="merchant-v1115-plans-fine">Economia ilustrativa por pedido de <span data-merchant-order-ticket>${BRL.format(referenceTicket)}</span>, em comparação com o Flex Diário de ${merchantFeeLabel}. Só existe economia quando a tarifa reduzida é efetivamente aplicada. Recargas não garantem pedidos ou lucro; condições podem ser alteradas pelo administrador.</p>
 </section>
-<section class="section merchant-v1114-simulator" id="merchant-margin" tabindex="-1"><div class="section-head"><div><h2>Quanto sobra de cada venda?</h2></div></div>
+<section class="section merchant-v1114-simulator" id="merchant-margin" tabindex="-1"><div class="section-head"><div><span class="section-kicker">FAÇA AS CONTAS DO SEU JEITO</span><h2>Quanto sobra de cada venda?</h2></div></div>
 <details class="merchant-v1114-simulator-details">
 <summary><span><strong>Abrir calculadora de margem</strong><small>Inclua valor médio, custos, entrega, impostos e forma de pagamento</small></span><span aria-hidden="true">+</span></summary>
 <div class="merchant-v1114-simulator-body">
-<span class="section-kicker">FAÇA AS CONTAS DO SEU JEITO</span><p>O cálculo completo fica disponível quando você informa o custo do produto. A margem é uma estimativa.</p>
+<p>O cálculo completo fica disponível quando você informa o custo do produto. A margem é uma estimativa.</p>
 <div class="calculator-card merchant-calculator merchant-margin-calculator">
 <div class="calculator-inputs merchant-margin-inputs">
 <div class="input-wrap merchant-v1115-plan-select"><label for="merchant-sim-plan">Plano para simular</label><select id="merchant-sim-plan" class="input" onchange="updateMerchantSimulator()">${planOptions}</select><small>Simulação com plano ativo e crédito suficiente, quando aplicável.</small></div>

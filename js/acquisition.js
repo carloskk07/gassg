@@ -272,7 +272,7 @@ function prelaunchMerchantLeadSection(){
   return [
     '<section class="section" id="partner-interest"><div class="partner-lead-shell">',
       '<div class="lead-copy"><span class="section-kicker">CONTATO COMERCIAL</span><h2>Quer anunciar sua empresa?</h2>',
-      '<p>Este contato não cadastra a revenda para receber pedidos. Para conhecer formatos e preços, <button type="button" class="text-link" onclick="go(\'sponsors\')">acesse a publicidade</button>.</p></div>',
+      '<p>Anunciar é diferente de receber pedidos pela plataforma. Para conhecer formatos e preços, <button type="button" class="text-link" onclick="go(\'sponsors\')">acesse a publicidade</button>.</p></div>',
       '<div class="lead-form card flat partner-lead-form">',
         '<div class="merchant-lead-form-head"><strong>Quero conversar sobre parceria publicitária</strong><small>Informe o nome da empresa e o WhatsApp com DDD.</small></div>',
         '<div class="input-wrap"><label for="partner-business">Nome da empresa</label><input id="partner-business" class="input" maxlength="120" autocomplete="organization" placeholder="Nome da revenda ou comércio"></div>',
@@ -294,7 +294,7 @@ function prelaunchMerchantLeadSection(){
 '<div class="input-wrap"><label for="partner-note">Algo que devemos saber? <small>(opcional)</small></label><textarea id="partner-note" class="input" rows="2" maxlength="500" placeholder="Ex.: atendemos vários bairros da nossa cidade; temos frota própria."></textarea></div>',
         '</div></details>',
         '<input id="partner-website" class="lead-trap" tabindex="-1" autocomplete="off" aria-hidden="true" aria-label="Não preencher este campo" name="website" value="">',
-        '<label class="check-row lead-consent"><input id="partner-consent" type="checkbox"><span><strong>Autorizo o TAMÃO a entrar em contato pelo WhatsApp.</strong><small>Usaremos este contato para apresentar opções de publicidade.</small></span></label><div class="lead-privacy-note">O uso destes dados está explicado no <button class="text-link" onclick="go(\'privacy\')">Aviso de Privacidade</button>.</div>',
+        '<label class="check-row lead-consent"><input id="partner-consent" type="checkbox"><span><strong>Autorizo o TAMÃO a entrar em contato pelo WhatsApp.</strong><small>Usaremos seu WhatsApp para apresentar opções de publicidade. Este contato não cadastra a revenda.</small></span></label><div class="lead-privacy-note">O uso destes dados está explicado no <button class="text-link" onclick="go(\'privacy\')">Aviso de Privacidade</button>.</div>',
         '<button id="partner-submit" class="primary full" onclick="submitPrelaunchMerchantLead()">Solicitar contato →</button>',
         '<div id="partner-result" class="lead-result" role="status" aria-live="polite"></div>',
       '</div>',
