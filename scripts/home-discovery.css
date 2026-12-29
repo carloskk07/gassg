@@ -101,6 +101,22 @@
 #home-discover-grid.th-variants:has(.th-all-products) .home-discover-art{display:none}
 #home-discover-grid.th-variants:has(.th-all-products) .home-discover-tile{min-height:57px;justify-content:center;padding:10px}
 #home-discover:has(.th-all-products) .home-discover-grid.th-variants{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tamao-storefront:has(.th-finder) .tamao-city-market>summary small{display:inline-block;white-space:nowrap}
+.tamao-quote-first .th-prices{grid-template-columns:repeat(auto-fit,minmax(min(100%,306px),1fr));gap:10px;align-items:start}
+.th-prices .city-price-card.verified{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:12px 14px;border-radius:15px;box-shadow:none;transform:none}
+.th-prices .city-price-product-pick>summary{gap:2px}
+.th-prices .city-price-product-icon{display:none}
+.th-prices .city-price-caption{font-size:14px;font-weight:700;color:var(--th-ink);text-wrap:balance}
+.th-prices .city-price-amount{font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+.th-prices .city-price-product-hint{margin-top:2px}
+.th-prices .city-price-quick-add{align-self:center;min-height:44px;margin:0;padding:6px 10px;font-size:13px}
+.th-prices .city-price-product-pick[open]{grid-column:1/-1}
+.th-prices .city-price-product-pick[open]+.city-price-quick-add{display:none}
+@media(max-width:380px){
+ .th-prices .city-price-card.verified{padding:10px}
+ .th-prices .city-price-amount{font-size:15px}
+ .th-prices .city-price-quick-add{font-size:12px;padding:6px}
+}
 .th-feature,.th-business-links,.th-transport,.th-tools{display:grid;gap:10px}
 .th-feature,.th-business-links{margin-top:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .th-feature a,.th-business-links a,.th-transport a,.th-tools a{display:flex;align-items:center;gap:12px;border-radius:15px;border:1px solid var(--th-edge);padding:14px 16px}

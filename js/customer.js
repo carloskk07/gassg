@@ -633,6 +633,11 @@ function home(){
     ['all','Destaques'],['gas','Gás'],['water','Água'],['other','Outros']
   ].filter(([kind])=>kind==='all'||discoveryCounts[kind]>0).map(([kind,label])=>
     `<button type="button" data-tamao-filter="${kind}" aria-pressed="${kind==='all'}" onclick="homeFilterProducts('${kind}')">${label}</button>`).join('');
+  const regionalPriceSection=!testDemo&&typeof homeRegionalPriceBoard==='function'
+    ?homeRegionalPriceBoard(homeRegion):'';
+  const guided=Boolean(globalThis.document?.getElementById?.('home-finder-template'));
+  const featured=new Set();
+  let shown=0;
   const publicEntryKind=typeof tamaoPublicEntryIntent==='function'?tamaoPublicEntryIntent():'';
   const homeIntentKind=publicEntryKind==='agua'&&discoveryCounts.water>0?'water'
     :publicEntryKind==='gas'&&discoveryCounts.gas>0?'gas':'';
@@ -643,11 +648,6 @@ function home(){
       <div><strong>Veio procurar ${homeIntentName}?</strong><small>Explore os itens dessa categoria. Preço e entrega serão consultados para seu CEP.</small></div>
       <button type="button" onclick="homeDiscoverFocus();homeFilterProducts('${homeIntentKind}')">Ver ${homeIntentName} <span aria-hidden="true">→</span></button>
     </div>`:'';
-  const regionalPriceSection=!testDemo&&typeof homeRegionalPriceBoard==='function'
-    ?homeRegionalPriceBoard(homeRegion):'';
-  const guided=Boolean(globalThis.document?.getElementById?.('home-finder-template'));
-  const featured=new Set();
-  let shown=0;
   const discoveryTiles=discoveryEntries.map(([code,product],index)=>{
       const name=customerProductName(code,product);
       const art=typeof tamaoProductArt==='function'
@@ -657,7 +657,7 @@ function home(){
       const extra=guided&&featured.has(family);
       featured.add(family);
       if(!extra&&index<6)shown++;
-      const label=guided?name.replace('Botijão de cozinha 13 kg','Gás 13 kg').replace('Carvão — saco ','Carvão '):name;
+      const label=guided&&typeof homeCompactProductName==='function'?homeCompactProductName(name):name;
       return `<button type="button" class="home-discover-tile" data-tamao-discover-kind="${group}" data-name="${esc(name)}" ${extra?'data-variant hidden':index>=6?'hidden':''} onclick="homeChooseProduct('${code}')" aria-label="Escolher ${esc(name)} e conferir a entrega">`+
         `<span class="home-discover-art" aria-hidden="true">${art}</span>`+
         `<strong>${esc(label)}</strong><span class="home-discover-action">Selecionar produto <span aria-hidden="true">→</span></span></button>`;
