@@ -49,32 +49,72 @@ try{
   await send('Page.navigate',{url:origin+'/?pro_layout='+width+'#professionals'});
   let ready=false;
   for(let i=0;i<90;i++){
-   ready=await evaluate("document.readyState==='complete'&&!!document.querySelector('.discovery-professionals .pros-hero')&&!!document.querySelector('.pros-specialty-grid')&&!!document.getElementById('discovery-occupation')&&!!document.querySelector('link[href*=\"discovery.css\"]')?.sheet");
+   ready=await evaluate("document.readyState==='complete'&&!!document.querySelector('.discovery-professionals .pros-finder')&&!!document.querySelector('.pros-specialty-grid')&&!!document.getElementById('discovery-occupation')&&!!document.querySelector('link[href*=\"discovery.css\"]')?.sheet");
    if(ready)break;
    await sleep(180);
   }
   assert.ok(ready,'Premium professionals module must paint at '+width+'px');
-  const value=JSON.parse(await evaluate("JSON.stringify((()=>{const h=document.querySelector('.pros-hero');const photo=document.querySelector('.pros-photo-main img');const actions=[...document.querySelectorAll('.pros-hero-actions button')].map(el=>el.getBoundingClientRect());return {title:h.querySelector('h1')?.textContent,viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,heroWidth:Math.round(h.getBoundingClientRect().width),heroVisible:getComputedStyle(h).display,photos:[...document.querySelectorAll('.pros-hero-visual img')].map(i=>({src:i.getAttribute('src'),alt:i.alt,loaded:i.complete&&i.naturalWidth>0})),specialties:document.querySelectorAll('.pros-specialty').length,primaryHeight:actions[0]?.height,primaryLeft:actions[0]?.left,primaryRight:actions[0]?.right,searchFields:['discovery-uf','discovery-city','discovery-occupation'].every(id=>!!document.getElementById(id)),illustrative:document.querySelector('.pros-photo-note')?.textContent,agendaLink:!!document.querySelector('.pros-agenda a[href=\"/agenda/\"]'),ownerCta:!!document.querySelector('.pros-partner button')}})())"));
+  // Measure the actual results container, including the empty or offline state.
+  // No stock-photo dependency, duplicate signup or extra scroll to start a search.
+  const value=await evaluate(`(()=>{
+    const box=q=>document.querySelector(q).getBoundingClientRect();
+    const controls=['.pros-advertise','.pros-form .primary','.pros-clear',
+      '#discovery-occupation','#discovery-city','#discovery-uf','.pros-choices summary','.pros-agenda a'];
+    const rects=controls.map(q=>box(q));
+    const scope=document.querySelector('.discovery-professionals');
+    return {
+     title:scope.querySelector('h1')?.textContent,
+     viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,
+     finderWidth:box('.pros-finder').width,
+     primaryTop:box('.pros-form .primary').top,primaryBottom:box('.pros-form .primary').bottom,
+     resultsTop:box('.discovery-results').top,agendaTop:box('.pros-agenda').top,
+     minTarget:Math.min(...rects.map(rect=>rect.height)),
+     clipped:controls.filter((q,i)=>rects[i].width<1||rects[i].left < -1||rects[i].right>innerWidth+1),
+     photosBeforeSearch:scope.querySelectorAll('.pros-finder img').length,
+     specialties:scope.querySelectorAll('.pros-specialty').length,
+     agendaLink:scope.querySelector('.pros-agenda a')?.getAttribute('href'),
+     ownerLinks:[...scope.querySelectorAll('a[href$="#advertise"]')].map(a=>a.getAttribute('href'))
+    };
+  })()`);
   assert.match(value.title,/Encontre profissionais/);
   assert.equal(value.specialties,6);
-  assert.equal(value.photos.length,3);
-  assert.ok(value.photos.every(p=>p.src?.includes('images.unsplash.com')&&/ilustrativa/i.test(p.alt)));
-  assert.match(value.illustrative,/ilustrativas/);
-  assert.equal(value.searchFields,true);
-  assert.equal(value.agendaLink,true);
-  assert.equal(value.ownerCta,true);
+  assert.equal(value.photosBeforeSearch,0);
+  assert.equal(value.agendaLink,'/agenda/');
+  assert.deepEqual(value.ownerLinks,['/#advertise']);
+  assert.ok(value.finderWidth>0&&value.finderWidth<=width);
   assert.ok(value.documentWidth<=width+2,'Horizontal overflow at '+width+': '+value.documentWidth);
-  assert.ok(value.primaryHeight>=44,'Tiny primary CTA at '+width);
-  assert.ok(value.primaryLeft>=-2&&value.primaryRight<=width+2,'Primary CTA clipped at '+width);
+  assert.ok(value.minTarget>=44,'Small action or field at '+width);
+  assert.deepEqual(value.clipped,[],'Clipped control at '+width);
+  assert.ok(value.primaryTop>=0&&value.primaryBottom<=520,'Search must be usable in the first screen');
+  assert.ok(value.resultsTop>=value.primaryBottom&&value.resultsTop<720,'First results should be visible before scrolling');
+  assert.ok(value.agendaTop>=value.resultsTop,'Results come before the Agenda');
+  const shortcutCheck=await evaluate(`(()=>{
+    document.querySelector('.pros-choices summary').click();
+    const options=[...document.querySelectorAll('.pros-specialty')];
+    const boxes=options.map(n=>n.getBoundingClientRect());
+    const usable=boxes.every(b=>b.height>=44&&b.left>=0&&b.right<=innerWidth+1);
+    const icons=new Set(options.map(n=>getComputedStyle(n.querySelector('.pros-specialty-icon')).getPropertyValue('--pros-icon').trim()));
+    return {usable,icons:icons.size,missing:icons.has('')};
+  })()`);
+  assert.deepEqual(shortcutCheck,{usable:true,icons:6,missing:false});
   if(width===390){
    await evaluate("document.querySelector('.pros-specialty').click()");
    const filter=await evaluate("document.getElementById('discovery-occupation')?.value");
    assert.equal(filter,'Eletricista','Specialty shortcut must drive the real search input');
-  }
+  }else await evaluate("document.querySelector('.pros-choices summary').click()");
   const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true});
   fs.writeFileSync(path.join(out,'professionals-premium-1138-'+width+'.png'),Buffer.from(shot.data,'base64'));
   snapshots.push({width,...value});
  }
+ // A direct transport filter must also inform the advertiser action.
+ await send('Page.navigate',{url:origin+'/?servico=fretes#professionals'});
+ let target;
+ for(let n=0;n<80;n++){
+  target=await evaluate("document.getElementById('discovery-occupation')?.value==='Frete'&&document.querySelector('.pros-advertise')?.getAttribute('href')");
+  if(target)break;
+  await sleep(150);
+ }
+ assert.equal(target,'/?anunciar=fretes#advertise');
 }finally{ws.close()}
 fs.writeFileSync(path.join(out,'professionals-premium-1138.json'),JSON.stringify(snapshots,null,2));
-console.log('V1.1138 PASS — editorial photographs, six functional specialties, real search, CTA, Agenda, no overflow at 320/390/768/1440.');
+console.log('Professionals PASS — six distinct specialty icons, real search, first-screen results, signup, Agenda and no overflow at 320/390/768/1440.');

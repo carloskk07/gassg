@@ -261,7 +261,10 @@ sPublic.status='error';sPublic.items=[];
 assert.match(sandbox.discoveryPage(),/Tentar novamente/);
 assert.match(sandbox.discoveryPage(),/onclick="discoveryFetch\(\)"/);
 sPublic.status='ready';
+assert.match(sandbox.discoveryPage(),/Atualizar anúncios/);
+sPublic.occupation='Pintor';
 assert.match(sandbox.discoveryPage(),/Ver todos os anúncios/);
+sPublic.occupation='';
 assert.match(sandbox.discoveryPage(),/Anunciar no TAMÃO/);
 for(const marker of ['.discovery-gallery-grid','.discovery-gallery-more','.discovery-direct-link','.discovery-count'])
  assert.ok(css.includes(marker),'Missing gallery/accessibility CSS: '+marker);
@@ -527,6 +530,57 @@ assert.equal(serviceState.occupation,'');
 assert.equal(calls.at(-1)[1].p_occupation_query,null);
 assert.equal(sandbox.location.search,'');
 assert.equal(sandbox.discoveryServiceFromUrl(),'');
+// The directory and both lazy modules must agree on public occupation keys.
+vm.runInNewContext(read('scripts/home-navigation.js'),sandbox,{filename:'home-navigation.js'});
+const trades=sandbox.tamaoLocalTrades;
+assert(trades.length>=30);
+assert.equal(new Set(trades.map(t=>t.key)).size,trades.length);
+assert.equal(sandbox.tamaoTradeForTerm('instalacao eletrica').key,'eletricista');
+assert.equal(sandbox.tamaoTradeForTerm('conserto de geladeira').key,'tecnico-em-refrigeracao');
+for(const trade of trades){
+ assert.match(trade.key,/^[a-z]+(?:-[a-z]+)*$/);
+ for(const term of trade.terms)assert.equal(sandbox.tamaoTradeForTerm(term),trade);
+ assert.equal(sandbox.discoveryOwnerSignupLink(trade.key),'/?anunciar='+trade.key+'#advertise');
+ assert(trade.name.toLowerCase().includes(trade.query.toLowerCase()));
+}
+assert.equal(sandbox.discoveryOwnerSignupLink('constructor'),'/#advertise');
+const startProfessionalSearch=async (search,origin)=>{
+ current='home';sandbox.discoveryAfterRender();current='professionals';
+ sandbox.homeMarketRegion=()=>({city:'São Gabriel',state:'RS',origin});
+ sandbox.location={search,hash:'#professionals',href:'https://tamao.com.br/'+search+'#professionals'};
+ Object.assign(serviceState,{status:'idle',service:'',sharedId:'',occupation:'',city:'',state:''});
+ sandbox.discoveryAfterRender();await new Promise(resolve=>setImmediate(resolve));
+ return calls.at(-1)[1];
+};
+for(const origin of ['chosen','confirmed','showcase']){
+ const params=await startProfessionalSearch('?servico=eletricista',origin);
+ assert.equal(params.p_occupation_query,'Eletricista');
+ assert.equal(params.p_city_key,origin==='showcase'?null:'sao-gabriel');
+ assert.equal(params.p_state_code,origin==='showcase'?null:'RS');
+ assert.equal(serviceState.service,'','A trade is not a transport mode');
+ const markup=sandbox.discoveryPage();
+ assert.match(markup,/href="\/\?anunciar=eletricista#advertise"/);
+ assert.equal((markup.match(/#advertise"/g)||[]).length,1);
+ assert(markup.indexOf('id="pros-search"')<markup.indexOf('class="discovery-results"'));
+ assert(markup.indexOf('class="discovery-results"')<markup.indexOf('class="pros-agenda"'));
+ assert.doesNotMatch(markup,/images\.unsplash\.com|class="pros-how"/);
+}
+await startProfessionalSearch('?servico=eletricista&utm_source=test','chosen');
+for(const uf of ['RS',null]){
+ sandbox.discoveryProfessionalsNearby();await new Promise(resolve=>setImmediate(resolve));
+ const params=calls.at(-1)[1];
+ assert.equal(params.p_city_key,null);
+ assert.equal(params.p_state_code,uf);
+ assert.equal(params.p_occupation_query,'Eletricista');
+}
+const sharedProfession=await startProfessionalSearch('?servico=pintor&listing='+publicId+'&ref=abc','confirmed');
+assert.equal(sharedProfession.p_listing_id,publicId);
+assert.equal(sharedProfession.p_city_key,null);
+assert.equal(sharedProfession.p_occupation_query,null);
+sandbox.discoveryClearFilters();await new Promise(resolve=>setImmediate(resolve));
+assert.equal(sandbox.location.search,'?ref=abc');
+assert.equal(calls.at(-1)[1].p_listing_id,null);
+assert.equal((await startProfessionalSearch('?servico=__proto__','showcase')).p_occupation_query,null);
 for(const selector of ['.discovery-report','.discovery-report-feedback','.discovery-report button'])
  assert.ok(css.includes(selector),'Missing complaint UI CSS '+selector);
 

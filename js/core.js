@@ -897,7 +897,7 @@ function siteFooter({adminPortal=false}={}){
       '<a href="/para-revendas/">Para revendas</a>'+
       '<a href="/para-marcas/">Para marcas</a>'+
       '<a href="/indicacoes/">Rede de indicações</a></nav>':'';
-  if(editorial&&globalThis.document?.getElementById?.('home-finder-template')&&['home','refer','advertise'].includes(route())){
+  if(editorial&&globalThis.document?.getElementById?.('home-finder-template')&&['home','refer','advertise','professionals'].includes(route())){
     return `<footer class="site-footer th-footer"><div class="shell th-foot-grid">
      <div class="th-signature"><strong>TAMÃO</strong><small>Pediu? Tá na mão.</small><small>${locality}</small></div>
      <nav aria-label="Conheça o TAMÃO"><strong>Conheça o TAMÃO</strong>

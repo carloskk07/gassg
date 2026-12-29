@@ -187,9 +187,11 @@ assert.match(html,/Hospedagens/);
 assert.match(html,/Salvar e enviar para análise/);
 assert.match(html,/Somente salvar rascunho/);
 // A marketing entry preselects ONLY the occupation, not identity or a published listing.
+vm.runInNewContext(read('scripts/home-navigation.js'),ctx,{filename:'home-navigation.js'});
 for(const [key,label] of [
  ['moto','Mototáxi'],['carro','Motorista de carro / táxi'],
- ['fretes','Frete e mudança'],['entregas','Entregador / motoboy']
+ ['fretes','Frete e mudança'],['entregas','Entregador / motoboy'],
+ ...ctx.tamaoLocalTrades.map(({key,name})=>[key,name])
 ]){
  ctx.location.search='?anunciar='+key;
  assert.equal(ctx.discoveryOwnerSignupIntent(),key);
@@ -695,6 +697,12 @@ const emailForm={elements:{email:{value:'anunciante@example.test'}}};
 await ctx.discoveryOwnerLogin({preventDefault(){},target:emailForm});
 assert.equal(loginUrl,'https://tamao.com.br/?advertise=1',
  'OTP callback must preserve advertiser intent outside auth token fragment');
+for(const key of ['eletricista','tecnico-em-refrigeracao','constructor','__proto__']){
+ ctx.location.search='?anunciar='+key+'&campo=nao-enviar';
+ await ctx.discoveryOwnerLogin({preventDefault(){},target:emailForm});
+ const suffix=['constructor','__proto__'].includes(key)?'':'&anunciar='+key;
+ assert.equal(loginUrl,'https://tamao.com.br/?advertise=1'+suffix);
+}
 ctx.location.search='?anunciar=carona';
 await ctx.discoveryOwnerLogin({preventDefault(){},target:emailForm});
 assert.equal(loginUrl,'https://tamao.com.br/?advertise=1&anunciar=carona');
