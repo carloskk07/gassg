@@ -19,10 +19,49 @@ function merchantPublicPlansValid(data){
         Number.isSafeInteger(p.purchaseAmountCents)&&p.purchaseAmountCents>=100&&
         p.purchaseAmountCents<=10000000&&p.creditGrantCents===p.purchaseAmountCents));
 }
-// A late price response must not clear an open contact form, its validation
-// or an in-flight submission. Retain the DOM only during this same-page render.
+// Only the rate fragments are replaceable. Keep all inputs, disclosures and
+// pending actions in the document while the public catalogue is loading.
+function refreshMerchantRateBlocks(){
+ if(typeof merchantRateView!=='function'||typeof document==='undefined')return false;
+ const page=document.querySelector('.merchant-landing');
+ const blocks=page?.querySelectorAll('[data-merchant-rate]');
+ if(!blocks?.length)return false;
+ const rates=merchantRateView();
+ const calculator=page.querySelector('#merchant-sim-plan');
+ const plan=calculator?.value;
+ const selected=page.querySelector('[data-merchant-compare-plan][aria-pressed="true"]')?.dataset.merchantComparePlan;
+ const focused=page.contains(document.activeElement)&&document.activeElement?.dataset.merchantComparePlan;
+ for(const block of blocks){
+  const key=block.dataset.merchantRate;
+  if(Object.hasOwn(rates,key)&&typeof rates[key]==='string')block.innerHTML=rates[key];
+ }
+ const keepPlan=calculator&&Array.from(calculator.options).some(option=>option.value===plan);
+ if(keepPlan)calculator.value=plan;
+ else if(plan){
+  const hint=calculator.closest('.input-wrap')?.querySelector('small');
+  if(hint){
+   hint.setAttribute('role','status');
+   hint.textContent='O plano anterior saiu do catálogo. Confira a nova seleção antes de comparar.';
+  }
+ }
+ updateMerchantSimulator();
+ merchantPlanReceiptHydrate();
+ const choices=Array.from(page.querySelectorAll('[data-merchant-compare-plan]'));
+ const choice=key=>choices.find(el=>el.dataset.merchantComparePlan===key);
+ // The current catalogue can rename, reorder or remove a plan. Never revive
+ // old prices or reuse the position of a removed plan for an unrelated one.
+ if(selected&&choice(selected))merchantPlanReceiptPreview(selected,globalThis.merchantPreviewAmount||120);
+ else if(selected){
+  const status=page.querySelector('[data-merchant-receipt-status]');
+  if(status)status.textContent='O pacote anterior saiu do catálogo. A comparação usa o primeiro pacote disponível. '+status.textContent;
+ }
+ if(focused)(choice(focused)||page.querySelector('#merchant-plans'))?.focus({preventScroll:true});
+ return true;
+}
 function refreshMerchantRatesPage(){
  if(typeof route!=='function'||!['merchants','earn'].includes(route())||typeof render!=='function')return;
+ if(route()==='merchants'&&refreshMerchantRateBlocks())return;
+ // Older cached markup has no rate blocks. Preserve its contact form on render.
  const panel=route()==='merchants'&&globalThis.document?.querySelector?.('.merchant-secondary-lead');
  const focus=panel?.contains?.(globalThis.document.activeElement)?globalThis.document.activeElement:null;
  render();
@@ -126,6 +165,9 @@ const custom=section.querySelector?.('#merchant-v1120-order-value');
 if(custom)custom.value='';
 const status=document.getElementById('merchant-v1120-custom-status');
 if(status)status.textContent='Valor de referência selecionado: '+BRL.format(ticket)+'.';
+return merchantPlanPaintTicket(section,ticket);
+}
+function merchantPlanPaintTicket(section,ticket){
 const currency=BRL.format(ticket);
 section.querySelectorAll('[data-merchant-ticket]').forEach(button=>{
  button.setAttribute('aria-pressed',String(Number(button.getAttribute('data-merchant-ticket'))===ticket));
@@ -464,6 +506,7 @@ function merchantPlanReceiptHydrate(){
  section.querySelector('[data-merchant-way-flex]').textContent=(flex.bps/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
  section.querySelector('[data-merchant-way-prepaid]').textContent='A partir de '+(lowest.bps/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
  const ticketbar=section.querySelector('.merchant-v1117-ticketbar');
+ const existingInput=section.querySelector('#merchant-v1120-order-value');
  if(ticketbar&&!ticketbar.querySelector('.merchant-v1120-custom-ticket')){
   const label=document.createElement('label');
   label.className='merchant-v1120-custom-ticket';
@@ -482,17 +525,14 @@ function merchantPlanReceiptHydrate(){
   label.append(title,input,status);
   ticketbar.appendChild(label);
  }
- const selected=section.querySelector('[data-merchant-compare-plan][aria-pressed="true"]');
  const selectedTicket=section.querySelector('[data-merchant-ticket][aria-pressed="true"]');
  const ticket=Number(globalThis.merchantPreviewAmount||selectedTicket?.getAttribute('data-merchant-ticket')||120);
- if(![100,120,200].includes(ticket)){
+ if(![100,120,200].includes(ticket)||(existingInput&&!selectedTicket)){
   const custom=section.querySelector('#merchant-v1120-order-value');
-  if(custom)custom.value=String(ticket);
+  if(custom&&!existingInput)custom.value=String(ticket).replace('.',',');
   return merchantPlanCustomTicketPreview(ticket);
  }
- const result=merchantPlanReceiptPreview(selected?.getAttribute('data-merchant-compare-plan')||prepaid[0].key,ticket);
- merchantPlanCoverageRefresh(ticket);
- return result;
+ return merchantPlanPaintTicket(section,ticket);
 }
 globalThis.merchantPlanReceiptHydrate=merchantPlanReceiptHydrate;
 setTimeout(merchantPlanReceiptHydrate,0);

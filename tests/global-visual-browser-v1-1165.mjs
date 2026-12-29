@@ -43,6 +43,39 @@ const routes=[
 ];
 const makeInspect=icon=>`JSON.stringify((()=>{const root=document.querySelector('#app');const e=document.querySelector(${JSON.stringify(icon)});const pseudo=e?getComputedStyle(e,'::before'):null;const mask=pseudo?(pseudo.webkitMaskImage||pseudo.maskImage):'';const x=document.querySelector('h1:not(.tamao-preboot h1)');const html=document.documentElement;return {ready:!!root&&!!x&&!root.querySelector('.tamao-preboot'),heading:x?.textContent?.trim()?.slice(0,90),icon:!!e,mask:String(mask||''),width:innerWidth,scroll:html.scrollWidth,style:!!document.querySelector('link[href*="visual-finish.css"]'),studioLabels:document.querySelector('.sponsor-placement-faux-products')?.textContent?.trim()||'',skeletons:document.querySelectorAll('.sponsor-placement-faux-products span:empty,.sponsor-placement-faux-lines span:empty').length};})())`;
 const reports=[];
+// Isolated DOM only. Hold focus on the signup button while the official
+// catalogue replaces the reference values, then simulate a read failure.
+function verifyMerchantRefresh(){
+ const page=document.querySelector('.merchant-landing');
+ const $=selector=>page.querySelector(selector);
+ const input=$('#merchant-sim-product-cost'),calc=$('#merchant-sim-plan');
+ const cta=$('.merchant-v1112-primary'),details=$('.merchant-v1114-simulator-details');
+ const selected=MERCHANT_PUBLIC_BILLING_PLANS[2].key;
+ details.open=true;
+ calc.value=selected;
+ input.value='83';
+ $('#merchant-sim-orders').value='7';
+ $('#merchant-sim-ticket').value='150';
+ $('[data-merchant-ticket="200"]').click();
+ merchantPlanReceiptPreview(selected,200);
+ cta.focus();
+ const state=globalThis.tamaoMerchantPublicPlans;
+ const check=()=>cta.isConnected&&document.activeElement===cta&&details.open&&
+  input.isConnected&&input.value==='83'&&calc.value===selected&&
+  $('#merchant-sim-orders').value==='7'&&$('#merchant-sim-ticket').value==='150'&&
+  $('[data-merchant-ticket][aria-pressed="true"]').dataset.merchantTicket==='200'&&
+  $('[data-merchant-compare-plan][aria-pressed="true"]').dataset.merchantComparePlan===selected;
+ state.status='ready';
+ state.plans=MERCHANT_PUBLIC_BILLING_PLANS.map(plan=>plan.key===selected?{...plan,bps:700}:plan);
+ refreshMerchantRatesPage();
+ const verified=check()&&$('#merchant-sim-fee').textContent===BRL.format(73.50)&&
+  $('[data-merchant-receipt-fee]').textContent===BRL.format(14);
+ state.status='unavailable';
+ state.plans=null;
+ refreshMerchantRatesPage();
+ const fallback=check()&&$('.merchant-v1115-tariff-state').textContent.includes('Valores de referência');
+ return {verified,fallback};
+}
 try{
  await send('Page.enable');await send('Runtime.enable');
  for(const width of [360,1280]){
@@ -94,5 +127,18 @@ try{
    reports.push({route:page.name,width,overflow:item.scroll-width,hasFinishedIcon:item.mask.includes('data:image/svg+xml')});
   }
  }
+ assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+ await send('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:true,screenWidth:360,screenHeight:800});
+ await send('Page.navigate',{url:origin+'/?vf=merchant-rates#merchants'});
+ let ready=false;
+ for(let i=0;i<70&&!ready;i++){
+  await sleep(150);
+  const result=await send('Runtime.evaluate',{expression:'!!document.querySelector("#merchant-v1120-order-value") && !globalThis.tamaoMerchantPublicPlans?.pending'});
+  ready=result.result?.value;
+ }
+ assert.ok(ready,'Merchant comparison did not load');
+ const checked=await send('Runtime.evaluate',{expression:'('+verifyMerchantRefresh.toString()+')()',returnByValue:true});
+ assert.ok(!checked.exceptionDetails,checked.exceptionDetails?.exception?.description);
+ assert.deepEqual(checked.result.value,{verified:true,fallback:true});
  console.log('V1.1165 global visual browser PASS',JSON.stringify(reports));
 }finally{ws.close()}
