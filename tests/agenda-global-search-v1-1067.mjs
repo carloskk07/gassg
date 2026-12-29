@@ -77,6 +77,15 @@ assert.equal(elements.cards.hidden,false);
 assert.equal((elements.cards.innerHTML.match(/data-agenda-directory-card/g)||[]).length,12);
 assert.doesNotMatch(elements.cards.innerHTML,/owner_id|customer_phone|whatsapp_e164/);
 
+const workingClient=state.client;
+state.client={rpc:async()=>({error:{code:'UNAVAILABLE'}})};
+await ctx.agendaRefreshDirectory({append:true});
+assert.equal(state.directory.length,12);
+assert.equal(elements.empty.hidden,true);
+assert.match(elements.pagination.innerHTML,/Tentar carregar mais/);
+assert.match(elements.pagination.innerHTML,/agendaDirectoryMore\(\)/);
+assert.equal((elements.pagination.innerHTML.match(/<button/g)||[]).length,1);
+state.client=workingClient;
 await ctx.agendaRefreshDirectory({append:true});
 assert.equal(state.directory.length,24);
 assert.equal(requested.at(-1).p_offset,12);

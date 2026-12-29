@@ -814,10 +814,28 @@ function discoveryProfessionalsEmpty(s){
   '<p>'+(s.sharedId?'Consulte outros profissionais ou confira o link recebido.':where?'Você pode ampliar a região sem mudar o serviço.':'Experimente outra especialidade ou confira as agendas disponíveis.')+'</p>'+
   action+'</div>';
 }
+function discoveryPlanAgenda(event){
+ const s=discoveryState('professionals');
+ globalThis.tamaoPlanAgenda?.(event,s.sharedId?null:s,s.sharedId?null:discoveryTradeForName(s.occupation));
+}
+function discoveryAgendaRegion(){
+ try{
+  const key='tamao-professionals-search-v1';
+  const raw=sessionStorage.getItem(key);
+  if(!raw)return;
+  sessionStorage.removeItem(key);
+  const {at,city,state,service}=JSON.parse(raw);
+  if(!Number.isFinite(at)||at>Date.now()||Date.now()-at>60000||
+   service!==(discoveryTradeFromUrl()?.key||discoveryServiceFromUrl()||'')||
+   typeof city!=='string'||city&&!/^[\p{L}\p{M} .'-]{2,50}$/u.test(city)||
+   state!==''&&!DISCOVERY_UFS.includes(state))return;
+  return {city,state};
+ }catch{}
+}
 function discoveryProfessionalsAfterSearch(){
  return '<aside class="pros-agenda"><div class="pros-agenda-icon" aria-hidden="true"></div>'+
   '<div><strong>Quer reservar um horário?</strong><p>Consulte as agendas dos profissionais que aceitam reservas.</p></div>'+
-  '<a href="/agenda/">Ver agendas disponíveis <span aria-hidden="true">→</span></a></aside>';
+  '<a href="/agenda/" onclick="discoveryPlanAgenda(event)">Ver agendas disponíveis <span aria-hidden="true">→</span></a></aside>';
 }
 
 // Retain the paused category's editable controls separately from the live forms.
@@ -1193,7 +1211,8 @@ function discoveryAfterRender(){
       const region=discoveryHomeRegion(),scope=JSON.stringify(region);
       if(s.status==='idle'||fromHome||s.homeScope!==scope){
         s.homeScope=scope;
-        s.city=region?.city||'';s.state=region?.state||'';
+        const area=discoveryAgendaRegion()||region;
+        s.city=area?.city||'';s.state=area?.state||'';
         s.status='idle';
       }
     }

@@ -528,6 +528,20 @@ function agendaDirectorySearchText(value){
  return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
   .toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
 }
+// The directory searches public titles, cities and descriptions. Its RPC
+// has no UF field. Keep the state only for a return to the ads directory.
+function agendaDirectoryArea(){
+ const a=agendaRuntime.searchOrigin,q=agendaRuntime.directoryQuery.trim();
+ if(!a)return null;
+ if(q===[a.name,a.city].filter(Boolean).join(' '))return a;
+ if(q&&q===a.city)return {...a,name:'',term:'',key:''};
+ if(q&&q===a.name)return {...a,city:'',state:''};
+ return null;
+}
+function agendaDirectoryTerms(){
+ const area=agendaDirectoryArea();
+ return area?[area.term,area.city].filter(Boolean).join(' '):String(agendaRuntime.directoryQuery||'').trim().slice(0,80);
+}
 function agendaDirectoryMatches(profile,query){
  const tokens=agendaDirectorySearchText(query).slice(0,80).split(' ').filter(Boolean);
  if(!tokens.length)return true;
@@ -550,54 +564,83 @@ function agendaDirectoryFilter(value){
  // Compatibility for older database deployments and isolated offline tests.
  const panel=globalThis.document?.getElementById('agenda-directory');
  if(!panel)return 0;
+ const terms=agendaDirectoryTerms();
  let visible=0;
  for(const card of panel.querySelectorAll('[data-agenda-directory-card]')){
   const index=Number(card.getAttribute('data-agenda-index'));
   const profile=Number.isSafeInteger(index)&&index>=0?s.directory[index]:null;
-  const matches=!!profile&&agendaDirectoryMatches(profile,s.directoryQuery);
+  const matches=!!profile&&agendaDirectoryMatches(profile,terms);
   card.hidden=!matches;
   if(matches)visible++;
  }
  const feedback=panel.querySelector('#agenda-directory-result');
- if(feedback)feedback.textContent=agendaDirectoryResultCopy(visible,s.directory.length,s.directoryQuery);
+ if(feedback)feedback.textContent=s.directoryMode==='legacy'?agendaDirectoryStatus():
+  agendaDirectoryResultCopy(visible,s.directory.length,s.directoryQuery);
+ if(s.directoryMode==='legacy')agendaDirectoryUpdateEmpty(panel);
  return visible;
 }
 function agendaDirectoryResultCopy(visible,total,query){
  if(!String(query||'').trim())return total===1?'1 profissional publicado':'Mostrando '+total+' profissionais publicados';
- return visible===0?'Nenhum profissional corresponde à busca. Tente outro nome ou cidade.':
+ return visible===0?'Nenhum profissional corresponde à busca.':
   visible===1?'1 profissional encontrado':visible+' profissionais encontrados';
 }
 function agendaDirectoryStatus(){
  const s=agendaRuntime;
  if(s.directoryLoading&&!s.directoryLoadingMore)return 'Buscando profissionais…';
  if(s.directoryError)return s.directoryError;
- const localMatches=s.directory.filter(p=>agendaDirectoryMatches(p,s.directoryQuery)).length;
+ const terms=agendaDirectoryTerms();
+ const localMatches=s.directoryMode==='server'?s.directoryTotal:s.directory.filter(p=>agendaDirectoryMatches(p,terms)).length;
  if(s.directoryMode==='legacy')return 'Exibindo resultados disponíveis nesta consulta. '+
   agendaDirectoryResultCopy(localMatches,s.directory.length,s.directoryQuery);
  const total=s.directoryMode==='server'?s.directoryTotal:s.directory.length;
  if(total===0)return String(s.directoryQuery||'').trim()?
-  'Nenhum profissional corresponde à busca. Tente outro nome ou cidade.':
-  'Nenhum profissional publicado por enquanto.';
+  'Nenhuma agenda encontrada com esses termos.':
+  'Ainda não há agendas publicadas.';
  if(s.directoryMode==='server'&&total>s.directory.length)
   return 'Mostrando '+s.directory.length+' de '+total+' profissionais'+
    (s.directoryQuery.trim()?' encontrados.':' publicados.');
  return agendaDirectoryResultCopy(
   s.directoryMode==='server'?total:localMatches,total,s.directoryQuery);
 }
+function agendaDirectoryInitials(title){
+ const words=String(title||'').match(/[\p{L}\p{N}]+/gu)||[];
+ return words.slice(0,2).map(word=>[...word][0]).join('').toLocaleUpperCase('pt-BR')||'•';
+}
 function agendaDirectoryCards(){
- const s=agendaRuntime,query=String(s.directoryQuery||'').slice(0,80);
+ const s=agendaRuntime,query=agendaDirectoryTerms();
  return s.directory.map((p,index)=>
    '<a class="agenda-directory-card" data-agenda-directory-card data-agenda-index="'+index+'"'+
     (s.directoryMode==='server'||agendaDirectoryMatches(p,query)?'':' hidden')+
-    ' href="'+esc(agendaShareLink(p.slug))+'">'+
+    ' href="'+esc(agendaShareLink(p.slug))+'" onclick="agendaRememberDirectory(event)"><span class="agenda-directory-identity">'+
     (agendaPhotoUrl(p.photo_path)?'<img class="agenda-directory-photo" loading="lazy" src="'+esc(agendaPhotoUrl(p.photo_path))+'" alt="">':
-     '<span class="agenda-directory-placeholder" aria-hidden="true">📅</span>')+
-    '<strong>'+esc(p.title)+'</strong><span class="agenda-directory-city">'+esc(p.city)+'</span>'+
+     '<span class="agenda-directory-placeholder" aria-hidden="true">'+esc(agendaDirectoryInitials(p.title))+'</span>')+
+    '<strong>'+esc(p.title)+'</strong><span class="agenda-directory-city">'+esc(p.city)+'</span></span>'+
     (typeof p.about==='string'&&p.about.trim()?'<p class="agenda-directory-about">'+esc(p.about.slice(0,180))+'</p>':'')+
     '<span class="agenda-directory-visit">Ver serviços e horários <span aria-hidden="true">→</span></span></a>').join('');
 }
+function agendaDirectoryEmptyMarkup(){
+ const s=agendaRuntime,terms=agendaDirectoryTerms();
+ if(s.directoryLoading||s.directoryError||s.directory.some(p=>s.directoryMode==='server'||agendaDirectoryMatches(p,terms)))return '';
+ const a=agendaDirectoryArea();
+ const link=a?.key?'/?servico='+a.key+'#professionals':'/#professionals';
+ const choices=a?.city&&a.name?
+  '<div class="agenda-search-options"><button type="button" class="secondary" onclick="agendaDirectoryExpand(0)">Só a cidade · '+esc(a.city)+'</button>'+
+  '<button type="button" class="secondary" onclick="agendaDirectoryExpand(1)">Só o serviço · '+esc(a.name)+'</button></div>':'';
+ return (!terms?'<p>As páginas dos profissionais aparecerão aqui assim que disponibilizarem serviços e horários.</p>':choices)+
+  '<a class="agenda-search-ads" href="'+esc(link)+'" onclick="agendaReturnSearch(event)">Ver anúncios de '+
+  esc(a?.name?.toLocaleLowerCase('pt-BR')||'profissionais')+' <span aria-hidden="true">→</span></a>';
+}
+function agendaDirectoryUpdateEmpty(panel){
+ const empty=panel.querySelector('#agenda-directory-empty');
+ if(!empty)return;
+ const markup=agendaDirectoryEmptyMarkup();
+ empty.hidden=!markup;empty.innerHTML=markup;
+}
 function agendaDirectoryMoreMarkup(){
  const s=agendaRuntime;
+ if(s.directoryError)return s.directory.length?
+  '<button type="button" class="secondary" onclick="agendaDirectoryMore()">Tentar carregar mais</button>':
+  '<button type="button" class="secondary" onclick="agendaRefreshDirectory()">Tentar novamente</button>';
  return s.directoryMode==='server'&&s.directory.length<s.directoryTotal?
   '<button type="button" class="secondary" onclick="agendaDirectoryMore()"'+
    (s.directoryLoading?' disabled aria-busy="true"':'')+'>'+
@@ -613,35 +656,31 @@ function agendaDirectorySyncDom(){
  }
  const feedback=panel.querySelector('#agenda-directory-result');
  if(feedback)feedback.textContent=agendaDirectoryStatus();
- const empty=panel.querySelector('#agenda-directory-empty');
- if(empty){
-  empty.hidden=s.directoryLoading||!!s.directory.length&&!s.directoryError;
-  empty.textContent=s.directoryError?'A consulta falhou. Verifique a conexão e tente novamente.':
-   s.directoryQuery.trim()?'Nenhum profissional encontrado nesta busca.':
-   'As páginas dos profissionais aparecerão aqui assim que disponibilizarem serviços e horários.';
- }
+ agendaDirectoryUpdateEmpty(panel);
  const actions=panel.querySelector('#agenda-directory-pagination');
- if(actions)actions.innerHTML=agendaDirectoryMoreMarkup()+
-  (s.directoryError?'<button type="button" class="secondary" onclick="agendaRefreshDirectory()">Tentar novamente</button>':'');
+ if(actions)actions.innerHTML=agendaDirectoryMoreMarkup();
 }
-function agendaDirectoryClearSearch(){
+function agendaDirectoryExpand(keep){
+ const area=agendaDirectoryArea();
+ const value=(keep===0?area?.city:keep===1?area?.name:'')||'';
  const input=globalThis.document?.getElementById('agenda-directory-search');
- if(input)input.value='';
- agendaDirectoryFilter('');
+ if(input)input.value=value;
+ agendaDirectoryFilter(value);
  input?.focus();
 }
+function agendaDirectoryClearSearch(){agendaDirectoryExpand();}
 function agendaDirectoryMore(){
  const s=agendaRuntime;
  if(s.directoryMode!=='server'||s.directoryLoading||s.directory.length>=s.directoryTotal)return;
  void agendaRefreshDirectory({append:true});
 }
-function agendaDirectoryView(){
+function agendaDirectoryView(focused=false){
  const s=agendaRuntime;
  const query=String(s.directoryQuery||'').slice(0,80);
  const loading=s.directoryLoading&&!s.directoryLoadingMore;
- const empty=s.directory.length===0||Boolean(s.directoryError);
- return '<section id="agenda-directory" class="agenda-panel agenda-directory"><h2>Encontre um horário</h2>'+
-  '<p class="agenda-directory-intro">Busque pelo nome, cidade ou especialidade descrita pelo profissional. Consulte os horários na página dele.</p>'+
+ const empty=agendaDirectoryEmptyMarkup();
+ return '<section id="agenda-directory" class="agenda-panel agenda-directory">'+
+  (focused?'':'<h2>Encontre um horário</h2><p class="agenda-directory-intro">Busque pelo nome, cidade ou especialidade descrita pelo profissional. Consulte os horários na página dele.</p>')+
   '<div class="agenda-directory-search" role="search">'+
    '<label for="agenda-directory-search">Nome, especialidade ou cidade</label>'+
    '<div class="agenda-directory-search-row"><input id="agenda-directory-search" type="search" maxlength="80" autocomplete="off"'+
@@ -652,13 +691,9 @@ function agendaDirectoryView(){
   '<p id="agenda-directory-result" class="agenda-directory-result" role="status" aria-live="polite">'+
    esc(agendaDirectoryStatus())+'</p>'+
   '<div id="agenda-directory-cards" class="agenda-list"'+(loading?' hidden':'')+'>'+agendaDirectoryCards()+'</div>'+
-  '<p id="agenda-directory-empty"'+(loading||!empty?' hidden':'')+'>'+
-   (s.directoryError?'A consulta falhou. Verifique a conexão e tente novamente.':
-    query.trim()?'Nenhum profissional encontrado nesta busca.':
-    'As páginas dos profissionais aparecerão aqui assim que disponibilizarem serviços e horários.')+'</p>'+
+  '<div id="agenda-directory-empty"'+(empty?'':' hidden')+'>'+empty+'</div>'+
   (s.directoryMode==='legacy'?'<p class="tiny muted">Busca limitada aos profissionais desta consulta. Não representa todo o diretório.</p>':'')+
   '<div id="agenda-directory-pagination" class="agenda-directory-pagination">'+agendaDirectoryMoreMarkup()+
-   (s.directoryError?'<button type="button" class="secondary" onclick="agendaRefreshDirectory()">Tentar novamente</button>':'')+
   '</div></section>';
 }
 function agendaMyWaitingView(){
@@ -758,13 +793,67 @@ function agendaMyBookingsView(){
     '" onclick="agendaCancel(this.dataset.id)">Cancelar reserva</button></article>';
   }).join('')+'</section>';
 }
+// Some browsers rebuild the previous document instead of keeping it in memory.
+// Keep only the catalog selection on this history entry, never an edited free-text query.
+function agendaRememberDirectory(event){
+ if(!agendaRuntime.searchOrigin||event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.button>0)return;
+ try{
+  const area=agendaDirectoryArea()||{city:'',state:'',name:'',term:'',key:''};
+  history.replaceState({...history.state,tamaoDirectory:{...area,at:Date.now()}},'');
+ }catch{}
+}
+// Consume the intent once, before the first directory request. A profile,
+// sign-in callback or plain refresh must not inherit someone else's search.
+function agendaReadSearch(){
+ const path=String(location.pathname||'');
+ if(!/^\/agenda\/?$/.test(path)||location.search||location.hash&&location.hash!=='#buscar')return null;
+ if(location.hash==='#buscar')return {city:'',state:'',name:'',term:'',key:''};
+ try{
+  const back=globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.type==='back_forward';
+  let source;
+  if(back){
+   source=history.state?.tamaoDirectory;
+   if(!source)return null;
+  }else{
+   const id='tamao-agenda-search-v1';
+   const raw=sessionStorage.getItem(id);
+   if(!raw)return null;
+   sessionStorage.removeItem(id);
+   source=JSON.parse(raw);
+  }
+  const {at,city,state,name,term,key}=source;
+  const word=(text,max)=>typeof text==='string'&&text.length<=max&&/^[\p{L}\p{M} .'-]*$/u.test(text);
+  const lifetime=back?30*60*1000:60000;
+  if(!Number.isFinite(at)||at>Date.now()||Date.now()-at>lifetime||
+   !word(city,50)||!word(name,28)||!word(term,28)||typeof state!=='string'||state&&!/^[A-Z]{2}$/.test(state)||
+   typeof key!=='string'||key.length>45||key&&!agendaSlugPattern.test(key)||
+   Boolean(name)!==Boolean(term)||Boolean(name)!==Boolean(key))return null;
+  return {city,state,name,term,key};
+ }catch{return null;}
+}
+function agendaReturnSearch(event){
+ const area=agendaDirectoryArea();
+ if(!area||event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.button>0)return;
+ try{
+  sessionStorage.setItem('tamao-professionals-search-v1',JSON.stringify({
+   at:Date.now(),city:area.city,state:area.state,service:area.key
+  }));
+ }catch{}
+}
 function agendaPage(){
  const s=agendaRuntime,slug=agendaSlug();
+ if(s.searchOrigin===undefined){
+  s.searchOrigin=slug?null:agendaReadSearch();
+  if(s.searchOrigin)s.directoryQuery=[s.searchOrigin.name,s.searchOrigin.city].filter(Boolean).join(' ');
+ }
  const customerWithBookings=!slug&&!!s.user&&!s.page&&!s.ownerMode&&
   (s.mine.length>0||s.myWaiting.length>0||agendaReadAttempts(s.user.id).length>0);
- const finding=!slug&&!s.page&&!s.ownerMode&&s.directory.length>0;
+ const finding=!slug&&!s.page&&!s.ownerMode&&(!!s.searchOrigin||s.directory.length>0);
  const directoryFirst=finding&&!customerWithBookings;
- const head='<section class="agenda-hero"><div><span class="section-kicker">TAMÃO AGENDA</span>'+
+ const focused=directoryFirst&&!!s.searchOrigin;
+ const head=focused?'<section class="agenda-hero agenda-search-heading"><div><span class="section-kicker">TAMÃO AGENDA</span>'+
+  '<h1>Encontre um horário</h1><p>Escolha um profissional para consultar os serviços e as datas livres.</p></div></section>':
+  '<section class="agenda-hero"><div><span class="section-kicker">TAMÃO AGENDA</span>'+
  '<h1>'+ (slug?'Seu próximo atendimento, sem complicação.':
   customerWithBookings?'Suas reservas e novos horários.':
   finding?'Encontre seu próximo horário no TAMÃO.':'Sua agenda organizada. Seus clientes mais perto.')+'</h1>'+
@@ -799,9 +888,9 @@ function agendaPage(){
      agendaLoginForm()+
      '<button type="button" class="secondary" onclick="agendaStopOwner()">Voltar às agendas</button></section>':
     (customerWithBookings?agendaMyBookingsView()+agendaMyWaitingView():'')+
-    (directoryFirst?agendaDirectoryView():'')+
+    (directoryFirst?agendaDirectoryView(focused):'')+
     (s.user&&(s.page||s.ownerMode)?agendaOwnerEditor():
-     customerWithBookings?'':ownerInvite)+
+     customerWithBookings?'':focused?'<details class="agenda-invite-toggle"><summary>Atende com hora marcada? Crie sua agenda</summary>'+ownerInvite+'</details>':ownerInvite)+
     (customerWithBookings?'':agendaMyBookingsView()+agendaMyWaitingView())+
     (s.page?'<details class="agenda-other-pages"><summary>Encontrar outros profissionais</summary>'+agendaDirectoryView()+'</details>':
      directoryFirst?'':agendaDirectoryView())+
@@ -889,7 +978,7 @@ async function agendaRefreshDirectory({append=false}={}){
  if(s.directoryTimer){clearTimeout(s.directoryTimer);s.directoryTimer=null;}
  if(append&&(s.directoryMode!=='server'||s.directoryLoading||s.directory.length>=s.directoryTotal))return;
  const requested=++s.directoryRequest;
- const query=String(s.directoryQuery||'').trim().slice(0,80);
+ const query=agendaDirectoryTerms();
  const offset=append?s.directory.length:0;
  s.directoryLoading=true;s.directoryLoadingMore=append;s.directoryError='';
  agendaDirectorySyncDom();

@@ -52,3 +52,87 @@ for(const name of ['.agenda-directory{scroll-margin-top:94px}',
  assert.ok(css.includes(name),'Responsive and keyboard-safe listing: '+name);
 }
 console.log('V1.1063 PASS: real calendars first, empty directory owner-first, profile links and accessible cards.');
+
+// One tab, two independent classic-script environments (storefront and Agenda).
+const memory=new Map();
+const sessionStorage={
+ getItem:key=>memory.get(key)??null,setItem:(key,value)=>memory.set(key,value),removeItem:key=>memory.delete(key)
+};
+const storefront=vm.createContext({sessionStorage,URL,URLSearchParams,route:()=> 'professionals',
+ location:{pathname:'/',hash:'#professionals',search:'?servico=barbeiro'}});
+for(const path of ['scripts/home-navigation.js','js/discovery.js'])vm.runInContext(read(path),storefront,{filename:path});
+const filters=storefront.discoveryState('professionals');
+Object.assign(filters,{city:'São Gabriel',state:'RS',occupation:'Barbeiro',postalCode:'97300000'});
+ctx.sessionStorage=sessionStorage;
+ctx.location.pathname='/agenda/';
+const state=vm.runInContext('agendaRuntime',ctx);
+Object.assign(state,{slug:'',ownerMode:false,searchOrigin:undefined,directory:[]});
+storefront.discoveryPlanAgenda({ctrlKey:true});
+assert.equal(memory.size,0);
+storefront.discoveryPlanAgenda({});
+assert.doesNotMatch([...memory.values()].join(''),/97300000/);
+const intent=render();
+assert.equal(memory.size,0);
+assert.match(intent,/value="Barbeiro São Gabriel"/);
+assert.ok(intent.indexOf('id="agenda-directory"')<intent.indexOf('class="agenda-intro"'));
+assert.match(intent,/\/\?servico=barbeiro#professionals/);
+assert.match(intent,/Só a cidade/);
+assert.match(intent,/Só o serviço/);
+assert.equal(ctx.agendaDirectoryMatches({title:'Barbearia do Lago',city:'Sao Gabriel'},ctx.agendaDirectoryTerms()),true);
+assert.equal(ctx.agendaDirectoryMatches({title:'Barbeiro',city:'Porto Alegre'},ctx.agendaDirectoryTerms()),false);
+ctx.history={state:{existing:true},replaceState(entry){this.state=entry;}};
+ctx.agendaRememberDirectory({});
+assert.equal(ctx.history.state.existing,true);
+assert.equal(ctx.agendaReadSearch(),null,'A new visit does not use history state');
+ctx.performance={getEntriesByType:()=>[{type:'back_forward'}]};
+assert.equal(ctx.agendaReadSearch().key,'barbeiro');
+state.directoryQuery='texto particular';
+ctx.agendaRememberDirectory({});
+assert.doesNotMatch(JSON.stringify(ctx.history.state),/particular/);
+assert.equal(ctx.agendaReadSearch().name,'');
+ctx.history.state.tamaoDirectory.at=Date.now()-31*60*1000;
+assert.equal(ctx.agendaReadSearch(),null);
+delete ctx.performance;
+state.directoryQuery='Barbeiro São Gabriel';
+ctx.agendaReturnSearch({});
+const area=storefront.discoveryAgendaRegion();
+assert.equal(area.city,'São Gabriel');
+assert.equal(area.state,'RS');
+assert.equal(storefront.discoveryAgendaRegion(),undefined);
+ctx.agendaDirectoryExpand(0);
+assert.equal(state.directoryQuery,'São Gabriel');
+assert.doesNotMatch(render(),/\?servico=barbeiro/);
+state.directoryQuery='Barbeiro São Gabriel';
+ctx.agendaDirectoryExpand(1);
+assert.equal(state.directoryQuery,'Barbeiro');
+ctx.agendaReturnSearch({});
+assert.equal(storefront.discoveryAgendaRegion().state,'');
+ctx.agendaDirectoryClearSearch();
+assert.equal(ctx.agendaDirectoryTerms(),'');
+assert.doesNotMatch(render(),/Só a cidade/);
+state.ownerMode=true;
+assert.match(render(),/Primeiro, confirme seu e-mail/);
+assert.doesNotMatch(render(),/id="agenda-directory"/);
+state.ownerMode=false;
+filters.city='97300-000';filters.occupation='contato@example.invalid';
+storefront.discoveryPlanAgenda({});
+assert.doesNotMatch([...memory.values()].join(''),/97300|contato/);
+const id='tamao-agenda-search-v1';
+const safe=JSON.parse(memory.get(id));
+memory.set(id,JSON.stringify({...safe,at:Date.now()-120000}));
+assert.equal(ctx.agendaReadSearch(),null);
+memory.set(id,JSON.stringify({...safe,city:'<img src=x>'}));
+assert.equal(ctx.agendaReadSearch(),null);
+filters.city='Santa Maria';
+for(const trade of storefront.tamaoLocalTrades){
+ filters.occupation=trade.name;
+ storefront.discoveryPlanAgenda({});
+ assert.equal(ctx.agendaReadSearch()?.key,trade.key);
+}
+storefront.discoveryPlanAgenda({});
+ctx.location.search='?agenda=1&criar=1';
+assert.equal(ctx.agendaReadSearch(),null);
+ctx.location.search='';
+ctx.location.pathname='/agenda/barbearia';
+assert.equal(ctx.agendaReadSearch(),null);
+console.log('Agenda local PASS — intent, public terms, broader searches, return trip and isolation.');
