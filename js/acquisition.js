@@ -296,7 +296,7 @@ function prelaunchMerchantLeadSection(){
         '</div></details>',
         '<input id="partner-website" class="lead-trap" tabindex="-1" autocomplete="off" aria-hidden="true" aria-label="Não preencher este campo" name="website" value="">',
         '<label class="check-row lead-consent"><input id="partner-consent" type="checkbox"><span><strong>Autorizo o TAMÃO a entrar em contato pelo WhatsApp.</strong><small>Usaremos este contato para apresentar opções de publicidade.</small></span></label><div class="lead-privacy-note">O uso destes dados está explicado no <button class="text-link" onclick="go(\'privacy\')">Aviso de Privacidade</button>.</div>',
-        '<button id="partner-submit" class="primary full" onclick="submitPrelaunchMerchantLead()">Solicitar contato sobre anúncios →</button>',
+        '<button id="partner-submit" class="primary full" onclick="submitPrelaunchMerchantLead()">Quero conversar sobre parceria publicitária</button>',
         '<div id="partner-result" class="lead-result" role="status" aria-live="polite"></div>',
       '</div>',
     '</div></section>'
@@ -373,7 +373,7 @@ async function submitPrelaunchMerchantLead(){
   if(!consent)return prelaunchMerchantFieldError('partner-consent','Confirme que podemos entrar em contato pelo WhatsApp.');
   if(!globalThis.prelaunchLeadSubmit)return toast('Cadastro temporariamente indisponível');
   clearMerchantLeadErrors();
-  const oldText=button?.textContent||'Solicitar contato sobre anúncios';
+  const oldText=button?.textContent||'Quero conversar sobre parceria publicitária';
   if(button){button.disabled=true;button.textContent='Enviando…'}
   if(result){result.textContent='';result.className='lead-result'}
   try{

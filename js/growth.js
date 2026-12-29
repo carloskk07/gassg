@@ -1133,7 +1133,7 @@ ${internalPilot?'':`<section class="merchant-conversion-start" aria-label="Apres
 <div class="merchant-conversion-intro">
 <span class="section-kicker">CADASTRO DA REVENDA</span>
 <h2>O que preciso para começar?</h2>
-<p>Entre com seu e-mail e informe o CNPJ, o responsável autorizado, o endereço e a área de entrega. Para vender GLP, a autorização da ANP deve estar vigente.</p>
+<p>Acesse com seu e-mail. Cadastre a empresa com CNPJ, responsável autorizado, endereço e área de entrega. Prepare seu catálogo. Para vender GLP, a autorização da ANP deve estar vigente.</p>
 <a class="merchant-signup-help" href="/?tamao_help=revenda&amp;modulo=merchants#contact">Tirar dúvidas sobre o cadastro</a>
 <div class="merchant-v1119-conversion-actions">
 <button type="button" class="primary merchant-live-signup-cta" onclick="openMerchantPortal(true)">Cadastrar minha revenda</button>
@@ -1206,6 +1206,7 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <details class="merchant-v1114-simulator-details">
 <summary><span><strong>Abrir calculadora de margem</strong><small>Inclua valor médio, custos, entrega, impostos e forma de pagamento</small></span><span aria-hidden="true">+</span></summary>
 <div class="merchant-v1114-simulator-body">
+<span class="section-kicker">FAÇA AS CONTAS DO SEU JEITO</span><p>O cálculo completo fica disponível quando você informa o custo do produto. A margem é uma estimativa.</p>
 <div class="calculator-card merchant-calculator merchant-margin-calculator">
 <div class="calculator-inputs merchant-margin-inputs">
 <div class="input-wrap merchant-v1115-plan-select"><label for="merchant-sim-plan">Plano para simular</label><select id="merchant-sim-plan" class="input" onchange="updateMerchantSimulator()">${planOptions}</select><small>Simulação com plano ativo e crédito suficiente, quando aplicável.</small></div>
@@ -1238,7 +1239,7 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 
 <details class="merchant-guide"><summary>Que produtos posso oferecer?</summary>
 <section class="merchant-v1114-catalogue" aria-label="Categorias disponíveis na plataforma">
-<div class="merchant-v1114-catalogue-intro"><p>Apresente os itens que sua empresa já comercializa. Categorias e produtos dependem de catálogo, disponibilidade e autorizações aplicáveis.</p></div>
+<div class="merchant-v1114-catalogue-intro"><span class="section-kicker">CATÁLOGO MAIS COMPLETO</span><h2>Uma entrega. Mais possibilidades.</h2><p>Apresente os itens que sua empresa já comercializa. Categorias e produtos dependem de catálogo, disponibilidade e autorizações aplicáveis.</p></div>
 <div class="merchant-v1114-catalogue-grid">
 <div><span class="tamao-product-photo product-gas" role="img" aria-label="Botijão de gás ilustrativo"></span><strong>Gás</strong><small>Conforme cadastro e validação</small></div>
 <div><span class="tamao-product-photo product-water" role="img" aria-label="Água mineral ilustrativa"></span><strong>Água</strong><small>Galões e formatos disponíveis</small></div>
@@ -1259,7 +1260,7 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <div class="how-card"><span>4</span><div><strong>Conclua com prova</strong><p>Pagamento confirmado e código de recebimento encerram a entrega com rastreabilidade.</p></div></div>
 </div></section>
 
-<section class="section"><div class="section-head"><div><span class="section-kicker">COMO O DINHEIRO FUNCIONA</span><h2>Você recebe a venda diretamente.</h2></div></div>
+<section class="section"><div class="section-head"><div><span class="section-kicker">COMO O DINHEIRO FUNCIONA</span><h2>Venda, recebimento e taxa TAMÃO são separados.</h2></div></div>
 <div class="money-flow">
 <div><span>1</span><strong>Pedido</strong><small>Preço e política financeira ficam registrados.</small></div>
 <b>→</b>
@@ -1289,7 +1290,7 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <details><summary>Posso vender além do P13?</summary><p>Sim. O catálogo suporta outros tamanhos de GLP e produtos como água, carvão, lenha e gelo, sujeitos às validações aplicáveis.</p></details>
 </div></section>
 
-<section class="section merchant-v1114-last-cta"><div class="soft-band"><div><span class="section-kicker">${internalPilot?'AMBIENTE INTERNO':'SUA REVENDA TEM ESPAÇO AQUI'}</span><h2>${internalPilot?'Conheça a rotina operacional.':'Cadastre sua revenda'}</h2><p>${internalPilot?'Este ambiente é reservado à validação interna e não altera a operação pública.':'Cadastro gratuito, sujeito à aprovação. Não há garantia de pedidos ou exigência de exclusividade.'}</p></div><button class="primary" onclick="${cta}">${internalPilot?ctaLabel:'Iniciar cadastro'}</button></div></section>
+<section class="section merchant-v1114-last-cta"><div class="soft-band"><div><span class="section-kicker">${internalPilot?'AMBIENTE INTERNO':'SUA REVENDA TEM ESPAÇO AQUI'}</span><h2>${internalPilot?'Conheça a rotina operacional.':'Cadastre sua revenda'}</h2><p>${internalPilot?'Este ambiente é reservado à validação interna e não altera a operação pública.':'Cadastro gratuito, sujeito à aprovação. Sem promessa de pedidos ou exclusividade.'}</p></div><button class="primary" onclick="${cta}">${internalPilot?ctaLabel:'Iniciar cadastro'}</button></div></section>
 </section>`)
 }
 function currentMerchantPilotInviteToken(){

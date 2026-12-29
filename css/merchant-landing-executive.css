@@ -906,6 +906,7 @@
  .merchant-landing-v1117 .merchant-v1115-plan .merchant-v1118-plan-action{grid-column:1/-1;grid-row:4;min-height:46px}
  .merchant-landing .merchant-v1114-last-cta .primary{font-size:14px;padding-inline:10px}
 }
+.merchant-landing #partner-submit{min-height:48px;height:auto;white-space:normal;line-height:1.35;padding:12px;font-size:14px}
 .merchant-landing #partner-interest .lead-success-card{
  grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;align-items:center
 }
