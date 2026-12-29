@@ -83,11 +83,14 @@ const discoveryOwnerTransportPresets=Object.freeze({
  fretes:{name:'Frete e mudança',label:'fretes e mudanças'},
  entregas:{name:'Entregador / motoboy',label:'entregas'}
 });
+function discoveryOwnerTrade(intent){
+ return globalThis.tamaoLocalTrades?.find(item=>item.key===intent);
+}
 function discoveryOwnerSignupIntent(){
  try{
   const query=String(globalThis.location?.search||'').slice(0,1500);
   const intent=new URLSearchParams(query).get('anunciar')||'';
-  return intent==='carona'||Object.hasOwn(discoveryOwnerTransportPresets,intent)?intent:'';
+  return intent==='carona'||Object.hasOwn(discoveryOwnerTransportPresets,intent)||discoveryOwnerTrade(intent)?intent:'';
  }catch{return '';}
 }
 function discoveryOwnerRoute(){
@@ -451,9 +454,10 @@ function discoveryOwnerPage(){
   const s=discoveryOwner;
   if(!discoveryOwnerRoute())return shell('<section><h1>Não encontrado</h1></section>');
   const isRide=(s.editor?.vertical||s.kind)==='rides';
-  const preset=!isRide&&!s.editor?.id&&discoveryOwnerTransportPresets[s.serviceIntent]||null;
+  const trade=!isRide&&!s.editor?.id&&discoveryOwnerTrade(s.serviceIntent);
+  const preset=trade||(!isRide&&!s.editor?.id&&discoveryOwnerTransportPresets[s.serviceIntent])||null;
   const header='<header class="discovery-owner-intro"><span class="section-kicker">TAMÃO • ANÚNCIOS</span>'+
-    '<h1>'+(isRide?'Ofereça uma carona.':preset?'Anuncie seus serviços de '+esc(preset.label)+' no TAMÃO.':
+    '<h1>'+(isRide?'Ofereça uma carona.':trade?'Anuncie como '+esc(trade.name.toLowerCase())+'.':preset?'Anuncie seus serviços de '+esc(preset.label)+' no TAMÃO.':
       'Anuncie seus serviços e caronas.')+'</h1>'+
     '<p>'+(isRide?'Informe o trajeto, a saída e as vagas. Combine os detalhes da viagem diretamente com os passageiros.':
       'Apresente seu trabalho, a região que atende e como entrar em contato.')+'</p></header>';

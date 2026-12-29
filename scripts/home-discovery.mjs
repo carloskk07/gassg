@@ -114,7 +114,7 @@ const feature=(key,title,desc,href)=>`<a href="${href}">${icon(key)}<span><stron
 export const highlights=`<section id="th-services" class="th-section" aria-labelledby="th-service-title">
  <h2 id="th-service-title" tabindex="-1">Serviços na sua cidade</h2>
  <nav class="th-feature" aria-label="Profissionais e agenda">
-  ${feature('trade','Encontrar profissionais','Veja quem atende na região.','/#professionals')}
+  ${feature('trade','Encontrar profissionais','Busque por profissão e cidade.','/#professionals')}
   ${feature('calendar','Agendar horário','Consulte os horários livres.','/agenda/')}
  </nav>
  <nav class="th-transport" aria-label="Transporte e entregas">${transport.map(([key,label,url,action])=>`<a href="${url}" aria-label="${action}">${icon(key)}${label}</a>`).join('')}</nav>

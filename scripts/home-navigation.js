@@ -65,11 +65,59 @@
    ...studio.map(([slug,title])=>entry(title,'/ferramentas/'+slug+'/',slug+' '+(synonyms[slug]||''),'Studio'))];
   return directory;
  }
+ // Shared with public search and the advertisement form. Links contain only
+ // a catalog key. The third column matches common endings in the public text search.
+ const tradeWords=v=>normalize(v).replace(/\b(de|do|da)\b/g,' ').replace(/ +/g,' ').trim();
+ const trades=[
+  ['Eletricista','elétrica|instalação elétrica|eletricistas'],
+  ['Encanador','hidráulica|encanamento|encanadores'],['Encanadora','','Encanador'],
+  ['Pedreiro','obra|obras|alvenaria|pedreiros','Pedreir'],['Pedreira','','Pedreir'],
+  ['Pintor','pintura|pintura residencial|pintores'],['Pintora','','Pintor'],
+  ['Diarista','diaristas|limpeza|faxina'],['Faxineira','','Faxineir'],
+  ['Jardineiro','jardim|jardinagem|jardineiros','Jardineir'],['Jardineira','','Jardineir'],
+  ['Barbeiro','barbearia|barba|barbeiros','Barbeir'],
+  ['Cabeleireira','salão de beleza|corte de cabelo','Cabeleireir'],['Cabeleireiro','','Cabeleireir'],
+  ['Manicure','unhas|manicures'],['Pedicure'],['Maquiadora','maquiagem','Maquiador'],
+  ['Costureira','costura|ajuste de roupas','Costureir'],['Chaveiro','chaveiros|chaveiro 24h','Chaveir'],
+  ['Marceneiro','marcenaria|móveis sob medida','Marceneir'],['Carpinteiro','carpintaria','Carpinteir'],
+  ['Serralheiro','serralheria','Serralheir'],['Vidraceiro','vidraçaria','Vidraceir'],
+  ['Montador de móveis','montagem de móveis','Montador de m'],
+  ['Técnico em refrigeração','refrigeração|conserto de geladeira|técnico de geladeira','Refrigeraç'],
+  ['Técnico de ar-condicionado','ar condicionado|instalação de ar condicionado|limpeza de ar condicionado','Ar-condicionado'],
+  ['Técnico de informática','informática|conserto de computador|conserto de notebook','Informática'],
+  ['Mecânico','mecânica|oficina mecânica','Mecânic'],['Borracheiro','borracharia','Borracheir'],
+  ['Fotógrafo','fotografia','Fotógraf'],['Fotógrafa','','Fotógraf'],
+  ['Babá'],['Cuidador de idosos','cuidador','Cuidador'],['Cuidadora de idosos','cuidadora','Cuidador'],
+  ['Confeiteira','confeitaria|bolo de aniversário','Confeiteir']
+ ].map(([name,aliases='',query=name])=>Object.freeze({
+  key:normalize(name).replaceAll(' ','-'),name,query,
+  terms:Object.freeze([name,...aliases.split('|').filter(Boolean)].map(tradeWords))
+ }));
+ globalThis.tamaoLocalTrades=Object.freeze(trades);
+ globalThis.tamaoTradeForTerm=term=>{
+  const text=tradeWords(term);
+  return trades.find(t=>t.terms.includes(text));
+ };
+ const offer=/\b(sou|anunciar|anuncio|divulgar|ofereco|oferecer|cadastrar|cadastro|trabalho|trabalhar|faco|presto)\b/;
+ function localChoices(q){
+  const vendor=offer.test(q);
+  const phrase=tradeWords(q).replace(/\b(quero|um|uma|por|estou|procuro|procurar|procurando|buscar|encontrar|preciso|contratar|como|com|meus?|servicos?|perto|mim|na|minha|cidade|regiao|aqui|orcamento|bom|boa|me)\b/g,' ')
+   .split(' ').filter(word=>word&&!offer.test(word)).join(' ');
+  if(!phrase)return;
+  const exact=globalThis.tamaoTradeForTerm(phrase);
+  const matches=exact?[exact]:phrase.length>=4?trades.filter(t=>t.terms.some(w=>w.startsWith(phrase))).slice(0,3):[];
+  if(!matches.length)return;
+  const options=matches.map(t=>entry(t.name,'/?servico='+t.key+'#professionals','','Encontrar'));
+  const postings=matches.map(t=>entry('Anunciar como '+t.name.toLowerCase(),'/?anunciar='+t.key+'#advertise','','Oferecer'));
+  return vendor?postings.concat(options):options.concat(postings);
+ }
  // Keep the buyer and provider paths distinct even for the same noun.
  // Resolve only to known links, never reflect a search term into an address.
  function participation(query,all,openWork){
   const q=normalize(query).trim(),find=url=>all.find(item=>item.url===url);
   const share=find('/#refer');
+  const local=localChoices(q);
+  if(local)return local;
   if(/\b(vender|revender|revenda)\b.*\b(gas|agua|lenha|carvao|produtos|botijao)\b/.test(q))return [find('/#merchants')];
   if(/\b(ganhar dinheiro|renda extra|ganhar uma renda|trabalhar|quero trabalho|como ganhar)\b/.test(q)&&
     !/\b(moto|mototaxi|mototaxista|carro|motorista|taxi|taxista|fretes?|carretos?|entregas?|entregador|motoboy|caronas?)\b/.test(q))
@@ -269,7 +317,7 @@
     .filter(d=>d.score).sort((a,b)=>b.score-a.score).slice(0,7).map(d=>d.item);
    const title=!query?'Acesso rápido':!rows.length?'Nada encontrado. Explore estas opções':rows.length===1?'1 opção':rows.length+' opções';
    const empty=!rows.length;
-   if(empty)rows=all.slice(0,3);
+   if(empty)rows=['/#professionals','/ferramentas/','/#advertise'].map(url=>all.find(d=>d.url===url));
    box.querySelector('#th-caption').textContent=title;
    list.replaceChildren(...rows.map((r,i)=>{
     const el=document.createElement(r.url?'a':'button');

@@ -22,8 +22,20 @@ function discoveryServiceFromUrl(){
   return Object.hasOwn(discoveryServiceShortcuts,key)?key:'';
  }catch{return '';}
 }
+function discoveryTrade(key){
+ return globalThis.tamaoLocalTrades?.find(item=>item.key===key);
+}
+function discoveryTradeForName(value){
+ return value?globalThis.tamaoTradeForTerm?.(value):null;
+}
+function discoveryTradeFromUrl(){
+ if(discoveryKind()!=='professionals'||discoverySharedListingId())return;
+ try{
+  return discoveryTrade(new URLSearchParams(String(globalThis.location?.search||'').slice(0,1500)).get('servico'));
+ }catch{return;}
+}
 function discoveryOwnerSignupLink(service){
- return Object.hasOwn(discoveryServiceShortcuts,service)
+ return Object.hasOwn(discoveryServiceShortcuts,service)||discoveryTrade(service)
   ?'/?anunciar='+service+'#advertise':'/#advertise';
 }
 function discoveryServiceLinks(active){
@@ -36,9 +48,10 @@ function discoveryServiceLinks(active){
 function discoveryForgetServiceUrl(){
  try{
   const url=new URL(globalThis.location?.href||'');
-  if(!url.searchParams.has('servico'))return;
+  if(!url.searchParams.has('servico')&&!url.searchParams.has('listing'))return;
   url.searchParams.delete('servico');
-  globalThis.history?.replaceState?.(null,'',url.pathname+url.search+url.hash);
+  url.searchParams.delete('listing');
+  globalThis.history?.replaceState?.(globalThis.history.state,'',url.pathname+url.search+url.hash);
  }catch{/* A blocked history API never blocks the local search reset. */}
 }
 const discoveryRuntime=Object.create(null);
@@ -372,14 +385,13 @@ function discoveryOccupationQuick(select){
  const value=String(select?.value||'');
  if(value==='custom'){input.focus?.();return true;}
  if(!DISCOVERY_PROFESSIONS_QUICK.includes(value))return false;
- if(input.value&&input.value!==value&&!confirm('Substituir a profissão que você digitou?'))return false;
+ if(input.value&&input.value!==input.defaultValue&&input.value!==value&&!confirm('Substituir a profissão que você digitou?'))return false;
  input.value=value;return true;
 }
 function discoveryOccupationQuickOptions(){
- return '<label>Profissão rápida (opcional)<select onchange="discoveryOccupationQuick(this)">'+
- '<option value="">Selecione se corresponder à sua busca</option>'+
- DISCOVERY_PROFESSIONS_QUICK.map(v=>'<option value="'+v+'">'+v+'</option>').join('')+
- '<option value="custom">Informar outra profissão</option></select></label>';
+ const choices=globalThis.tamaoLocalTrades?.map(item=>item.name)||DISCOVERY_PROFESSIONS_QUICK;
+ return '<datalist id="pros-trades">'+choices.map(name=>'<option value="'+name+'"></option>').join('')+'</datalist>'+
+  '<span class="pros-hint" id="pros-hint">Informar outra profissão também é possível. Digite o nome no campo de busca.</span>';
 }
 // V1.912 — purely local draft shortcuts, no provider contact or reservation.
 function discoveryInquiryDayQuickChoice(select){
@@ -704,93 +716,121 @@ function discoveryCard(item,kind){
     '</div>'+discoveryInquiryForm(item,kind)+discoveryReportForm(item,kind)+'</article>';
 }
 
-/* Premium editorial layer for professionals — real listings and existing search only. */
-function discoveryProfessionalsHero(shortcut){
- const special=Boolean(shortcut);
- const heading=special?shortcut.title:'Encontre profissionais.';
- const lead=special?shortcut.summary:'Encontre profissionais e serviços anunciados na sua região. Conheça o trabalho, tire dúvidas e combine diretamente com quem atende.';
- return '<header class="pros-hero">'+
-  '<div class="pros-hero-copy">'+
-    '<span class="pros-eyebrow"><span class="pros-eyebrow-dot" aria-hidden="true"></span> TAMÃO PROFISSIONAIS <span class="pros-eyebrow-sep">/</span> SUA REGIÃO</span>'+
-    '<h1>'+esc(heading)+(special?' <em>Do seu jeito.</em>':' <em>Na sua região.</em>')+'</h1>'+
-    '<p class="pros-hero-lead">'+esc(lead)+'</p>'+
-    '<div class="pros-hero-actions">'+
-      '<button type="button" class="pros-hero-primary" onclick="document.getElementById(\'pros-search\')?.scrollIntoView({behavior:\'smooth\',block:\'start\'})">Encontrar um profissional <span aria-hidden="true">↗</span></button>'+
-      '<button type="button" class="pros-hero-secondary" onclick="go(\'advertise\')">Anunciar meus serviços <span aria-hidden="true">→</span></button>'+
-    '</div>'+
-    '<div class="pros-hero-assurances"><span>Busca por cidade</span><span>Contato direto</span><span>Você escolhe</span></div>'+
-  '</div>'+
-  '<div class="pros-hero-visual" aria-label="Fotografias ilustrativas de profissionais em atividade">'+
-   '<figure class="pros-photo pros-photo-main">'+
-    '<img src="https://images.unsplash.com/photo-1756736668275-ac5d9171763b?auto=format&amp;fit=crop&amp;w=900&amp;q=82" width="900" height="1100" decoding="async" fetchpriority="high" alt="Profissional trabalhando com madeira em uma oficina; imagem ilustrativa">'+
-    '<figcaption><span>O talento transforma</span><strong>o dia a dia.</strong></figcaption></figure>'+
-   '<figure class="pros-photo pros-photo-barber">'+
-    '<img src="https://images.unsplash.com/photo-1768363646793-d58847947aec?auto=format&amp;fit=crop&amp;w=560&amp;q=80" width="560" height="650" decoding="async" loading="lazy" alt="Barbeiro atendendo um cliente; imagem ilustrativa"></figure>'+
-   '<figure class="pros-photo pros-photo-electric">'+
-    '<img src="https://images.unsplash.com/photo-1741388222137-c0d3007ec173?auto=format&amp;fit=crop&amp;w=560&amp;q=80" width="560" height="650" decoding="async" loading="lazy" alt="Eletricista realizando um serviço; imagem ilustrativa"></figure>'+
-   '<span class="pros-photo-note">Fotografias ilustrativas · Unsplash</span>'+
-  '</div></header>';
+// Local professional search. The occupation and the registered city are filters,
+// never an assurance that a listing, price or appointment is available.
+const DISCOVERY_UFS='AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+function discoveryHomeRegion(){
+ const region=globalThis.homeMarketRegion?.();
+ if(!region||!['chosen','confirmed'].includes(region.origin)||
+    !DISCOVERY_UFS.includes(region.state)||!discoveryCityKey(region.city))return null;
+ return {city:String(region.city).slice(0,120),state:region.state};
 }
-const DISCOVERY_PRO_SPECIALTIES=Object.freeze([
- ['Eletricista','Elétrica','⚡'],['Encanador','Hidráulica','◈'],
- ['Pedreiro','Obras & reparos','▤'],['Pintor','Pintura','◒'],
- ['Diarista','Limpeza','✧'],['Jardineiro','Jardins','✿']
-]);
+// A response or a local sort can redraw the page while the next search is
+// being typed. Restore only unsent edits for this exact search, never a new one.
+function discoveryCaptureFilters(s){
+ const field=id=>globalThis.document?.getElementById?.(id);
+ const form=field('pros-search');
+ s.draft=null;
+ if(!form||form.dataset?.query!==String(s.seq))return;
+ const active=document.activeElement;
+ s.draft={fields:['discovery-occupation','discovery-city','discovery-uf'].map(id=>[id,field(id)?.value]),
+   choices:field('pros-choices')?.open,tools:field('pros-tools-menu')?.open,
+   focus:form.contains(active)||active?.id==='discovery-sort'?active?.id:'',
+   start:active?.selectionStart,end:active?.selectionEnd};
+}
+function discoveryRestoreFilters(s){
+ const d=s.draft;
+ if(!d)return;
+ s.draft=null;
+ const field=id=>document.getElementById(id);
+ for(const [id,value] of d.fields){
+  const input=field(id);
+  if(input&&value!=null&&input.value!==value)input.value=value;
+ }
+ if(d.choices&&field('pros-choices'))field('pros-choices').open=true;
+ if(d.tools&&field('pros-tools-menu'))field('pros-tools-menu').open=true;
+ if(!d.focus)return;
+ const active=field(d.focus);
+ active?.focus?.({preventScroll:true});
+ if(d.start!=null)active?.setSelectionRange?.(d.start,d.end);
+}
+function discoveryProfessionalsHero(s,shortcut){
+ const trade=discoveryTradeForName(s.occupation);
+ const invite=discoveryOwnerSignupLink(s.service||trade?.key);
+ const label=shortcut?'Quero anunciar meu serviço':trade?'Anunciar como '+trade.name.toLowerCase():'Anunciar no TAMÃO';
+ const heading=s.sharedId?'Anúncio compartilhado':shortcut?shortcut.title:trade?trade.name:'Encontre profissionais';
+ return '<header class="pros-head"><div><span class="pros-kicker">TAMÃO PROFISSIONAIS</span>'+
+   '<h1>'+esc(heading)+'</h1></div>'+
+   '<a class="pros-advertise" href="'+invite+'">'+esc(label)+' <span aria-hidden="true">↗</span></a></header>';
+}
+function discoveryProfessionalsForm(s){
+ return '<form id="pros-search" data-query="'+s.seq+'" class="discovery-search pros-form" onsubmit="return discoverySearchFromUi(event)" aria-label="Buscar anúncios publicados">'+
+  discoveryOccupationQuickOptions()+'<label>Profissão ou especialidade<input id="discovery-occupation" aria-describedby="pros-hint" list="pros-trades" type="search" autocomplete="off" maxlength="100" placeholder="Ex.: eletricista" value="'+esc(s.occupation)+'"></label>'+
+  '<label class="pros-town">Cidade<input id="discovery-city" autocomplete="address-level2" maxlength="120" placeholder="Qualquer cidade" value="'+esc(s.city)+'"></label>'+
+  '<label class="pros-state">UF<select id="discovery-uf"><option value="">Todas</option>'+
+  DISCOVERY_UFS.map(uf=>'<option value="'+uf+'"'+(s.state===uf?' selected':'')+'>'+uf+'</option>').join('')+'</select></label>'+
+  '<button type="submit" class="primary">Pesquisar</button>'+
+  '<button type="button" class="pros-clear" onclick="discoveryClearFilters()">Limpar filtros</button>'+
+  '</form>';
+}
 function discoveryProfessionalsPickSpecialty(value){
- if(discoveryKind()!=='professionals')return false;
- if(!DISCOVERY_PRO_SPECIALTIES.some(item=>item[0]===value))return false;
+ if(discoveryKind()!=='professionals'||!DISCOVERY_PROFESSIONS_QUICK.includes(value)||!discoveryOccupationQuick({value}))return false;
  const s=discoveryState('professionals');
- const uf=document.getElementById('discovery-uf');
- const city=document.getElementById('discovery-city');
+ const uf=document.getElementById('discovery-uf'),city=document.getElementById('discovery-city');
  if(uf)s.state=String(uf.value||'').slice(0,2);
  if(city)s.city=String(city.value||'').trim().slice(0,120);
- s.sharedId='';s.occupation=value;s.service='';
+ s.sharedId='';s.occupation=value;s.service='';s.savedOnly=false;
  discoveryForgetServiceUrl();
- s.savedOnly=false;
  discoveryFetch();
- document.getElementById('pros-search')?.scrollIntoView?.({behavior:'smooth',block:'start'});
+ document.getElementById('pros-search')?.scrollIntoView?.({block:'start'});
+ document.getElementById('discovery-occupation')?.focus?.({preventScroll:true});
  return false;
 }
 function discoveryProfessionalsCategories(active,occupation){
- return '<section class="pros-categories" aria-labelledby="pros-categories-heading">'+
-  '<div class="pros-categories-top"><div><span class="pros-overline">EXPLORE POR ESPECIALIDADE</span>'+
-  '<h2 id="pros-categories-heading">Precisa de ajuda com o quê?</h2></div>'+
-  '<p>Escolha um tipo de serviço ou faça sua própria pesquisa.</p></div>'+
-  '<div class="pros-specialty-grid">'+
-   DISCOVERY_PRO_SPECIALTIES.map(([value,label,symbol])=>'<button type="button" class="pros-specialty"'+
-     (occupation===value?' aria-pressed="true"':' aria-pressed="false"')+
-     ' onclick="discoveryProfessionalsPickSpecialty(\''+value+'\')">'+
-     '<span class="pros-specialty-icon" aria-hidden="true"></span>'+
-     '<span class="pros-specialty-name">'+value+'<small>'+label+'</small></span>'+
-     '<span class="pros-specialty-arrow" aria-hidden="true">↗</span></button>').join('')+
-  '</div>'+
-  '<div class="pros-mobility"><div class="pros-mobility-head"><span class="pros-overline">TAMBÉM NO TAMÃO</span><strong>Transporte e serviços de mobilidade</strong></div>'+
-  discoveryServiceLinks(active)+'</div></section>';
+ return '<details class="pros-choices" id="pros-choices"><summary>Especialidades e transporte</summary>'+
+  '<div class="pros-specialty-grid">'+DISCOVERY_PROFESSIONS_QUICK.map(value=>
+   '<button type="button" class="pros-specialty" aria-pressed="'+(occupation===value)+'"'+
+    ' onclick="discoveryProfessionalsPickSpecialty(this.value)" value="'+value+'">'+
+    '<span class="pros-specialty-icon" aria-hidden="true"></span>'+value+'</button>').join('')+'</div>'+
+    discoveryServiceLinks(active)+'</details>';
+}
+function discoveryProfessionalsNearby(){
+ if(discoveryKind()!=='professionals')return;
+ const s=discoveryState('professionals');
+ if(s.sharedId||s.status!=='ready'||s.savedOnly||s.items.length)return;
+ if(!s.city)s.state='';
+ s.city='';
+ discoveryFetch();
+}
+function discoveryProfessionalsEmpty(s){
+ const where=s.city?[s.city,s.state].filter(Boolean).join(' / '):s.state;
+ const job=s.occupation?' de '+s.occupation.toLowerCase():'';
+ const title=s.sharedId?'Este anúncio não está disponível.':'Nenhum anúncio'+job+(where?' em '+where:'')+' por enquanto.';
+ const expand=s.city&&s.state?'Buscar em todo o estado ('+s.state+')':'Buscar em todo o Brasil';
+ const action=where?'<button type="button" onclick="discoveryProfessionalsNearby()">'+esc(expand)+'</button>':
+   s.sharedId||s.occupation?'<button type="button" onclick="discoveryClearFilters()">Ver todos os anúncios</button>':
+   '<button type="button" onclick="discoveryFetch()">Atualizar anúncios</button>';
+ return '<div class="discovery-empty pros-empty"><strong>'+esc(title)+'</strong>'+
+  '<p>'+(s.sharedId?'Consulte outros profissionais ou confira o link recebido.':where?'Você pode ampliar a região sem mudar o serviço.':'Experimente outra especialidade ou confira as agendas disponíveis.')+'</p>'+
+  action+'</div>';
 }
 function discoveryProfessionalsAfterSearch(){
- return '<div class="pros-below-search">'+
-  '<section class="pros-how" aria-labelledby="pros-how-heading">'+
-   '<div class="pros-how-lead"><span class="pros-overline">SEM COMPLICAÇÃO</span><h2 id="pros-how-heading">Encontre. Converse. Combine.</h2>'+
-   '<p>Escolha com informação e tranquilidade. A contratação e os detalhes do atendimento são combinados diretamente com o anunciante.</p></div>'+
-   '<ol class="pros-how-steps">'+
-    '<li><span>01</span><strong>Busque</strong><p>Pesquise pela região e especialidade.</p></li>'+
-    '<li><span>02</span><strong>Conheça</strong><p>Veja os detalhes que o profissional publicou.</p></li>'+
-    '<li><span>03</span><strong>Combine</strong><p>Converse e confirme orçamento e horários.</p></li>'+
-   '</ol></section>'+
-  '<aside class="pros-agenda"><div class="pros-agenda-icon" aria-hidden="true"></div>'+
-   '<div><span class="pros-overline">TAMÃO AGENDA</span><strong>Prefere marcar um horário?</strong>'+
-    '<p>Encontre páginas profissionais que oferecem agenda e reservas.</p></div>'+
-   '<a href="/agenda/">Ver agendas disponíveis <span aria-hidden="true">↗</span></a></aside>'+
- '</div>';
+ return '<aside class="pros-agenda"><div class="pros-agenda-icon" aria-hidden="true"></div>'+
+  '<div><strong>Quer reservar um horário?</strong><p>Consulte as agendas dos profissionais que aceitam reservas.</p></div>'+
+  '<a href="/agenda/">Ver agendas <span aria-hidden="true">→</span></a></aside>';
 }
-function discoveryProfessionalsFooter(){
- return '<section class="pros-partner" aria-labelledby="pros-partner-title">'+
-  '<div class="pros-partner-copy"><span class="pros-overline">PARA QUEM FAZ ACONTECER</span>'+
-    '<h2 id="pros-partner-title">Seu trabalho merece ser encontrado.</h2>'+
-    '<p>Apresente seus serviços, compartilhe suas especialidades e facilite o contato com novos interessados na sua região.</p>'+
-    '<div class="pros-partner-actions"><button type="button" onclick="go(\'advertise\')">Quero anunciar meus serviços <span aria-hidden="true">↗</span></button>'+
-    '<a href="/agenda/">Conhecer a TAMÃO Agenda</a></div></div>'+
-  '<div class="pros-partner-symbol" aria-hidden="true"><span>O próximo contato pode começar aqui.</span><b></b></div></section>';
+
+// Retain the paused category's editable controls separately from the live forms.
+function discoveryStayFilters(s){
+ return '<label>Hóspedes<select id="discovery-guests"><option value="">Qualquer quantidade</option>'+Array.from({length:80},(_,i)=>'<option value="'+(i+1)+'"'+(String(s.guests)===String(i+1)?' selected':'')+'>'+(i+1)+' hóspede(s)</option>').join('')+'</select></label>'+
+       '<label>Tipo de hospedagem<select id="discovery-property-type"><option value="">Todos os tipos</option>'+
+       [['hotel','Hotel'],['inn','Pousada'],['holiday_house','Casa de temporada'],['beach_house','Casa de praia'],['apartment','Apartamento'],['cabin','Cabana'],['country_house','Casa de campo'],['other','Outro']].map(([code,label])=>
+        '<option value="'+code+'"'+(s.propertyType===code?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
+       '<label>Teto de preço (opcional)<select onchange="discoveryQuickPriceCap(this)">'+
+        '<option value="">Marcar teto ou informar outro</option>'+
+        [100,200,300,500,1000].map(v=>'<option value="'+v+'">Até R$ '+v+'</option>').join('')+
+        '</select></label>'+
+       '<label>Preço anunciado até (R$)<input id="discovery-max-price" type="number" min="0" max="500000" step="1" placeholder="Opcional" value="'+esc(s.maxPrice)+'"></label>';
 }
 
 function discoveryRidesHero(){
@@ -994,7 +1034,7 @@ function discoveryPage(){
     '<h1>Hospedagens temporariamente indisponíveis</h1>'+
     '<p>Esta modalidade está suspensa. Não estamos aceitando anúncios nem reservas de hospedagem.</p>'+
     '<button type="button" class="primary" onclick="go(\'home\')">Ver produtos TAMÃO →</button></div></section>');
-  const s=discoveryState(kind),v=discoveryVerticals[kind],shortcut=kind==='professionals'?discoveryServiceShortcuts[s.service]:null;
+  const s=discoveryState(kind),shortcut=kind==='professionals'?discoveryServiceShortcuts[s.service]:null;
   const savedIds=discoverySavedIds(kind);
   const savedSet=new Set(savedIds);
   const eligible=(s.status==='ready'||s.status==='loading-more')?s.items:[];
@@ -1004,60 +1044,23 @@ function discoveryPage(){
   const loadedSaved=eligible.filter(item=>savedSet.has(item?.id)).length;
   const content=s.status==='loading'?'<p role="status">Buscando anúncios publicados…</p>':
     s.status==='error'?'<div class="discovery-empty" role="alert"><p>Consulta indisponível no momento. Verifique a conexão e tente novamente.</p><button type="button" onclick="discoveryFetch()">Tentar novamente</button></div>':
-    s.status==='ready'&&!visible.length?(kind==='rides'?discoveryRidesEmpty(s):'<div class="discovery-empty"><p>'+(s.savedOnly?'Nenhum anúncio salvo entre os resultados carregados desta busca.':'Ainda não há anúncios publicados para esta busca.')+'</p>'+(s.savedOnly?'<button type="button" onclick="discoveryToggleSavedFilter()">Mostrar todos desta busca</button>':
-    '<button type="button" onclick="discoveryClearFilters()">Ver todos os anúncios</button>'+
-    (shortcut?'<a class="discovery-owner-cta" href="'+discoveryOwnerSignupLink(s.service)+'">Trabalha com esse serviço? Anuncie no TAMÃO →</a>':
-      '<button type="button" onclick="go(\'advertise\')">Anunciar no TAMÃO →</button>'))+'</div>'):
+    s.status==='ready'&&!visible.length?(kind==='rides'?discoveryRidesEmpty(s):s.savedOnly?
+     '<div class="discovery-empty"><p>Nenhum anúncio salvo entre os resultados carregados desta busca.</p><button type="button" onclick="discoveryToggleSavedFilter()">Mostrar todos desta busca</button></div>':
+     discoveryProfessionalsEmpty(s)):
     displayItems.map(item=>discoveryCard(item,kind)).join('');
-  const titles={professionals:'Encontre profissionais para o que você precisa',
-    rides:'Encontre caronas para sua próxima viagem',
-    stays:'Encontre hospedagens para sua próxima viagem'};
-  const summaries={professionals:'Descubra quem pode ajudar na sua região. Compare especialidades e converse diretamente com profissionais anunciados.',
-    rides:'Compartilhe caminhos e descubra viagens anunciadas. Veja origens, destinos e vagas e converse diretamente com quem oferece a carona.',
-    stays:'Explore opções por destino, perfil da hospedagem e número de hóspedes.'};
-  const advertiseLabels={professionals:'Anunciar meus serviços',rides:'Oferecer uma carona',
-    stays:'Anunciar hospedagem'};
+  const pros=kind==='professionals';
+  const tools=pros?eligible.length>1||savedIds.length>0:eligible.length||savedIds.length;
+  const count=visibleCount?'<p class="discovery-count" role="status">Exibindo '+visibleCount+
+    (s.savedOnly?(visibleCount===1?' anúncio salvo':' anúncios salvos'):(visibleCount===1?' anúncio publicado':' anúncios publicados'))+
+    (s.hasMore?' nesta busca. Há mais resultados para carregar.':'.')+'</p>':'';
+  if(pros)discoveryCaptureFilters(s);
   return shell('<section class="section discovery-page discovery-'+kind+'">'+
-    (kind==='professionals'?discoveryProfessionalsHero(shortcut):kind==='rides'?discoveryRidesHero():'<header class="discovery-intro">'+
-    '<div class="discovery-intro-copy"><span class="section-kicker">TAMÃO '+v[0].toUpperCase()+'</span>'+
-    '<h1>'+esc(shortcut?.title||titles[kind])+'</h1>'+
-    '<p>'+esc(shortcut?.summary||summaries[kind])+'</p></div>'+
-    (!shortcut?'<button type="button" class="discovery-hero-advertise" onclick="go(\'advertise\')">'+advertiseLabels[kind]+' <span aria-hidden="true">→</span></button>':'')+
-    '</header>')+
-    (shortcut?'<div class="discovery-onboard-strip"><div><strong>Você trabalha com '+esc(
-       s.service==='moto'?'mototáxi':s.service==='carro'?'carro ou táxi':
-       s.service==='fretes'?'fretes ou mudanças':'entregas')+'?</strong>'+
-       '<span>Mostre seu trabalho para quem precisa desse serviço. Seu anúncio passa por revisão antes da publicação.</span></div>'+
-       '<a href="'+discoveryOwnerSignupLink(s.service)+'">Quero anunciar meu serviço →</a></div>':'')+
-    (kind==='professionals'?'<div class="pros-search-heading" id="pros-search"><span class="pros-overline">ENCONTRE NA SUA REGIÃO</span><h2>O que você precisa resolver hoje?</h2><p>Busque pela cidade e pela especialidade desejada.</p></div>':kind==='rides'?'<div class="rides-search-panel" id="rides-search"><div class="rides-search-heading"><div><span class="rides-overline">PESQUISE UMA CARONA</span><h2>Encontre um caminho em comum.</h2></div><p>Escolha a partida e o destino. Os demais filtros são opcionais.</p></div>':'')+
-    (kind==='rides'?discoveryRidesSearch(s):'<form class="discovery-search" onsubmit="return discoverySearchFromUi(event)" aria-label="Buscar anúncios publicados">'+
-    '<label>UF<select id="discovery-uf"><option value="">Todo o Brasil</option>'+
-    ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'].map(uf=>
-    '<option value="'+uf+'"'+(s.state===uf?' selected':'')+'>'+uf+'</option>').join('')+'</select></label>'+
-    '<label>Cidade<input id="discovery-city" autocomplete="address-level2" placeholder="Digite a cidade" maxlength="120" value="'+esc(s.city)+'"></label>'+
-    (kind==='professionals'?discoveryOccupationQuickOptions()+'<label>Profissão ou especialidade<input id="discovery-occupation" maxlength="100" placeholder="Ex.: eletricista" value="'+esc(s.occupation)+'"></label>':'')+
-    (kind==='rides'
-      ?'<label>Origem<input id="discovery-origin" maxlength="120" value="'+esc(s.origin)+'" placeholder="Saindo de"></label>'+
-       '<label>Destino<input id="discovery-destination" maxlength="120" value="'+esc(s.destination)+'" placeholder="Indo para"></label>'+ 
-       '<label>Saída a partir de<input id="discovery-departure-after" type="datetime-local" value="'+esc(s.departureAfter)+'"></label>'+
-       '<label>Vagas mínimas<select id="discovery-min-seats"><option value="">Qualquer quantidade</option>'+Array.from({length:8},(_,i)=>'<option value="'+(i+1)+'"'+(String(s.minSeats)===String(i+1)?' selected':'')+'>'+(i+1)+' vaga(s)</option>').join('')+'</select></label>'
-      :kind==='stays'?'<label>Hóspedes<select id="discovery-guests"><option value="">Qualquer quantidade</option>'+Array.from({length:80},(_,i)=>'<option value="'+(i+1)+'"'+(String(s.guests)===String(i+1)?' selected':'')+'>'+(i+1)+' hóspede(s)</option>').join('')+'</select></label>'+
-       '<label>Tipo de hospedagem<select id="discovery-property-type"><option value="">Todos os tipos</option>'+
-       [['hotel','Hotel'],['inn','Pousada'],['holiday_house','Casa de temporada'],['beach_house','Casa de praia'],['apartment','Apartamento'],['cabin','Cabana'],['country_house','Casa de campo'],['other','Outro']].map(([code,label])=>
-        '<option value="'+code+'"'+(s.propertyType===code?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
-       '<label>Teto de preço (opcional)<select onchange="discoveryQuickPriceCap(this)">'+
-        '<option value="">Marcar teto ou informar outro</option>'+
-        [100,200,300,500,1000].map(v=>'<option value="'+v+'">Até R$ '+v+'</option>').join('')+
-        '</select></label>'+
-       '<label>Preço anunciado até (R$)<input id="discovery-max-price" type="number" min="0" max="500000" step="1" placeholder="Opcional" value="'+esc(s.maxPrice)+'"></label>':'')+
-    '<button type="submit" class="primary">Pesquisar</button>'+
-    '<button type="button" class="secondary" onclick="discoveryClearFilters()">Limpar filtros</button></form>')+
-    (kind==='rides'?'</div>'+discoveryRidesTrustBar():'')+
-    
-    (kind==='professionals'?discoveryProfessionalsCategories(s.service,s.occupation):'')+
-    (kind==='professionals'?discoveryProfessionalsAfterSearch():'')+
-    (kind==='rides'?discoveryRidesResultsHeading(s):'')+
-    (eligible.length||savedIds.length?'<div class="discovery-tools" aria-label="Ferramentas para anúncios publicados">'+
+    (pros?'<div class="pros-finder">'+discoveryProfessionalsHero(s,shortcut)+
+      (s.sharedId?'':discoveryProfessionalsForm(s)+discoveryProfessionalsCategories(s.service,s.occupation))+'</div>':
+      discoveryRidesHero()+'<div class="rides-search-panel" id="rides-search"><div class="rides-search-heading"><div><span class="rides-overline">PESQUISE UMA CARONA</span><h2>Encontre um caminho em comum.</h2></div><p>Escolha a partida e o destino. Os demais filtros são opcionais.</p></div>'+
+      discoveryRidesSearch(s)+'</div>'+discoveryRidesTrustBar()+discoveryRidesResultsHeading(s))+
+    (pros?'<div class="pros-tools">'+count+(tools?'<details id="pros-tools-menu"><summary>Ordenar e ver salvos</summary>':''):'')+
+    (tools?'<div class="discovery-tools" aria-label="Ferramentas para anúncios publicados">'+
     '<div class="discovery-sort-bar"><label for="discovery-sort">Ordenar resultados</label>'+
      '<select id="discovery-sort" onchange="discoverySetSort(this.value)">'+
      discoverySortOptions[kind].map(([key,label])=>'<option value="'+key+'"'+(s.sortMode===key?' selected':'')+'>'+label+'</option>').join('')+
@@ -1070,17 +1073,16 @@ function discoveryPage(){
       (loadedSaved?'':' disabled')+'>Comparar salvos ('+loadedSaved+')</button>'+
      (s.compareIds.length?'<button type="button" onclick="discoveryClearComparisonSelection()">Limpar seleção ('+s.compareIds.length+')</button>':'')+'</div>'+
     '<p class="discovery-saved-note">Os anúncios salvos só aparecem quando ainda estão publicados nesta busca.</p></div>':'')+
+    (pros?(tools?'</details>':'')+'</div>':'')+
     (s.savedNotice?'<p class="discovery-saved-feedback" role="status">'+esc(s.savedNotice)+'</p>':'')+
     (s.compareOpen?discoverySavedComparison(kind,eligible):'')+
-    '<p class="tiny muted discovery-disclaimer">Disponibilidade e condições são confirmadas com o anunciante. O TAMÃO não processa pagamentos dessas contratações.</p>'+
-    (visibleCount?'<p class="discovery-count" role="status">Exibindo '+visibleCount+
-      (s.savedOnly?(visibleCount===1?' anúncio salvo':' anúncios salvos'):(visibleCount===1?' anúncio publicado':' anúncios publicados'))+
-      (s.hasMore?' nesta busca. Há mais resultados para carregar.':'.')+'</p>':'')+
+    (!pros?'<p class="tiny muted discovery-disclaimer">Disponibilidade e condições são confirmadas com o anunciante. O TAMÃO não processa pagamentos dessas contratações.</p>'+count:'')+
     '<div class="discovery-results" aria-live="polite">'+content+'</div>'+
     (s.hasMore?'<button type="button" class="secondary discovery-more" onclick="discoveryLoadMore()"'+(s.status==='loading-more'?' disabled':'')+'>'+(s.status==='loading-more'?'Carregando anúncios…':'Carregar mais anúncios')+'</button>':'')+
     (s.status==='ready'&&s.error?'<p role="alert">Não foi possível trazer mais anúncios. Tente novamente.</p>':'')+
-    (kind==='rides'?discoveryRidesAfterSearch():'')+
-    (kind==='professionals'?discoveryProfessionalsFooter():kind==='rides'?discoveryRidesFooter():'')+
+    (pros&&eligible.length?'<p class="tiny muted discovery-disclaimer">A contratação e os detalhes do atendimento são combinados diretamente com o anunciante. O TAMÃO não processa pagamentos dessas contratações.</p>':'')+
+    (pros&&s.sharedId&&eligible.length?'<button type="button" class="secondary" onclick="discoveryClearFilters()">Ver outros profissionais</button>':'')+
+    (pros?discoveryProfessionalsAfterSearch():discoveryRidesAfterSearch()+discoveryRidesFooter())+
     '</section>');
 }
 function discoverySearchFromUi(event){
@@ -1101,7 +1103,13 @@ function discoverySearchFromUi(event){
   }
   s.guests=String(document.getElementById('discovery-guests')?.value||'').trim().slice(0,3);
   s.occupation=kind==='professionals'?String(document.getElementById('discovery-occupation')?.value||'').trim().slice(0,100):'';
-  if(s.service&&s.occupation!==discoveryServiceShortcuts[s.service]?.occupation){s.service='';discoveryForgetServiceUrl();}
+  if(kind==='professionals'){
+    if(s.occupation!==discoveryServiceShortcuts[s.service]?.occupation)s.service='';
+    const trade=discoveryTradeForName(s.occupation);
+    if(trade)s.occupation=trade.name;
+    if(!s.service&&(!trade||trade.key!==discoveryTradeFromUrl()?.key))discoveryForgetServiceUrl();
+    s.savedOnly=false;
+  }
   s.minSeats=kind==='rides'?String(document.getElementById('discovery-min-seats')?.value||'').trim().slice(0,2):'';
   s.propertyType=kind==='stays'?String(document.getElementById('discovery-property-type')?.value||'').trim().slice(0,20):'';
   s.maxPrice=kind==='stays'?String(document.getElementById('discovery-max-price')?.value||'').trim().slice(0,12):'';
@@ -1116,6 +1124,7 @@ function discoveryClearFilters(){
    'occupation','service','minSeats','propertyType','maxPrice','sharedId'])s[field]='';
  discoveryForgetServiceUrl();
  s.offset=0;s.hasMore=false;
+ if(kind==='professionals')s.savedOnly=false;
  if(kind==='rides')s.advancedOpen=false;
  discoveryFetch();
 }
@@ -1147,7 +1156,7 @@ async function discoveryFetch(more=false){
       p_departure_after:!shared&&kind==='rides'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s.departureAfter)&&
         Number.isFinite(Date.parse(s.departureAfter))?new Date(s.departureAfter).toISOString():null,
       p_min_guests:!shared&&kind==='stays'&&/^[1-9][0-9]?$/.test(s.guests)&&Number(s.guests)<=80?Number(s.guests):null,
-      p_occupation_query:!shared&&kind==='professionals'&&s.occupation?s.occupation:null,
+      p_occupation_query:!shared&&kind==='professionals'&&s.occupation?(discoveryTradeForName(s.occupation)?.query||s.occupation):null,
       p_min_seats:!shared&&kind==='rides'&&/^[1-8]$/.test(s.minSeats)?Number(s.minSeats):null,
       p_property_type:!shared&&kind==='stays'&&['hotel','inn','holiday_house','beach_house','apartment','cabin','country_house','other'].includes(s.propertyType)?s.propertyType:null,
       p_max_price_cents:!shared&&kind==='stays'&&/^(?:0|[1-9][0-9]{0,5})(?:[.][0-9]{1,2})?$/.test(s.maxPrice)&&Number(s.maxPrice)<=500000?Math.round(Number(s.maxPrice)*100):null,
@@ -1173,15 +1182,34 @@ async function discoveryFetch(more=false){
   }
   if(discoveryKind()===kind)render();
 }
+let discoveryLastView='';
 function discoveryAfterRender(){
   const kind=discoveryKind();
+  const entering=kind!==discoveryLastView,fromHome=discoveryLastView==='home';
+  discoveryLastView=kind||route();
+  if(kind==='professionals'&&entering){
+    const s=discoveryState(kind);
+    const region=discoveryHomeRegion();
+    if(!s.sharedId&&(s.status==='idle'||fromHome||s.homeScope!==JSON.stringify(region))){
+      s.homeScope=JSON.stringify(region);
+      s.city=region?.city||'';s.state=region?.state||'';
+      s.status='idle';
+    }
+  }
   if(kind==='stays')return;
+  if(kind==='professionals')discoveryRestoreFilters(discoveryState(kind));
   if(kind&&discoveryState(kind).status==='idle'){
     const s=discoveryState(kind);
     s.sharedId=discoverySharedListingId();
-    if(kind==='professionals'&&!s.sharedId){
-     s.service=discoveryServiceFromUrl();
-     if(s.service)s.occupation=discoveryServiceShortcuts[s.service].occupation;
+    if(kind==='professionals'){
+     if(s.sharedId){
+      s.city='';s.state='';s.service='';s.occupation='';s.savedOnly=false;
+     }else{
+      s.service=discoveryServiceFromUrl();
+      const trade=discoveryTradeFromUrl();
+      if(s.service)s.occupation=discoveryServiceShortcuts[s.service].occupation;
+      else if(trade)s.occupation=trade.name;
+     }
     }
     discoveryFetch();
   }
