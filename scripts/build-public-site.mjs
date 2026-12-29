@@ -80,6 +80,10 @@ function patchCloudflareIndex(){
     .replace(/<meta name="robots" content="[^"]*" \/>/,'<meta name="robots" content="'+robots+'" />')
     .replace(/<link rel="canonical" href="[^"]*" \/>/,'<link rel="canonical" href="'+publicOrigin+'/" />')
     .replace(/<meta property="og:url" content="[^"]*" \/>/,'<meta property="og:url" content="'+publicOrigin+'/" />');
+  if(indexing&&publicOrigin==='https://tamao.com.br'){
+    const finder=fs.readFileSync(new URL('./home-navigation.js',import.meta.url),'utf8');
+    fs.appendFileSync(path.join(out,'js','home-showcase.js'),'\n'+finder,'utf8');
+  }
   fs.writeFileSync(file,indexing?applyOfficialHomeSearch(html,publicOrigin):html,'utf8');
 }
 

@@ -1,0 +1,97 @@
+/* Included with the customer template so the header keeps its size on first paint. */
+.tamao-storefront:has(.th-finder){--th-pad:clamp(20px,3vw,34px);padding:var(--th-pad)}
+.th-finder,.th-tax,.th-tools,.th-postal{font:inherit;min-width:0;text-align:left}
+.th-finder{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:14px;margin:calc(0px - var(--th-pad)) calc(0px - var(--th-pad)) 24px;padding:18px var(--th-pad);border-radius:23px 23px 0 0;background:radial-gradient(ellipse at 10% 30%,#126449,transparent 80%),#063c31}
+.th-finder svg,.th-tax svg,.th-tools svg{flex:none;vertical-align:middle}
+.th-finder>a,.th-head a,.th-postal button,.th-profiles button,.th-tools a,.th-tax nav a{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;text-decoration:none;font-weight:750;line-height:1.3;font-size:14px;cursor:pointer}
+.th-finder>a{color:white;padding:0 12px;border-radius:12px}
+.th-finder>a:hover{background:#ffffff1f}
+.th-finder>a svg{color:#aff1d1}
+.th-finder>a:last-child{background:#ffe2a0;color:#203e2d;padding-inline:16px}
+.th-finder>a:last-child:hover{background:#ffedc7}
+.th-finder>a:last-child svg{color:#765005}
+.th-lookup{position:relative;display:flex;align-items:center;min-width:0;border-radius:14px;background:white}
+.th-lookup label{display:flex;align-items:center;justify-content:center;width:45px;flex-shrink:0;color:#376952;cursor:text;margin:0}
+.th-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.th-lookup #th-query{width:100%;height:48px;min-width:0;border:none;outline:none;background:transparent;color:#0c3729;padding:0 4px 0 0;font:inherit;font-size:16px;box-shadow:none}
+.th-lookup #th-query::placeholder{color:#566b60}
+.th-lookup #th-query:focus-visible{outline:none!important}
+.th-lookup:focus-within{outline:3px solid #f6be50;outline-offset:3px}
+.th-lookup #th-submit{display:grid;place-items:center;flex-shrink:0;min-width:44px;height:44px;padding:0;border:none;cursor:pointer;background:none;color:#0c6246}
+.th-lookup #th-submit svg{padding:6px;width:32px;height:32px;border-radius:10px;background:#e1f5e8}
+.th-pop{position:absolute;z-index:26;left:0;right:0;top:calc(100% + 10px);background:#fff;border:1px solid #c4dacf;box-shadow:0 14px 38px #10342535;border-radius:16px;padding:8px;color:#183b2b}
+.th-pop p{margin:5px 9px 7px;color:#547064;font-size:12px;line-height:1.3;font-weight:650}
+#th-list{max-height:min(44vh,340px);overflow:auto;overscroll-behavior:contain}
+#th-list [role=option]{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:transparent;color:#143c2c;min-height:46px;padding:10px;border:0;border-radius:9px;font-size:14px;line-height:1.25;font-weight:700;text-align:left;cursor:pointer;text-decoration:none;overflow-wrap:anywhere}
+#th-list [role=option] small{color:#426653;font-size:11px;flex-shrink:0;font-weight:600}
+#th-list [aria-selected=true],#th-list [role=option]:hover{background:#e6f5eb;color:#08593c}
+.th-postal{margin:13px 0 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.th-postal label{font-size:13px;font-weight:750;letter-spacing:0;color:#254e3c;margin:0}
+.th-postal label span{font-weight:450;color:#486556}
+.th-postal>div{display:flex;align-items:center;gap:8px}
+.th-postal #home-address{min-width:0;width:130px;min-height:46px;padding:8px 12px;font-size:16px;line-height:1.25;background:#fff;border:1px solid #9fb8aa;border-radius:12px;color:#153d2c}
+.th-postal button{padding:9px 18px;min-height:46px;background:#08714e;color:white;border-radius:12px;border:none;white-space:nowrap}
+.th-postal button:hover{background:#09553d}
+.th-postal button span{font-size:17px}
+.tamao-storefront:has(.th-finder) .city-price-heading h1{margin-block:5px 7px}
+.tamao-storefront:has(.th-finder) .tamao-storefront-availability{margin-top:14px}
+.tamao-storefront:has(.th-finder) .home-discover{margin-top:20px}
+.th-tax{margin-top:24px;border:1px solid #cfe3d8;background:linear-gradient(115deg,#edf8f0,#f9fbf3);padding:24px;border-radius:20px}
+.th-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.th-head h2{font-size:clamp(22px,2.2vw,28px);letter-spacing:-.035em;color:#103c2d;margin:5px 0 0;line-height:1.13}
+.th-head .section-kicker{color:#12634a;font-size:11px;letter-spacing:.09em;font-weight:800;text-transform:uppercase}
+.th-head a{color:#096146;justify-content:flex-start}
+.th-profiles{margin:16px 0 12px;display:flex;flex-wrap:wrap;gap:6px}
+.th-profiles button{border-radius:24px;padding:6px 15px;font-size:13px;color:#21533d;background:transparent;border:1px solid #b0cdbc}
+.th-profiles [aria-pressed=true]{background:#114b39;color:white;border-color:#114b39}
+.th-tax nav:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.th-tax nav a{background:#fff;border:1px solid #d4e5da;padding:15px 16px;border-radius:13px;min-height:75px;justify-content:space-between;color:#153d2f}
+.th-tax nav svg{color:#0d704f}
+.th-tools{margin-top:14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.th-tools a{border:1px solid #d4e5da;color:#174332;padding:12px;border-radius:13px;font-size:13px;justify-content:flex-start}
+.th-tools a svg{color:#0d694c;width:32px;height:32px;padding:6px;background:#ebf7ef;border-radius:10px}
+.th-head a:hover{text-decoration:underline}
+.th-tools a:hover,.th-tax nav a:hover{border-color:#45906b;background:#fbfffc}
+:is(.th-postal,.th-tools,.th-finder,.th-tax) :is(button,a,input):focus-visible{outline:3px solid #c58416;outline-offset:3px}
+.th-finder>a:focus-visible{outline-color:#ffd781}
+@media(max-width:960px){
+ .th-finder{gap:8px}.th-finder>a{font-size:13px;padding-inline:6px}.th-finder>a:last-child{padding-inline:10px}
+ .th-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:799px){
+ .tamao-storefront:has(.th-finder){--th-pad:16px}
+ .th-finder{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:14px 14px 10px;border-radius:18px 18px 0 0;margin-bottom:17px;gap:8px 5px}
+ .th-lookup{grid-column:1/-1}.th-finder>a,.th-finder>a:last-child{font-size:13px;gap:6px;padding:4px;text-align:center}
+ .th-finder>a svg{width:17px}.th-finder>a:first-of-type{background:#ffffff12}
+ .th-postal{display:block;margin-top:10px}.th-postal label{display:block;margin:0 0 5px;font-size:12px}
+ .th-postal button{font-size:13px;gap:6px;padding-inline:13px;flex:1}
+ .th-postal #home-address{width:0;flex:1 1 90px;max-width:150px}
+ .th-tax{padding:17px 14px}.th-head{display:contents}.th-tax{display:grid;grid-template-columns:minmax(0,1fr)}
+ .th-head a{order:3;margin-top:7px;justify-content:center}
+ .th-tax nav:not([hidden]){grid-template-columns:1fr;gap:6px}.th-tax nav a{min-height:54px;padding:12px;font-size:13px}
+ .th-profiles{display:grid;grid-template-columns:auto 1fr auto;gap:4px;margin-block:13px 11px}
+ .th-profiles button{font-size:12px;padding:5px 8px;line-height:1.2;border-radius:12px}
+}
+@media(max-width:759px){
+ .tamao-storefront:has(.th-finder) .city-price-heading{gap:6px}
+ .tamao-storefront:has(.th-finder) .city-price-heading>div:first-child{width:100%}
+ .tamao-storefront:has(.th-finder) .city-price-heading h1{max-width:none;font-size:clamp(22px,6.1vw,30px);margin:0 0 6px}
+ .tamao-storefront:has(.th-finder) .city-price-heading p{font-size:13px}
+ .tamao-storefront:has(.th-finder) .city-price-heading .section-kicker,.tamao-storefront:has(.th-finder) .tamao-storefront-location small{display:none}
+ .tamao-storefront:has(.th-finder) .tamao-storefront-availability{margin-top:4px}
+ .tamao-storefront:has(.th-finder) .city-price-empty{padding:8px 10px;gap:3px}
+ .tamao-storefront:has(.th-finder) .city-price-empty p{font-size:12px}
+ .th-tools{gap:7px}.th-tools a{padding:9px;font-size:12px;gap:6px}
+}
+@media(max-width:390px){
+ .th-finder>a,.th-finder>a:last-child{font-size:12px}.th-tools a{align-items:flex-start;flex-direction:column}
+ .th-tax{padding:14px 10px 6px}.th-profiles button{font-size:11px;padding-inline:5px}
+}
+@media(max-width:360px){
+ .tamao-storefront:has(.th-finder){--th-pad:12px}
+ .th-finder{padding:11px 10px 9px}
+ .th-finder>a svg{display:none}
+ .tamao-storefront:has(.th-finder) .home-discover-filter{gap:4px}
+ .tamao-storefront:has(.th-finder) .home-discover-filter button{padding-inline:7px}
+ .th-postal #home-address{flex-basis:70px;padding:8px}.th-postal button{padding:8px 9px}
+}

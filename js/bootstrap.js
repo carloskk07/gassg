@@ -2,7 +2,7 @@
    Client-side titles improve browser context. Hash URLs retain the site's
    current canonical policy; this does not claim independent SEO indexing. */
 const TAMAO_PUBLIC_PAGE_IDENTITY=Object.freeze({
-  home:['TAMÃO — Gás, água e essenciais perto de você','Escolha gás, água e outros essenciais, consulte a disponibilidade para seu CEP e acompanhe seu pedido pelo TAMÃO.'],
+  home:['TAMÃO | Compras locais, serviços e ferramentas gratuitas','Consulte gás e água por CEP, encontre serviços na sua cidade e use ferramentas grátis para calcular impostos, criar sites e organizar PDFs.'],
   learn:['Como funciona o TAMÃO — Do pedido à entrega','Entenda como escolher produtos, consultar o preço total, receber a confirmação da revenda e acompanhar a entrega.'],
   earn:['Rede TAMÃO — Indicações e benefícios','Convide pessoas e revendas, acompanhe suas indicações e conheça as condições dos benefícios da Rede TAMÃO.'],
   club:['Clube TAMÃO — Benefícios para suas compras','Consulte seu cashback, histórico e benefícios de compras elegíveis no Clube TAMÃO.'],
@@ -340,8 +340,10 @@ function render(preserveIdenticalHome=false){
         typeof merchantUiRender!=='function'&&!!app.querySelector('#tamao-main')&&
         !app.querySelector('.tamao-preboot');
       if(!preserve){
+        const restoreHome=r==='home'&&tamaoLastPublicRenderRoute==='home'&&globalThis.tamaoCaptureHome?.(app);
         if(typeof merchantUiRender==='function')merchantUiRender(app,markup);
         else app.innerHTML=markup;
+        if(r==='home')globalThis.tamaoBindHome?.(app,restoreHome);
       }
       tamaoLastHomeMarkup=r==='home'?markup:null;
     }

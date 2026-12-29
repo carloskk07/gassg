@@ -128,7 +128,12 @@ function homeRegionalPriceBoard(region){
  }).join('');
  // No indicative prices without verified supply.
  const cards=real.length?liveCards:
-   '<div class="city-price-empty" role="status"><strong>Sem ofertas confirmadas em '+esc(place)+'</strong><p>Consulte seu CEP. O pedido só avança com uma revenda e um preço confirmados.</p></div>';
+   '<div class="city-price-empty" role="status"><strong>Sem ofertas confirmadas em '+esc(place)+'</strong><p>O pedido só avança com uma revenda e um preço confirmados.</p></div>';
+ const quickPostal=globalThis.document?.getElementById?.('home-finder-template')?
+   '<form class="th-postal" onsubmit="event.preventDefault();startHomeBrowse()">'+
+    '<label for="home-address">CEP de entrega <span>(opcional)</span></label>'+
+    '<div><input class="city-price-product-postal" type="text" id="home-address" inputmode="numeric" maxlength="9" placeholder="00000-000" aria-label="CEP de entrega opcional" autocomplete="postal-code" oninput="homeQuoteSyncPostal(this)" pattern="[0-9]{5}-?[0-9]{3}" title="Digite os 8 números do CEP ou deixe em branco.">'+
+    '<button type="submit">Montar cesta <span aria-hidden="true">→</span></button></div></form>':'';
  const controls='<div class="city-price-controls">'+
    '<span class="tamao-storefront-location"><small>SUA REGIÃO</small><strong>'+esc(place)+'</strong></span>'+
    '<details class="city-price-chooser"><summary>Alterar cidade</summary>'+
@@ -139,7 +144,7 @@ function homeRegionalPriceBoard(region){
     '</div></details></div>';
  return '<section class="city-price-board tamao-quote-first'+(real.length?'':' tamao-quote-no-offer')+'" aria-label="Produtos e disponibilidade em '+esc(place)+'">'+
   '<div class="city-price-heading"><div><span class="section-kicker">O ESSENCIAL, PERTO DE VOCÊ</span>'+
-   '<h1>Faltou em casa? <span>Tá na mão.</span></h1><p>Escolha os produtos. Confira preço e entrega pelo seu CEP.</p></div>'+controls+'</div>'+
+   '<h1>Faltou em casa? <span>Tá na mão.</span></h1><p>Confira preço e entrega pelo seu CEP.</p>'+quickPostal+'</div>'+controls+'</div>'+
   (real.length?'<details class="tamao-city-market" open><summary>Preços informados na cidade'+(checkedLabel?' <small>Atualizado '+esc(checkedLabel)+'</small>':'')+'</summary><div class="city-price-grid">'+cards+'</div>'+
    (globalThis.liveReady?.()===true?'<button type="button" class="secondary small" onclick="homeRefreshQuotePrices()">Atualizar preços informados</button>':'')+
    '<p class="city-price-disclaimer">Preço final, descontos e entrega são confirmados na consulta por CEP.</p></details>':

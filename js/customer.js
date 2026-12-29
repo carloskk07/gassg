@@ -605,6 +605,8 @@ function home(){
 
   const disabled=!testDemo&&!ready&&!preview&&!globalThis.customerOriginSafe?.();
   const liveProductCodes=new Set(Array.isArray(market?.productCodes)?market.productCodes:[]);
+  // City ordering wins. In a tie, keep the two everyday items in the first mobile row.
+  const priority=code=>code==='P13'?0:code==='WATER20'?1:2;
   const homeProductEntries=Object.entries(products)
     .filter(([code,p])=>!p.hidden&&(
       testDemo
@@ -614,8 +616,9 @@ function home(){
       ||market?.realSupplyConfigured===false
       ||liveProductCodes.has(code)
     ))
-    .sort(([,a],[,b])=>
+    .sort(([left,a],[right,b])=>
       Number(a.sortOrder||100)-Number(b.sortOrder||100)
+      ||priority(left)-priority(right)
       ||String(a.name||'').localeCompare(String(b.name||''),'pt-BR')
     );
   const discoveryEntries=homeBalancedHighlights(homeProductEntries.filter(
@@ -655,6 +658,7 @@ function home(){
     !['SETTLED','CANCELLED'].includes(o.order?.status)
     ?'<button class="primary" onclick="go(\'tracking\')">Ver meu pedido →</button>':'';
   if(!testDemo&&!internalPilot)return shell(`${trackedOrderCard}<div class="tamao-storefront">
+    ${globalThis.document?.getElementById('home-finder-template')?.innerHTML||''}
     ${regionalPriceSection||
     '<section class="section tamao-quote-fallback"><h1>'+esc('Tamão '+homeRegion.city+'/'+homeRegion.state)+
     '</h1><p>Escolha os produtos e consulte as ofertas para o seu CEP.</p></section>'}
