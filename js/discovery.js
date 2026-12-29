@@ -817,7 +817,7 @@ function discoveryProfessionalsEmpty(s){
 function discoveryProfessionalsAfterSearch(){
  return '<aside class="pros-agenda"><div class="pros-agenda-icon" aria-hidden="true"></div>'+
   '<div><strong>Quer reservar um horário?</strong><p>Consulte as agendas dos profissionais que aceitam reservas.</p></div>'+
-  '<a href="/agenda/">Ver agendas <span aria-hidden="true">→</span></a></aside>';
+  '<a href="/agenda/">Ver agendas disponíveis <span aria-hidden="true">→</span></a></aside>';
 }
 
 // Retain the paused category's editable controls separately from the live forms.
