@@ -156,7 +156,7 @@ try{
  assert.ok(sections.indexOf(services)<sections.indexOf(studio)&&sections.indexOf(studio)<sections.indexOf(business));
  const targets=[...sections.matchAll(/href="([^"]+)"/g)].map(x=>x[1]);
  assert.equal(new Set(targets).size,targets.length,'a single visible route per destination');
- for(const dest of ['/#professionals','/agenda/','/?modalidade=moto#mobility','/?modalidade=carro#mobility','/?servico=fretes#professionals','/?servico=entregas#professionals','/#rides'])
+ for(const dest of ['/#professionals','/agenda/','/?servico=moto#professionals','/?servico=carro#professionals','/?servico=fretes#professionals','/?servico=entregas#professionals','/#rides'])
   assert(services.includes('href="'+dest+'"'),dest);
  for(const dest of ['/#advertise','/#merchants','/#sponsors'])assert(business.includes('href="'+dest+'"'));
  assert.equal((sections.match(/href="\/reforma-tributaria\//g)||[]).length,1);

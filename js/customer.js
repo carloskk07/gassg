@@ -643,6 +643,8 @@ function home(){
       <div><strong>Veio procurar ${homeIntentName}?</strong><small>Explore os itens dessa categoria. Preço e entrega serão consultados para seu CEP.</small></div>
       <button type="button" onclick="homeDiscoverFocus();homeFilterProducts('${homeIntentKind}')">Ver ${homeIntentName} <span aria-hidden="true">→</span></button>
     </div>`:'';
+  const regionalPriceSection=!testDemo&&typeof homeRegionalPriceBoard==='function'
+    ?homeRegionalPriceBoard(homeRegion):'';
   const guided=Boolean(globalThis.document?.getElementById?.('home-finder-template'));
   const featured=new Set();
   let shown=0;
@@ -667,8 +669,6 @@ function home(){
     ||(emptyRegion&&!hasConfirmedCityOffers)
     ||(outsideOriginalMarket&&!hasConfirmedCityOffers)
     ||(cityChecked&&!hasConfirmedCityOffers));
-  const regionalPriceSection=!testDemo&&typeof homeRegionalPriceBoard==='function'
-    ?homeRegionalPriceBoard(homeRegion):'';
   const o=globalThis.liveRuntime;
   const trackedOrderCard=ready&&o?.session?.user?.id&&o.orderId&&
     !['SETTLED','CANCELLED'].includes(o.order?.status)

@@ -61,7 +61,7 @@
 .tamao-home-support-grid .tamao-home-service:nth-child(5) .intent-icon{--vf-symbol:var(--vf-calendar)}
 .tamao-home-coupon-rail .tamao-home-coupon-icon{--vf-symbol:var(--vf-ticket);width:45px;height:45px;border-radius:14px;background:#fff6dd;color:#8f681b}
 .tamao-home-coupon-rail .tamao-home-coupon-icon::before{width:25px;height:25px}
-.tamao-all-benefits .tamao-benefit-emoji,.tamao-quick-path-icon,.tamao-visitor-paths .visitor-path-icon{
+.tamao-all-benefits .tamao-benefit-emoji,.tamao-quick-path:not(.tamao-quick-path-primary) .tamao-quick-path-icon,.tamao-visitor-paths .visitor-path-icon{
  background-image:linear-gradient(140deg,#e6f4e9,#f9fbf4);
  border:1px solid #d0e4d3;box-shadow:0 5px 13px #123b2810
 }

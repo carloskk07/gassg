@@ -73,8 +73,8 @@ export const finder=`<template id="home-directory">${esc(JSON.stringify(director
 <template id="th-nav-icons">${['house','cart','receipt','share','star'].map(icon).join('')}</template>`;
 export const quickTools=shortcuts.map(([slug,title])=>'<a href="'+toolURL(slug)+'">'+title+'</a>').join('');
 const transport=[
- ['moto','Moto','/?modalidade=moto#mobility','Pedir uma moto'],
- ['auto','Carro','/?modalidade=carro#mobility','Pedir um carro'],
+ ['moto','Moto','/?servico=moto#professionals','Pedir uma moto'],
+ ['auto','Carro','/?servico=carro#professionals','Pedir um carro'],
  ['truck','Frete','/?servico=fretes#professionals','Pedir um frete'],
  ['box','Entrega','/?servico=entregas#professionals','Pedir uma entrega'],
  ['people','Caronas','/#rides','Encontrar caronas']

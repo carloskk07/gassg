@@ -7,8 +7,8 @@
   ['Profissionais','/#professionals','servicos profissional perto de mim contratar'],
   ['Agendar horário','/agenda/','agenda reservar horario agendamento'],
   ['Caronas','/#rides','carona viagem'],
-  ['Pedir uma moto','/?modalidade=moto#mobility','mototaxi moto taxi corrida'],
-  ['Pedir um carro','/?modalidade=carro#mobility','taxi carro corrida motorista'],
+  ['Pedir uma moto','/?servico=moto#professionals','mototaxi moto taxi corrida'],
+  ['Pedir um carro','/?servico=carro#professionals','taxi carro corrida motorista'],
   ['Pedir um frete','/?servico=fretes#professionals','frete carreto mudanca'],
   ['Pedir uma entrega','/?servico=entregas#professionals','motoboy entregas entregador'],
   ['Meus pedidos','/#tracking','pedido acompanhar rastrear status entrega meu pedido'],
@@ -209,7 +209,7 @@
   function results(){
    const all=readDirectory(),query=find.value.trim(),tokens=words(query);
    const cep=postal&&/^\d{5}-?\d{3}$/.test(query);
-   const suggestions=['/#professionals','/agenda/','/?modalidade=carro#mobility','/ferramentas/calcular-combustivel/','/ferramentas/criar-pagina/'];
+   const suggestions=['/#professionals','/agenda/','/?servico=carro#professionals','/ferramentas/calcular-combustivel/','/ferramentas/criar-pagina/'];
    let rows;
    if(cep)rows=[entry('Usar como CEP de entrega','','','Produtos',()=>{
     postal.value=query;postal.dispatchEvent(new Event('input',{bubbles:true}));find.value='';postal.focus();
