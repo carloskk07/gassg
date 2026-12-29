@@ -200,7 +200,7 @@ function customerLeadFields(postalCode){
           '<label><input type="checkbox" name="prelaunch-interest" value="other"'+checkedInterest('other')+'><span>Outros</span></label>',
         '</fieldset>',
         '<input id="prelaunch-website" class="lead-trap" tabindex="-1" autocomplete="off" aria-hidden="true" aria-label="Não preencher este campo" name="website" value="">',
-        '<label class="check-row lead-consent"><input id="prelaunch-consent" type="checkbox"><span><strong>Autorizo o aviso pelo WhatsApp.</strong><small>Usaremos seus dados só para avisar sobre o atendimento no CEP informado. Isso não gera uma compra.</small></span></label><div class="lead-privacy-note"><button class="text-link" onclick="go(\'privacy\')">Aviso de Privacidade</button></div>',
+        '<label class="check-row lead-consent"><input id="prelaunch-consent" type="checkbox"><span><strong>Autorizo o aviso pelo WhatsApp.</strong><small>Usaremos seus dados só para avisar sobre o atendimento no CEP informado. Nenhuma compra é criada por este cadastro.</small></span></label><div class="lead-privacy-note"><button class="text-link" onclick="go(\'privacy\')">Aviso de Privacidade</button></div>',
         '<button id="prelaunch-submit" class="primary full" onclick="submitPrelaunchCustomerLead()">Solicitar aviso grátis</button>',
         '<div id="prelaunch-result" class="lead-result" role="status" aria-live="polite"></div>',
       '</div></div>',
