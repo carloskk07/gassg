@@ -39,7 +39,10 @@ function homeChooseMarketCity(){
   if(!/^[\p{L}\p{M} .'-]{2,80}$/u.test(name)||!/^[A-Z]{2}$/.test(uf))
     return toast('Informe o nome da cidade e a sigla do estado.');
   try{localStorage.setItem(TAMAO_HOME_REGION_KEY,JSON.stringify({city:name,state:uf}))}catch{}
-  if(globalThis.liveRuntime)globalThis.liveRuntime.cityPriceSnapshot=null;
+  if(globalThis.liveRuntime){
+    globalThis.liveRuntime.cityPriceSnapshot=null;
+    globalThis.liveRuntime.cityPriceProblem=null;
+  }
   render();
   const pending=!globalThis.liveReady?.()&&globalThis.tamaoGuestCityPriceBoard
     ?globalThis.tamaoGuestCityPriceBoard()
@@ -82,25 +85,27 @@ function prelaunchLeadSent(type){
     return postal.length===8&&saved===postal;
   }catch{return false}
 }
-function markPrelaunchLeadSent(type){
+function markPrelaunchLeadSent(type,submittedPostal){
   try{
-    const value=type==='customer'?leadPostalDigits(document.querySelector('#prelaunch-postal')?.value||state.postalCode||''):'1';
+    const value=type==='customer'?leadPostalDigits(submittedPostal):'1';
     localStorage.setItem('tamao-prelaunch-'+type+'-sent-v1',value);
   }catch{}
 }
 function reopenPrelaunchLead(type){
   if(!['customer','merchant'].includes(type))return;
   try{localStorage.removeItem('tamao-prelaunch-'+type+'-sent-v1')}catch{}
+  const section=type==='customer'&&globalThis.document?.getElementById('early-access');
+  if(section)section.dataset.renew='1';
   render();
 }
 function leadCheckedValues(name){
   return [...document.querySelectorAll('input[name="'+name+'"]:checked')].map(el=>String(el.value||''));
 }
 function leadPhoneDigits(value){
-  return String(value||'').replace(/\D/g,'').slice(0,13);
+  return String(value||'').replace(/\D/g,'');
 }
 function leadPostalDigits(value){
-  return String(value||'').replace(/\D/g,'').slice(0,8);
+  return String(value||'').replace(/\D/g,'');
 }
 function openPrelaunchCustomerLead(){
   const postalSource=document.querySelector('#home-address')||document.querySelector('#postal-code');
@@ -110,34 +115,28 @@ function openPrelaunchCustomerLead(){
     postalSource?.focus();
     return toast('Informe um CEP válido com 8 dígitos');
   }
-  if(enteredPostal.length===8&&enteredPostal!==leadPostalDigits(state.postalCode||'')){
-    state.postalCode=enteredPostal;
-    state.address='';
-    state.addressNumber='';
-    save();
-    render(); // New CEP must not inherit a previous regional notification.
+  const reveal=()=>{
+    const section=document.getElementById('early-access');
+    if(!section)return;
+    prepareLeadPostal(section,enteredPostal);
+    section.scrollIntoView({behavior:'smooth',block:'start'});
+    setTimeout(()=>section.querySelector('#prelaunch-phone')?.focus(),250);
+  };
+  if(document.getElementById('early-access'))return reveal();
+  if(route()!=='home')go('home');
+  setTimeout(()=>{if(route()==='home')reveal()},120);
+}
+// Notification preferences must never edit the delivery address or empty a basket.
+function prepareLeadPostal(section,postal){
+  if(!section||postal.length!==8||section.querySelector('#prelaunch-submit:disabled'))return;
+  if(section.querySelector('.lead-success-card')&&postal!==(section.dataset.noticePostal||leadPostalDigits(state.postalCode))){
+    delete section.dataset.noticePostal;
+    section.innerHTML=customerLeadFields(postal);
   }
-  const section=document.getElementById('early-access');
-  if(!section){
-    if(route()!=='home')go('home');
-    setTimeout(()=>{
-      if(route()!=='home')return;
-      const targetSection=document.getElementById('early-access');
-      if(!targetSection)return;
-      const target=document.querySelector('#prelaunch-postal');
-      const postal=leadPostalDigits(state.postalCode||'');
-      if(target&&postal.length===8)target.value=postal.replace(/^(\d{5})(\d{3})$/,'$1-$2');
-      targetSection.scrollIntoView({behavior:'smooth',block:'start'});
-      setTimeout(()=>document.querySelector('#prelaunch-phone')?.focus(),250);
-    },120);
-    return;
-  }
-  const source=document.querySelector('#home-address');
-  const target=document.querySelector('#prelaunch-postal');
-  const postal=leadPostalDigits(source?.value||state.postalCode||'');
-  if(target&&postal.length===8)target.value=postal.replace(/^(\d{5})(\d{3})$/,'$1-$2');
-  section.scrollIntoView({behavior:'smooth',block:'start'});
-  setTimeout(()=>document.querySelector('#prelaunch-phone')?.focus(),350);
+  const field=section.querySelector('#prelaunch-postal');
+  if(!field||leadPostalDigits(field.value)===postal)return;
+  field.value=postal.replace(/^(\d{5})(\d{3})$/,'$1-$2');
+  section.querySelector('#prelaunch-consent').checked=false;
 }
 function prelaunchTransparencyBand(){
   return [
@@ -156,53 +155,56 @@ function customerLeadInterestSelection(cart=state.cart){
   const codes=Object.entries(cart||{}).filter(([,qty])=>Number(qty)>0)
     .map(([code])=>String(code||'').trim().toUpperCase())
     .filter(code=>!code.endsWith('_CONTAINER'));
-  if(!codes.length)return new Set(['gas']);
+  if(!codes.length)return new Set();
   const interests=new Set();
   for(const code of codes){
     const category=String(products[code]?.categoryKey||'').toLowerCase();
     if(/^P[0-9]+$/.test(code)||category==='glp')interests.add('gas');
-    else if(code==='WATER20'||category==='water')interests.add('water');
-    else if(code==='CHARCOAL4')interests.add('charcoal');
-    else if(code==='WOOD')interests.add('firewood');
-    else if(code==='ICE5'||category==='ice')interests.add('ice');
+    else if(/^WATER/.test(code)||category==='water')interests.add('water');
+    else if(/^CHARCOAL/.test(code))interests.add('charcoal');
+    else if(/^WOOD/.test(code))interests.add('firewood');
+    else if(/^ICE/.test(code)||category==='ice')interests.add('ice');
     else interests.add('other');
   }
   return interests;
 }
 function prelaunchCustomerLeadSection(){
-  const selectedInterests=customerLeadInterestSelection();
-  const checkedInterest=key=>selectedInterests.has(key)?' checked':'';
   const verifiedRegion=rememberedMarketRegion();
   const friendlyCity=verifiedRegion?esc(verifiedRegion.city):'sua região';
-  if(prelaunchLeadSent('customer')){
+  const chosen=typeof homeMarketRegion==='function'&&homeMarketRegion().origin==='chosen';
+  if(!chosen&&prelaunchLeadSent('customer')){
     return '<section class="section lead-section" id="early-access"><div class="lead-success-card"><span class="lead-success-icon">✓</span><div><span class="section-kicker">AVISO DE DISPONIBILIDADE</span><h2>Seu pedido de aviso para '+friendlyCity+' foi recebido.</h2><p>Seu WhatsApp já está cadastrado para este CEP. Quando houver atendimento, poderemos avisar você por lá.</p></div><button class="secondary" onclick="reopenPrelaunchLead(\'customer\')">Atualizar meus interesses</button></div></section>';
   }
-  const rawPostal=leadPostalDigits(state.postalCode||'');
+  return '<section class="section lead-section" id="early-access">'+customerLeadFields(chosen?'':state.postalCode)+'</section>';
+}
+function customerLeadFields(postalCode){
+  const selectedInterests=customerLeadInterestSelection();
+  const checkedInterest=key=>selectedInterests.has(key)?' checked':'';
+  const rawPostal=leadPostalDigits(postalCode||'');
   const postal=rawPostal.length===8?rawPostal.replace(/^(\d{5})(\d{3})$/,'$1-$2'):rawPostal;
   return [
-    '<section class="section lead-section" id="early-access"><div class="lead-shell">',
-      '<div class="lead-copy"><span class="section-kicker">CONSULTAR DISPONIBILIDADE</span><h2>Ainda não encontrou entrega em '+friendlyCity+'?</h2>',
-      '<p>Informe seu CEP e WhatsApp para solicitar um aviso quando alguma revenda passar a atender seu endereço.</p>',
+    '<div class="lead-shell">',
+      '<div class="lead-copy"><span class="section-kicker">CONSULTAR DISPONIBILIDADE</span><h2>Aviso grátis pelo WhatsApp</h2>',
+      '<p>Informe onde deseja receber os produtos. Você pode pedir um aviso quando uma revenda passar a atender esse CEP.</p>',
       '<div class="lead-proof"><span>✓ Sem custo para pedir aviso</span><span>✓ Sem compromisso de compra</span></div></div>',
       '<div class="lead-form card flat customer-lead-form">',
         '<div class="input-wrap"><label for="prelaunch-phone">Seu WhatsApp</label><input id="prelaunch-phone" class="input" maxlength="20" inputmode="tel" autocomplete="tel" placeholder="(55) 99999-9999" required aria-required="true" aria-describedby="customer-phone-hint"><small class="field-hint" id="customer-phone-hint">Usaremos este número para avisar quando houver atendimento no seu CEP.</small></div>',
         '<div class="input-wrap"><label for="prelaunch-name">Seu nome <small>(opcional)</small></label><input id="prelaunch-name" class="input" maxlength="120" autocomplete="name" placeholder="Como podemos chamar você?"></div>',
-        '<div class="input-wrap"><label for="prelaunch-postal">CEP onde você quer receber</label><input id="prelaunch-postal" class="input" maxlength="9" inputmode="numeric" autocomplete="postal-code" value="'+esc(postal)+'" placeholder="97300-000"></div>',
+        '<div class="input-wrap"><label for="prelaunch-postal">CEP para o aviso</label><input id="prelaunch-postal" class="input" maxlength="9" inputmode="numeric" autocomplete="postal-code" value="'+esc(postal)+'" placeholder="97300-000"></div>',
         '<fieldset class="lead-interests"><legend>O que você gostaria de pedir?</legend>',
-          '<label><input type="checkbox" name="prelaunch-interest" value="gas"'+checkedInterest('gas')+'><span>🔥 Gás</span></label>',
-          '<label><input type="checkbox" name="prelaunch-interest" value="water"'+checkedInterest('water')+'><span>💧 Água</span></label>',
-          '<label><input type="checkbox" name="prelaunch-interest" value="charcoal"'+checkedInterest('charcoal')+'><span>🔥 Carvão</span></label>',
-          '<label><input type="checkbox" name="prelaunch-interest" value="firewood"'+checkedInterest('firewood')+'><span>🪵 Lenha</span></label>',
-          '<label><input type="checkbox" name="prelaunch-interest" value="ice"'+checkedInterest('ice')+'><span>🧊 Gelo</span></label>',
-          '<label><input type="checkbox" name="prelaunch-interest" value="other"'+checkedInterest('other')+'><span>＋ Outros</span></label>',
+          '<label><input type="checkbox" name="prelaunch-interest" value="gas"'+checkedInterest('gas')+'><span>Gás</span></label>',
+          '<label><input type="checkbox" name="prelaunch-interest" value="water"'+checkedInterest('water')+'><span>Água</span></label>',
+          '<label><input type="checkbox" name="prelaunch-interest" value="charcoal"'+checkedInterest('charcoal')+'><span>Carvão</span></label>',
+          '<label><input type="checkbox" name="prelaunch-interest" value="firewood"'+checkedInterest('firewood')+'><span>Lenha</span></label>',
+          '<label><input type="checkbox" name="prelaunch-interest" value="ice"'+checkedInterest('ice')+'><span>Gelo</span></label>',
+          '<label><input type="checkbox" name="prelaunch-interest" value="other"'+checkedInterest('other')+'><span>Outros</span></label>',
         '</fieldset>',
         '<input id="prelaunch-website" class="lead-trap" tabindex="-1" autocomplete="off" aria-hidden="true" aria-label="Não preencher este campo" name="website" value="">',
-        '<label class="check-row lead-consent"><input id="prelaunch-consent" type="checkbox"><span><strong>Quero receber um aviso de disponibilidade pelo WhatsApp.</strong><small>Usaremos estes dados somente para informar disponibilidade e atendimento. Nenhuma compra é criada por este cadastro.</small></span></label><div class="lead-privacy-note">Saiba como tratamos seus dados no <button class="text-link" onclick="go(\'privacy\')">Aviso de Privacidade</button>.</div>',
-        '<button id="prelaunch-submit" class="primary full" onclick="submitPrelaunchCustomerLead()">Me avise quando puder pedir →</button>',
+        '<label class="check-row lead-consent"><input id="prelaunch-consent" type="checkbox"><span><strong>Autorizo o aviso pelo WhatsApp.</strong><small>Usaremos seus dados só para avisar sobre o atendimento no CEP informado. Isso não gera uma compra.</small></span></label><div class="lead-privacy-note"><button class="text-link" onclick="go(\'privacy\')">Aviso de Privacidade</button></div>',
+        '<button id="prelaunch-submit" class="primary full" onclick="submitPrelaunchCustomerLead()">Solicitar aviso grátis</button>',
         '<div id="prelaunch-result" class="lead-result" role="status" aria-live="polite"></div>',
       '</div></div>',
       '<div class="lead-partner-link"><span>Tem uma revenda ou comércio local?</span><button class="ghost small" onclick="go(\'merchants\')">Quero vender no TAMÃO →</button></div>',
-    '</section>'
   ].join('');
 }
 async function submitPrelaunchCustomerLead(){
@@ -210,7 +212,8 @@ async function submitPrelaunchCustomerLead(){
   const result=document.querySelector('#prelaunch-result');
   if(button?.disabled)return;
   const phone=leadPhoneDigits(document.querySelector('#prelaunch-phone')?.value);
-  const postalCode=leadPostalDigits(document.querySelector('#prelaunch-postal')?.value);
+  const typedPostal=String(document.querySelector('#prelaunch-postal')?.value||'').trim();
+  const postalCode=/^\d{5}-?\d{3}$/.test(typedPostal)?leadPostalDigits(typedPostal):'';
   const contactName=String(document.querySelector('#prelaunch-name')?.value||'').trim();
   const interests=leadCheckedValues('prelaunch-interest');
   const consent=document.querySelector('#prelaunch-consent')?.checked===true;
@@ -221,19 +224,34 @@ async function submitPrelaunchCustomerLead(){
   if(!consent)return toast('Confirme que podemos avisar você pelo WhatsApp');
   if(!globalThis.prelaunchLeadSubmit)return toast('Cadastro temporariamente indisponível');
   const oldText=button?.textContent||'Quero receber aviso de disponibilidade';
+  const fields=button?.closest?.('.customer-lead-form')?.querySelectorAll('input')||[];
+  for(const field of fields)field.disabled=true;
   if(button){button.disabled=true;button.textContent='Salvando…'}
   if(result){result.textContent='';result.className='lead-result'}
   try{
     const data=await globalThis.prelaunchLeadSubmit({leadType:'customer',contactName,phone,postalCode,interests,consent,website});
-    markPrelaunchLeadSent('customer');
-    if(data?.region){
-      state.postalCode=postalCode;
-      rememberMarketRegion(data.region,postalCode);
-      save();
-    }
+    if(button?.isConnected===false)return;
+    markPrelaunchLeadSent('customer',postalCode);
     if(result){result.textContent=String(data?.message||'Cadastro recebido.');result.className='lead-result success'}
     if(button)button.textContent='Cadastro recebido ✓';
+    const section=button?.closest?.('#early-access');
+    if(section){
+      section.dataset.edited='1';
+      section.dataset.noticePostal=postalCode;
+      const card=document.createElement('div');
+      card.className='lead-success-card';
+      card.append(result);
+      const update=document.createElement('button');
+      update.type='button';update.className='secondary full';
+      update.textContent='Atualizar meus interesses';
+      update.onclick=()=>reopenPrelaunchLead('customer');
+      card.append(update);
+      section.replaceChildren(card);
+      result.tabIndex=-1;
+      if(section.classList.contains('th-open'))result.focus({preventScroll:true});
+    }
   }catch(error){
+    for(const field of fields)field.disabled=false;
     if(result){result.textContent=String(error?.message||'Não foi possível salvar agora.');result.className='lead-result error'}
     if(button){button.disabled=false;button.textContent=oldText}
   }

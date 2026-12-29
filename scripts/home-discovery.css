@@ -36,6 +36,46 @@
 .tamao-storefront:has(.th-finder) .city-price-heading h1{margin-block:5px 7px}
 .tamao-storefront:has(.th-finder) .tamao-storefront-availability{margin-top:14px}
 .tamao-storefront:has(.th-finder) .home-discover{margin-top:20px}
+.th-coverage{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#eff7f1;border:1px solid #d3e7d9;border-radius:16px;padding:12px 16px;min-height:72px}
+.th-coverage[data-coverage=error]{background:#fffbef;border-color:#eddfba}
+.th-availability{min-width:0;overflow-wrap:anywhere}
+.th-availability strong{font-size:15px;color:#164632;line-height:1.32}
+.th-availability p{margin:3px 0 0;font-size:13px;line-height:1.4;color:#426451}
+.th-coverage-action{background:white;color:#07583e;border:1px solid #9ecbb6;min-height:44px;padding:8px 16px;font-size:14px;font-weight:750;border-radius:12px;flex:none}
+.th-coverage-action:hover{background:#f9fffc;border-color:#24825f}
+.th-coverage-action:focus-visible{outline:3px solid #158054;outline-offset:2px}
+#early-access.th-open{margin:12px 0 0;scroll-margin-top:92px}
+.th-open .lead-shell{grid-template-columns:1fr;border-radius:16px;padding:20px;gap:12px;box-shadow:none}
+.th-open .lead-copy{padding:0}
+.th-open .lead-copy h2{margin:0 0 4px;font-size:22px}
+.th-open .lead-copy p{font-size:14px}
+.th-open :is(.lead-proof,.lead-partner-link,.section-kicker,.field-hint,.input-wrap:has(#prelaunch-name:placeholder-shown),.lead-result:empty){display:none}
+.th-open .customer-lead-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px}
+.th-open .customer-lead-form>*{grid-column:1/-1;margin:0}
+.th-open .input-wrap:has(#prelaunch-phone),.th-open .input-wrap:has(#prelaunch-postal){grid-column:auto}
+.th-open .lead-interests{min-width:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.th-open .lead-interests span{min-height:44px;width:100%;justify-content:center;padding:0 4px}
+.th-open .lead-interests input:checked+span:before{content:"✓";margin-right:4px}
+.th-open .lead-consent{padding:10px 12px;font-size:14px}
+.th-open .lead-privacy-note{font-size:13px}
+.th-open .lead-privacy-note button{padding:3px 0}
+.th-open .lead-success-card{overflow-wrap:anywhere}
+@media(max-width:759px){
+ .th-coverage{padding:10px 12px;gap:8px;min-height:82px}
+ .th-availability strong{font-size:14px}
+ .th-availability p{font-size:12px}
+ .th-coverage-action{font-size:13px;padding:8px 10px;max-width:108px}
+ .th-open .lead-copy p{display:none}
+ .th-open .lead-copy h2{font-size:18px;margin:0}
+ #early-access.th-open .lead-shell{padding:10px;gap:8px}
+ .th-open .customer-lead-form{padding:12px;grid-template-columns:1fr;gap:9px}
+ .th-open .lead-interests{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:480px){
+ .th-coverage{flex-direction:column;align-items:stretch;min-height:130px}
+ .th-coverage-action{max-width:none}
+}
+@media(max-width:370px){.th-open .lead-interests{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .th-tax{margin-top:24px;border:1px solid #cfe3d8;background:linear-gradient(115deg,#edf8f0,#f9fbf3);padding:24px;border-radius:20px}
 .th-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .th-head h2{font-size:clamp(22px,2.2vw,28px);letter-spacing:-.035em;color:#103c2d;margin:5px 0 0;line-height:1.13}
@@ -77,7 +117,7 @@
  .tamao-storefront:has(.th-finder) .city-price-heading>div:first-child{width:100%}
  .tamao-storefront:has(.th-finder) .city-price-heading h1{max-width:none;font-size:clamp(22px,6.1vw,30px);margin:0 0 6px}
  .tamao-storefront:has(.th-finder) .city-price-heading p{font-size:13px}
- .tamao-storefront:has(.th-finder) .city-price-heading .section-kicker,.tamao-storefront:has(.th-finder) .tamao-storefront-location small{display:none}
+ .tamao-storefront:has(.th-finder) .city-price-heading .section-kicker{display:none}
  .tamao-storefront:has(.th-finder) .tamao-storefront-availability{margin-top:4px}
  .tamao-storefront:has(.th-finder) .city-price-empty{padding:8px 10px;gap:3px}
  .tamao-storefront:has(.th-finder) .city-price-empty p{font-size:12px}

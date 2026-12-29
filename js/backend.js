@@ -224,6 +224,7 @@ const liveRuntime={
   displayedOfferCount:0,
   marketStatus:null,
   cityPriceSnapshot:null,
+  cityPriceProblem:null,
   lastCityPriceBoardAt:0,
   lastOrderTemplate:null,
   reorderPrediction:null,
@@ -266,6 +267,7 @@ function liveForgetAccount(){
   globalThis.customerSupportReplayReset?.();
   // Revoke all older checkout leases, even when Auth is already loading.
   liveRuntime.authGeneration=(liveRuntime.authGeneration||0)+1;
+  liveRuntime.cityPriceProblem=null;
   liveRuntime.customerDecisionToken=null;
   liveRuntime.customerFeedbackToken=null;
   liveRuntime.customerDirectPaymentToken=null;
@@ -559,6 +561,8 @@ async function prelaunchLeadSubmit(payload){
       error.status=response.status;
       throw error;
     }
+    if(payload.leadType==='customer'&&(data?.ok!==true||data?.accepted!==true||data?.leadType!==payload.leadType))
+      throw new Error('Não foi possível confirmar o pedido de aviso. Tente novamente.');
     return data;
   });
 }
@@ -1317,6 +1321,7 @@ async function liveRefreshCityPriceBoard({force=false}={}){
      throw new Error('Vitrine de preços da cidade não validada');
   const nowRegion=typeof homeMarketRegion==='function'?homeMarketRegion():null;
   if(nowRegion?.city!==city||nowRegion?.state!==uf)return null;
+  liveRuntime.cityPriceProblem=null;
   liveRuntime.cityPriceSnapshot=data;
   liveRuntime.lastCityPriceBoardAt=Date.now();
   liveCityBoardFailure=null;
@@ -1326,6 +1331,7 @@ async function liveRefreshCityPriceBoard({force=false}={}){
   catch(error){
     if(!current())return null;
     liveCityBoardFailure={city,uf,client,actor,generation,at:Date.now()};
+    globalThis.tamaoCityLookupFailed?.({city,state:uf});
     throw error;
   }finally{if(liveCityBoardPending===request)liveCityBoardPending=null;}
 }
