@@ -94,6 +94,22 @@
   terms:Object.freeze([name,...aliases.split('|').filter(Boolean)].map(tradeWords))
  }));
  globalThis.tamaoLocalTrades=Object.freeze(trades);
+ // Same-tab navigation only. Never copy the search box, CEP or an address into a link.
+ globalThis.tamaoPlanAgenda=(event,region,trade)=>{
+  if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.button>0)return;
+  const city=String(region?.city||'').trim().replace(/ +/g,' ');
+  const job=trades.includes(trade)?trade:null;
+  const area=/^[\p{L}\p{M} .'-]{2,50}$/u.test(city)?city:'';
+  const state=/^[A-Z]{2}$/.test(region?.state)?region.state:'';
+  try{
+   sessionStorage.setItem('tamao-agenda-search-v1',JSON.stringify({
+    at:Date.now(),city:area,state,name:job?.name||'',term:job?.key==='barbeiro'?'Barbe':job?.query||'',key:job?.key||''
+   }));
+  }catch{
+   event.preventDefault();
+   location.assign('/agenda/#buscar');
+  }
+ };
  globalThis.tamaoTradeForTerm=term=>{
   const text=tradeWords(term);
   return trades.find(t=>t.terms.includes(text));
@@ -257,6 +273,9 @@
   const find=app.querySelector('#th-query');
   if(!find)return;
   const region=homeMarketRegion(),rt=globalThis.liveRuntime;
+  const plan=e=>globalThis.tamaoPlanAgenda(e,['chosen','confirmed'].includes(region.origin)?region:null);
+  const agenda=app.querySelector('.th-feature a[href="/agenda/"]');
+  if(agenda)agenda.onclick=plan;
   find.homeScope=JSON.stringify([region.city,region.state,rt?.authGeneration,rt?.session?.user?.id]);
   if(prev?.scope!==find.homeScope)prev=null;
   const work=app.querySelector('#th-work');
@@ -326,7 +345,7 @@
     el.textContent=r.title;
     const kind=document.createElement('small');kind.textContent=r.type;el.append(kind);
     el.onmousedown=e=>e.preventDefault();
-    el.onclick=()=>{close();r.action?.();};
+    el.onclick=e=>{if(r.url==='/agenda/')plan(e);close();r.action?.();};
     return el;
    }));
    pop.hidden=false;find.setAttribute('aria-expanded','true');status.textContent=title;
