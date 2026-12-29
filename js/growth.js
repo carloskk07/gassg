@@ -1131,7 +1131,7 @@ return shell(`<section class="page merchant-landing merchant-landing-v1112 merch
 </div>
 ${internalPilot?'':`<section class="merchant-conversion-start" aria-label="Apresente sua empresa ao TAMÃO">
 <div class="merchant-conversion-intro">
-<span class="section-kicker">CADASTRO DA REVENDA</span>
+<span class="section-kicker">SEU PRÓXIMO PASSO</span>
 <h2>O que preciso para começar?</h2>
 <p>Acesse com seu e-mail. Cadastre a empresa com CNPJ, responsável autorizado, endereço e área de entrega. Prepare seu catálogo. Para vender GLP, a autorização da ANP deve estar vigente.</p>
 <a class="merchant-signup-help" href="/?tamao_help=revenda&amp;modulo=merchants#contact">Tirar dúvidas sobre o cadastro</a>
@@ -1161,9 +1161,9 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 
 <section class="merchant-v1112-value merchant-v1114-benefits" id="merchant-benefits" tabindex="-1" aria-label="Benefícios para sua revenda">
 <div class="merchant-v1112-trust">
-<article><strong>Vitrine local</strong><p>Mostre seu catálogo e os preços para quem está na sua área de entrega.</p></article>
+<article><strong>Sua própria vitrine</strong><p>Seja uma opção para clientes que ainda não conhecem sua revenda.</p></article>
 <article><strong>Controle dos pedidos</strong><p>Atualize estoque e horários. Continue atendendo por telefone e WhatsApp.</p></article>
-<article><strong>Página da revenda</strong><p>Compartilhe seu link e acompanhe as indicações da sua Rede.</p></article>
+<article><strong>Uma página para compartilhar</strong><p>Acompanhe as indicações da sua Rede. Benefícios dependem das campanhas efetivamente habilitadas.</p></article>
 </div>
 </section>
 

@@ -238,7 +238,7 @@ function sponsorsLandingPremium(){
   <div class="sponsor-hero-copy">
    <span class="sponsor-premium-eyebrow"><span class="sponsor-premium-dot" aria-hidden="true"></span> PUBLICIDADE LOCAL NO TAMÃO</span>
    <h1 class="page-title">Sua marca merece <em>ser vista</em> por quem vive a sua cidade.</h1>
-   <p class="page-lead">Escolha a cidade, prepare um anúncio e direcione os interessados ao site da sua empresa.</p>
+   <p class="page-lead">Mais presença para o seu negócio na cidade que você escolher. Crie um anúncio com um link para o seu site.</p>
    <p class="sponsor-premium-starting"><strong>R$ 0,02 por visualização elegível</strong> <span>· Recargas a partir de R$ 19,90, sem pacote de dias</span></p>
    <div class="sponsor-premium-actions">
     <button type="button" class="primary sponsor-premium-main-cta" onclick="sponsorDemoContinue()">Criar meu anúncio <span aria-hidden="true">→</span></button>
@@ -365,7 +365,7 @@ function sponsorsLandingPremium(){
  </div>
 </section>
 <section class="sponsor-premium-closing" aria-label="Comece a divulgar sua empresa">
- <div><h2>Precisa de ajuda para anunciar?</h2><p>Converse com a equipe sobre sua campanha. O primeiro contato não gera cobrança.</p></div>
+ <div><h2>Precisa de ajuda para anunciar?</h2><p>Converse com a equipe sem compromisso. O primeiro contato não gera cobrança.</p></div>
  <div class="sponsor-premium-closing-actions"><button type="button" class="primary" onclick="openSponsorContact()">Conversar sobre publicidade</button><button type="button" class="secondary" onclick="go('merchants')">Quero cadastrar uma revenda</button></div>
 </section>
 </section>`);

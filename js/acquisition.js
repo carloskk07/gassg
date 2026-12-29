@@ -271,11 +271,10 @@ function prelaunchMerchantLeadSection(){
   if(prelaunchLeadSent('merchant'))return merchantAdvertisingReceipt();
   return [
     '<section class="section" id="partner-interest"><div class="partner-lead-shell">',
-      '<div class="lead-copy"><span class="section-kicker">PUBLICIDADE LOCAL</span><h2>Quer anunciar sua empresa?</h2>',
-      '<p>Solicite uma conversa sobre publicidade. Este contato não cadastra a revenda para receber pedidos.</p>',
-      '<button type="button" class="text-link" onclick="go(\'sponsors\')">Ver formatos e preços</button></div>',
+      '<div class="lead-copy"><span class="section-kicker">CONTATO COMERCIAL</span><h2>Quer anunciar sua empresa?</h2>',
+      '<p>Este contato não cadastra a revenda para receber pedidos. Para conhecer formatos e preços, <button type="button" class="text-link" onclick="go(\'sponsors\')">acesse a publicidade</button>.</p></div>',
       '<div class="lead-form card flat partner-lead-form">',
-        '<div class="merchant-lead-form-head"><strong>Contato sobre anúncios</strong><small>Informe o nome da empresa e o WhatsApp com DDD.</small></div>',
+        '<div class="merchant-lead-form-head"><strong>Quero conversar sobre parceria publicitária</strong><small>Informe o nome da empresa e o WhatsApp com DDD.</small></div>',
         '<div class="input-wrap"><label for="partner-business">Nome da empresa</label><input id="partner-business" class="input" maxlength="120" autocomplete="organization" placeholder="Nome da revenda ou comércio"></div>',
         '<div class="input-wrap"><label for="partner-phone">WhatsApp</label><input id="partner-phone" class="input" maxlength="20" inputmode="tel" autocomplete="tel" placeholder="(55) 99999-9999"></div>',
 
@@ -296,14 +295,14 @@ function prelaunchMerchantLeadSection(){
         '</div></details>',
         '<input id="partner-website" class="lead-trap" tabindex="-1" autocomplete="off" aria-hidden="true" aria-label="Não preencher este campo" name="website" value="">',
         '<label class="check-row lead-consent"><input id="partner-consent" type="checkbox"><span><strong>Autorizo o TAMÃO a entrar em contato pelo WhatsApp.</strong><small>Usaremos este contato para apresentar opções de publicidade.</small></span></label><div class="lead-privacy-note">O uso destes dados está explicado no <button class="text-link" onclick="go(\'privacy\')">Aviso de Privacidade</button>.</div>',
-        '<button id="partner-submit" class="primary full" onclick="submitPrelaunchMerchantLead()">Quero conversar sobre parceria publicitária</button>',
+        '<button id="partner-submit" class="primary full" onclick="submitPrelaunchMerchantLead()">Solicitar contato →</button>',
         '<div id="partner-result" class="lead-result" role="status" aria-live="polite"></div>',
       '</div>',
     '</div></section>'
   ].join('');
 }
 function merchantAdvertisingReceipt(){
-  return '<section class="section" id="partner-interest" tabindex="-1" role="status"><div class="lead-success-card partner"><span class="lead-success-icon" aria-hidden="true">✓</span><div><span class="section-kicker">PUBLICIDADE LOCAL</span><h2>Recebemos seu pedido de contato.</h2><p>Podemos falar sobre publicidade pelo WhatsApp informado. A solicitação não cria anúncios nem cadastra uma revenda.</p></div><button class="primary" onclick="go(\'sponsors\')">Preparar anúncio</button><button class="secondary" onclick="reopenPrelaunchLead(\'merchant\')">Outro contato</button></div></section>';
+  return '<section class="section" id="partner-interest" tabindex="-1" role="status"><div class="lead-success-card partner"><span class="lead-success-icon" aria-hidden="true">✓</span><div><span class="section-kicker">PUBLICIDADE LOCAL</span><h2>Recebemos seu pedido de contato.</h2><p>Podemos falar sobre publicidade pelo WhatsApp informado. A solicitação não cria anúncios nem cadastra uma revenda.</p></div><button class="primary" onclick="go(\'sponsors\')">Criar anúncio agora</button><button class="secondary" onclick="reopenPrelaunchLead(\'merchant\')">Outro contato</button></div></section>';
 }
 function openPrelaunchMerchantLead(){
   const focusMerchantLead=()=>{
@@ -372,8 +371,8 @@ async function submitPrelaunchMerchantLead(){
   if(postalCode&&postalCode.length!==8)return prelaunchMerchantFieldError('partner-postal','Revise o CEP informado.');
   if(!consent)return prelaunchMerchantFieldError('partner-consent','Confirme que podemos entrar em contato pelo WhatsApp.');
   if(!globalThis.prelaunchLeadSubmit)return toast('Cadastro temporariamente indisponível');
-  clearMerchantLeadErrors();
-  const oldText=button?.textContent||'Quero conversar sobre parceria publicitária';
+  if(document.querySelector('.partner-inline-error'))clearMerchantLeadErrors();
+  const oldText=button?.textContent||'Solicitar contato →';
   if(button){button.disabled=true;button.textContent='Enviando…'}
   if(result){result.textContent='';result.className='lead-result'}
   try{
