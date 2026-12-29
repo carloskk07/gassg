@@ -897,6 +897,19 @@ function siteFooter({adminPortal=false}={}){
       '<a href="/para-revendas/">Para revendas</a>'+
       '<a href="/para-marcas/">Para marcas</a>'+
       '<a href="/indicacoes/">Rede de indicações</a></nav>':'';
+  if(editorial&&globalThis.document?.getElementById?.('home-finder-template')&&route()==='home'){
+    return `<footer class="site-footer th-footer"><div class="shell th-foot-grid">
+     <div class="th-signature"><strong>TAMÃO</strong><small>Pediu? Tá na mão.</small><small>${locality}</small></div>
+     <nav aria-label="Conheça o TAMÃO"><strong>Conheça o TAMÃO</strong>
+      <a href="/como-funciona/">Como funciona</a><a href="/indicacoes/">Indicações</a>
+      <a href="/para-revendas/">Para revendas</a><a href="/para-marcas/">Para marcas</a></nav>
+     <nav aria-label="Recursos e serviços"><strong>Recursos e serviços</strong>
+      <a href="/ferramentas/">Ferramentas grátis</a><a href="/profissionais/">Profissionais</a>
+      <a href="/caronas/">Guia de caronas</a><a href="/#mobility">Minhas corridas</a></nav>
+     <nav aria-label="Atendimento e direitos"><strong>Atendimento</strong>
+      <a href="/#contact">Contato</a><a href="/#privacy">Privacidade</a><a href="/#terms">Termos de uso</a></nav>
+    </div></footer>`;
+  }
   return '<footer class="site-footer"><div class="shell site-footer-inner"><div><strong>TAMÃO</strong><small>Pediu? Tá na mão. • '+locality+'</small></div><nav aria-label="Explore o TAMÃO e informações legais"><div class="tamao-footer-link-group"><strong>Conheça o TAMÃO</strong><button onclick="go(\'learn\')">Como funciona</button><button onclick="go(\'earn\')">Indicações</button><button onclick="go(\'merchants\')">Para revendas</button><button onclick="go(\'sponsors\')">Para marcas</button></div><div class="tamao-footer-link-group"><strong>Serviços</strong><button onclick="go(\'professionals\')">Profissionais</button><button onclick="go(\'rides\')">Caronas</button><button onclick="go(\'mobility\')">Minhas corridas</button><button onclick="go(\'advertise\')">Anunciar</button></div><div class="tamao-footer-link-group"><strong>Atendimento e direitos</strong><button onclick="go(\'contact\')">Contato</button><button onclick="go(\'privacy\')">Privacidade</button><button onclick="go(\'terms\')">Termos</button></div></nav>'+editorial+'</div></footer>';
 }
 function tamaoOpenAvailability(){
@@ -1002,10 +1015,11 @@ function bottomNav(r){
       :testDemo&&state.mode==='merchant'
         ?[['merchant','🏪','Operação','go'],['merchant-orders','📦','Pedidos','go'],['catalog','🧺','Catálogo','go'],['merchant-metrics','📊','Desempenho','go'],['merchants','➕','Parceiros','go']]
         :[['home','⌂','Início','go'],['availability','🧺','Comprar','market'],['tracking','📦','Pedidos','go'],['earn','🤝','Indicar','go'],['club','★','Clube','go']];
-  return `<nav class="bottom-nav" aria-label="Navegação principal">${items.map(([id,ic,l,act])=>{
+  const symbols=!adminPortal&&!merchantPortal&&!testDemo&&globalThis.document?.getElementById?.('th-nav-icons')?.content?.children;
+  return `<nav class="bottom-nav" aria-label="Navegação principal">${items.map(([id,ic,l,act],index)=>{
     const active=r===id||(id==='availability'&&r==='order');
     const onclick=act==='browse'?"startHomeBrowse()":act==='start'?"startOrder('P13')":act==='market'?"tamaoOpenAvailability()":`go('${id}')`;
-    return `<button type="button" class="nav-btn ${active?'active':''} ${act==='browse'?'nav-btn-shop':''}" ${active?'aria-current="page"':''} onclick="${onclick}"><span aria-hidden="true">${ic}</span><span>${l}</span></button>`;
+    return `<button type="button" class="nav-btn ${active?'active':''} ${act==='browse'?'nav-btn-shop':''}" ${active?'aria-current="page"':''} onclick="${onclick}"><span aria-hidden="true">${symbols?.[index]?.outerHTML||ic}</span><span>${l}</span></button>`;
   }).join('')}</nav>`;
 }
 function setMode(m){state.mode=m==='merchant'?'merchant':'customer';save();go(state.mode==='merchant'?'merchant':'home');render()}

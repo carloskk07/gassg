@@ -96,6 +96,7 @@
   const failure=matches(globalThis.liveRuntime?.cityPriceProblem,region);
   if(failure&&panel)priceFailure(panel);
   if(!lead)return;
+  const fallback=app.querySelector('.th-notice');
   const bottom=lead.parentNode;
   const saved=prev?.lead,open=saved?.classList.contains('th-open');
   if(saved&&(open||saved.dataset.edited)&&!saved.dataset.renew){
@@ -106,6 +107,10 @@
    lead.dataset.edited='1';
    if(e.target.matches('#prelaunch-phone,#prelaunch-postal'))lead.querySelector('#prelaunch-consent').checked=false;
   };
+  if(fallback){
+   fallback.hidden=!!panel&&!failure&&panel.dataset.coverage==='empty';
+   fallback.open=!fallback.hidden&&Boolean(open||prev?.noticeOpen);
+  }
   lead.classList.remove('th-open');
   lead.onkeydown=null;
   if(!failure&&panel?.dataset.coverage==='empty'){
@@ -114,6 +119,7 @@
    button.hidden=false;
    button.setAttribute('aria-controls','early-access');
    function show(expanded){
+    button.setAttribute('aria-expanded',String(expanded));
     button.textContent=expanded?'Fechar aviso':lead.querySelector('.lead-success-card,.lead-result.success')?'Ver aviso':'Pedir aviso';
     lead.classList.toggle('th-open',expanded);
     if(expanded)panel.after(lead);
@@ -156,7 +162,8 @@
   return {scope:find.homeScope,lead,leadFocus:lead?.contains(active)?active:null,
    text:find.value,open:find.getAttribute('aria-expanded')==='true',zip:postal?.value,
    focus:active===find?'search':active===postal?'postal':'',caret:active?.selectionStart,
-   profile:app.querySelector('.th-profiles [aria-pressed="true"]')?.getAttribute('aria-controls')};
+   noticeOpen:app.querySelector('.th-notice')?.open,
+   conditions:app.querySelector('.th-conditions')?.open};
  };
  globalThis.tamaoBindHome=(app,prev)=>{
   const find=app.querySelector('#th-query');
@@ -164,22 +171,19 @@
   const region=homeMarketRegion(),rt=globalThis.liveRuntime;
   find.homeScope=JSON.stringify([region.city,region.state,rt?.authGeneration,rt?.session?.user?.id]);
   if(prev?.scope!==find.homeScope)prev=null;
-  const profiles=[...app.querySelectorAll('.th-profiles button')];
-  function choose(button){
-   for(const el of profiles){
-    el.setAttribute('aria-pressed',String(el===button));
-    document.getElementById(el.getAttribute('aria-controls')).hidden=el!==button;
-   }
-  }
-  for(const button of profiles){
-   button.onclick=()=>choose(button);
-   if(button.getAttribute('aria-controls')===prev?.profile)choose(button);
-  }
+  const terms=app.querySelector('.th-conditions');
+  if(prev?.conditions&&terms)terms.open=true;
+  const local=app.querySelector('.th-local');
+  if(local)local.onclick=()=>{
+   const heading=app.querySelector('#th-service-title');
+   heading?.focus({preventScroll:true});
+   heading?.scrollIntoView({block:'start',behavior:'instant'});
+  };
   const box=find.closest('.th-lookup'),pop=box.querySelector('.th-pop'),list=box.querySelector('#th-list');
   const status=box.querySelector('#th-status'),send=box.querySelector('#th-submit');
   const postal=app.querySelector('#home-address');
   const items=[...app.querySelectorAll('.home-discover-tile')].map(tile=>{
-   const title=tile.querySelector('strong').textContent,group=tile.dataset.tamaoDiscoverKind;
+   const title=tile.dataset.name||tile.querySelector('strong').textContent,group=tile.dataset.tamaoDiscoverKind;
    const code=title.match(/(\d+)\s*kg/i)?.[1];
    const keywords=group==='gas'?'gas glp botijao cozinha p'+code+' '+code+'kg':group==='water'?'agua galao mineral bombona 20l':'';
    return entry(title,'',keywords,'Produto',()=>{
@@ -205,7 +209,7 @@
   function results(){
    const all=readDirectory(),query=find.value.trim(),tokens=words(query);
    const cep=postal&&/^\d{5}-?\d{3}$/.test(query);
-   const suggestions=['/reforma-tributaria/','/ferramentas/calcular-combustivel/','/ferramentas/gerar-codigo-de-barras/','/ferramentas/criar-pagina/','/agenda/'];
+   const suggestions=['/#professionals','/agenda/','/?modalidade=carro#mobility','/ferramentas/calcular-combustivel/','/ferramentas/criar-pagina/'];
    let rows;
    if(cep)rows=[entry('Usar como CEP de entrega','','','Produtos',()=>{
     postal.value=query;postal.dispatchEvent(new Event('input',{bubbles:true}));find.value='';postal.focus();
