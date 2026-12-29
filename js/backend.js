@@ -563,6 +563,8 @@ async function prelaunchLeadSubmit(payload){
     }
     if(payload.leadType==='customer'&&(data?.ok!==true||data?.accepted!==true||data?.leadType!==payload.leadType))
       throw new Error('Não foi possível confirmar o pedido de aviso. Tente novamente.');
+    if(payload.leadType==='merchant'&&(data?.ok!==true||data?.accepted!==true||data?.leadType!=='merchant'))
+      throw new Error('Não foi possível confirmar o contato sobre anúncios. Tente novamente.');
     return data;
   });
 }

@@ -106,4 +106,16 @@ await ctx.load();
 assert.equal(ctx.state.status,'unavailable','Duplicates must not masquerade as verified plans');
 assert.equal(ctx.state.plans,null);
 assert.equal(renders,2);
+
+// A slow catalogue read must not reset a contact request already in progress.
+const input={focus:()=>{input.restored=true}};
+const original={contains:el=>el===input,isConnected:true};
+let kept=null,current=original;
+ctx.document={querySelector:()=>current,activeElement:input};
+ctx.render=()=>{original.isConnected=false;current={replaceWith:panel=>kept=panel}};
+ctx.state.checkedAt=0;
+next=good;
+await ctx.load();
+assert.equal(kept,original);
+assert.equal(input.restored,true);
 console.log('V1.1116 PASS: public live rate projection, rate limit, input cap, no account data, reader integrity and fallback.');

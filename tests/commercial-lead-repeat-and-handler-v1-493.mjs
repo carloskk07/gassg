@@ -83,6 +83,22 @@ assert.equal(r.status,400);
 assert.equal(r.body.error,'CONSENT_REQUIRED');
 assert.doesNotMatch(r.body.message,/lista/i);
 
+// A successful HTTP status alone cannot confirm a WhatsApp request.
+const api=read('js/backend.js');
+let reply={ok:true,leadType:'merchant',accepted:false};
+const client=vm.createContext({
+ prelaunchAttribution:()=>({}),liveIdempotency:()=> 'test-key',
+ retryAmbiguousOnce:fn=>fn(),CHAMA_BACKEND:{url:'https://example.invalid',publishableKey:'test'},
+ chamaFetch:async()=>({ok:true,json:async()=>reply})
+});
+vm.runInContext(api.slice(api.indexOf('async function prelaunchLeadSubmit('),api.indexOf('let pendingPublicRequest=')),client);
+const submit=()=>client.prelaunchLeadSubmit({leadType:'merchant'});
+await assert.rejects(submit,/confirmar o contato/);
+reply={ok:true,accepted:true,leadType:'customer'};
+await assert.rejects(submit,/confirmar o contato/);
+reply={ok:true,accepted:true,leadType:'merchant'};
+assert.equal((await submit()).accepted,true);
+
 // Successful submissions may be repeated explicitly for another company
 // or updated interests, while privacy consent and server dedup remain.
 const a=ui.indexOf('function reopenPrelaunchLead(type){');

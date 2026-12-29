@@ -113,7 +113,8 @@ function tamaoAdsPlannerSection(){
    Array.isArray(tamaoAdsMyState.rows)&&tamaoAdsMyState.rows.length>0?
     '<details class="tamao-credit-legacy-history"><summary>Consultar contratos e pagamentos anteriores</summary>'+
      tamaoAdsCampaignForm()+'</details>':'';
-  return '<section class="section sponsor-budget-builder tamao-credit-intro" aria-label="Publicidade com créditos por visualização">'+
+  return (verified?'':tamaoAdsCampaignForm())+
+   '<section class="section sponsor-budget-builder tamao-credit-intro" aria-label="Publicidade com créditos por visualização">'+
    '<div class="section-head"><div><span class="section-kicker">INVESTIMENTO SOB CONTROLE</span>'+
    '<h2>Carregue créditos. Pague apenas pelas visualizações elegíveis.</h2>'+
    '<p>Sem pacote de sete dias, mensalidade ou cobrança acima do saldo. Sua empresa define a cidade, envia a peça e acompanha o consumo na própria conta.</p></div></div>'+
@@ -124,7 +125,7 @@ function tamaoAdsPlannerSection(){
    '</div>'+
    '<p class="tiny muted">A publicidade depende da audiência disponível. Visualizações repetidas ou inválidas não devem gerar débito; filtros de tráfego são aplicados pelo servidor.</p>'+
    '</section>'+
-   (verified?legacy:tamaoAdsCampaignForm());
+   legacy;
  }
  tamaoAdsCreditsLoad();
   // The visitor can carry a deliberately selected preview plan into this real
@@ -375,7 +376,7 @@ function tamaoAdsCampaignForm(){
   if(!tamaoAdsAccountVerified())
     return '<section id="sponsor-account-step" tabindex="-1" class="section sponsor-access-start" aria-label="Acesso seguro do anunciante"><div class="section-head"><div>'+
       '<span class="section-kicker">SUA CONTA DE ANUNCIANTE</span>'+
-      '<h2>Apresente sua empresa com segurança.</h2><p>Primeiro acesso? Informe seus dados e confirme o e-mail. Já tem conta? Entre sem repetir o cadastro. Nenhuma dessas ações cria cobrança ou anúncio.</p></div></div>'+
+      '<h2>Confirme seu acesso</h2><p>Crie uma conta ou entre com seu e-mail. Esta etapa não publica anúncios nem gera cobrança.</p></div></div>'+
       '<div class="card flat sponsor-account-entry">'+
       '<div class="sponsor-account-form-grid">'+
       '<label for="sponsor-account-name">Nome e sobrenome'+
@@ -384,14 +385,14 @@ function tamaoAdsCampaignForm(){
       '<input id="sponsor-account-phone" class="input" maxlength="18" type="tel" inputmode="tel" autocomplete="tel" placeholder="(55) 99999-9999"></label></div>'+
       '<label for="sponsor-account-email">E-mail para confirmar sua conta'+
       '<input id="sponsor-account-email" class="input" autocomplete="email" type="email" maxlength="160" placeholder="voce@empresa.com.br"></label>'+
-      '<button id="sponsor-account-register-send" type="button" class="primary" onclick="tamaoAdsAccountStart()">Criar conta e enviar confirmação →</button>'+
-      '<details class="sponsor-account-returning"><summary>Já tenho conta — entrar só com e-mail</summary>'+
+      '<button id="sponsor-account-register-send" type="button" class="primary" onclick="tamaoAdsAccountStart()">Criar conta e confirmar e-mail</button>'+
+      '<details class="sponsor-account-returning"><summary>Já tenho conta</summary>'+
       '<label for="sponsor-account-login-email">E-mail da sua conta'+
       '<input id="sponsor-account-login-email" class="input" autocomplete="email" type="email" maxlength="160" placeholder="voce@empresa.com.br"></label>'+
       '<button id="sponsor-account-login-send" type="button" class="secondary" onclick="tamaoAdsAccountStart(\'login\')">Enviar link de acesso</button>'+
       '</details>'+
       '<p id="sponsor-account-status" role="status" aria-live="polite"></p>'+
-      '<small>A confirmação da conta é necessária para enviar a campanha à análise. O envio do anúncio não publica nem gera Pix.</small>'+
+      '<small>Com o e-mail confirmado, você já pode enviar a campanha para análise. O envio não gera Pix.</small>'+
       '</div></section>';
   const s=tamaoAdsMyState;
   if(s.status==='idle'&&typeof setTimeout==='function'){

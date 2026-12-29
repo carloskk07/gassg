@@ -126,8 +126,10 @@ assert.equal(invites.invite('merchant'),'https://tamao.com.br/#merchants',
 
 assert.ok(growth.includes('<details class="merchant-secondary-lead">'),
  'the optional contact form should not distract from the real registration CTA');
-assert.ok(growth.includes('Prefiro deixar meu contato para conversar sobre a parceria'),
- 'the alternative contact path is available on demand');
+assert.match(merchantLanding,/<details class="merchant-secondary-lead"><summary>Quero conversar sobre publicidade pelo WhatsApp<\/summary>/,
+ 'the optional WhatsApp form must explicitly describe its advertising purpose');
+assert.ok(merchantLanding.includes('tamao_help=revenda&amp;modulo=merchants#contact'),
+ 'registration questions use reseller support, distinct from advertising consent');
 assert.ok(growth.includes('openMerchantPortal(true)'),
  'the complete authenticated signup remains available');
 assert.equal((growth.slice(growth.indexOf('function merchantsLanding(){'),

@@ -34,6 +34,8 @@ function publicLandingJump(sectionId){
 if(!['merchant-benefits','merchant-terms','merchant-plans','merchant-margin','merchant-how','merchant-faq','buyer-guide-steps','buyer-guide-questions'].includes(sectionId))return false;
 const section=document.getElementById(sectionId);
 if(!section)return false;
+const group=section.closest?.('details');
+if(group)group.open=true;
 section.scrollIntoView({block:'start',behavior:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth'});
 section.focus({preventScroll:true});
 return true;
@@ -1067,7 +1069,7 @@ return '<article class="merchant-v1115-plan merchant-v1117-plan'+(p.bps===cheape
 '<div class="merchant-v1115-plan-top"><span>'+safePlanName(p.name)+'</span>'+(p.bps===cheapest&&p.key!==flex.key?'<em>MAIOR REDUÇÃO DE TAXA</em>':'')+'</div>'+
 '<div class="merchant-v1117-plan-rate"><strong class="merchant-v1115-plan-rate">'+policyPercent(rate)+'</strong><small>por pedido concluído</small></div>'+
 '<div class="merchant-v1115-plan-credit"><span>Crédito antecipado</span><b>'+BRL.format(p.cents/100)+'</b></div>'+
-'<div class="merchant-v1115-plan-savings"><span>Economia na taxa por venda de <span data-merchant-order-ticket>'+BRL.format(referenceTicket)+'</span></span><strong data-merchant-saving-bps="'+(flex.bps-p.bps)+'">'+BRL.format(referenceTicket*saving)+'</strong></div>'+
+'<div class="merchant-v1115-plan-savings"><span>Economia em <span data-merchant-order-ticket>'+BRL.format(referenceTicket)+'</span></span><strong data-merchant-saving-bps="'+(flex.bps-p.bps)+'">'+BRL.format(referenceTicket*saving)+'</strong></div>'+
 '</article>';
 }).join('');
 
@@ -1078,7 +1080,7 @@ return shell(`<section class="page merchant-landing merchant-landing-v1112 merch
 <span class="merchant-v1112-kicker"><span class="merchant-v1112-kicker-mark" aria-hidden="true"></span> TAMÃO NEGÓCIOS <span>PARA REVENDAS</span></span>
 <h1 class="page-title">Sua revenda mais visível. <span class="merchant-v1112-accent">Seu negócio no controle.</span></h1>
 <p class="page-lead">Mostre seus produtos a novos clientes, organize pedidos e participe da Rede. <strong>Você controla preços, estoque, pagamentos e entregas.</strong></p>
-<p class="merchant-v1113-positioning">Sua empresa em um canal local adicional, com atendimento na região em que você atua.</p>
+<p class="merchant-v1113-positioning">Quer apenas divulgar sua marca? <a href="#sponsors">Conheça o TAMÃO Ads</a></p>
 <div class="hero-actions merchant-hero-actions">
 <button type="button" class="primary merchant-v1112-primary" onclick="${cta}">${internalPilot?ctaLabel:'Quero cadastrar minha revenda'} <span aria-hidden="true">→</span></button>
 <button type="button" class="secondary merchant-v1112-secondary" onclick="publicLandingJump('merchant-plans')">Comparar taxas e pacotes</button>
@@ -1127,25 +1129,18 @@ return shell(`<section class="page merchant-landing merchant-landing-v1112 merch
 </div>
 </aside>
 </div>
-<section class="merchant-v1112-trust" aria-label="Por que participar do TAMÃO">
-<div><span aria-hidden="true">01 /</span><strong>Mais um canal de vendas</strong><p>Seja uma opção para clientes que ainda não conhecem sua revenda.</p></div>
-<div><span aria-hidden="true">02 /</span><strong>Autonomia de verdade</strong><p>Você define preços, área atendida e quando pode receber novos pedidos.</p></div>
-<div><span aria-hidden="true">03 /</span><strong>Parceria com transparência</strong><p>Condições comerciais claras, antes de começar a operar.</p></div>
-</section>
 ${internalPilot?'':`<section class="merchant-conversion-start" aria-label="Apresente sua empresa ao TAMÃO">
 <div class="merchant-conversion-intro">
 <span class="section-kicker">SEU PRÓXIMO PASSO</span>
-<h2>Comece com um cadastro simples.</h2>
-<p>Entre com seu e-mail, informe os dados da empresa e prepare produtos, preços e entregas no Portal das Revendas.</p>
-<div class="merchant-conversion-proof" aria-label="Como começar">
-<span><b>01</b> Acesse com seu e-mail</span><span><b>02</b> Cadastre a empresa</span><span><b>03</b> Prepare seu catálogo</span>
-</div>
+<h2>O que preciso para começar?</h2>
+<p>Acesse com seu e-mail. Cadastre a empresa com CNPJ, responsável autorizado, endereço e área de entrega. Prepare seu catálogo. Para vender GLP, a autorização da ANP deve estar vigente.</p>
+<a class="merchant-signup-help" href="/?tamao_help=revenda&amp;modulo=merchants#contact">Tirar dúvidas sobre o cadastro</a>
 <div class="merchant-v1119-conversion-actions">
-<button type="button" class="primary merchant-live-signup-cta" onclick="openMerchantPortal(true)">Cadastrar minha revenda →</button>
+<button type="button" class="primary merchant-live-signup-cta" onclick="openMerchantPortal(true)">Cadastrar minha revenda</button>
 <button type="button" class="secondary merchant-share" onclick="shareTamaoGrowthInvite('merchant')">Indicar revenda ↗</button>
 </div>
 </div>
-<details class="merchant-secondary-lead"><summary>Prefiro deixar meu contato para conversar sobre a parceria</summary>
+<details class="merchant-secondary-lead"><summary>Quero conversar sobre publicidade pelo WhatsApp</summary>
 ${prelaunchMerchantLeadSection()}
 </details>
 </section>`}
@@ -1153,10 +1148,10 @@ ${prelaunchMerchantLeadSection()}
 <nav class="merchant-v1114-index" aria-label="Navegue pela proposta comercial">
 <span class="merchant-v1114-index-heading">CONHEÇA A PARCERIA</span>
 <button type="button" onclick="publicLandingJump('merchant-benefits')"><b>01</b><span>Benefícios</span><span aria-hidden="true">↗</span></button>
-<button type="button" onclick="publicLandingJump('merchant-terms')"><b>02</b><span>Condições claras</span><span aria-hidden="true">↗</span></button>
-<button type="button" onclick="publicLandingJump('merchant-plans')"><b>03</b><span>Pacotes e economia</span><span aria-hidden="true">↗</span></button>
-<button type="button" onclick="publicLandingJump('merchant-how')"><b>04</b><span>Como funciona</span><span aria-hidden="true">↗</span></button>
-<button type="button" onclick="publicLandingJump('merchant-faq')"><b>05</b><span>Dúvidas frequentes</span><span aria-hidden="true">↗</span></button>
+<button type="button" onclick="publicLandingJump('merchant-terms')"><b>02</b><span>Taxas</span><span aria-hidden="true">↗</span></button>
+<button type="button" onclick="publicLandingJump('merchant-plans')"><b>03</b><span>Comparar pacotes</span><span aria-hidden="true">↗</span></button>
+<button type="button" onclick="publicLandingJump('merchant-how')"><b>04</b><span>Pedidos e entregas</span><span aria-hidden="true">↗</span></button>
+<button type="button" onclick="publicLandingJump('merchant-faq')"><b>05</b><span>Dúvidas</span><span aria-hidden="true">↗</span></button>
 </nav>
 
 ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Você está no laboratório interno do TAMÃO.</strong><br>Abra o painel da Gas e Lenheira do JR, simule pedidos e veja a operação antes de qualquer cadastro real.</div>`:''}
@@ -1165,20 +1160,15 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 
 
 <section class="merchant-v1112-value merchant-v1114-benefits" id="merchant-benefits" tabindex="-1" aria-label="Benefícios para sua revenda">
-<div class="merchant-v1112-section-heading">
-<span class="section-kicker">FEITO PARA NEGÓCIOS LOCAIS</span>
-<h2>Uma presença digital à altura da sua revenda.</h2>
-<p>Um novo canal de vendas com a identidade e a autonomia da sua revenda.</p>
-</div>
-<div class="merchant-v1112-value-grid">
-<article><span class="merchant-v1112-value-number">01</span><h3>Sua própria vitrine</h3><p>Apresente seu catálogo, preços e disponibilidade a clientes que procuram produtos na região atendida pela sua revenda.</p><span class="merchant-v1114-card-note">VITRINE E CATÁLOGO</span></article>
-<article><span class="merchant-v1112-value-number">02</span><h3>Operação sob seu controle</h3><p>Defina quando receber pedidos, onde entregar e quais produtos estão disponíveis. Sem abandonar telefone ou WhatsApp.</p><span class="merchant-v1114-card-note">PAINEL DO PARCEIRO</span></article>
-<article><span class="merchant-v1112-value-number">03</span><h3>Uma página para compartilhar</h3><p>Divulgue sua página e acompanhe os vínculos da sua Rede. Benefícios e comissões seguem as regras das campanhas efetivamente habilitadas.</p><span class="merchant-v1114-card-note">PÁGINA E REDE</span></article>
+<div class="merchant-v1112-trust">
+<article><strong>Sua própria vitrine</strong><p>Seja uma opção para clientes que ainda não conhecem sua revenda.</p></article>
+<article><strong>Controle dos pedidos</strong><p>Atualize estoque e horários. Continue atendendo por telefone e WhatsApp.</p></article>
+<article><strong>Uma página para compartilhar</strong><p>Acompanhe as indicações da sua Rede. Benefícios dependem das campanhas efetivamente habilitadas.</p></article>
 </div>
 </section>
 
 <section class="merchant-v1114-pricing" id="merchant-terms" tabindex="-1" aria-label="Condições comerciais da parceria">
-<div class="merchant-v1114-pricing-heading"><span class="section-kicker">TRANSPARÊNCIA COMERCIAL</span><h2>Saiba exatamente o que a plataforma cobra.</h2><p>Sem assinatura mensal no modelo atual. Você recebe o pagamento do cliente pela forma disponibilizada pela sua revenda.</p></div>
+<div class="merchant-v1114-pricing-heading"><span class="section-kicker">TRANSPARÊNCIA COMERCIAL</span><h2>Saiba exatamente o que a plataforma cobra.</h2></div>
 <div class="merchant-v1114-pricing-grid">
 <div class="merchant-v1114-pricing-rate"><span>FLEX DIÁRIO · SEM RECARGA</span><strong>${merchantFeeLabel}</strong><small>por pedido concluído; com pacotes, a taxa pode cair até ${policyPercent(cheapest/10000)}</small></div>
 <div class="merchant-v1114-pricing-example">
@@ -1193,12 +1183,12 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 
 <section class="merchant-v1115-plans" id="merchant-plans" tabindex="-1" aria-label="Pacotes de redução de taxas">
 <div class="merchant-v1115-plans-head">
-<div><span class="section-kicker">MAIS CONTROLE SOBRE O QUE VOCÊ PAGA</span><h2>Uma taxa menor faz diferença em cada venda.</h2><p>No Flex Diário não há recarga. Com créditos antecipados, sua tarifa por pedido pode ser menor.</p></div>
+<div><span class="section-kicker">PACOTES OPCIONAIS</span><h2>Compare a taxa por pedido</h2></div>
 <div class="merchant-v1115-plans-hero-stat"><span>TAXA A PARTIR DE</span><strong>${policyPercent(cheapest/10000)}</strong><small>${cheapestPlan.key===flex.key?'por pedido concluído':'com '+safePlanName(cheapestPlan.name)+' ativo e saldo disponível'}</small></div>
 </div>
 <p class="merchant-v1115-plans-fine" role="status">${tariffStamp}</p>
 <div class="merchant-v1117-ticketbar">
-<div class="merchant-v1117-ticketbar-copy"><span>COMPARE EM SEGUNDOS</span><strong>Veja quanto a taxa diminui na sua venda.</strong><small>Escolha um valor ilustrativo de pedido para comparar os planos.</small></div>
+<div class="merchant-v1117-ticketbar-copy"><strong>Qual o valor do pedido?</strong><small>Escolha um exemplo ou informe outro valor.</small></div>
 <div class="merchant-v1117-ticketbar-controls" role="group" aria-label="Valor ilustrativo do pedido">
 <button type="button" data-merchant-ticket="100" aria-pressed="false" onclick="globalThis.merchantPlanTicketPreview?.(100)">R$ 100</button>
 <button type="button" data-merchant-ticket="120" aria-pressed="true" onclick="globalThis.merchantPlanTicketPreview?.(120)">R$ 120</button>
@@ -1208,14 +1198,15 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <div class="merchant-v1115-plans-grid">${planCards}</div>
 <div class="merchant-v1115-plans-bottom">
 <div><strong>Como funciona o pré-pago?</strong><p>Escolha um pacote no Financeiro do Portal da Revenda, pague a recarga e aguarde a confirmação. Os créditos pagam taxas; o valor da venda segue com a revenda. Consulte saldo e condições no painel.</p></div>
-<button class="secondary merchant-v1115-plans-cta" type="button" onclick="openMerchantPortal(true)">Conhecer os planos no Portal <span aria-hidden="true">→</span></button>
+<button class="secondary merchant-v1115-plans-cta" type="button" onclick="openMerchantPortal()">Acessar o Portal da Revenda <span aria-hidden="true">→</span></button>
 </div>
 <p class="merchant-v1115-plans-fine">Economia ilustrativa por pedido de <span data-merchant-order-ticket>${BRL.format(referenceTicket)}</span>, em comparação com o Flex Diário de ${merchantFeeLabel}. Só existe economia quando a tarifa reduzida é efetivamente aplicada. Recargas não garantem pedidos ou lucro; condições podem ser alteradas pelo administrador.</p>
 </section>
-<section class="section merchant-v1114-simulator" id="merchant-margin" tabindex="-1"><div class="section-head"><div><span class="section-kicker">FAÇA AS CONTAS DO SEU JEITO</span><h2>Quer analisar sua margem com mais detalhes?</h2><p>O cálculo completo fica disponível para quem quiser informar os próprios custos e avaliar cenários sem promessas de lucro.</p></div></div>
+<section class="section merchant-v1114-simulator" id="merchant-margin" tabindex="-1"><div class="section-head"><div><span class="section-kicker">FAÇA AS CONTAS DO SEU JEITO</span><h2>Quanto sobra de cada venda?</h2></div></div>
 <details class="merchant-v1114-simulator-details">
 <summary><span><strong>Abrir calculadora de margem</strong><small>Inclua valor médio, custos, entrega, impostos e forma de pagamento</small></span><span aria-hidden="true">+</span></summary>
 <div class="merchant-v1114-simulator-body">
+<p>O cálculo completo fica disponível quando você informa o custo do produto. A margem é uma estimativa.</p>
 <div class="calculator-card merchant-calculator merchant-margin-calculator">
 <div class="calculator-inputs merchant-margin-inputs">
 <div class="input-wrap merchant-v1115-plan-select"><label for="merchant-sim-plan">Plano para simular</label><select id="merchant-sim-plan" class="input" onchange="updateMerchantSimulator()">${planOptions}</select><small>Simulação com plano ativo e crédito suficiente, quando aplicável.</small></div>
@@ -1246,6 +1237,7 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 </div></details>
 </section>
 
+<details class="merchant-guide"><summary>Que produtos posso oferecer?</summary>
 <section class="merchant-v1114-catalogue" aria-label="Categorias disponíveis na plataforma">
 <div class="merchant-v1114-catalogue-intro"><span class="section-kicker">CATÁLOGO MAIS COMPLETO</span><h2>Uma entrega. Mais possibilidades.</h2><p>Apresente os itens que sua empresa já comercializa. Categorias e produtos dependem de catálogo, disponibilidade e autorizações aplicáveis.</p></div>
 <div class="merchant-v1114-catalogue-grid">
@@ -1258,6 +1250,8 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <small class="merchant-v1114-catalogue-caption">Imagens ilustrativas de categorias; não representam estoque ou ofertas cadastradas.</small>
 </section>
 
+</details>
+<details class="merchant-guide"><summary>Como recebo pedidos e pagamentos?</summary>
 <div class="merchant-v1114-operations">
 <section class="section" id="merchant-how" tabindex="-1"><div class="section-head"><div><span class="section-kicker">DO PEDIDO À ENTREGA</span><h2>Você decide como atender cada pedido.</h2></div></div><div class="how-grid">
 <div class="how-card"><span>1</span><div><strong>Cliente consulta</strong><p>O TAMÃO busca revendas que tenham os produtos e atendam o endereço informado.</p></div></div>
@@ -1266,7 +1260,7 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <div class="how-card"><span>4</span><div><strong>Conclua com prova</strong><p>Pagamento confirmado e código de recebimento encerram a entrega com rastreabilidade.</p></div></div>
 </div></section>
 
-<section class="section"><div class="section-head"><div><span class="section-kicker">COMO O DINHEIRO FUNCIONA</span><h2>Venda, recebimento e taxa TAMÃO são separados.</h2><p>O valor da venda pertence à revenda. Quando o cliente paga por um meio cadastrado pela empresa, o recebimento acontece diretamente na conta ou operação da própria revenda; o TAMÃO registra e concilia somente o que precisa para operar a plataforma.</p></div></div>
+<section class="section"><div class="section-head"><div><span class="section-kicker">COMO O DINHEIRO FUNCIONA</span><h2>Venda, recebimento e taxa TAMÃO são separados.</h2></div></div>
 <div class="money-flow">
 <div><span>1</span><strong>Pedido</strong><small>Preço e política financeira ficam registrados.</small></div>
 <b>→</b>
@@ -1280,14 +1274,10 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 </section>
 
 </div>
+</details>
 
-
-<section class="section"><div class="merchant-requirements"><div><span class="section-kicker light">COMECE COM O BÁSICO</span><h2>Comece pelo cadastro. As verificações vêm depois.</h2><p>Cadastre-se agora. A ativação depende de conferência dos dados e das licenças aplicáveis.</p></div>
-<div class="requirement-list"><span>✓ Dados e CNPJ da empresa</span><span>✓ Responsável autorizado</span><span>✓ Endereço e área de atendimento</span><span>✓ ANP vigente para comercializar GLP</span></div>
-</div></section>
-
-<section class="section merchant-v1114-faq" id="merchant-faq" tabindex="-1"><div class="section-head"><div><span class="section-kicker">RESPOSTAS PARA DECIDIR COM TRANQUILIDADE</span><h2>O que você precisa saber antes de começar.</h2></div></div><div class="faq-list">
-<details open><summary>Sou obrigado a aceitar todo pedido?</summary><p>Não. Você decide pedido por pedido e pode ficar offline. Recusar antes do aceite é melhor do que assumir uma entrega que já sabe que não conseguirá cumprir.</p></details>
+<section class="section merchant-v1114-faq" id="merchant-faq" tabindex="-1"><div class="section-head"><div><h2>Dúvidas sobre a revenda</h2></div></div><div class="faq-list">
+<details><summary>Sou obrigado a aceitar todo pedido?</summary><p>Não. Você decide pedido por pedido e pode ficar offline. Recusar antes do aceite é melhor do que assumir uma entrega que já sabe que não conseguirá cumprir.</p></details>
 <details><summary>Se eu não for o mais barato, fico sem pedidos?</summary><p>Não. Preço total, prazo e confiança são considerados na seleção.</p></details>
 <details><summary>Posso continuar vendendo pelo WhatsApp e telefone?</summary><p>Sim. A proposta atual não exige exclusividade. O TAMÃO é um canal adicional.</p></details>
 <details><summary>Qual é a taxa de cada plano?</summary><p>No Flex Diário, a taxa da plataforma incide sobre o valor bruto de cada pedido concluído. A tarifa é de ${merchantFeeLabel}. Com créditos antecipados: ${planSummary}, conforme plano ativo e saldo disponível. Verifique as condições atuais no Financeiro antes de contratar.</p></details>
@@ -1300,7 +1290,7 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <details><summary>Posso vender além do P13?</summary><p>Sim. O catálogo suporta outros tamanhos de GLP e produtos como água, carvão, lenha e gelo, sujeitos às validações aplicáveis.</p></details>
 </div></section>
 
-<section class="section merchant-v1114-last-cta"><div class="soft-band"><div><span class="section-kicker">${internalPilot?'AMBIENTE INTERNO':'SUA REVENDA TEM ESPAÇO AQUI'}</span><h2>${internalPilot?'Conheça a rotina operacional.':'Pronto para apresentar seu negócio?'}</h2><p>${internalPilot?'Este ambiente é reservado à validação interna e não altera a operação pública.':'Cadastro gratuito, sujeito à aprovação. Sem promessa de pedidos ou exclusividade.'}</p></div><button class="primary" onclick="${cta}">${internalPilot?ctaLabel:'Cadastrar minha revenda →'}</button></div></section>
+<section class="section merchant-v1114-last-cta"><div class="soft-band"><div><span class="section-kicker">${internalPilot?'AMBIENTE INTERNO':'SUA REVENDA TEM ESPAÇO AQUI'}</span><h2>${internalPilot?'Conheça a rotina operacional.':'Cadastre sua revenda'}</h2><p>${internalPilot?'Este ambiente é reservado à validação interna e não altera a operação pública.':'Cadastro gratuito, sujeito à aprovação. Sem promessa de pedidos ou exclusividade.'}</p></div><button class="primary" onclick="${cta}">${internalPilot?ctaLabel:'Iniciar cadastro'}</button></div></section>
 </section>`)
 }
 function currentMerchantPilotInviteToken(){
