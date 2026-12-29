@@ -801,7 +801,7 @@ function discoveryRidesHero(){
     <p>Encontre viagens anunciadas para o seu trajeto. Veja a saída, confira as vagas e converse com quem vai dirigir antes de combinar.</p>
     <div class="rides-hero-actions">
       <button type="button" class="rides-hero-primary" onclick="document.getElementById('discovery-origin')?.focus()">Pesquisar caronas <span aria-hidden="true">↗</span></button>
-      <button class="rides-hero-secondary" type="button" onclick="go('advertise')">Oferecer uma carona <span aria-hidden="true">→</span></button>
+      <button class="rides-hero-secondary" type="button" onclick="location.assign('/?anunciar=carona#advertise')">Oferecer uma carona <span aria-hidden="true">→</span></button>
     </div>
   </div>
   <div class="rides-hero-visual">
@@ -942,7 +942,7 @@ function discoveryRidesAfterSearch(){
 function discoveryRidesFooter(){
  return `<section class="rides-partner rides-atelier-partner" aria-labelledby="rides-partner-heading">
   <div class="rides-partner-copy"><span class="rides-overline">PARA QUEM JÁ VAI PEGAR A ESTRADA</span><h2 id="rides-partner-heading">Já tem um destino?<br><em>Divida o caminho.</em></h2><p>Apresente a rota que pretende fazer, informe as vagas e facilite o encontro com quem procura uma carona. Sua publicação passa por revisão antes de aparecer na busca.</p>
-   <div class="rides-partner-actions"><button type="button" onclick="go('advertise')">Anunciar minha carona <span aria-hidden="true">↗</span></button><button type="button" class="rides-partner-search" onclick="document.getElementById('discovery-origin')?.focus()">Procurar uma carona</button></div>
+   <div class="rides-partner-actions"><button type="button" onclick="location.assign('/?anunciar=carona#advertise')">Anunciar minha carona <span aria-hidden="true">↗</span></button><button type="button" class="rides-partner-search" onclick="document.getElementById('discovery-origin')?.focus()">Procurar uma carona</button></div>
   </div><div class="rides-atelier-art" aria-hidden="true"><span class="rides-atelier-art-kicker">O PRÓXIMO CAMINHO</span><span class="rides-atelier-art-route"><span class="rides-atelier-art-dot"></span><span class="rides-atelier-art-stem"></span><span class="rides-atelier-art-dot"></span></span><span class="rides-atelier-art-label">Pode começar com uma conversa.</span></div>
  </section>`;
 }

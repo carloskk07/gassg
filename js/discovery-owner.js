@@ -87,7 +87,7 @@ function discoveryOwnerSignupIntent(){
  try{
   const query=String(globalThis.location?.search||'').slice(0,1500);
   const intent=new URLSearchParams(query).get('anunciar')||'';
-  return Object.hasOwn(discoveryOwnerTransportPresets,intent)?intent:'';
+  return intent==='carona'||Object.hasOwn(discoveryOwnerTransportPresets,intent)?intent:'';
  }catch{return '';}
 }
 function discoveryOwnerRoute(){
@@ -450,11 +450,13 @@ function discoveryOwnerTypeFields(type,d){
 function discoveryOwnerPage(){
   const s=discoveryOwner;
   if(!discoveryOwnerRoute())return shell('<section><h1>Não encontrado</h1></section>');
-  const preset=discoveryOwnerTransportPresets[s.serviceIntent]||null;
+  const isRide=(s.editor?.vertical||s.kind)==='rides';
+  const preset=!isRide&&!s.editor?.id&&discoveryOwnerTransportPresets[s.serviceIntent]||null;
   const header='<header class="discovery-owner-intro"><span class="section-kicker">TAMÃO • ANÚNCIOS</span>'+
-    '<h1>'+(preset?'Anuncie seus serviços de '+esc(preset.label)+' no TAMÃO.':
+    '<h1>'+(isRide?'Ofereça uma carona.':preset?'Anuncie seus serviços de '+esc(preset.label)+' no TAMÃO.':
       'Anuncie seus serviços e caronas.')+'</h1>'+
-    '<p>Crie um anúncio, inclua fotos e envie para revisão. Você controla o conteúdo e o contato.</p>'+'<p role="status">Hospedagens temporariamente indisponíveis para novos anúncios.</p></header>';
+    '<p>'+(isRide?'Informe o trajeto, a saída e as vagas. Combine os detalhes da viagem diretamente com os passageiros.':
+      'Apresente seu trabalho, a região que atende e como entrar em contato.')+'</p></header>';
   const note=s.notice?'<p role="status" class="discovery-owner-message">'+esc(s.notice)+'</p>':'';
   const error=s.error?'<p role="alert" class="discovery-owner-error">'+esc(s.error)+'</p>':'';
   if(s.phase==='idle'||s.phase==='loading')return shell('<section class="section discovery-owner">'+header+
@@ -465,7 +467,7 @@ function discoveryOwnerPage(){
     '<form class="discovery-owner-auth" onsubmit="return discoveryOwnerLogin(event)">'+
     '<label>Seu e-mail<input type="email" name="email" autocomplete="email" required maxlength="254" placeholder="voce@exemplo.com"></label>'+
     '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Receber link de acesso</button>'+
-    '<p class="tiny muted">Confirme o e-mail pelo link enviado. O cadastro não publica anúncios automaticamente.</p>'+
+    '<p class="tiny muted">Abra o link no seu e-mail para continuar. O anúncio só aparece após análise e liberação da modalidade na cidade.</p>'+
     '</form></section>');
   const cards=s.items.map(x=>{
     const id=String(x.id||'');
@@ -584,7 +586,8 @@ function discoveryOwnerPage(){
     '<button type="button" onclick="discoveryOwnerLogout()">Sair</button></div>'+
     '<div class="discovery-owner-layout"><section><h2>Meus anúncios</h2>'+
       (cards||'<p>Nenhum anúncio cadastrado.</p>')+
-      '<button type="button" class="secondary" onclick="discoveryOwnerNew()">Novo anúncio</button></section>'+
+      '<button type="button" class="secondary" onclick="discoveryOwnerNew()">Novo anúncio</button>'+
+      '<p class="tiny muted">Hospedagens temporariamente indisponíveis para novos anúncios.</p></section>'+
       form+'</div></section>');
 }
 // Invalidate pending private data responses before switching identities.
@@ -621,7 +624,7 @@ async function discoveryOwnerInit(){
   let sdkInitialized=false;
   s.phase='loading';
   s.serviceIntent=discoveryOwnerSignupIntent();
-  if(s.serviceIntent&&!s.editor)s.kind='professionals';
+  if(s.serviceIntent&&!s.editor)s.kind=s.serviceIntent==='carona'?'rides':'professionals';
   try{
     const sdk=await loadSupabaseBrowser();
     s.client=sdk.createClient(CHAMA_BACKEND.url,CHAMA_BACKEND.publishableKey,{
@@ -806,7 +809,7 @@ function discoveryOwnerTypeChanged(kind){
   const s=discoveryOwner;
   if(!Object.hasOwn(discoveryOwnerTables,kind)||s.editor?.id)return;
   // A manually chosen different vertical takes precedence over a landing link.
-  if(kind!=='professionals')s.serviceIntent='';
+  if(kind!=='professionals'||s.serviceIntent==='carona')s.serviceIntent='';
   s.kind=kind;s.error='';render();
 }
 async function discoveryOwnerOpen(id){

@@ -140,7 +140,29 @@
 .th-tools{grid-template-columns:repeat(4,minmax(0,1fr))}
 .th-tools a{min-height:66px;padding:11px 13px;gap:10px;font-size:14px;font-weight:720;line-height:1.27}
 .th-tools svg,.th-business-links svg:first-child{color:#125f48;width:36px;height:36px;padding:8px;border-radius:11px;background:#eef6f1}
-.th-business-links{grid-template-columns:repeat(3,minmax(0,1fr))}
+.th-work{margin-top:10px;border-radius:15px;background:#eef6f1;border:1px solid #cde4d7;scroll-margin:88px 0}
+.th-work summary{display:flex;align-items:center;gap:10px;padding:13px 16px;cursor:pointer;list-style:none;font-size:14px;font-weight:750;color:#12583f}
+.th-work summary::-webkit-details-marker{display:none}
+.th-work summary svg{height:20px;width:20px}
+.th-work svg:last-child{width:16px;height:16px;margin-left:auto}
+.th-work summary svg:last-child{transform:rotate(90deg)}
+.th-work[open] summary svg:last-child{transform:rotate(-90deg)}
+.th-work[open] summary{margin-bottom:5px}
+.th-work nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 14px}
+.th-work nav a{display:flex;align-items:center;gap:6px;background:white;border:1px solid #cce0d4;border-radius:10px;font-size:14px;padding:10px 12px;font-weight:650}
+.th-work nav a:hover{border-color:#31875d}
+.th-work p{margin:0;padding:11px 16px 14px;color:#395c4c;font-size:13px;line-height:1.4}
+@media(max-width:720px){
+ .th-work{margin-top:8px}
+ .th-work nav{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 8px;gap:6px}
+ .th-work nav a,.th-work summary{font-size:13px}
+ .th-work nav a{padding:8px;line-height:1.25;gap:2px}
+ .th-work summary{padding:12px 10px;gap:8px}
+ .th-work p{font-size:12px;padding:10px 12px}
+}
+@media(max-width:365px){.th-work nav a svg{display:none}.th-work summary span{text-wrap:balance}}
+.th-conditions button{display:inline-flex;align-items:center;min-height:44px;gap:10px;margin-bottom:8px;padding:0;background:transparent;border:0;color:white;font-size:14px;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.th-business-links{grid-template-columns:repeat(2,minmax(0,1fr))}
 .th-business-links a{background:#f8faf9}
 @media(min-width:800px){.th-business-links a>span{align-self:stretch}}
 .th-business-links strong{font-size:16px}
@@ -256,4 +278,63 @@
  .th-footer .th-foot-grid nav:last-child{gap:0 13px}
  #home-discover-grid:has(.th-all-products) .home-discover-art,.th-all-products>span{width:min(100%,60px);height:60px}
  #home-discover-grid:has(.th-all-products) .home-discover-tile strong,.th-all-products strong{min-height:2.5em;display:flex;align-items:center;justify-content:center}
+}
+
+/* Public entry for the personal invitation panel. */
+.th-network{display:grid;grid-template-columns:1.1fr 1fr;border:1px solid #d7e6dc;border-radius:24px;background:white;margin:26px 0;box-shadow:0 10px 36px #16392808;overflow:hidden;color:#113d2e}
+.th-network>*{min-width:0;padding:clamp(24px,4vw,54px);display:flex;flex-direction:column;justify-content:center}
+.th-invite{background:radial-gradient(ellipse at bottom right,#19745c,transparent 72%),#063f32;color:#fff;align-items:flex-start}
+.th-network-brand,.th-invite a{display:inline-flex;align-items:center;gap:10px;color:#ffe199;font-size:12px;letter-spacing:.1em;font-weight:800}
+.th-network-brand svg{width:30px;height:30px;padding:5px;border:1px solid #ffffff38;border-radius:9px}
+.th-invite h1{color:white;font-size:clamp(27px,3.3vw,44px);max-width:16ch;line-height:1.09;letter-spacing:-.045em;margin:20px 0 12px;text-wrap:balance}
+.th-invite p{max-width:40ch;margin:0;font-size:16px;line-height:1.55;color:#edf9f4}
+.th-invite a{margin:12px 0 -6px;min-height:44px;letter-spacing:0;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+.th-invite a svg{width:17px;height:17px}
+.th-signin h2{font-size:25px;letter-spacing:-.03em;margin:0 0 15px}
+.th-signin form,.th-signin fieldset:not([hidden]){display:grid;min-width:0;gap:14px;margin:0;padding:0;border:0}
+.th-signin fieldset[hidden]{display:none}
+.th-signin .th-mode:not([hidden]){grid-template-columns:1fr 1fr;gap:2px;background:#edf3ef;padding:4px;border-radius:14px}
+.th-signin label{position:relative;display:grid;gap:6px;font-size:14px;font-weight:700;min-width:0;color:#244c3c}
+.th-mode input{position:absolute;opacity:0;width:1px;height:1px}
+.th-mode span{display:grid;place-items:center;min-height:44px;border-radius:10px;cursor:pointer;text-align:center}
+.th-mode input:checked+span{background:white;color:#076549;box-shadow:0 1px 5px #0c453520}
+.th-mode input:focus-visible+span,.th-network :is(button,a):focus-visible{outline:3px solid #da9d24;outline-offset:2px}
+.th-signin .input,.th-signin button{min-width:0;width:100%;min-height:48px;font-size:16px}
+.th-signin p{margin:0;font-size:14px;color:#476758;line-height:1.5}
+.th-network-status{max-width:560px;margin:36px auto;padding:26px;color:#163b2d;background:white;border-radius:20px}
+.th-network-status :is(a,button){display:inline-flex;align-items:center;min-height:44px;padding-inline:14px}
+@media(max-width:760px){
+ .th-network{grid-template-columns:1fr;margin:14px 0;border-radius:18px}
+ .th-network>*{padding:20px}
+ .th-invite h1{font-size:26px;max-width:22ch;margin:12px 0 8px}
+ .th-invite p{font-size:14px}
+ .th-invite a{font-size:13px;margin:4px 0 -8px}
+ .th-signin h2{font-size:21px;margin-bottom:12px}
+ .th-mode span{font-size:13px}
+}
+@media(max-width:360px){.th-network>*{padding:15px}.th-mode span{font-size:12px}}
+
+.th-member-head,.th-account-statement{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.th-member-head h1{font-size:clamp(24px,4vw,36px);color:#143f2e;letter-spacing:-.04em;margin:0}
+.th-member-head a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:700;color:#0d634a;text-underline-offset:4px}
+.th-member .th-share{margin:12px 0 16px;border-radius:20px;background:linear-gradient(112deg,#064332,#0d694f);color:#fff;padding:20px 22px 8px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px 24px}
+.th-share-link{display:block;user-select:all;overflow-wrap:anywhere;margin-top:5px;line-height:1.35;font-size:14px;color:#effbf4}
+.th-member .th-share>.primary{background:#ffe39e;color:#204430;border:0;min-height:46px;font-size:14px;box-shadow:none}
+.th-share details{grid-column:1/-1;border-top:1px solid #ffffff33;padding-top:3px}
+.th-share summary{padding:12px 0;cursor:pointer;font-size:14px;min-height:44px;color:#fff;font-weight:700}
+.th-share-data{margin-bottom:10px;background:white;color:#164932;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;padding:16px;gap:14px;text-align:center;border-radius:14px}
+.th-share-data>div{min-width:0;overflow-wrap:anywhere}
+.th-share-data #referral-qr{width:min(100%,200px)}
+.th-share-data button{display:block;margin:10px auto 0;min-height:44px}
+.th-member .earn-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0}
+.th-member .earn-balance-card{min-width:0;padding:15px;overflow-wrap:anywhere}
+.th-member .earn-balance-card strong{font-size:clamp(18px,2.5vw,25px);line-height:1.25;font-variant-numeric:tabular-nums}
+.th-account-statement{background:#e7f4eb;border-radius:14px;padding:10px 14px;margin:12px 0 20px;font-size:14px;font-weight:750;color:#184a34}
+.th-account-statement button{min-height:44px;font-size:14px}
+@media(max-width:760px){
+ .th-member .th-share{grid-template-columns:minmax(0,1fr);padding:16px 16px 3px;gap:12px}
+ .th-member .earn-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .th-member .earn-balance-card{padding:12px}
+ .th-account-statement span{flex:1 1 105px}
+ .th-account-statement button{padding:6px 12px}
 }

@@ -144,6 +144,9 @@ try{
  for(const slug of ['gerar-codigo-de-barras','calcular-combustivel','criar-pagina','criar-cartao-digital']){
   assert.ok(quick.includes('href="/ferramentas/'+slug+'/"'));
  }
+ const account=home.match(/<template id="tamao-participant-access-template">([\s\S]*?)<\/template>/)[1];
+ assert.match(account,/href="#refer"/);
+ assert.match(home,/id="th-network-entry"/);
  const finder=home.match(/<template id="home-finder-template">([\s\S]*?)<\/template>/)[1];
  assert.match(finder,/role="combobox"/);
  assert(finder.includes('href="/ferramentas/"'));
@@ -158,7 +161,12 @@ try{
  assert.equal(new Set(targets).size,targets.length,'a single visible route per destination');
  for(const dest of ['/#professionals','/agenda/','/?servico=moto#professionals','/?servico=carro#professionals','/?servico=fretes#professionals','/?servico=entregas#professionals','/#rides'])
   assert(services.includes('href="'+dest+'"'),dest);
- for(const dest of ['/#advertise','/#merchants','/#sponsors'])assert(business.includes('href="'+dest+'"'));
+ const work=services.match(/<details class="th-work"[\s\S]*?<\/details>/)[0];
+ assert.equal((work.match(/<a /g)||[]).length,6);
+ assert(work.includes('href="/#advertise"'));
+ for(const activity of ['moto','carro','fretes','entregas','carona'])
+  assert(work.includes('href="/?anunciar='+activity+'#advertise"'));
+ for(const dest of ['/#merchants','/#sponsors'])assert(business.includes('href="'+dest+'"'));
  assert.equal((sections.match(/href="\/reforma-tributaria\//g)||[]).length,1);
  assert(studio.includes('href="/reforma-tributaria/"'));
  assert.equal((studio.match(/<a /g)||[]).length,8);
@@ -168,7 +176,7 @@ try{
  assert.equal(new Set(symbols).size,5,'each transport option has its own symbol');
  assert.doesNotMatch(home,/<section class="tamao-quick-paths"|id="tamao-home-(?:benefits|strip)-template"|<section class="th-tax"/);
  const rewards=home.match(/<template id="tamao-coupon-home-template">([\s\S]*?)<\/template>/)[1];
- for(const control of ['tamao-coupon-price-board','data-coupon-price','tamao-welcome-signup','data-welcome-signup-status',"go('club')","go('earn')",'th-conditions'])
+ for(const control of ['tamao-coupon-price-board','data-coupon-price','tamao-welcome-signup','data-welcome-signup-status',"go('club')","go('refer')","go('earn')",'th-conditions'])
   assert.equal(rewards.split(control).length,2,'one preserved campaign control '+control);
  assert.doesNotMatch(rewards,/tamao-coupon-banner-tags|tamao-coupon-banner-scene/);
  assert(!applyOfficialHomeSearch(rawHome,'https://parceiro.tamao.com.br').includes('home-directory'));

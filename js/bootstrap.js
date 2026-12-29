@@ -48,7 +48,7 @@ function announcePublicPageNavigation(){
 function tamaoPublicEntryIntent(){
   try{
     const value=String(new URLSearchParams(location.search).get('entrada')||'').trim().toLowerCase();
-    return ['revenda','cadastro-revenda','marca','indicar','agua','gas','clube','pedido'].includes(value)?value:'';
+    return ['revenda','cadastro-revenda','marca','indicar','rede','agua','gas','clube','pedido'].includes(value)?value:'';
   }catch{return ''}
 }
 // V1.1072: a merchant's page can preselect one real catalogue product.
@@ -88,7 +88,7 @@ function tamaoPublicEntryRoute(){
     openMerchantPortal(true);
     return true;
   }
-  const destination={revenda:'merchants',marca:'sponsors',indicar:'earn',clube:'club',pedido:'order'}[intent];
+  const destination={revenda:'merchants',marca:'sponsors',indicar:'earn',rede:'refer',clube:'club',pedido:'order'}[intent];
   if(!destination)return false;
   go(destination);
   return true;
@@ -377,7 +377,7 @@ function render(preserveIdenticalHome=false){
 window.addEventListener('hashchange',()=>{
   render();
   announcePublicPageNavigation();
-  if((['order','tracking'].includes(route())||route()==='club')&&globalThis.liveRequested?.()
+  if((['order','tracking'].includes(route())||route()==='club'||route()==='refer')&&globalThis.liveRequested?.()
     &&!['loading','ready'].includes(liveRuntime.status)){
     backendInit().then(()=>render()).catch(()=>{});
   }
@@ -446,7 +446,7 @@ window.addEventListener('load',async()=>{
   }else if(!globalThis.adminPortalRequested?.()){
     tamaoPublicEntryRoute();
     render(true);
-    if(globalThis.liveRequested?.()&&(['order','tracking'].includes(route())||route()==='club'
+    if(globalThis.liveRequested?.()&&(['order','tracking'].includes(route())||route()==='club'||route()==='refer'
       ||/(?:^#|&)access_token=/.test(String(globalThis.location?.hash||''))
       ||/"access_token"\s*:/.test(localStorage.getItem('chama-sg-customer-auth-v2')||''))){
       await backendInit();

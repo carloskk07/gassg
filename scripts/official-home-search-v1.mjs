@@ -14,11 +14,11 @@ function customerSections(html){
    <div class="th-rewards">
     <div><h2>Clube TAMÃO</h2><p>Consulte seus cupons e acompanhe o cashback nas compras elegíveis.</p>
      <button type="button" onclick="go('club')">Abrir meu Clube <span aria-hidden="true">→</span></button></div>
-    <div><h2>Rede de indicações</h2><p>Compartilhe seu link e acompanhe as indicações e os benefícios no extrato.</p>
-     <button type="button" onclick="go('earn')">Ver minha rede <span aria-hidden="true">→</span></button></div>
+    <div><h2>Rede de indicações</h2><p>Indique amigos com seu link pessoal e acompanhe as compras elegíveis.</p>
+     <button type="button" onclick="go('refer')">Acessar minha Rede <span aria-hidden="true">→</span></button></div>
    </div>
    ${controls}
-   <details class="th-conditions"><summary>Como funcionam os benefícios?</summary>${terms}</details>
+   <details class="th-conditions"><summary>Como funcionam os benefícios?</summary>${terms}<button type="button" onclick="go('earn')">Simular benefícios da Rede <span aria-hidden="true">→</span></button></details>
   </section>`;
  function replace(id,body){
   const pattern=new RegExp('<template id="'+id+'">[\\s\\S]*?<\\/template>','g');
@@ -29,7 +29,10 @@ function customerSections(html){
  replace('tamao-home-strip-template','');
  replace('tamao-home-benefits-template','');
  replace('tamao-coupon-home-template','<template id="tamao-coupon-home-template">'+banner+'</template>');
- return html;
+ // The account menu goes directly to the member's panel. The public guide stays in the header.
+ const entry='<a class="tamao-account-entry" href="#earn">';
+ if(html.split(entry).length!==2)throw Error('HOME_ACCOUNT_ENTRY_CHANGED');
+ return html.replace(entry,'<a class="tamao-account-entry" href="#refer">');
 }
 export function applyOfficialHomeSearch(html,origin){
  if(origin!=='https://tamao.com.br')return html;
