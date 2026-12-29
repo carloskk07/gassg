@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {tools as fiscalTools} from '../scripts/fiscal/catalog.mjs';
+import {studioToolLabels} from '../scripts/studio-tool-journeys.mjs';
+import {STUDIO_SUSPENDED_SLUGS} from '../supabase/functions/_shared/studio-quality-hold-v1.mjs';
 import {validateSearchPaths} from '../scripts/public-search-paths-v1.mjs';
 {
  const origin='https://tamao.com.br',link='<a href="/ferramentas/">Ferramentas</a>';
@@ -133,6 +136,23 @@ try{
  }
  for(const route of ['para-revendas','indicacoes'])assert.ok(fallback.includes('href="/'+route+'/"'));
  assert.match(home,/Carregando preços, serviços e vantagens disponíveis/);
+ const data=home.match(/<template id="home-directory">([^<]*)<\/template>/)[1];
+ const [catalog,taxes]=JSON.parse(data.replaceAll('&quot;','"').replaceAll('&gt;','>').replaceAll('&lt;','<').replaceAll('&amp;','&'));
+ assert.deepEqual(catalog,Object.entries(studioToolLabels));
+ assert.deepEqual(taxes.map(([slug])=>slug),fiscalTools.map(t=>t.slug));
+ for(const slug of STUDIO_SUSPENDED_SLUGS)assert(!data.includes('"'+slug+'"'));
+ for(const slug of ['gerar-codigo-de-barras','calcular-combustivel','criar-pagina','criar-cartao-digital']){
+  assert.ok(quick.includes('href="/ferramentas/'+slug+'/"'));
+ }
+ const finder=home.match(/<template id="home-finder-template">([\s\S]*?)<\/template>/)[1];
+ assert.match(finder,/role="combobox"/);
+ for(const path of ['/ferramentas/','/reforma-tributaria/'])assert(finder.includes('href="'+path+'"'));
+ const topics=home.match(/<section class="th-tax"([\s\S]*?)<\/section>/)[1];
+ assert.equal((topics.match(/aria-controls="th-topics-/g)||[]).length,3);
+ const destinations=[...topics.matchAll(/href="\/reforma-tributaria\/([a-z0-9-]+)\/"/g)].map(m=>m[1]);
+ assert.equal(new Set(destinations).size,9);
+ assert(destinations.every(slug=>fiscalTools.some(t=>t.slug===slug)));
+ assert(!applyOfficialHomeSearch(rawHome,'https://parceiro.tamao.com.br').includes('home-directory'));
  assert.throws(()=>applyOfficialHomeSearch(home,'https://tamao.com.br'),/SEO_HOME_CONTRACT_CHANGED/);
  const agenda=read('agenda/index.html');
  const agendaHead=agenda.match(/<head>([\s\S]*?)<\/head>/)[1];

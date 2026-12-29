@@ -38,6 +38,7 @@ const labels=Object.freeze({
   "redimensionar-imagem": "Redimensionador de imagens",
   "criar-pagina": "Criador de páginas"
 });
+export {labels as studioToolLabels};
 const descriptions=Object.freeze({
   ...Object.fromEntries(PUBLIC_COLLECTION.map(t=>[t.slug,t.description])),
   "calcular-churrasco": "Estime as quantidades para reunir sua turma.",

@@ -768,7 +768,10 @@ export function buildLivePortals(env=process.env,{outputRoot=env.PORTAL_BUILD_OU
     }
     if(role==='customer'){
       const homeQuote=path.join(target,'js','home-showcase.js');
-      fs.writeFileSync(homeQuote,compactReleasedHomeQuoteComments(fs.readFileSync(homeQuote,'utf8')),'utf8');
+      const finder=fs.readFileSync(new URL('./home-navigation.js',import.meta.url),'utf8');
+      const storefront=compactReleasedHomeQuoteComments(fs.readFileSync(homeQuote,'utf8'))+'\n'+finder;
+      validateClassicScriptSyntax(storefront,'customer home-showcase.js');
+      fs.writeFileSync(homeQuote,storefront,'utf8');
     }
     if(role==='merchant'){
       // Public regional pricing loads on the customer portal only.
