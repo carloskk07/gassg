@@ -70,6 +70,32 @@ export const finder=`<template id="home-directory">${esc(JSON.stringify(director
   <a href="/ferramentas/">${icon('grid')}Ferramentas grátis</a>
  </div>
 </template>
+<template id="th-network-entry">
+ <section class="th-network" aria-labelledby="th-invite-title">
+  <div class="th-invite">
+   <div class="th-network-brand">${icon('share')} REDE TAMÃO</div>
+   <h1 id="th-invite-title">Indique o TAMÃO para seus amigos.</h1>
+   <p>Compartilhe seu link pessoal. As compras elegíveis de quem você indicar podem gerar comissão após a validação.</p>
+   <a href="#earn">Simular benefícios e ver regras ${icon('arrow')}</a>
+  </div>
+  <div class="th-signin">
+   <h2>Minha Rede</h2>
+   <form method="post" data-tamao-account-context="network" onsubmit="event.preventDefault();return tamaoNetworkSubmit(event)">
+    <fieldset class="th-mode" aria-label="Forma de acesso" onchange="tamaoNetworkAccessMode(this.form)">
+     <label><input type="radio" name="access" value="login" checked><span>Já tenho conta</span></label>
+     <label><input type="radio" name="access" value="register"><span>Criar conta</span></label>
+    </fieldset>
+    <fieldset name="profile" disabled hidden>
+     <label>Nome e sobrenome<input class="input" name="full_name" autocomplete="name" required maxlength="100"></label>
+     <label>Telefone com DDD<input class="input" name="phone" type="tel" autocomplete="tel" required maxlength="18"></label>
+    </fieldset>
+    <label>Seu e-mail<input class="input" type="email" name="email" required maxlength="160" autocomplete="email" placeholder="voce@exemplo.com"></label>
+    <button type="submit" name="intent" value="login" class="primary">Receber link de acesso</button>
+    <p data-welcome-signup-status role="status" aria-live="polite">Abra o link no e-mail para acessar seus convites e seu extrato.</p>
+   </form>
+  </div>
+ </section>
+</template>
 <template id="th-nav-icons">${['house','cart','receipt','share','star'].map(icon).join('')}</template>`;
 export const quickTools=shortcuts.map(([slug,title])=>'<a href="'+toolURL(slug)+'">'+title+'</a>').join('');
 const transport=[
@@ -79,6 +105,11 @@ const transport=[
  ['box','Entrega','/?servico=entregas#professionals','Pedir uma entrega'],
  ['people','Caronas','/#rides','Encontrar caronas']
 ];
+const workChoices=[
+ ['Serviços profissionais','/#advertise'],['Entregas','/?anunciar=entregas#advertise'],
+ ['Fretes e mudanças','/?anunciar=fretes#advertise'],['Mototáxi','/?anunciar=moto#advertise'],
+ ['Carro ou táxi','/?anunciar=carro#advertise'],['Caronas','/?anunciar=carona#advertise']
+];
 const feature=(key,title,desc,href)=>`<a href="${href}">${icon(key)}<span><strong>${title}</strong><small>${desc}</small></span>${icon('arrow')}</a>`;
 export const highlights=`<section id="th-services" class="th-section" aria-labelledby="th-service-title">
  <h2 id="th-service-title" tabindex="-1">Serviços na sua cidade</h2>
@@ -87,6 +118,11 @@ export const highlights=`<section id="th-services" class="th-section" aria-label
   ${feature('calendar','Agendar horário','Consulte os horários livres.','/agenda/')}
  </nav>
  <nav class="th-transport" aria-label="Transporte e entregas">${transport.map(([key,label,url,action])=>`<a href="${url}" aria-label="${action}">${icon(key)}${label}</a>`).join('')}</nav>
+ <details class="th-work" id="th-work">
+  <summary>${icon('mic')}<span>Quero oferecer serviços ou carona</span>${icon('arrow')}</summary>
+  <nav aria-label="Escolha o que você quer oferecer">${workChoices.map(([title,url])=>`<a href="${url}">${title}${icon('arrow')}</a>`).join('')}</nav>
+  <p>Escolha uma atividade para começar seu anúncio. A publicação depende da análise e da disponibilidade na sua cidade.</p>
+ </details>
 </section>
 <section class="th-section th-studio" aria-labelledby="th-studio-title">
  <div class="th-heading"><h2 id="th-studio-title">TAMÃO Studio</h2><a href="/ferramentas/#ts-tool-search" aria-label="Ver todas as ferramentas">Ver todas ${icon('arrow')}</a></div>
@@ -96,7 +132,6 @@ export const highlights=`<section id="th-services" class="th-section" aria-label
 <section class="th-section th-business" aria-labelledby="th-business-title">
  <h2 id="th-business-title">Para o seu negócio</h2>
  <nav class="th-business-links" aria-label="Trabalhe com o TAMÃO">
-  ${feature('mic','Anunciar serviço','Divulgue seu trabalho.','/#advertise')}
   ${feature('shop','Cadastrar revenda','Ofereça produtos na sua cidade.','/#merchants')}
   ${feature('tag','Divulgar marca','Conheça a publicidade local.','/#sponsors')}
  </nav>

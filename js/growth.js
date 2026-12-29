@@ -711,14 +711,36 @@ BRL.format(ads/100)+'. Ainda não disponíveis para saque ou abatimento.</p>':''
 '</section>';
 }
 function refer(){
+const access=globalThis.document?.getElementById?.('th-network-entry');
+if(access&&globalThis.liveRequested?.()){
+ const runtime=globalThis.liveRuntime,user=runtime?.session?.user;
+ const identified=globalThis.liveReady?.()&&user?.id&&user.email_confirmed_at&&user.is_anonymous===false;
+ if(!identified||runtime.customerSummaryState!=='ready'){
+  if(runtime?.status==='guest')return shell(access.innerHTML);
+  const failed=runtime?.status==='unavailable'||runtime?.status==='unsafe-origin'||
+   (runtime?.status==='ready'&&(!identified||runtime.customerSummaryState==='error'));
+  const msg=failed?'Não foi possível confirmar os dados da sua conta.':'Consultando sua conta…';
+  return shell('<section class="th-network-status"><h1>Minha Rede</h1><p role="status">'+msg+'</p>'+
+    (failed?'<button class="primary" type="button" onclick="location.reload()">Tentar novamente</button>':'')+
+    '<a href="#earn">Como funcionam as indicações</a></section>');
+ }
+}
 const url=referralUrl();
 const live=globalThis.liveRequested?.()===true;
 const permanent=state.user.cashEarningEligible===true;
 const hasReferral=Boolean(state.user.referralCode);
 const referredCount=live?Math.max(0,Number(globalThis.liveRuntime?.referredCount||0)):0;
 const qualifiedReferralCount=live?Math.max(0,Number(globalThis.liveRuntime?.qualifiedReferralCount||0)):0;
-const referralCard=hasReferral
-? `<div class="card flat referral-share-card"><div class="tiny muted">SEU LINK PESSOAL</div><div class="share-box">${esc(url)}</div><div class="field-row" style="align-items:center;margin-top:14px"><div id="referral-qr" class="card flat" style="display:flex;align-items:center;justify-content:center;min-height:190px;flex:0 0 220px"><div class="tiny muted">Gerando QR...</div></div><div style="flex:1"><div class="tiny muted">SEU CÓDIGO</div><div class="balance" style="font-size:1.4rem">${esc(state.user.referralCode)}</div><p class="muted tiny">Seu código é pessoal. Comissões podem ocorrer em todas as compras elegíveis dos clientes indicados.</p><button class="secondary small" onclick="copyReferralCode()">Copiar código</button></div></div><button class="primary full" style="margin-top:12px" onclick="shareReferral()">Compartilhar meu link</button></div>`
+const referralCard=hasReferral&&url
+? access?`<section class="th-share" aria-label="Compartilhar indicação">
+ <div><strong>Seu link pessoal</strong><span class="th-share-link">${esc(url)}</span></div>
+ <button type="button" class="primary" onclick="shareReferral()">Compartilhar meu link</button>
+ <details ontoggle="if(this.open)renderReferralQr()">
+  <summary>Mostrar QR Code e código</summary>
+  <div class="th-share-data"><div id="referral-qr" role="status">Gerando QR Code…</div>
+   <div><strong>${esc(state.user.referralCode)}</strong><button class="secondary" type="button" onclick="copyReferralCode()">Copiar código</button></div></div>
+ </details>
+</section>`:`<div class="card flat referral-share-card"><div class="tiny muted">SEU LINK PESSOAL</div><div class="share-box">${esc(url)}</div><div class="field-row" style="align-items:center;margin-top:14px"><div id="referral-qr" class="card flat" style="display:flex;align-items:center;justify-content:center;min-height:190px;flex:0 0 220px"><div class="tiny muted">Gerando QR...</div></div><div style="flex:1"><div class="tiny muted">SEU CÓDIGO</div><div class="balance" style="font-size:1.4rem">${esc(state.user.referralCode)}</div><p class="muted tiny">Seu código é pessoal. Comissões podem ocorrer em todas as compras elegíveis dos clientes indicados.</p><button class="secondary small" onclick="copyReferralCode()">Copiar código</button></div></div><button class="primary full" style="margin-top:12px" onclick="shareReferral()">Compartilhar meu link</button></div>`
 : '<div class="notice"><strong>Seu link ainda não está disponível.</strong><br>Ele aparece quando sua identidade real for carregada pelo serviço do TAMÃO.</div>';
 const identityCard=live&&!permanent
 ? `<div class="notice" style="margin-top:14px"><strong>Quer transformar comissão em saldo disponível?</strong><br>Vincule um e-mail à sua conta. Seu histórico, pedidos e cashback continuam no mesmo usuário.</div><div class="card flat form-stack" style="margin-top:14px"><div class="input-wrap"><label for="cash-email">Seu e-mail</label><input id="cash-email" type="email" autocomplete="email" maxlength="160" class="input" placeholder="voce@email.com"></div><button class="primary" onclick="activateCashAccount()">Vincular meu e-mail</button></div>`
@@ -726,23 +748,25 @@ const identityCard=live&&!permanent
 ? '<div class="notice success" style="margin-top:14px"><strong>Conta habilitada para comissão.</strong><br>Vendas elegíveis ainda passam pela janela de validação antes de se tornarem saldo disponível.</div>'
 : '';
 
-if(hasReferral)setTimeout(renderReferralQr,0);
+if(hasReferral&&!access)setTimeout(renderReferralQr,0);
 if(globalThis.liveReady?.())setTimeout(tamaoNetworkVisitFromUi,0);
 
 const referralRateLabel=policyPercent(referralPilotRate());
 const simulation=readReferralSimulator();
-return shell(`<section class="page">
-<button class="back" onclick="go('earn')">← Ganhar ou vender</button>
+return shell(`<section class="page${access?' th-member':''}">
+${access?`<div class="th-member-head"><h1>Minha Rede</h1><a href="#earn">Como funciona</a></div>${referralCard}`:`<button class="back" onclick="go('earn')">← Ganhar ou vender</button>
 <span class="eyebrow">CONVIDE ALGUÉM PARA CONHECER</span>
 <h1 class="page-title">Seu próximo convite pode abrir novas portas.</h1>
-<p class="muted page-lead">Compartilhe seu link e acompanhe os benefícios das indicações verificadas.</p>
+<p class="muted page-lead">Compartilhe seu link e acompanhe os benefícios das indicações verificadas.</p>`}
 <div class="earn-summary">
 <div class="earn-balance-card"><span>Disponível</span><strong>${BRL.format(state.user.commissionAvailable)}</strong><small>saldo já liberado</small></div>
 <div class="earn-balance-card"><span>A liberar</span><strong>${BRL.format(state.user.commissionPending)}</strong><small>em validação</small></div>
 <div class="earn-balance-card"><span>Indicados</span><strong>${referredCount}</strong><small>novos usuários vinculados</small></div>
 <div class="earn-balance-card"><span>Qualificados</span><strong>${qualifiedReferralCount}</strong><small>com ao menos uma compra qualificada</small></div>
 </div>
-${referralCard}
+${access?`<div class="th-account-statement"><span>Comissões e benefícios</span>
+<button type="button" class="secondary" onclick="import('/js/growth-benefits-statement.js').then(()=>tamaoBenefitsStatementOpen()).catch(()=>toast('Não foi possível abrir o extrato. Tente de novo.'))">Ver extrato</button></div>
+${globalThis.tamaoBenefitsStatementPanel?.()||''}`:referralCard}
 ${typeof tamaoNetworkInvitePicker==='function'?tamaoNetworkInvitePicker():''}
 ${hasReferral?tamaoParticipantNativePanel('customer',''):''}
 <details class="card flat" style="margin:18px 0"><summary>Convidar para outras áreas do TAMÃO</summary>${tamaoNetworkPageBuilderPanel('customer')}</details>
@@ -769,8 +793,8 @@ ${tamaoNetworkFeePackagePanel()}
 <div class="how-card"><span>4</span><div><strong>A comissão é validada</strong><p>Após validação das contas envolvidas, a comissão pode ser liberada.</p></div></div>
 </div></section>
 
-<div class="card flat payout-card"><div><span class="section-kicker">EXTRATO DE BENEFÍCIOS</span><h3>Tudo acompanhado em um só lugar.</h3><p class="muted">Origem das suas comissões e vantagens. Os meios de recebimento são informados na conta conforme a disponibilidade.</p><button class="secondary" onclick="import('/js/growth-benefits-statement.js').then(()=>tamaoBenefitsStatementOpen())">Ver extrato</button></div></div>
-${globalThis.tamaoBenefitsStatementPanel?.()||''}
+${access?'':`<div class="card flat payout-card"><div><span class="section-kicker">EXTRATO DE BENEFÍCIOS</span><h3>Tudo acompanhado em um só lugar.</h3><p class="muted">Origem das suas comissões e vantagens. Os meios de recebimento são informados na conta conforme a disponibilidade.</p><button class="secondary" onclick="import('/js/growth-benefits-statement.js').then(()=>tamaoBenefitsStatementOpen())">Ver extrato</button></div></div>
+${globalThis.tamaoBenefitsStatementPanel?.()||''}`}
 </section>`)
 }
 

@@ -695,6 +695,9 @@ const emailForm={elements:{email:{value:'anunciante@example.test'}}};
 await ctx.discoveryOwnerLogin({preventDefault(){},target:emailForm});
 assert.equal(loginUrl,'https://tamao.com.br/?advertise=1',
  'OTP callback must preserve advertiser intent outside auth token fragment');
+ctx.location.search='?anunciar=carona';
+await ctx.discoveryOwnerLogin({preventDefault(){},target:emailForm});
+assert.equal(loginUrl,'https://tamao.com.br/?advertise=1&anunciar=carona');
 ctx.location.search='?anunciar=moto';
 await ctx.discoveryOwnerLogin({preventDefault(){},target:emailForm});
 assert.equal(loginUrl,'https://tamao.com.br/?advertise=1&anunciar=moto',
@@ -733,6 +736,21 @@ assert.ok(renderCount>renderBeforeCallback,'OTP recovery must render owner route
 assert.equal(ctx.__discoveryOwnerTestState.user?.id,userId);
 assert.doesNotMatch(ctx.location.href,/access_token|advertise=1/,
  'the callback token and transient intent must leave browser URL');
+// Sharing a ride opens the trip form, never a driver's professional listing.
+ctx.location.search='?advertise=1&anunciar=carona';
+ctx.location.hash='#access_token=mock-ride-callback';
+ctx.location.href=ctx.location.origin+'/'+ctx.location.search+ctx.location.hash;
+ctx.__discoveryOwnerTestState.phase='idle';
+ctx.discoveryOwnerAfterRender();
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(ctx.location.href,'https://tamao.com.br/?anunciar=carona#advertise');
+assert.equal(ctx.__discoveryOwnerTestState.kind,'rides');
+const ridePage=ctx.discoveryOwnerPage();
+assert.match(ridePage,/name="departure_city"/);
+assert.match(ridePage,/name="seats_available"/);
+assert.doesNotMatch(ridePage,/name="occupation"/);
+ctx.discoveryOwnerTypeChanged('professionals');
+assert.equal(ctx.__discoveryOwnerTestState.serviceIntent,'');
 // Invalid/expired sessions must return to the login form; they cannot be
 // treated as authenticated advertisers solely because the query says 1.
 user=null;

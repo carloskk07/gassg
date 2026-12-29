@@ -1,21 +1,40 @@
 // Included only in the official customer build. Search stays in the page.
 ;(()=>{
  const normalize=v=>String(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+ globalThis.tamaoNetworkSubmit=event=>{
+  event.preventDefault();
+  if(typeof globalThis.tamaoWelcomeRegister==='function')return globalThis.tamaoWelcomeRegister(event);
+  event.currentTarget.querySelector('[data-welcome-signup-status]').textContent='Não foi possível carregar o acesso. Atualize a página e tente novamente.';
+  return false;
+ };
+ globalThis.tamaoNetworkAccessMode=form=>{
+  const signup=form.elements.access.value==='register';
+  const profile=form.elements.profile;
+  profile.disabled=profile.hidden=!signup;
+  const send=form.elements.intent;
+  send.value=signup?'register':'login';
+  send.textContent=signup?'Criar conta e confirmar e-mail':'Receber link de acesso';
+  form.querySelector('[data-welcome-signup-status]').textContent=signup?
+   'Confirme seu cadastro pelo e-mail. O cadastro por si só não gera comissão.':
+   'Abra o link no e-mail para acessar seus convites e seu extrato.';
+ };
  const destinations=[
   ['Ferramentas grátis','/ferramentas/','studio ferramentas gratis gratuitas pdf imagens documentos'],
   ['Reforma tributária','/reforma-tributaria/','reforma tributaria impostos tributos 2027'],
   ['Profissionais','/#professionals','servicos profissional perto de mim contratar'],
   ['Agendar horário','/agenda/','agenda reservar horario agendamento'],
-  ['Caronas','/#rides','carona viagem'],
+  ['Caronas','/#rides','carona viagem procurar buscar encontrar pegar vaga'],
   ['Pedir uma moto','/?servico=moto#professionals','mototaxi moto taxi corrida'],
   ['Pedir um carro','/?servico=carro#professionals','taxi carro corrida motorista'],
   ['Pedir um frete','/?servico=fretes#professionals','frete carreto mudanca'],
   ['Pedir uma entrega','/?servico=entregas#professionals','motoboy entregas entregador'],
   ['Meus pedidos','/#tracking','pedido acompanhar rastrear status entrega meu pedido'],
   ['Clube TAMÃO','/#club','entrar conta clube cupom cupons desconto cashback'],
-  ['Anunciar serviço','/#advertise','anuncio divulgar servico'],
-  ['Cadastrar revenda','/#merchants','revenda negocio empresa vender'],
-  ['Rede de indicações','/#earn','indicar ganhar indicacao'],
+  ['Anunciar serviço','/#advertise','anuncio anuncios meus divulgar trabalho servico servicos cadastrar profissional autonomo prestar'],
+  ['Cadastrar revenda','/#merchants','revenda negocio empresa vender revender'],
+  ['Divulgar marca','/#sponsors','anunciar publicidade empresa propaganda marca patrocinador'],
+  ['Minha Rede de indicações','/#refer','indicar amigos amigo pessoas convidar convite codigo indicacao link indicacoes rede extrato comissoes minha'],
+  ['Simular benefícios da Rede','/#earn','simular calcular quanto ganho comissao indicacao regras fundo coletivo'],
   ['Ajuda e contato','/#contact','atendimento suporte ajuda']
  ];
  const synonyms={
@@ -45,6 +64,25 @@
    ...tax.map(([slug,title,query])=>entry(title,'/reforma-tributaria/'+slug+'/',query,'Impostos')),
    ...studio.map(([slug,title])=>entry(title,'/ferramentas/'+slug+'/',slug+' '+(synonyms[slug]||''),'Studio'))];
   return directory;
+ }
+ // Keep the buyer and provider paths distinct even for the same noun.
+ // Resolve only to known links, never reflect a search term into an address.
+ function participation(query,all,openWork){
+  const q=normalize(query).trim(),find=url=>all.find(item=>item.url===url);
+  const share=find('/#refer');
+  if(/\b(vender|revender|revenda)\b.*\b(gas|agua|lenha|carvao|produtos|botijao)\b/.test(q))return [find('/#merchants')];
+  if(/\b(ganhar dinheiro|renda extra|ganhar uma renda|trabalhar|quero trabalho|como ganhar)\b/.test(q)&&
+    !/\b(moto|mototaxi|mototaxista|carro|motorista|taxi|taxista|fretes?|carretos?|entregas?|entregador|motoboy|caronas?)\b/.test(q))
+   return [entry('Oferecer serviços ou carona','','','Trabalho',openWork),share,find('/#merchants')];
+  if(/\b(ser|sou|trabalho|trabalhar|anunciar|ofereco|oferecer|divulgar|prestar|cadastrar|dirigir|fazer entregas?|fazer fretes?|dar uma carona|dar carona|levar passageiros)\b/.test(q)){
+   if(/\b(motoboy|entregas?|entregador|entregadora)\b/.test(q))return [entry('Fazer entregas','/?anunciar=entregas#advertise','','Anunciar')];
+   if(/\b(fretes?|carretos?|mudancas?)\b/.test(q))return [entry('Oferecer fretes e mudanças','/?anunciar=fretes#advertise','','Anunciar')];
+   if(/\b(caronas?|levar passageiros)\b/.test(q))return [entry('Oferecer carona','/?anunciar=carona#advertise','','Anunciar')];
+   if(/\b(moto|mototaxi|mototaxista)\b/.test(q))return [entry('Trabalhar com mototáxi','/?anunciar=moto#advertise','','Anunciar')];
+   if(/\b(carro|taxista|motorista|taxi|dirigir)\b/.test(q))return [entry('Dirigir carro ou táxi','/?anunciar=carro#advertise','','Anunciar')];
+   if(/\b(servicos?|profissional|autonom[oa]|trabalho)\b/.test(q))return [find('/#advertise')];
+  }
+  if(/^(meu link|meu convite|minha rede|meus indicados)$/.test(q))return [share,find('/ferramentas/criar-link-na-bio/')].filter(Boolean);
  }
  function rank(item,tokens){
   let score=0;
@@ -162,6 +200,8 @@
   return {scope:find.homeScope,lead,leadFocus:lead?.contains(active)?active:null,
    text:find.value,open:find.getAttribute('aria-expanded')==='true',zip:postal?.value,
    focus:active===find?'search':active===postal?'postal':'',caret:active?.selectionStart,
+   workOpen:app.querySelector('#th-work')?.open,
+   workFocus:active?.closest?.('#th-work')?active.getAttribute('href')||'summary':'',
    noticeOpen:app.querySelector('.th-notice')?.open,
    conditions:app.querySelector('.th-conditions')?.open};
  };
@@ -171,6 +211,15 @@
   const region=homeMarketRegion(),rt=globalThis.liveRuntime;
   find.homeScope=JSON.stringify([region.city,region.state,rt?.authGeneration,rt?.session?.user?.id]);
   if(prev?.scope!==find.homeScope)prev=null;
+  const work=app.querySelector('#th-work');
+  if(work&&prev?.workOpen)work.open=true;
+  if(work&&prev?.workFocus)[...work.querySelectorAll('summary,a')].find(n=>(n.getAttribute('href')||'summary')===prev.workFocus)?.focus({preventScroll:true});
+  function openWork(){
+   if(!work)return;
+   work.open=true;
+   work.querySelector('summary').focus({preventScroll:true});
+   work.scrollIntoView({block:'start',behavior:'instant'});
+  }
   const terms=app.querySelector('.th-conditions');
   if(prev?.conditions&&terms)terms.open=true;
   const local=app.querySelector('.th-local');
@@ -216,7 +265,7 @@
    })];
    else if(!query)rows=suggestions.map(url=>all.find(d=>d.url===url)).filter(Boolean);
    else if(!tokens.length)rows=/^grat/.test(normalize(query))?[all[0]]:[];
-   else rows=[...items,...all].map(item=>({item,score:rank(item,tokens)}))
+   else rows=participation(query,all,openWork)||[...items,...all].map(item=>({item,score:rank(item,tokens)}))
     .filter(d=>d.score).sort((a,b)=>b.score-a.score).slice(0,7).map(d=>d.item);
    const title=!query?'Acesso rápido':!rows.length?'Nada encontrado. Explore estas opções':rows.length===1?'1 opção':rows.length+' opções';
    const empty=!rows.length;

@@ -1,4 +1,4 @@
-async function tamaoRegisterIdentifiedAccount(email,{fullName='',phone='',returnToCheckout=false,returnToSponsor=false}={}){
+async function tamaoRegisterIdentifiedAccount(email,{fullName='',phone='',returnToCheckout=false,returnToSponsor=false,returnToNetwork=false}={}){
   if(!liveRuntime?.client?.auth||!customerOriginSafe())
     throw new Error('Cadastro indisponível no endereço atual.');
   const value=String(email||'').trim().toLowerCase();
@@ -13,8 +13,8 @@ async function tamaoRegisterIdentifiedAccount(email,{fullName='',phone='',return
   const profile={full_name:name,phone:digits};
   const {data:{session},error:sessionError}=await liveRuntime.client.auth.getSession();
   if(sessionError)throw sessionError;
-  const product=!returnToSponsor&&!returnToCheckout&&globalThis.tamaoStudioPurchaseReturn?.();
-  const studio=product?'?pacote='+encodeURIComponent(product):
+  const product=!returnToNetwork&&!returnToSponsor&&!returnToCheckout&&globalThis.tamaoStudioPurchaseReturn?.();
+  const studio=returnToNetwork?'?entrada=rede':product?'?pacote='+encodeURIComponent(product):
     !returnToSponsor&&!returnToCheckout&&globalThis.tamaoPublicaLoginPending?.()?'?publica=1':'';
   if(session?.user){
     if(session.user.email_confirmed_at){
@@ -58,7 +58,8 @@ globalThis.tamaoRegisterIdentifiedAccount=tamaoRegisterIdentifiedAccount;
 async function tamaoRegisterForm(event){
   event.preventDefault();
   const form=event.currentTarget;
-  const clubEntry=form?.dataset?.tamaoAccountContext==='club';
+  const networkEntry=form?.dataset?.tamaoAccountContext==='network';
+  const clubEntry=form?.dataset?.tamaoAccountContext==='club'||networkEntry;
   const checkoutLogin=form?.dataset?.tamaoAccountContext==='checkout-login';
   const checkoutEntry=Boolean(form?.closest?.('#tamao-checkout-identity'));
   const field=form?.querySelector('input[type=email]');
@@ -66,7 +67,8 @@ async function tamaoRegisterForm(event){
   const button=form?.querySelector('button[type=submit]');
   const buttons=clubEntry?Array.from(form.querySelectorAll('button[type=submit]')):[button].filter(Boolean);
   const email=String(field?.value||'').trim().toLowerCase();
-  const login=checkoutLogin||(clubEntry&&event.submitter?.value!=='register');
+  const login=networkEntry?form.elements.access.value!=='register':
+    checkoutLogin||(clubEntry&&event.submitter?.value!=='register');
   const fullName=String(form?.querySelector('input[name="full_name"]')?.value||'').trim().replace(/\s+/g,' ');
   const phone=String(form?.querySelector('input[name="phone"]')?.value||'').replace(/\D/g,'');
   if(!login&&(fullName.length<5||fullName.split(' ').length<2||fullName.length>100)){
@@ -86,8 +88,12 @@ async function tamaoRegisterForm(event){
   if(status)status.textContent='Preparando confirmação…';
   try{
     if(!login&&typeof liveUpgradeAccount!=='function')throw Error('ACCOUNT_SERVICE_UNAVAILABLE');
-    const result=login?await tamaoClubSendAccess(email,{returnToCheckout:checkoutEntry}):await liveUpgradeAccount(email,{fullName,phone,returnToCheckout:checkoutEntry});
-    if(status)status.textContent=result?.alreadyPermanent
+    const result=networkEntry
+      ?login?await tamaoClubSendAccess(email,{returnToNetwork:true}):await liveUpgradeAccount(email,{fullName,phone,returnToNetwork:true})
+      :login?await tamaoClubSendAccess(email,{returnToCheckout:checkoutEntry}):await liveUpgradeAccount(email,{fullName,phone,returnToCheckout:checkoutEntry});
+    if(status)status.textContent=networkEntry
+      ?(result?.alreadyPermanent?'Sua conta já foi confirmada.':login?'Confira seu e-mail e abra o link para acessar a Rede.':'Confira seu e-mail para confirmar o cadastro e acessar a Rede.')
+      :result?.alreadyPermanent
       ?'Sua conta já está cadastrada. Consulte seu saldo e benefícios no Clube.'
       :result?.accessRequested?(checkoutLogin
         ?'Enviamos um link para seu e-mail. Abra-o neste navegador para voltar à sua cesta.'

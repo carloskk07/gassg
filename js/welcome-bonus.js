@@ -289,7 +289,7 @@ function tamaoWelcomeShowSignup(){
 }
 // Existing members request a login link; registration preserves the visitor's
 // anonymous account through the existing upgrade path. Neither action is a purchase.
-async function tamaoClubSendAccess(email,{returnToCheckout=false,returnToSponsor=false}={}){
+async function tamaoClubSendAccess(email,{returnToCheckout=false,returnToSponsor=false,returnToNetwork=false}={}){
   const value=String(email||'').trim().toLowerCase();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))throw Error('INVALID_EMAIL');
   const runtime=globalThis.liveRuntime;
@@ -305,8 +305,9 @@ async function tamaoClubSendAccess(email,{returnToCheckout=false,returnToSponsor
   const redirect=new URL('/',location.origin);
   // Auth uses the URL fragment for tokens. Preserve the destination in a
   // query hint so the SDK can consume its fragment before routing.
-  const product=!returnToSponsor&&!returnToCheckout&&globalThis.tamaoStudioPurchaseReturn?.();
-  if(product)redirect.searchParams.set('pacote',product);
+  const product=!returnToNetwork&&!returnToSponsor&&!returnToCheckout&&globalThis.tamaoStudioPurchaseReturn?.();
+  if(returnToNetwork)redirect.searchParams.set('entrada','rede');
+  else if(product)redirect.searchParams.set('pacote',product);
   else if(!returnToSponsor&&!returnToCheckout&&globalThis.tamaoPublicaLoginPending?.())redirect.search='?publica=1';
   else redirect.searchParams.set('entrada',returnToSponsor?'marca':(returnToCheckout?'pedido':'clube'));
   const {error}=await client.auth.signInWithOtp({email:value,
@@ -319,6 +320,8 @@ function tamaoWelcomeRegister(event){
   const form=event.currentTarget;
   if(!form||form.dataset.tamaoAuthLoading==='1')return false;
   form.dataset.tamaoAuthLoading='1';
+  const mode=form.dataset.tamaoAccountContext==='network'&&form.querySelector('.th-mode');
+  if(mode)mode.disabled=true;
   // Native Event.currentTarget is cleared when dispatch returns. Preserve
   // the form and submitter before lazy-loading the registration script.
   const submitted={currentTarget:form,submitter:event.submitter,preventDefault:()=>{}};
@@ -326,7 +329,10 @@ function tamaoWelcomeRegister(event){
     .catch(()=>{
       const status=form.querySelector('[data-welcome-signup-status]');
       if(status)status.textContent='Não foi possível carregar o cadastro. Tente novamente.';
-    }).finally(()=>{delete form.dataset.tamaoAuthLoading;});
+    }).finally(()=>{
+      if(mode)mode.disabled=false;
+      delete form.dataset.tamaoAuthLoading;
+    });
   return false;
 }
 
