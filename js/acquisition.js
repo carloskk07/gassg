@@ -310,10 +310,10 @@ function openPrelaunchMerchantLead(){
     if(route()!=='merchants')return;
     const section=document.getElementById('partner-interest');
     if(!section)return;
-    const panel=section.closest('details');
+    const panel=section.closest?.('details');
     if(panel)panel.open=true;
-    const field=section.querySelector('#partner-business')||section;
-    field.scrollIntoView({behavior:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth',block:'center'});
+    const field=document.querySelector('#partner-business')||section;
+    section.scrollIntoView({behavior:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth',block:'start'});
     field.focus({preventScroll:true});
   };
   if(route()!=='merchants'){
