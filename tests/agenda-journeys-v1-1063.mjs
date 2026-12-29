@@ -136,3 +136,41 @@ ctx.location.search='';
 ctx.location.pathname='/agenda/barbearia';
 assert.equal(ctx.agendaReadSearch(),null);
 console.log('Agenda local PASS — intent, public terms, broader searches, return trip and isolation.');
+
+// Provider entry stays separate from the public booking directory.
+ctx.location.pathname='/agenda/';
+ctx.location.search='';
+state.user={id:'first-owner'};
+state.ownerMode=true;
+state.searchOrigin=null;
+state.page=null;
+ctx.FormData=class{constructor(form){this.form=form}get(key){return this.form[key]??null}};
+assert.match(render(),/Crie sua agenda grátis/);
+assert.doesNotMatch(render(),/value="São Gabriel"|Explorar profissionais/);
+assert.equal(ctx.agendaServiceCents('35,50'),3550);
+assert.equal(ctx.agendaServiceCents('35.50'),3550);
+assert.equal(ctx.agendaServiceCents('0'),0);
+assert.equal(ctx.agendaServiceCents('20000,00'),2000000);
+for(const invalid of ['35,555','-1','20000,01','1e2','1.200,00',''])assert.equal(ctx.agendaServiceCents(invalid),null);
+assert.equal(ctx.agendaQuickSlug('Exemplo'),'exemplo-agenda');
+const draft={
+ business:'Barbearia Central',city:'Porto Alegre',price:'35,50',duration:'45',service:'Corte e barba',
+ schedule:'weekdays',querySelector(){return null}
+};
+ctx.agendaQuickUpdate(draft);
+assert.match(render(),/tamao\.com\.br\/agenda\/barbearia-central/);
+assert.match(render(),/45 min · R\$\s*35,50/);
+assert.match(render(),/Porto Alegre/);
+state.user={id:'second-owner'};
+assert.doesNotMatch(render(),/Porto Alegre|barbearia-central/);
+state.page={id:'test',title:'Estúdio',city:'Santa Maria',published:true,slug:'estudio'};
+state.services=[{id:'cut',title:'Corte',price_cents:3500,duration_min:30,active:true}];
+state.hours=[{weekday:1,opens_min:540,closes_min:1080}];
+const dashboard=render();
+assert.match(dashboard,/1<\/strong> serviço ativo/);
+for(const action of ['agendaCopyLink','agendaSharePublicLink','agendaToggleQr']){
+ assert.equal(dashboard.split('onclick="'+action+'()"').length,2);
+}
+state.hours=[];
+assert.doesNotMatch(render(),/onclick="agenda(?:CopyLink|SharePublicLink|ToggleQr)\(\)"/);
+console.log('Agenda professional PASS — blank city, draft scope, decimal prices, link and single share panel.');

@@ -174,7 +174,7 @@ export function writeStudioAccountAssets(target,{publicaEnabled=false,publicatio
  const index=path.join(target,'index.html'),html=fs.readFileSync(index,'utf8');
  const menu='          <a class="tamao-account-entry" href="#tracking">';
  if(html.split(menu).length!==2)throw Error('Studio account menu hook changed');
- const entry='          <a class="tamao-account-entry" href="#studio"><span class="tamao-account-entry-copy"><strong>Minhas criações</strong><small>Editor e projetos privados</small></span><span class="tamao-account-arrow" aria-hidden="true">›</span></a>\n';
- const hosting=publicaEnabled===true?'          <a class="tamao-account-entry" href="/?publica=1#studio"><span class="tamao-account-entry-copy"><strong>Minhas páginas</strong><small>Hospedagem, correções e Pix</small></span><span class="tamao-account-arrow" aria-hidden="true">›</span></a>\n':'';
+ const entry='          <a class="tamao-account-entry" href="#studio"><span class="tamao-account-entry-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m14 6 4 4M4 20l4-1 12-12a1.5 1.5 0 0 0 0-2l-1-1a1.5 1.5 0 0 0-2 0L5 16zM13 20h7"/></svg></span><span class="tamao-account-entry-copy"><strong>Minhas criações</strong><small>Editor e projetos privados</small></span><span class="tamao-account-arrow" aria-hidden="true">›</span></a>\n';
+ const hosting=publicaEnabled===true?'          <a class="tamao-account-entry" href="/?publica=1#studio"><span class="tamao-account-entry-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.1M6.5 13h5v4h-5zM15 13h2.5M15 16.5h2.5"/></svg></span><span class="tamao-account-entry-copy"><strong>Minhas páginas</strong><small>Hospedagem, correções e Pix</small></span><span class="tamao-account-arrow" aria-hidden="true">›</span></a>\n':'';
  fs.writeFileSync(index,html.replace(menu,entry+hosting+menu),'utf8');
 }

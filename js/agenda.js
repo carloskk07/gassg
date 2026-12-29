@@ -180,29 +180,68 @@ function agendaLoginForm(){
   '<button type="submit" class="primary"'+(s.busy?' disabled':'')+'>Receber link de acesso</button>'+
   '<p class="tiny muted">Você recebe um link por e-mail. Não precisa criar uma senha.</p></form>';
 }
+const agendaQuickSchedules={
+ week_sat:'Seg–sex 9h–18h, sáb 9h–13h',weekdays:'Seg–sex 9h–18h',all_week:'Todos os dias 9h–18h'
+};
+const agendaQuickDurations=[15,30,45,60,75,90,120,150,180,240];
+function agendaQuickSlug(title){
+ const base=agendaSafeSlug(title).slice(0,60).replace(/-$/,'')||'meu-negocio';
+ return base.length<4||base==='exemplo'?base+'-agenda':base;
+}
+function agendaServiceCents(raw){
+ if(!/^\d+(?:[.,]\d{1,2})?$/.test(raw))return null;
+ const [whole,fraction='']=raw.split(/[.,]/);
+ const cents=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+ return Number.isSafeInteger(cents)&&cents<=2000000?cents:null;
+}
+function agendaQuickData(form){
+ const data=new FormData(form);
+ const read=name=>String(data.get(name)??'').trim();
+ return {business:read('business'),city:read('city'),service:read('service'),price:read('price'),
+  duration:Number(data.get('duration')),schedule:read('schedule')||'week_sat'};
+}
+function agendaQuickPreview(d){
+ const cents=agendaServiceCents(d.price);
+ const slug=d.business.length>=3?agendaQuickSlug(d.business):'';
+ const price=cents!==null?agendaMoney(cents):d.price?'Confira o preço':'Preço a definir';
+ return '<span class="agenda-preview-caption">Prévia · ainda não publicada</span>'+
+  '<div class="agenda-preview-identity"><strong>'+esc(d.business||'Nome do negócio')+'</strong><span>'+esc(d.city||'Sua cidade')+'</span></div>'+
+  '<div class="agenda-preview-service"><strong>'+esc(d.service||'Primeiro serviço')+'</strong><span>'+esc(d.duration)+' min · '+esc(price)+'</span></div>'+
+  '<p>'+esc(agendaQuickSchedules[d.schedule]||'')+'<small>Horário de Brasília</small></p>'+
+  '<div class="agenda-preview-address"><small>Endereço sugerido</small><strong>'+
+   (slug?'tamao.com.br/agenda/'+esc(slug):'Preencha o nome do negócio')+'</strong>'+
+   '<small>Se já estiver em uso, o link receberá um código no final.</small></div>';
+}
+function agendaQuickUpdate(form){
+ const s=agendaRuntime;
+ if(!s.user?.id||s.page||s.busy)return;
+ const fields=agendaQuickData(form);
+ s.quickDraft={owner:s.user.id,fields};
+ const view=form.querySelector('#agenda-quick-preview');
+ if(view)view.innerHTML=agendaQuickPreview(fields);
+}
 function agendaQuickStartView(){
  const s=agendaRuntime;
+ const d=s.user?.id&&s.quickDraft?.owner===s.user.id?s.quickDraft.fields:
+  {business:'',city:'',service:'',price:'',duration:30,schedule:'week_sat'};
  return '<section class="agenda-panel agenda-quick-start">'+
-  '<span class="section-kicker">COMECE EM POUCOS PASSOS</span>'+
-  '<h2>Crie sua agenda grátis</h2>'+
-  '<p>Informe o essencial. Seu link, a página e os primeiros horários serão preparados automaticamente.</p>'+
-  '<form id="agenda-quick-form" onsubmit="return agendaQuickCreate(event)">'+
-   '<label>Nome do negócio<input name="business" required autofocus minlength="3" maxlength="100" autocomplete="organization" placeholder="Ex.: Barbearia do João"></label>'+
-   '<label>Cidade<input name="city" required minlength="2" maxlength="100" value="São Gabriel" autocomplete="address-level2"></label>'+
+  '<span class="section-kicker">TAMÃO AGENDA</span>'+
+  '<h1>Crie sua agenda grátis</h1>'+
+  '<p>Cadastre o primeiro serviço e confira o que seus clientes vão ver.</p>'+
+  '<form id="agenda-quick-form" oninput="agendaQuickUpdate(this)" onchange="agendaQuickUpdate(this)" onsubmit="return agendaQuickCreate(event)">'+
+   '<div class="agenda-quick-fields">'+
+   '<label>Nome do negócio<input name="business" required minlength="3" maxlength="100" autocomplete="organization" placeholder="Ex.: Barbearia do João" value="'+esc(d.business)+'"></label>'+
+   '<label>Cidade de atendimento<input name="city" required minlength="2" maxlength="100" placeholder="Informe a cidade" autocomplete="address-level2" value="'+esc(d.city)+'"></label>'+
+   '<label>Primeiro serviço<input name="service" required minlength="3" maxlength="100" placeholder="Ex.: Corte masculino" value="'+esc(d.service)+'"></label>'+
    '<div class="agenda-form-split">'+
-    '<label>Primeiro serviço<input name="service" required minlength="3" maxlength="100" placeholder="Ex.: Corte masculino"></label>'+
-    '<label>Preço (R$)<input name="price" required type="number" inputmode="decimal" min="0" max="20000" step=".01" placeholder="Ex.: 35,00"></label>'+
-   '</div>'+
-   '<div class="agenda-form-split">'+
-    '<label>Duração<select name="duration">'+[15,30,45,60,75,90,120,150,180,240].map(m=>
-     '<option value="'+m+'"'+(m===30?' selected':'')+'>'+m+' minutos</option>').join('')+'</select></label>'+
-    '<label>Quando atende<select name="schedule">'+
-     '<option value="week_sat">Seg–sex 9h–18h, sáb 9h–13h</option>'+
-     '<option value="weekdays">Seg–sex 9h–18h</option>'+
-     '<option value="all_week">Todos os dias 9h–18h</option></select></label>'+
-   '</div>'+
-   '<p class="agenda-quick-hint">Você pode mudar tudo depois. Sem mensalidade e sem cobrar sinal de seus clientes.</p>'+
-   '<button type="submit" class="primary"'+(s.busy?' disabled':'')+'>Criar e publicar minha agenda</button>'+
+    '<label>Preço (R$)<input name="price" required type="text" inputmode="decimal" maxlength="8" pattern="[0-9]+([.,][0-9]{1,2})?" placeholder="35,00" value="'+esc(d.price)+'"></label>'+
+    '<label>Duração<select name="duration">'+agendaQuickDurations.map(m=>
+     '<option value="'+m+'"'+(m===d.duration?' selected':'')+'>'+m+' min</option>').join('')+'</select></label></div>'+
+   '<label>Quando atende<select name="schedule">'+Object.entries(agendaQuickSchedules).map(([key,label])=>
+    '<option value="'+key+'"'+(key===d.schedule?' selected':'')+'>'+label+'</option>').join('')+'</select></label></div>'+
+   '<aside id="agenda-quick-preview" aria-label="Prévia da agenda">'+agendaQuickPreview(d)+'</aside>'+
+   '<div class="agenda-quick-confirm"><p class="agenda-quick-hint">Ao publicar, estes dados ficam públicos e os horários passam a aceitar reservas. Você pode editá-los depois.</p>'+
+    '<button type="submit" class="primary"'+(s.busy?' disabled':'')+'>Criar e publicar minha agenda</button></div>'+
   '</form></section>';
 }
 // V1.1072 — the standalone Agenda loads the shared native publisher only
@@ -242,28 +281,33 @@ function agendaOwnerEditor(){
   '<label>Serviço<input name="title" required minlength="3" maxlength="100" value="'+esc(service.title)+'"></label>'+
   '<label>Duração<select name="duration">'+[15,30,45,60,75,90,120,150,180,240].map(m=>
     '<option value="'+m+'"'+(Number(service.duration_min)===m?' selected':'')+'>'+m+' min</option>').join('')+'</select></label>'+
-  '<label>Preço R$<input name="price" inputmode="decimal" type="number" step=".01" min="0" max="20000" value="'+(service.price_cents/100).toFixed(2)+'"></label>'+
+  '<label>Preço R$<input name="price" required inputmode="decimal" type="text" maxlength="8" pattern="[0-9]+([.,][0-9]{1,2})?" value="'+(service.price_cents/100).toFixed(2)+'"></label>'+
   '<button class="secondary" type="submit"'+(s.busy?' disabled':'')+'>Salvar</button>'+
   '<button class="secondary" type="button" onclick="agendaToggleService(\''+esc(service.id)+'\')"'+(s.busy?' disabled':'')+'>'+ (service.active?'Pausar':'Reativar')+'</button></form>'
  ).join('');
- const ready=!!p.published && s.services.some(x=>x.active)&&s.hours.length>0;
+ const active=s.services.filter(x=>x.active).length;
+ const ready=!!p.published&&active>0&&s.hours.length>0;
+ const stat=(n,singular,plural)=>'<span><strong>'+n+'</strong> '+(n===1?singular:plural)+'</span>';
  const upcoming=s.bookings.filter(x=>x.status==='confirmed'&&Date.parse(x.starts_at)>Date.now()).length;
  return '<div class="agenda-owner-grid">'+
   '<section class="agenda-panel agenda-owner-overview">'+
    '<span class="section-kicker">MINHA AGENDA</span>'+
-   '<h2>'+esc(p.title)+'</h2>'+
-   '<p class="agenda-status">'+(ready?'Sua agenda está pronta para receber clientes.':
-    'Faltam alguns ajustes para receber novos agendamentos.')+'</p>'+
+   '<h1>'+esc(p.title)+'</h1>'+
+   (ready?'<p class="agenda-status">Recebendo reservas'+(p.city?' · '+esc(p.city):'')+'</p>':
+    '<p class="agenda-status">Ainda falta configurar a agenda.</p>')+
    '<div class="agenda-overview-stats">'+
-    '<span><strong>'+upcoming+'</strong> próximas reservas</span>'+
-    '<span><strong>'+s.services.filter(x=>x.active).length+'</strong> serviços</span>'+
-    '<span><strong>'+s.hours.length+'</strong> dias de atendimento</span>'+
+    stat(upcoming,'próxima reserva','próximas reservas')+
+    stat(active,'serviço ativo','serviços ativos')+
+    stat(s.hours.length,'dia por semana','dias por semana')+
    '</div>'+
-   (link&&ready?'<p class="agenda-link">Seu link: <a href="'+esc(link)+'">'+esc(link)+'</a></p>'+
+   (link&&ready?'<p class="agenda-link">Seu link <a href="'+esc(link)+'">'+esc(link)+'</a></p>'+
     '<div class="agenda-overview-actions">'+
      '<button type="button" class="primary" onclick="agendaSharePublicLink()">Compartilhar agenda</button>'+
      '<button type="button" class="secondary" onclick="agendaCopyLink()">Copiar link</button>'+
-     '<a class="agenda-action-link" href="'+esc(link)+'">Ver como cliente</a></div>':
+     '<button type="button" class="secondary" id="agenda-qr-toggle" aria-controls="agenda-share-qr" aria-expanded="'+s.qrOpen+'" onclick="agendaToggleQr()"'+(s.qrBusy?' disabled':'')+'>'+agendaQrLabel()+'</button>'+
+     '<a class="agenda-action-link" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">Ver como cliente</a></div>'+
+     '<p id="agenda-share-feedback" class="agenda-share-feedback" role="status" aria-live="polite"></p>'+
+     '<div id="agenda-share-qr">'+agendaQrPanel()+'</div>':
     '<p class="tiny muted">Adicione um serviço, defina os horários e publique nos ajustes da página.</p>')+
   '</section>'+
   (typeof agendaDesignOwnerEditor==='function'?agendaDesignOwnerEditor():'')+
@@ -272,7 +316,7 @@ function agendaOwnerEditor(){
    (p.id?'<form class="agenda-service-row" onsubmit="return agendaSaveService(event)">'+
     '<label>Serviço<input required minlength="3" maxlength="100" name="title" placeholder="Ex.: Corte masculino"></label>'+
     '<label>Duração<select name="duration">'+[15,30,45,60,75,90,120,150,180,240].map(m=>'<option value="'+m+'"'+(m===30?' selected':'')+'>'+m+' min</option>').join('')+'</select></label>'+
-    '<label>Preço R$<input type="number" name="price" inputmode="decimal" min="0" max="20000" step=".01" required value="0.00"></label>'+
+    '<label>Preço R$<input type="text" name="price" inputmode="decimal" maxlength="8" pattern="[0-9]+([.,][0-9]{1,2})?" required value="0,00"></label>'+
     '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Adicionar serviço</button></form>'+serviceCards:
     '<p>Salve sua página para adicionar os serviços.</p>')+
   '</section>'+
@@ -331,20 +375,14 @@ function agendaOwnerEditor(){
    '<label>Nome do estabelecimento<input required minlength="3" maxlength="100" name="title" value="'+esc(p.title||'')+'" placeholder="Ex.: Barbearia do João"></label>'+
    '<label>Link personalizado<input required minlength="4" maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" name="slug" value="'+esc(p.slug||'')+'" placeholder="barbearia-do-joao"></label>'+
    '<label>Apresentação<textarea name="about" maxlength="1000" rows="3">'+esc(p.about||'')+'</textarea></label>'+
-   '<label>Cidade<input name="city" minlength="2" maxlength="100" required value="'+esc(p.city||'São Gabriel')+'"></label>'+
+   '<label>Cidade<input name="city" minlength="2" maxlength="100" required value="'+esc(p.city||'')+'"></label>'+
    '<label>Bairro ou região (opcional)<input maxlength="120" name="public_area" value="'+esc(p.public_area||'')+'"></label>'+
    '<label>WhatsApp com DDI (opcional)<input name="whatsapp" type="tel" pattern="\+[1-9][0-9]{7,14}" value="'+esc(p.whatsapp_e164||'')+'" placeholder="+5555999999999"></label>'+
    '<label>Fotos da página (até 6 imagens, JPG/PNG/WebP, 5 MB por imagem)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"'+(photo>=6?' disabled':'')+'></label>'+
    agendaPhotoStrip(p.photo_paths)+
    '<label class="agenda-publish"><input type="checkbox" name="published"'+(p.published?' checked':'')+'> Disponibilizar minha página para agendamentos</label>'+
    '<button type="submit" class="primary"'+(s.busy?' disabled':'')+'>Salvar minha página</button>'+
-  '</form>'+(link?'<p class="agenda-link">Seu link: <a href="'+esc(link)+'">'+esc(link)+'</a></p>'+
-   '<button type="button" class="secondary" onclick="agendaCopyLink()">Copiar link</button> '+
-    '<button type="button" class="secondary" onclick="agendaSharePublicLink()">Compartilhar</button> '+
-    '<button type="button" class="secondary" onclick="agendaToggleQr()"'+(s.qrBusy?' disabled':'')+'>'+
-     (s.qrBusy?'Preparando QR Code…':s.qrOpen?'Ocultar QR Code':'Mostrar QR Code')+'</button>'+ 
-    (s.qrOpen?'<div class="agenda-qr-card"><p>Escaneie para abrir minha agenda</p>'+agendaQrMarkup(p.slug)+
-     '<button type="button" class="secondary" onclick="agendaDownloadQr()">Salvar QR Code</button></div>':''):'')+
+  '</form>'+
   '<p class="tiny muted">A página é gratuita. Por enquanto, reservas não recebem sinal antecipado.</p></section>'+
   '<section class="agenda-panel"><h2>Equipe e agendas simultâneas</h2>'+
    '<p>Cadastre até 12 colaboradores. Cada um terá horários livres independentes, dentro do expediente geral do estabelecimento.</p>'+
@@ -846,12 +884,13 @@ function agendaPage(){
   s.searchOrigin=slug?null:agendaReadSearch();
   if(s.searchOrigin)s.directoryQuery=[s.searchOrigin.name,s.searchOrigin.city].filter(Boolean).join(' ');
  }
- const customerWithBookings=!slug&&!!s.user&&!s.page&&!s.ownerMode&&
-  (s.mine.length>0||s.myWaiting.length>0||agendaReadAttempts(s.user.id).length>0);
+ const hasBookings=!slug&&!!s.user&&(s.mine.length>0||s.myWaiting.length>0||agendaReadAttempts(s.user.id).length>0);
+ const customerWithBookings=hasBookings&&!s.page&&!s.ownerMode;
  const finding=!slug&&!s.page&&!s.ownerMode&&(!!s.searchOrigin||s.directory.length>0);
  const directoryFirst=finding&&!customerWithBookings;
  const focused=directoryFirst&&!!s.searchOrigin;
- const head=focused?'<section class="agenda-hero agenda-search-heading"><div><span class="section-kicker">TAMÃO AGENDA</span>'+
+ const editing=!slug&&s.phase==='ready'&&(s.page||s.ownerMode);
+ const head=editing?'':focused?'<section class="agenda-hero agenda-search-heading"><div><span class="section-kicker">TAMÃO AGENDA</span>'+
   '<h1>Encontre um horário</h1><p>Escolha um profissional para consultar os serviços e as datas livres.</p></div></section>':
   '<section class="agenda-hero"><div><span class="section-kicker">TAMÃO AGENDA</span>'+
  '<h1>'+ (slug?'Seu próximo atendimento, sem complicação.':
@@ -883,16 +922,19 @@ function agendaPage(){
  return shell('<section class="section agenda">'+head+agendaNote()+
   (slug?agendaPublicView()+agendaMyBookingsView()+agendaMyWaitingView():
    (s.ownerMode&&!s.user?
-    '<section class="agenda-panel agenda-fast-entry"><h2>Primeiro, confirme seu e-mail</h2>'+
-     '<p>Um link de acesso basta. Depois você cria e publica sua agenda rapidamente.</p>'+
+    '<section class="agenda-panel agenda-fast-entry"><span class="section-kicker">TAMÃO AGENDA</span>'+
+     '<h1>Receba reservas pelo seu link</h1><p>Crie sua agenda grátis ou abra a que você já usa. Seus clientes poderão escolher o serviço e um horário disponível.</p>'+
+     '<h2>Primeiro, confirme seu e-mail</h2>'+
      agendaLoginForm()+
      '<button type="button" class="secondary" onclick="agendaStopOwner()">Voltar às agendas</button></section>':
     (customerWithBookings?agendaMyBookingsView()+agendaMyWaitingView():'')+
     (directoryFirst?agendaDirectoryView(focused):'')+
     (s.user&&(s.page||s.ownerMode)?agendaOwnerEditor():
      customerWithBookings?'':focused?'<details class="agenda-invite-toggle"><summary>Atende com hora marcada? Crie sua agenda</summary>'+ownerInvite+'</details>':ownerInvite)+
-    (customerWithBookings?'':agendaMyBookingsView()+agendaMyWaitingView())+
-    (s.page?'<details class="agenda-other-pages"><summary>Encontrar outros profissionais</summary>'+agendaDirectoryView()+'</details>':
+    (customerWithBookings?'':editing&&!hasBookings?
+     '<details class="agenda-other-pages"><summary>Minhas reservas e listas de espera como cliente</summary>'+agendaMyBookingsView()+agendaMyWaitingView()+'</details>':
+     agendaMyBookingsView()+agendaMyWaitingView())+
+    (s.page||s.ownerMode?'<details class="agenda-other-pages"><summary>Encontrar outros profissionais</summary>'+agendaDirectoryView()+'</details>':
      directoryFirst?'':agendaDirectoryView())+
     (customerWithBookings?ownerInvite:'')+
     (s.user?'<p class="agenda-logout"><button type="button" class="secondary" onclick="agendaLogout()">Sair da conta</button></p>':'')))+
@@ -913,9 +955,10 @@ async function agendaInit(){
   s.user=user.data?.user||null;
   s.authReady=true;
   s.client.auth.onAuthStateChange((type,session)=>{
-   if(type==='SIGNED_OUT'){s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';render();return;}
+   if(type==='SIGNED_OUT'){s.quickDraft=null;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';render();return;}
    if(type==='SIGNED_IN'&&session?.user?.id!==s.user?.id){
-    s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=session.user;s.ownerMode=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
+    const creating=!s.user&&s.ownerMode&&!agendaSlug();
+    s.quickDraft=null;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=session.user;s.ownerMode=creating;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
     Promise.resolve().then(()=>agendaRefreshOwner()).then(()=>render()).catch(()=>{});
    }
   });
@@ -1102,30 +1145,37 @@ async function agendaLogin(ev){
  const email=String(new FormData(ev.target).get('email')||'').trim();
  if(s.busy||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||!s.client)return false;
  s.busy=true;s.error='';s.notice='';
+ const button=ev.target.querySelector?.('button[type="submit"]');
+ if(button){button.disabled=true;button.textContent='Enviando link…';}
+ const epoch=s.epoch;
  try{
   const slug=agendaSlug();const url=location.origin+'/?agenda=1'+
    (slug?'&profissional='+encodeURIComponent(slug):(s.ownerMode?'&criar=1':''));
   const {error}=await s.client.auth.signInWithOtp({email,options:{emailRedirectTo:url}});
   if(error)throw error;
-  s.notice='Enviamos um link de acesso para seu e-mail.';
- }catch(e){s.error='Não foi possível enviar o link. Confira o e-mail e tente novamente.';}
- s.busy=false;render();return false;
+  if(epoch===s.epoch&&!s.user)s.notice='Enviamos um link de acesso para seu e-mail. Abra o link para continuar.';
+ }catch(e){if(epoch===s.epoch&&!s.user)s.error='Não foi possível enviar o link. Confira o e-mail e tente novamente.';}
+ if(epoch===s.epoch&&!s.user){
+  s.busy=false;render();
+  if(s.error&&s.ownerMode){
+   const input=globalThis.document?.querySelector?.('.agenda-fast-entry input[name="email"]');
+   if(input){input.value=email;input.focus();}
+  }
+ }
+ return false;
 }
 async function agendaQuickCreate(ev){
  ev.preventDefault();
  const s=agendaRuntime;
  if(s.busy||!s.client||!s.user||s.page)return false;
- const f=new FormData(ev.target),
-  title=String(f.get('business')||'').trim(),city=String(f.get('city')||'').trim(),
-  service=String(f.get('service')||'').trim(),duration=Number(f.get('duration')),
-  rawPrice=String(f.get('price')??'').trim(),price=Number(rawPrice),
-  schedule=String(f.get('schedule')||'week_sat');
- const cents=Math.round(price*100);
+ const fields=agendaQuickData(ev.target);
+ const {business:title,city,service,duration,schedule}=fields;
+ const cents=agendaServiceCents(fields.price);
+ s.quickDraft={owner:s.user.id,fields};
  if(title.length<3||title.length>100||city.length<2||city.length>100||
-  service.length<3||service.length>100||![15,30,45,60,75,90,120,150,180,240].includes(duration)||
-  !/^\d+(?:\.\d{1,2})?$/.test(rawPrice)||!Number.isFinite(price)||price<0||price>20000||
-  !['week_sat','weekdays','all_week'].includes(schedule)){
-  s.error='Confira o nome, o serviço, o valor e os horários.';render();return false;
+  service.length<3||service.length>100||!agendaQuickDurations.includes(duration)||
+  cents===null||!Object.hasOwn(agendaQuickSchedules,schedule)){
+  s.error=cents===null?'Informe um preço entre R$ 0,00 e R$ 20.000,00.':'Confira o nome, a cidade, o serviço e os horários.';render();return false;
  }
  const weekdays=Array.from({length:schedule==='all_week'?7:5},(_,i)=>
   ({weekday:schedule==='all_week'?i:i+1,opens_min:540,closes_min:1080}));
@@ -1144,8 +1194,7 @@ async function agendaQuickCreate(ev){
    throw check.error||Error('read scope');
   return check.data;
  };
- const baseSlug=agendaSafeSlug(title).slice(0,60).replace(/-$/,'')||'meu-negocio';
- const rawSlug=baseSlug.length<4?baseSlug+'-agenda':baseSlug;
+ const rawSlug=agendaQuickSlug(title);
  const samePage=p=>p&&p.title===title&&p.city===city&&
   (p.slug===rawSlug||(/^[a-f0-9]{6}$/.test(p.slug?.slice(-6)||'')&&
    p.slug?.slice(0,-7)===rawSlug.slice(0,53).replace(/-$/,'')));
@@ -1153,6 +1202,10 @@ async function agendaQuickCreate(ev){
  const sameHours=rows=>rows.length===weekdays.length&&weekdays.every(h=>
   rows.some(x=>x.weekday===h.weekday&&x.opens_min===h.opens_min&&x.closes_min===h.closes_min));
  s.busy=true;s.error='';s.notice='';
+ ev.target.setAttribute?.('aria-busy','true');
+ for(const input of ev.target.elements||[])input.disabled=true;
+ const submit=ev.target.querySelector?.('button[type="submit"]');
+ if(submit)submit.textContent='Conferindo a publicação…';
  let page=null;
  try{
   page=await readPage();
@@ -1193,7 +1246,7 @@ async function agendaQuickCreate(ev){
   if(!final||final.id!==page.id||!samePage(final)||final.published!==true||final.updated_at!==page.updated_at)
    throw Error('page changed');
   s.page=final;s.services=rows;s.hours=hours;
-  s.notice='Sua agenda está publicada e conferida! Compartilhe o link e comece a receber reservas gratuitas.';
+  s.notice='Agenda publicada. Agora você pode compartilhar seu link.';
   try{await agendaRefreshOwner();}catch(_){}
   if(current()){try{await agendaRefreshDirectory();}catch(_){}}
  }catch(_){
@@ -1205,7 +1258,15 @@ async function agendaQuickCreate(ev){
     try{await agendaRefreshOwner();}catch(_){}
    }
   }
- }finally{if(current()){s.busy=false;if(agendaRoute())render();}}
+ }finally{
+  if(current()){
+   s.busy=false;if(s.page)s.quickDraft=null;
+   if(agendaRoute()){
+    render();
+    globalThis.document?.querySelector?.('.agenda-error,.agenda-note,.agenda-owner-overview')?.scrollIntoView?.({block:'start'});
+   }
+  }
+ }
  return false;
 }
 // Keep the same object key for a repeated photo attempt in this session.
@@ -1231,6 +1292,7 @@ async function agendaSaveProfile(ev){
  ev.preventDefault();const s=agendaRuntime;if(s.busy||!s.user||!s.client)return false;
  const form=ev.target,f=new FormData(form);
  const slug=String(f.get('slug')||'').trim();
+ if(slug==='exemplo'){s.error='O link “exemplo” é reservado para a demonstração. Escolha outro endereço.';render();return false;}
  if(!agendaSlugPattern.test(slug)||slug.length<4||slug.length>60){s.error='Escolha um link com letras minúsculas, números e hífens.';render();return false;}
  const data={slug,title:String(f.get('title')||'').trim(),about:String(f.get('about')||'').trim(),
   city:String(f.get('city')||'').trim(),public_area:String(f.get('public_area')||'').trim(),
@@ -1418,12 +1480,11 @@ async function agendaSaveService(ev){
  if(s.busy||!p||!s.user||!s.client)return false;
  const f=new FormData(ev.target),id=ev.target.dataset.id;
  if(id&&(!agendaUuid.test(id)||!s.services.some(x=>x.id===id)))return false;
- const rawPrice=String(f.get('price')??'').trim(),price=Number(rawPrice),duration=Number(f.get('duration'));
+ const cents=agendaServiceCents(String(f.get('price')??'').trim()),duration=Number(f.get('duration'));
  const title=String(f.get('title')||'').trim();
- if(title.length<3||title.length>100||!/^\d+(?:\.\d{1,2})?$/.test(rawPrice)||
-  !Number.isFinite(price)||price<0||price>20000||!Number.isInteger(duration)||duration<15||
+ if(title.length<3||title.length>100||cents===null||!Number.isInteger(duration)||duration<15||
   duration>240||duration%15){s.error='Confira o nome, o preço e a duração do serviço.';render();return false;}
- const values={title,price_cents:Math.round(price*100),duration_min:duration,...(!id?{active:true}:{})};
+ const values={title,price_cents:cents,duration_min:duration,...(!id?{active:true}:{})};
  return agendaWriteCatalog({table:'agenda_services',list:'services',id,values,creating:!id,
   notice:id?'Serviço atualizado.':'Serviço adicionado.',errorText:'Não foi possível confirmar o serviço.'});
 }
@@ -1939,7 +2000,7 @@ function agendaQrSvg(slug){
   const qr=globalThis.qrcode(0,'M');
   qr.addData(agendaShareLink(slug));
   qr.make();
-  const svg=qr.createSvgTag(4,2);
+  const svg=qr.createSvgTag(4); // Keep the generator's four-module white margin in the downloaded SVG.
   return typeof svg==='string'&&svg.startsWith('<svg')&&svg.length<150000?svg:'';
  }catch(_){return '';}
 }
@@ -1974,25 +2035,52 @@ function agendaLoadQr(){
  attempt.then(()=>{if(agendaQrLoading===attempt)agendaQrLoading=null;});
  return attempt;
 }
+function agendaQrLabel(){
+ const s=agendaRuntime;
+ return s.qrBusy?'Preparando QR Code…':s.qrOpen?'Ocultar QR Code':'Mostrar QR Code';
+}
+function agendaQrPanel(){
+ const s=agendaRuntime;
+ return s.qrOpen&&s.page?.published?'<div class="agenda-qr-card"><p>Escaneie para abrir minha agenda</p>'+agendaQrMarkup(s.page.slug)+
+  '<button type="button" class="secondary" onclick="agendaDownloadQr()">Salvar QR Code</button></div>':'';
+}
+// Sharing must not redraw the page and discard unsaved profile or schedule edits.
+function agendaShareFeedback(message,error=false){
+ const target=globalThis.document?.getElementById?.('agenda-share-feedback');
+ if(target)target.textContent=message;
+ else if(error)agendaRuntime.error=message;
+ else agendaRuntime.notice=message;
+}
+function agendaQrSync(){
+ const s=agendaRuntime;
+ const toggle=globalThis.document?.getElementById?.('agenda-qr-toggle');
+ const panel=globalThis.document?.getElementById?.('agenda-share-qr');
+ if(!toggle||!panel)return;
+ toggle.disabled=s.qrBusy;
+ toggle.setAttribute('aria-expanded',String(s.qrOpen));
+ toggle.textContent=agendaQrLabel();
+ panel.innerHTML=agendaQrPanel();
+}
 async function agendaToggleQr(){
  const s=agendaRuntime;if(!s.user||!s.page?.slug||!s.page.published||s.qrBusy)return;
- if(s.qrOpen){s.qrOpen=false;render();return;}
+ agendaShareFeedback('');
+ if(s.qrOpen){s.qrOpen=false;agendaQrSync();return;}
  const user=s.user.id,page=s.page.id,slug=s.page.slug,epoch=s.epoch;
- s.qrBusy=true;s.error='';render();
+ s.qrBusy=true;agendaQrSync();
  try{
   const loaded=await agendaLoadQr();
   if(s.user?.id!==user||s.page?.id!==page||s.page?.slug!==slug||!s.page?.published||s.epoch!==epoch||!agendaRoute())return;
   if(!loaded||!agendaQrSvg(slug)){
-   s.error='Não foi possível preparar o QR Code. Tente novamente ou use o link de compartilhamento.';return;
+   agendaShareFeedback('Não foi possível preparar o QR Code. Tente novamente ou use o link de compartilhamento.',true);return;
   }
   s.qrOpen=true;
- }finally{s.qrBusy=false;if(agendaRoute())render();}
+ }finally{s.qrBusy=false;if(agendaRoute())agendaQrSync();}
 }
 function agendaDownloadQr(){
  const s=agendaRuntime;
  if(!s.page?.published)return;
  const svg=agendaQrSvg(s.page.slug);
- if(!svg){s.error='QR Code indisponível. Copie o link da página.';render();return;}
+ if(!svg){agendaShareFeedback('QR Code indisponível. Copie o link da página.',true);return;}
  const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
  const link=document.createElement('a');
  link.href=url;link.download='tamao-agenda-'+s.page.slug+'.svg';
@@ -2006,13 +2094,16 @@ async function agendaSharePublicLink(){
   try{await navigator.share({title:s.page.title||'Minha Agenda TAMÃO',url});return;}
   catch(e){if(e?.name==='AbortError')return;}
  }
- agendaCopyLink();
+ if(s.page?.published&&agendaShareLink(s.page.slug)===url)await agendaCopyLink();
 }
 async function agendaCopyLink(){
  const s=agendaRuntime;if(!s.page?.slug||!s.page.published)return;
- try{await navigator.clipboard.writeText(agendaShareLink(s.page.slug));s.notice='Link copiado.';}
- catch{s.notice='Copie o endereço do link exibido na sua página.';}
- render();
+ const url=agendaShareLink(s.page.slug);
+ if(!url)return;
+ let message;
+ try{await navigator.clipboard.writeText(url);message='Link copiado.';}
+ catch{message='Copie o endereço do link exibido acima.';}
+ if(s.page?.published&&agendaShareLink(s.page.slug)===url)agendaShareFeedback(message);
 }
 function agendaRememberPanel(which,open){
  const s=agendaRuntime;
@@ -2026,15 +2117,25 @@ function agendaGoMyPage(){
  }else location.hash='#agenda';
 }
 
-function agendaStartOwner(){agendaRuntime.ownerMode=true;agendaRuntime.error='';render();}
-function agendaStopOwner(){agendaRuntime.ownerMode=false;agendaRuntime.error='';render();}
+function agendaStartOwner(){
+ const s=agendaRuntime;
+ if(s.busy)return;
+ if(!s.ownerMode&&!s.page){s.ownerMode=true;s.error='';s.notice='';render();}
+ const panel=globalThis.document?.querySelector?.('.agenda-fast-entry,.agenda-quick-start,.agenda-owner-overview');
+ panel?.scrollIntoView?.({block:'start'});
+}
+function agendaStopOwner(){
+ const s=agendaRuntime;
+ if(s.busy)return;
+ s.ownerMode=false;s.error='';s.notice='';s.quickDraft=null;render();
+}
 async function agendaLogout(){
  const s=agendaRuntime;if(!s.client||!s.user||s.busy)return;
  s.busy=true;s.error='';
  try{
   const {error}=await s.client.auth.signOut();
   if(error)throw error;
-  s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
+  s.quickDraft=null;s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
   s.notice='Você saiu da conta.';
  }catch(_){s.error='Não foi possível sair. Tente novamente.';}
  s.busy=false;render();

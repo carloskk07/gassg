@@ -1,4 +1,8 @@
 /* Included with the customer template so the header keeps its size on first paint. */
+/* Header spacing must follow the viewport immediately when rotating a phone. */
+@media(max-width:759px){
+ .tamao-public-header :is(.topbar-inner,.brand-button,.brandmark,.tamao-header-cta,.tamao-account-access>summary){transition-property:background-color,color,border-color,box-shadow}
+}
 .tamao-storefront:has(.th-finder){--th-pad:clamp(20px,3vw,34px);padding:var(--th-pad)}
 .th-finder,.th-postal{font:inherit;min-width:0;text-align:left}
 .th-finder{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:14px;margin:calc(0px - var(--th-pad)) calc(0px - var(--th-pad)) 24px;padding:18px var(--th-pad);border-radius:23px 23px 0 0;background:radial-gradient(ellipse at 10% 30%,#126449,transparent 80%),#063c31}
@@ -162,8 +166,10 @@
 }
 @media(max-width:365px){.th-work nav a svg{display:none}.th-work summary span{text-wrap:balance}}
 .th-conditions button{display:inline-flex;align-items:center;min-height:44px;gap:10px;margin-bottom:8px;padding:0;background:transparent;border:0;color:white;font-size:14px;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
-.th-business-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+.th-business-links{grid-template-columns:repeat(3,minmax(0,1fr))}
 .th-business-links a{background:#f8faf9}
+.th-business-links a:first-child{background:#fffaf0;border-color:#ebdfbf}
+.th-business-links a:first-child svg:first-child{background:#ffebbc;color:#6b4913}
 @media(min-width:800px){.th-business-links a>span{align-self:stretch}}
 .th-business-links strong{font-size:16px}
 .th-business-links svg:first-child{background:#e4eee8}

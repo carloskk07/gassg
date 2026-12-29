@@ -22,7 +22,8 @@
   ['Ferramentas grátis','/ferramentas/','studio ferramentas gratis gratuitas pdf imagens documentos'],
   ['Reforma tributária','/reforma-tributaria/','reforma tributaria impostos tributos 2027'],
   ['Profissionais','/#professionals','servicos profissional perto de mim contratar'],
-  ['Agendar horário','/agenda/','agenda reservar horario agendamento'],
+  ['Agendar horário','/agenda/','agenda reservar horario agendamento reservas marcar horarios'],
+  ['Minha agenda profissional','/agenda/?agenda=1&criar=1','criar configurar gerenciar abrir disponibilizar horarios receber reservas clientes profissional'],
   ['Caronas','/#rides','carona viagem procurar buscar encontrar pegar vaga'],
   ['Pedir uma moto','/?servico=moto#professionals','mototaxi moto taxi corrida'],
   ['Pedir um carro','/?servico=carro#professionals','taxi carro corrida motorista'],
@@ -132,6 +133,12 @@
  function participation(query,all,openWork){
   const q=normalize(query).trim(),find=url=>all.find(item=>item.url===url);
   const share=find('/#refer');
+  const book=find('/agenda/'),manage=find('/agenda/?agenda=1&criar=1');
+  if(/\b(minha agenda|agenda (profissional|do meu negocio|de atendimento)|receber (reservas|agendamentos)|abrir horarios)\b/.test(q)||
+    /\b(criar|configurar|gerenciar|montar|organizar|abrir|divulgar|publicar|cadastrar)\b.*\bagenda\b/.test(q))
+   return [manage,book];
+  if(/^(agenda|agendar|agendamento|agendamentos|horarios?)$/.test(q))return [book,manage];
+  if(/^(minhas reservas|meus agendamentos|ver minhas reservas|consultar meus horarios)$/.test(q))return [book];
   const local=localChoices(q);
   if(local)return local;
   if(/\b(vender|revender|revenda)\b.*\b(gas|agua|lenha|carvao|produtos|botijao)\b/.test(q))return [find('/#merchants')];
