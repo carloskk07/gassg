@@ -30,8 +30,10 @@ try{
    assert.equal(html.includes('href="#studio"'),expected,role+' menu gate');
    if(role==='customer'){
     const home=html.match(/<template id="tamao-home-journeys-template">([\s\S]*?)<\/template>/)?.[1]||'';
-    assert.ok(home.includes('href="/ferramentas/"'),'Public Studio catalog accessible independently of private account gate');
-    assert.doesNotMatch(home,/href="#studio"/);
+    const finder=html.match(/<template id="home-finder-template">([\s\S]*?)<\/template>/)?.[1]||'';
+    assert.ok(finder.includes('href="/ferramentas/"'),'Public Studio catalog accessible next to search independently of private account gate');
+    assert.doesNotMatch(finder+home,/href="#studio"/);
+    assert.ok(home.includes('href="/ferramentas/#ts-tool-search"'),'Studio section retains direct access to catalog search');
     assert.ok(fs.existsSync(path.join(base,'ferramentas','index.html')),'Public catalog built even when private account is disabled');
     const catalog=fs.readFileSync(path.join(base,'ferramentas','index.html'),'utf8');
     for(const id of ['ts-tool-search','premium','ts-personal','ts-gestao']){
