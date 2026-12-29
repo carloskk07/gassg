@@ -323,16 +323,6 @@ function openPrelaunchMerchantLead(){
   focusMerchantLead();
 }
 // V1.379 — Field-local feedback and accessible focus for merchant leads.
-function clearMerchantLeadErrors(){
-  for(const node of document.querySelectorAll('.partner-inline-error'))node.remove();
-  for(const id of ['partner-business','partner-name','partner-phone','partner-postal',
-    'partner-interest-categories','partner-consent']){
-    const field=document.getElementById(id);
-    field?.removeAttribute('aria-invalid');
-    if(field?.getAttribute('aria-describedby')==='partner-inline-feedback')
-      field.removeAttribute('aria-describedby');
-  }
-}
 function prelaunchMerchantFieldError(fieldId,message){
   clearMerchantLeadErrors();
   const field=document.getElementById(fieldId);
@@ -353,6 +343,16 @@ function prelaunchMerchantFieldError(fieldId,message){
   if(result){result.textContent=message;result.className='lead-result error'}
   field?.focus();
   return false;
+}
+function clearMerchantLeadErrors(){
+  for(const node of document.querySelectorAll('.partner-inline-error'))node.remove();
+  for(const id of ['partner-business','partner-name','partner-phone','partner-postal',
+    'partner-interest-categories','partner-consent']){
+    const field=document.getElementById(id);
+    field?.removeAttribute('aria-invalid');
+    if(field?.getAttribute('aria-describedby')==='partner-inline-feedback')
+      field.removeAttribute('aria-describedby');
+  }
 }
 async function submitPrelaunchMerchantLead(){
   const button=document.querySelector('#partner-submit');
