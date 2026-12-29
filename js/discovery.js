@@ -1187,17 +1187,19 @@ function discoveryAfterRender(){
   const kind=discoveryKind();
   const entering=kind!==discoveryLastView,fromHome=discoveryLastView==='home';
   discoveryLastView=kind||route();
-  if(kind==='professionals'&&entering){
+  if(kind==='professionals'){
     const s=discoveryState(kind);
-    const region=discoveryHomeRegion();
-    if(!s.sharedId&&(s.status==='idle'||fromHome||s.homeScope!==JSON.stringify(region))){
-      s.homeScope=JSON.stringify(region);
-      s.city=region?.city||'';s.state=region?.state||'';
-      s.status='idle';
+    if(entering&&!s.sharedId){
+      const region=discoveryHomeRegion(),scope=JSON.stringify(region);
+      if(s.status==='idle'||fromHome||s.homeScope!==scope){
+        s.homeScope=scope;
+        s.city=region?.city||'';s.state=region?.state||'';
+        s.status='idle';
+      }
     }
+    discoveryRestoreFilters(s);
   }
   if(kind==='stays')return;
-  if(kind==='professionals')discoveryRestoreFilters(discoveryState(kind));
   if(kind&&discoveryState(kind).status==='idle'){
     const s=discoveryState(kind);
     s.sharedId=discoverySharedListingId();
