@@ -1051,29 +1051,7 @@ const portal=globalThis.merchantPortalRequested?.()===true;
 const internalPilot=globalThis.CHAMA_INTERNAL_PILOT===true;
 const cta=internalPilot?"setMode('merchant')":"openMerchantPortal(true)";
 const ctaLabel=internalPilot?'Abrir ambiente interno':'Cadastrar minha empresa';
-const referenceTicket=120.00;
-const verified=globalThis.tamaoMerchantPublicPlans?.status==='ready';
-const plans=verified?globalThis.tamaoMerchantPublicPlans.plans:MERCHANT_PUBLIC_BILLING_PLANS;
-const flex=plans[0];
-const cheapest=Math.min(...plans.map(p=>p.bps));
-const cheapestPlan=plans.find(p=>p.bps===cheapest)||flex;
-const tariffStamp=verified?'Condições conferidas no catálogo oficial':'Valores de referência. Confira as taxas no Financeiro antes de contratar';
-const safePlanName=value=>String(value||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
-const planSummary=plans.slice(1).map(p=>safePlanName(p.name)+' '+policyPercent(p.bps/10000)).join(', ');
-const merchantFeeLabel=policyPercent(flex.bps/10000);
-const initial=merchantMarginExample({salePrice:referenceTicket,orders:50,feeRate:flex.bps/10000});
-const planOptions=plans.map(p=>'<option value="'+p.key+'">'+safePlanName(p.name)+' • '+policyPercent(p.bps/10000)+'</option>').join('');
-const planCards=plans.slice(1).map(p=>{
-const rate=p.bps/10000,saving=(flex.bps-p.bps)/10000;
-return '<article class="merchant-v1115-plan merchant-v1117-plan'+(p.bps===cheapest&&p.key!==flex.key?' merchant-v1115-plan-featured':'')+'">'+
-'<div class="merchant-v1115-plan-top"><span>'+safePlanName(p.name)+'</span>'+(p.bps===cheapest&&p.key!==flex.key?'<em>MAIOR REDUÇÃO DE TAXA</em>':'')+'</div>'+
-'<div class="merchant-v1117-plan-rate"><strong class="merchant-v1115-plan-rate">'+policyPercent(rate)+'</strong><small>por pedido concluído</small></div>'+
-'<div class="merchant-v1115-plan-credit"><span>Crédito antecipado</span><b>'+BRL.format(p.cents/100)+'</b></div>'+
-'<div class="merchant-v1115-plan-savings"><span>Economia em <span data-merchant-order-ticket>'+BRL.format(referenceTicket)+'</span></span><strong data-merchant-saving-bps="'+(flex.bps-p.bps)+'">'+BRL.format(referenceTicket*saving)+'</strong></div>'+
-'</article>';
-}).join('');
-
-
+const rates=merchantRateView();
 return shell(`<section class="page merchant-landing merchant-landing-v1112 merchant-landing-v1113 merchant-landing-v1114 merchant-landing-v1115 merchant-landing-v1117">
 <div class="merchant-landing-premium merchant-v1112-hero">
 <div class="merchant-landing-premium-copy">
@@ -1123,8 +1101,8 @@ return shell(`<section class="page merchant-landing merchant-landing-v1112 merch
 </div>
 <div class="merchant-v1112-window-footer">
 <div><small>MODELO COMERCIAL ATUAL</small><strong>Sem mensalidade</strong></div>
-<div><small>FLEX DIÁRIO · SEM RECARGA</small><strong>${merchantFeeLabel}</strong></div>
-</div><p class="merchant-v1115-tariff-state" role="status">${tariffStamp}</p>
+<div data-merchant-rate="windowFee">${rates.windowFee}</div>
+</div><p class="merchant-v1115-tariff-state" role="status" data-merchant-rate="status">${rates.status}</p>
 <p class="merchant-v1112-caption">Visão ilustrativa dos recursos. Fotos de produtos; não representam ofertas ou revendas cadastradas. A ativação depende de aprovação.</p>
 </div>
 </aside>
@@ -1169,24 +1147,16 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 
 <section class="merchant-v1114-pricing" id="merchant-terms" tabindex="-1" aria-label="Condições comerciais da parceria">
 <div class="merchant-v1114-pricing-heading"><span class="section-kicker">TRANSPARÊNCIA COMERCIAL</span><h2>Saiba exatamente o que a plataforma cobra.</h2></div>
-<div class="merchant-v1114-pricing-grid">
-<div class="merchant-v1114-pricing-rate"><span>FLEX DIÁRIO · SEM RECARGA</span><strong>${merchantFeeLabel}</strong><small>por pedido concluído; com pacotes, a taxa pode cair até ${policyPercent(cheapest/10000)}</small></div>
-<div class="merchant-v1114-pricing-example">
-<span>EXEMPLO ILUSTRATIVO DA TAXA</span>
-<div><span>Valor da venda</span><strong>${BRL.format(referenceTicket)}</strong></div>
-<div><span>Taxa TAMÃO (${merchantFeeLabel})</span><strong>${BRL.format(referenceTicket * flex.bps/10000)}</strong></div>
-<p>Exemplo com o Flex Diário (${merchantFeeLabel}). Nos pacotes pré-pagos a taxa é menor e debitada dos créditos confirmados. Custos próprios e tributos não estão incluídos.</p>
-</div>
-<div class="merchant-v1114-pricing-assurance"><span>QUEM RECEBE A VENDA?</span><strong>A sua revenda.</strong><p>O TAMÃO não retém o valor do pedido para fazer um repasse depois. A cobrança da plataforma é tratada separadamente.</p></div>
+<div class="merchant-v1114-pricing-grid" data-merchant-rate="pricing">${rates.pricing}
 </div>
 </section>
 
 <section class="merchant-v1115-plans" id="merchant-plans" tabindex="-1" aria-label="Pacotes de redução de taxas">
 <div class="merchant-v1115-plans-head">
 <div><span class="section-kicker">PACOTES OPCIONAIS</span><h2>Compare a taxa por pedido</h2></div>
-<div class="merchant-v1115-plans-hero-stat"><span>TAXA A PARTIR DE</span><strong>${policyPercent(cheapest/10000)}</strong><small>${cheapestPlan.key===flex.key?'por pedido concluído':'com '+safePlanName(cheapestPlan.name)+' ativo e saldo disponível'}</small></div>
+<div class="merchant-v1115-plans-hero-stat" data-merchant-rate="minimum">${rates.minimum}</div>
 </div>
-<p class="merchant-v1115-plans-fine" role="status">${tariffStamp}</p>
+<p class="merchant-v1115-plans-fine" role="status" data-merchant-rate="status">${rates.status}</p>
 <div class="merchant-v1117-ticketbar">
 <div class="merchant-v1117-ticketbar-copy"><strong>Qual o valor do pedido?</strong><small>Escolha um exemplo ou informe outro valor.</small></div>
 <div class="merchant-v1117-ticketbar-controls" role="group" aria-label="Valor ilustrativo do pedido">
@@ -1195,12 +1165,12 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <button type="button" data-merchant-ticket="200" aria-pressed="false" onclick="globalThis.merchantPlanTicketPreview?.(200)">R$ 200</button>
 </div>
 </div>
-<div class="merchant-v1115-plans-grid">${planCards}</div>
+<div class="merchant-v1115-plans-grid" data-merchant-rate="cards">${rates.cards}</div>
 <div class="merchant-v1115-plans-bottom">
 <div><strong>Como funciona o pré-pago?</strong><p>Escolha um pacote no Financeiro do Portal da Revenda, pague a recarga e aguarde a confirmação. Os créditos pagam taxas; o valor da venda segue com a revenda. Consulte saldo e condições no painel.</p></div>
 <button class="secondary merchant-v1115-plans-cta" type="button" onclick="openMerchantPortal()">Acessar o Portal da Revenda <span aria-hidden="true">→</span></button>
 </div>
-<p class="merchant-v1115-plans-fine">Economia ilustrativa por pedido de <span data-merchant-order-ticket>${BRL.format(referenceTicket)}</span>, em comparação com o Flex Diário de ${merchantFeeLabel}. Só existe economia quando a tarifa reduzida é efetivamente aplicada. Recargas não garantem pedidos ou lucro; condições podem ser alteradas pelo administrador.</p>
+<p class="merchant-v1115-plans-fine" data-merchant-rate="note">${rates.note}</p>
 </section>
 <section class="section merchant-v1114-simulator" id="merchant-margin" tabindex="-1"><div class="section-head"><div><span class="section-kicker">FAÇA AS CONTAS DO SEU JEITO</span><h2>Quanto sobra de cada venda?</h2></div></div>
 <details class="merchant-v1114-simulator-details">
@@ -1209,7 +1179,7 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <p>O cálculo completo fica disponível quando você informa o custo do produto. A margem é uma estimativa.</p>
 <div class="calculator-card merchant-calculator merchant-margin-calculator">
 <div class="calculator-inputs merchant-margin-inputs">
-<div class="input-wrap merchant-v1115-plan-select"><label for="merchant-sim-plan">Plano para simular</label><select id="merchant-sim-plan" class="input" onchange="updateMerchantSimulator()">${planOptions}</select><small>Simulação com plano ativo e crédito suficiente, quando aplicável.</small></div>
+<div class="input-wrap merchant-v1115-plan-select"><label for="merchant-sim-plan">Plano para simular</label><select id="merchant-sim-plan" class="input" onchange="updateMerchantSimulator()" data-merchant-rate="options">${rates.options}</select><small>Simulação com plano ativo e crédito suficiente, quando aplicável.</small></div>
 <div class="input-wrap"><label for="merchant-sim-orders">Pedidos adicionais</label><input id="merchant-sim-orders" class="input" type="number" inputmode="numeric" min="1" max="10000" value="50" oninput="updateMerchantSimulator()" list="mqn"><datalist id="mqn"><option value="10"><option value="20"><option value="50"></datalist></div>
 <div class="input-wrap"><label for="merchant-sim-ticket">Preço médio por pedido (R$)</label><input id="merchant-sim-ticket" class="input" type="number" inputmode="decimal" min="0.01" step="0.01" value="120.00" oninput="updateMerchantSimulator()"></div>
 <div class="input-wrap"><label for="merchant-sim-product-cost">Custo do produto por pedido (R$)</label><input id="merchant-sim-product-cost" class="input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Informe seu custo real" oninput="updateMerchantSimulator()"><small>Obrigatório para estimar contribuição e margem.</small></div>
@@ -1218,8 +1188,8 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <div class="input-wrap"><label for="merchant-sim-tax-rate">Tributos sobre a venda (%)</label><input id="merchant-sim-tax-rate" class="input" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="0" oninput="updateMerchantSimulator()"></div>
 </div>
 <div class="economics-results merchant-margin-results">
-<div><small>Vendas brutas</small><strong id="merchant-sim-gross">${BRL.format(initial.gross)}</strong></div>
-<div><small id="merchant-sim-plan-label">Taxa TAMÃO (${merchantFeeLabel})</small><strong id="merchant-sim-fee">${BRL.format(initial.chamaFee)}</strong></div>
+<div><small>Vendas brutas</small><strong id="merchant-sim-gross">${BRL.format(rates.initial.gross)}</strong></div>
+<div><small id="merchant-sim-plan-label">Taxa TAMÃO (${rates.merchantFeeLabel})</small><strong id="merchant-sim-fee">${BRL.format(rates.initial.chamaFee)}</strong></div>
 <div><small>Custos próprios informados</small><strong id="merchant-sim-costs">Informe o custo do produto</strong></div>
 <div class="highlight"><small>Contribuição estimada após os custos informados</small><strong id="merchant-sim-contribution">—</strong></div>
 <div><small>Contribuição estimada por pedido</small><strong id="merchant-sim-unit">—</strong></div>
@@ -1280,11 +1250,11 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 <details><summary>Sou obrigado a aceitar todo pedido?</summary><p>Não. Você decide pedido por pedido e pode ficar offline. Recusar antes do aceite é melhor do que assumir uma entrega que já sabe que não conseguirá cumprir.</p></details>
 <details><summary>Se eu não for o mais barato, fico sem pedidos?</summary><p>Não. Preço total, prazo e confiança são considerados na seleção.</p></details>
 <details><summary>Posso continuar vendendo pelo WhatsApp e telefone?</summary><p>Sim. A proposta atual não exige exclusividade. O TAMÃO é um canal adicional.</p></details>
-<details><summary>Qual é a taxa de cada plano?</summary><p>No Flex Diário, a taxa da plataforma incide sobre o valor bruto de cada pedido concluído. A tarifa é de ${merchantFeeLabel}. Com créditos antecipados: ${planSummary}, conforme plano ativo e saldo disponível. Verifique as condições atuais no Financeiro antes de contratar.</p></details>
+<details><summary>Qual é a taxa de cada plano?</summary><p data-merchant-rate="faqPlans">${rates.faqPlans}</p></details>
 <details><summary>Quem define preço, estoque e entrega?</summary><p>A sua revenda. Você define o preço de cada produto, o estoque, o frete, a previsão de entrega e quando pode atender.</p></details>
 <details><summary>Como recebo o dinheiro da venda?</summary><p>O cliente paga diretamente à sua revenda. O TAMÃO não retém a venda.</p></details>
 <details><summary>Preciso ter Mercado Pago ou contratar um novo serviço?</summary><p>Não para receber na entrega. Você pode receber na entrega por dinheiro, Pix ou cartão, conforme sua operação.</p></details>
-<details><summary>Tenho que pagar para começar?</summary><p>Não. O cadastro é gratuito. O Flex Diário funciona sem recarga antecipada: a taxa de ${merchantFeeLabel} é apurada sobre pedidos concluídos. Os pacotes são opcionais.</p></details>
+<details><summary>Tenho que pagar para começar?</summary><p data-merchant-rate="faqFlex">${rates.faqFlex}</p></details>
 <details><summary>Comprar crédito significa pagar uma taxa extra?</summary><p>Não. A recarga é um adiantamento usado para pagar taxas da plataforma. Ela não compra produtos nem garante pedidos; a tarifa reduzida depende do plano ativo e do saldo disponível.</p></details>
 <details><summary>O que acontece se eu aceitar e depois não conseguir entregar?</summary><p>Avise antes da saída; o TAMÃO poderá procurar outra revenda.</p></details>
 <details><summary>Posso vender além do P13?</summary><p>Sim. O catálogo suporta outros tamanhos de GLP e produtos como água, carvão, lenha e gelo, sujeitos às validações aplicáveis.</p></details>
@@ -1292,6 +1262,52 @@ ${internalPilot?`<div class="notice success" style="margin-top:14px"><strong>Voc
 
 <section class="section merchant-v1114-last-cta"><div class="soft-band"><div><span class="section-kicker">${internalPilot?'AMBIENTE INTERNO':'SUA REVENDA TEM ESPAÇO AQUI'}</span><h2>${internalPilot?'Conheça a rotina operacional.':'Cadastre sua revenda'}</h2><p>${internalPilot?'Este ambiente é reservado à validação interna e não altera a operação pública.':'Cadastro gratuito, sujeito à aprovação. Sem promessa de pedidos ou exclusividade.'}</p></div><button class="primary" onclick="${cta}">${internalPilot?ctaLabel:'Iniciar cadastro'}</button></div></section>
 </section>`)
+}
+
+// One source for the initial page and for verified rates arriving after first paint.
+function merchantRateView(){
+const referenceTicket=120.00;
+const verified=globalThis.tamaoMerchantPublicPlans?.status==='ready';
+const plans=verified?globalThis.tamaoMerchantPublicPlans.plans:MERCHANT_PUBLIC_BILLING_PLANS;
+const flex=plans[0];
+const cheapest=Math.min(...plans.map(p=>p.bps));
+const cheapestPlan=plans.find(p=>p.bps===cheapest)||flex;
+const tariffStamp=verified?'Condições conferidas no catálogo oficial':'Valores de referência. Confira as taxas no Financeiro antes de contratar';
+const safePlanName=value=>String(value||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+const planSummary=plans.slice(1).map(p=>safePlanName(p.name)+' '+policyPercent(p.bps/10000)).join(', ');
+const merchantFeeLabel=policyPercent(flex.bps/10000);
+const initial=merchantMarginExample({salePrice:referenceTicket,orders:50,feeRate:flex.bps/10000});
+const planOptions=plans.map(p=>'<option value="'+p.key+'">'+safePlanName(p.name)+' • '+policyPercent(p.bps/10000)+'</option>').join('');
+const planCards=plans.slice(1).map(p=>{
+const rate=p.bps/10000,saving=(flex.bps-p.bps)/10000;
+return '<article class="merchant-v1115-plan merchant-v1117-plan'+(p.bps===cheapest&&p.key!==flex.key?' merchant-v1115-plan-featured':'')+'">'+
+'<div class="merchant-v1115-plan-top"><span>'+safePlanName(p.name)+'</span>'+(p.bps===cheapest&&p.key!==flex.key?'<em>MAIOR REDUÇÃO DE TAXA</em>':'')+'</div>'+
+'<div class="merchant-v1117-plan-rate"><strong class="merchant-v1115-plan-rate">'+policyPercent(rate)+'</strong><small>por pedido concluído</small></div>'+
+'<div class="merchant-v1115-plan-credit"><span>Crédito antecipado</span><b>'+BRL.format(p.cents/100)+'</b></div>'+
+'<div class="merchant-v1115-plan-savings"><span>Economia em <span data-merchant-order-ticket>'+BRL.format(referenceTicket)+'</span></span><strong data-merchant-saving-bps="'+(flex.bps-p.bps)+'">'+BRL.format(referenceTicket*saving)+'</strong></div>'+
+'</article>';
+}).join('');
+return {
+initial,
+merchantFeeLabel,
+windowFee:`<small>FLEX DIÁRIO · SEM RECARGA</small><strong>${merchantFeeLabel}</strong>`,
+status:tariffStamp,
+pricing:`
+<div class="merchant-v1114-pricing-rate"><span>FLEX DIÁRIO · SEM RECARGA</span><strong>${merchantFeeLabel}</strong><small>por pedido concluído; com pacotes, a taxa pode cair até ${policyPercent(cheapest/10000)}</small></div>
+<div class="merchant-v1114-pricing-example">
+<span>EXEMPLO ILUSTRATIVO DA TAXA</span>
+<div><span>Valor da venda</span><strong>${BRL.format(referenceTicket)}</strong></div>
+<div><span>Taxa TAMÃO (${merchantFeeLabel})</span><strong>${BRL.format(referenceTicket * flex.bps/10000)}</strong></div>
+<p>Exemplo com o Flex Diário (${merchantFeeLabel}). Nos pacotes pré-pagos a taxa é menor e debitada dos créditos confirmados. Custos próprios e tributos não estão incluídos.</p>
+</div>
+<div class="merchant-v1114-pricing-assurance"><span>QUEM RECEBE A VENDA?</span><strong>A sua revenda.</strong><p>O TAMÃO não retém o valor do pedido para fazer um repasse depois. A cobrança da plataforma é tratada separadamente.</p></div>`,
+minimum:`<span>TAXA A PARTIR DE</span><strong>${policyPercent(cheapest/10000)}</strong><small>${cheapestPlan.key===flex.key?'por pedido concluído':'com '+safePlanName(cheapestPlan.name)+' ativo e saldo disponível'}</small>`,
+cards:planCards,
+note:`Economia ilustrativa por pedido de <span data-merchant-order-ticket>${BRL.format(referenceTicket)}</span>, em comparação com o Flex Diário de ${merchantFeeLabel}. Só existe economia quando a tarifa reduzida é efetivamente aplicada. Recargas não garantem pedidos ou lucro; condições podem ser alteradas pelo administrador.`,
+options:planOptions,
+faqPlans:`No Flex Diário, a taxa da plataforma incide sobre o valor bruto de cada pedido concluído. A tarifa é de ${merchantFeeLabel}. Com créditos antecipados: ${planSummary}, conforme plano ativo e saldo disponível. Verifique as condições atuais no Financeiro antes de contratar.`,
+faqFlex:`Não. O cadastro é gratuito. O Flex Diário funciona sem recarga antecipada: a taxa de ${merchantFeeLabel} é apurada sobre pedidos concluídos. Os pacotes são opcionais.`
+};
 }
 function currentMerchantPilotInviteToken(){
 return String(globalThis.merchantPilotInviteToken?.()||'').trim();
