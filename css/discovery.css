@@ -390,6 +390,7 @@
  .discovery-rides .rides-photo-credit{inset:auto 12px 12px auto}
  .discovery-rides .rides-hero-copy{padding:20px 15px 52px}
  .discovery-rides .rides-hero h1{font-size:clamp(24px,6.5vw,34px);margin:10px 0 15px;text-shadow:0 2px 10px #072a22}
+ .discovery-rides .rides-hero-actions .rides-hero-secondary{flex-grow:1.36}
  .discovery-rides .rides-apply{width:100%}
  .discovery-rides .rides-hero-actions button{flex:1;min-width:0;max-width:170px;font-size:12px;padding:10px 4px}
  .discovery-rides .rides-search-panel{margin:10px 0 0;padding:13px 12px 2px;border-radius:16px}

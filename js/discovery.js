@@ -863,7 +863,7 @@ function discoveryRidesHero(){
     <h1 id="rides-hero-heading">Para onde você vai?</h1>
     <div class="rides-hero-actions">
       <button type="button" class="rides-hero-primary" onclick="document.getElementById('discovery-origin')?.focus()">Buscar carona</button>
-      <button class="rides-hero-secondary" type="button" onclick="location.assign('/?anunciar=carona#advertise')">Oferecer carona</button>
+      <button class="rides-hero-secondary" type="button" onclick="location.assign('/?anunciar=carona#advertise')">Oferecer uma carona</button>
     </div>
   </div>
   <div class="rides-hero-visual">
