@@ -757,3 +757,34 @@
 .discovery-rides .rides-search-primary .rides-swap:focus-visible,.discovery-rides .rides-search-primary .rides-search-submit:focus-visible{outline:3px solid #a17b35;outline-offset:3px}
 .discovery-rides .rides-search-primary .rides-search-place:focus-within{border-color:#2c7854}
 .discovery-rides .rides-search-primary .rides-search-place input{font-size:16px}
+
+/* The management link prioritizes the owner's listings before a new draft. */
+.discovery-owner .owner-managing{grid-template-columns:minmax(0,1fr)}
+.discovery-owner .owner-cards{display:grid;gap:12px;margin:12px 0;grid-template-columns:minmax(0,1fr)}
+.discovery-owner .owner-cards article{align-content:start;margin:0;min-width:0;grid-template-columns:minmax(0,1fr)}
+.discovery-owner .owner-cards article:not(:has(.discovery-ride-seats)){display:flex;flex-direction:column}
+.discovery-owner .owner-cards .owner-state{align-self:flex-start}
+.discovery-owner .owner-cards .discovery-owner-actions{margin-top:auto}
+.discovery-owner .owner-cards strong{font-size:17px;line-height:1.3;color:#123d2f}
+.discovery-owner .owner-tip{margin:0;line-height:1.5;font-size:14px;color:#395a4c}
+.discovery-owner .owner-library .owner-attention{background:#fff1d3;color:#804315}
+.discovery-owner .owner-library .owner-neutral{background:#eff2f5;color:#405267}
+.discovery-owner :is(.owner-tools,.owner-pages){display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:space-between}
+.discovery-owner .owner-pages{align-items:center;margin:14px 0}
+.discovery-owner .owner-tools label{display:grid;gap:5px;font-size:13px;font-weight:700;flex:1 1 170px}
+.discovery-owner .owner-tools select{border-radius:10px;border:1px solid #a8c9b7;font:inherit;font-size:16px;padding:8px;background:#fff;color:#174930;width:100%;min-width:0}
+.discovery-owner :is(.owner-tools,.owner-pages) :is(button,select){min-height:44px;max-width:100%}
+.discovery-owner .owner-tools button{flex:1 1 auto;font-size:14px}
+.discovery-owner .owner-pages button{font-size:13px;padding:9px}
+.discovery-owner .owner-pages button:disabled{opacity:.6;cursor:default}
+.discovery-owner .owner-designer{margin:16px 0;scroll-margin-top:96px;overflow-wrap:anywhere}
+.discovery-owner .owner-designer .owner-tools{align-items:center;margin-bottom:10px}
+.discovery-owner .owner-designer button{flex:initial}
+.discovery-owner .owner-cards article:focus-visible,.discovery-owner .owner-designer:focus-visible{outline:3px solid #ad791e;outline-offset:2px}
+.discovery-owner .owner-library .discovery-owner-actions>:first-child:not(:only-child){color:#fff;background:#175b41;border-color:#175b41}
+@media(min-width:761px){
+ .discovery-owner .owner-managing .owner-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .discovery-owner .owner-managing .owner-cards article:only-child{grid-column:1/-1}
+ .discovery-owner .owner-managing .owner-tools button,.discovery-owner .owner-managing .owner-tools label{flex:initial}
+ .discovery-owner .owner-managing .owner-tools label{min-width:260px}
+}

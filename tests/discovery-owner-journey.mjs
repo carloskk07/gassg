@@ -30,7 +30,8 @@ let formValues={vertical:'professionals',title:'Serviços elétricos e manutenç
   service_area:'São Gabriel e arredores',years_experience:'10'};
 let selectedFiles=[{type:'image/jpeg',size:1500}];
 let selectedDocuments=[{type:'application/pdf',size:2000}];
-let loginUrl='';
+let loginUrl='',publicAnswer=null;
+const publicReads=[];
 const localValues=new Map();
 const localStorage={
  getItem:key=>localValues.get(key)||null,
@@ -46,6 +47,10 @@ const client={
  },
  rpc:async(name,args)=>{
   if(name==='discovery_verified_account')return {data:!simulateUnverifiedAccount,error:null};
+  if(name==='discovery_public_search'){
+   publicReads.push({...args});
+   return publicAnswer;
+  }
   if(name==='discovery_my_listings'){
    if(simulateAfterRpcChange&&records[0]){
     records[0].photo_urls.push(afterRpcPhotoKey);
@@ -422,6 +427,7 @@ await ctx.discoveryOwnerSave({
 });
 assert.equal(records[0].status,'draft','server denial preserves draft');
 assert.match(ctx.discoveryOwnerPage(),/Rascunho salvo, mas ainda não enviado/);
+assert.match(ctx.discoveryOwnerPage(),/inclua uma imagem real/);
 assert.doesNotMatch(ctx.discoveryOwnerPage(),/Anúncio salvo e enviado para análise/);
 simulateReviewFailure=false;
 // RPC 200 without the requested persisted review status is not proof.
@@ -453,12 +459,42 @@ simulateTransitionAckWithoutCommit=false;
 await ctx.discoveryOwnerSubmit(id);
 assert.equal(records[0].status,'review');
 assert.doesNotMatch(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp/);
+records[0].status='rejected';
+const beforeCorrection=transitions.length;
+assert.match(ctx.discoveryOwnerPage(),/Revisar e corrigir/);
+assert.doesNotMatch(ctx.discoveryOwnerPage(),/discoveryOwnerSubmit\('/);
+await ctx.discoveryOwnerSubmit(id);
+assert.equal(transitions.length,beforeCorrection,'correction must go through the editor');
+await ctx.discoveryOwnerOpen(id);
+assert.match(ctx.discoveryOwnerPage(),/Corrigir anúncio/);
+await ctx.discoveryOwnerSave({preventDefault(){},target:form,submitter:{name:'finish',value:'review'}});
+assert.equal(records[0].status,'review');
 records[0].status='published';
 const verifiedPublicLink='https://tamao.com.br/?listing='+id+'#professionals';
 assert.equal(ctx.discoveryOwnerPublishedLink(records[0]),verifiedPublicLink);
+assert.doesNotMatch(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp/);
+assert.equal(publicReads.length,0,'do not fetch every public page on login');
+for(const [response,copy] of [
+ [{data:[]},/Fora da busca pública/],
+ [{error:{message:'denied'}},/Não foi possível conferir a busca/],
+ [{data:[{id,vertical:'rides'}]},/Não foi possível conferir a busca/],
+ [{data:[{id:userId,vertical:'professionals'}]},/Não foi possível conferir a busca/]
+]){
+ publicAnswer=response;
+ await ctx.discoveryOwnerCheck(id);
+ assert.match(ctx.discoveryOwnerPage(),copy);
+ assert.doesNotMatch(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp/);
+}
+publicAnswer={data:[{id,vertical:'professionals'}]};
+await ctx.discoveryOwnerCheck(id);
+assert.deepEqual(publicReads.at(-1),{p_vertical:'professionals',p_listing_id:id,p_limit:1,p_offset:0});
+assert.equal(ctx.discoveryOwnerFollow(id),true);
 assert.match(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp/);
 assert.match(ctx.discoveryOwnerPage(),/Ver anúncio/);
 assert.match(ctx.discoveryOwnerPage(),/https:\/\/wa\.me\/\?text=/);
+ctx.__discoveryOwnerTestState.visibility.until=Date.now()-1;
+assert.equal(ctx.discoveryOwnerFollow(id),false);
+assert.doesNotMatch(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp/);
 simulateTransitionAckWithoutCommit=true;
 await ctx.discoveryOwnerPause(id);
 assert.equal(records[0].status,'published','pause ACK alone cannot hide public approved listing');
@@ -697,7 +733,7 @@ const emailForm={elements:{email:{value:'anunciante@example.test'}}};
 await ctx.discoveryOwnerLogin({preventDefault(){},target:emailForm});
 assert.equal(loginUrl,'https://tamao.com.br/?advertise=1',
  'OTP callback must preserve advertiser intent outside auth token fragment');
-for(const key of ['eletricista','tecnico-em-refrigeracao','constructor','__proto__']){
+for(const key of ['eletricista','tecnico-em-refrigeracao','meus-anuncios','constructor','__proto__']){
  ctx.location.search='?anunciar='+key+'&campo=nao-enviar';
  await ctx.discoveryOwnerLogin({preventDefault(){},target:emailForm});
  const suffix=['constructor','__proto__'].includes(key)?'':'&anunciar='+key;

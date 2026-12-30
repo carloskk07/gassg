@@ -695,7 +695,9 @@ console.log('PASS: editorial premium download timeout, explicit retry, route and
    ['quero um táxi','/?servico=carro#professionals'],['contratar frete','/?servico=fretes#professionals'],
    ['procuro motoboy','/?servico=entregas#professionals'],['corrida de moto','/?servico=moto#professionals'],
    ['faço entregas','/?anunciar=entregas#advertise'],['ofereço carona','/?anunciar=carona#advertise'],
-   ['carona para o trabalho','/#rides'],['carona de Rua 123 para casa','/#rides']
+   ['meus anúncios','/?anunciar=meus-anuncios#advertise'],['status do meu anúncio','/?anunciar=meus-anuncios#advertise'],
+   ['minhas caronas','/?anunciar=meus-anuncios#advertise'],['atualizar vagas da carona','/?anunciar=meus-anuncios#advertise'],
+   ['minhas campanhas','/#sponsors'],['carona para o trabalho','/#rides'],['carona de Rua 123 para casa','/#rides']
  ])assert.equal(ctx.lookup(text).url,path,text);
  ctx.go=kind=>assert.equal(kind,'rides');
  ctx.lookup('carona de São Gabriel para Santa Maria amanhã').action();

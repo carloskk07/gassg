@@ -149,6 +149,9 @@
     [entry('Acessar painel da revenda','','','Parceiro',()=>globalThis.openMerchantPortal()),shop]:[shop];
   if(/\b(taxas?|pacotes?|cadastro|cadastrar|abrir|ser|sou)\b.*\brevendas?\b/.test(q)||q==='quero revender')
    return [shop];
+  if(/\b(meus? anuncios?|minhas? caronas?)$/.test(q)||
+    /^(acompanhar|corrigir|editar|pausar|gerenciar) anuncios?$|^(alterar|atualizar) vagas( da carona)?$/.test(q))
+   return [entry('Meus anúncios','/?anunciar=meus-anuncios#advertise','','Acompanhar')];
   if(/\bcaronas?\b/.test(q)){
    if(/\b(anunciar|divulgar|ofereco|oferecer|publicar|cadastrar|dar|dou|tenho vagas?|levar passageiros|trabalhar)\b/.test(q))
     return [entry('Oferecer carona','/?anunciar=carona#advertise','','Anunciar')];
