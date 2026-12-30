@@ -337,7 +337,7 @@ let inquiry=makeInquiry('professionals',{service:'Preciso instalar tomadas na sa
 assert.equal(inquiry.ok,true);
 assert.match(decodeURIComponent(inquiry.link),/solicitar um orçamento/);
 assert.match(decodeURIComponent(inquiry.link),/instalar tomadas na sala/);
-assert.match(decodeURIComponent(inquiry.link),/Dia desejado: 2030-08-10/);
+assert.match(decodeURIComponent(inquiry.link),/Dia desejado: 10\/08\/2030/);
 assert.doesNotMatch(decodeURIComponent(inquiry.link),/Reserva confirmada|Pagamento efetuado/);
 inquiry=makeInquiry('professionals',{service:'curto',preferred_day:''},0);
 assert.equal(inquiry.ok,false);
@@ -378,7 +378,7 @@ for(const [mode,description] of [
  assert.match(query,/Origem aproximada: Centro/);
  assert.match(query,/Destino aproximado: Bairro São Jorge/, 'Portuguese accented area names must survive normalization');
  assert.match(query,/Destino aproximado: Bairro São Jorge/);
- assert.match(query,/Dia desejado: 2030-08-10/);
+ assert.match(query,/Dia desejado: 10\/08\/2030/);
  assert.doesNotMatch(query,/Pagamento efetuado|Reserva confirmada/);
  inquiry=makeInquiry('professionals',{origin:'',destination:'Centro',service:''},0,mode);
  assert.equal(inquiry.ok,false);
@@ -746,3 +746,102 @@ console.log('PASS: editorial premium download timeout, explicit retry, route and
  assert.equal(requests.at(-1).p_limit,24);
 }
 console.log('PASS: Home transport, calendar boundaries, raw pagination, retry, limits and reset.');
+
+// A city entered in the Home search is a one-shot filter, not a change to the delivery area.
+{
+ const storage=new Map(),events={},requests=[];
+ const goTo=url=>Object.assign(ctx.location,{href:url,search:new URL(url).search,hash:'#professionals'});
+ const location={origin:'https://tamao.com.br'},phone='+5555999991111';
+ const item={vertical:'professionals',id:publicId,title:'Atendimento residencial',occupation:'Eletricista',whatsapp_e164:phone};
+ let response={data:[item]};
+ const ctx=vm.createContext({
+  console,URL,URLSearchParams,location,esc,shell:s=>s,render:()=>{},route:()=> 'professionals',
+  history:{pushState(data,_,url){this.state=data;goTo(url)}},
+  addEventListener:(type,handler)=>{events[type]=handler},
+  sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+  document:{getElementById:()=>null},CHAMA_BACKEND:sandbox.CHAMA_BACKEND,chamaFetch:sandbox.chamaFetch,
+  loadSupabaseBrowser:async()=>({createClient:(_url,_key,options)=>{
+   assert.equal(options.auth.persistSession,false);
+   return {rpc:async(name,params)=>{
+    assert.equal(name,'discovery_public_search');
+    requests.push(params);return response;
+   }};
+  }})
+ });
+ vm.runInContext(source,ctx);
+ vm.runInContext(read('scripts/home-navigation.js').replace(/\}\)\(\);\s*$/,
+  'globalThis.lookup=q=>participation(q,destinations.map(d=>entry(...d)))?.[0];})();'),ctx);
+ for(const trade of ctx.tamaoLocalTrades){
+  const result=ctx.lookup(trade.name+' em São Gabriel/RS');
+  assert.equal(result.url,'/?servico='+trade.key+'#professionals');
+  result.action({ctrlKey:true});assert.equal(storage.size,0);
+  result.action({});goTo(location.origin+result.url);
+  assert.deepEqual({...ctx.discoveryAgendaRegion()},{city:'São Gabriel',state:'RS'});
+  assert.equal(storage.size,0);
+ }
+ assert.equal(ctx.lookup('técnico em refrigeração').url,'/?servico=tecnico-em-refrigeracao#professionals');
+ for(const term of ['eletricista em casa','eletricista em Rua Nova, 30','eletricista em 97300-000','eletricista em <teste>'])
+  assert.equal(ctx.lookup(term)?.action||null,null);
+ const result=ctx.lookup('procuro eletricista em Santa Maria - RS');
+ result.action({});const url=location.origin+result.url.replace('?','?ref=LOCALTEST&');
+ goTo(url);ctx.discoveryAfterRender();
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));await tick();
+ assert.equal(requests[0].p_city_key,'santa-maria');assert.equal(requests[0].p_state_code,'RS');
+ assert.equal(requests[0].p_occupation_query,'Eletricista');
+ const s=ctx.discoveryState('professionals'),search=s.searchId;
+ s.hasMore=true;response={data:[]};await ctx.discoveryFetch(true);
+ assert.equal(s.searchId,search,'pagination retains the current input scope');
+ assert.equal(s.items.length,1);
+ // An open inquiry follows the listing, not its visual position, and cannot be reused for a new phone.
+ const article={dataset:{search:String(search),professional:publicId},contains:()=>false};
+ const old={open:true,dataset:{phone,service:''},classList:{contains:c=>c==='discovery-inquiry'},querySelector:()=>null};
+ let restored=0,recipient=phone;
+ const next={dataset:{get phone(){return recipient},service:''},replaceWith(node){assert.equal(node,old);restored++}};
+ article.querySelectorAll=()=>[old];
+ article.querySelector=selector=>selector==='h2'?{textContent:item.title}:selector==='.discovery-inquiry'?next:null;
+ ctx.document.querySelectorAll=()=>[article];
+ ctx.discoveryCaptureProfessionals(s);ctx.discoveryRestoreProfessionals(s);
+ assert.equal(restored,1);
+ ctx.discoveryCaptureProfessionals(s);recipient='+5555999992222';ctx.discoveryRestoreProfessionals(s);
+ assert.equal(restored,1);
+ ctx.document.querySelectorAll=()=>[];
+ const feedback={textContent:''},preview={textContent:''};
+ const input={value:'Gostaria de consertar uma tomada.'};
+ const box={dataset:{phone,kind:'professionals',title:item.title,max:'0',listingId:publicId},
+  querySelector:key=>({a:send,'.pros-message':preview,'.discovery-inquiry-feedback':feedback,
+   '[name="service"]':input,'[name="preferred_day"]':{value:'2031-02-01'}}[key]||null)};
+ const send={closest:()=>box,setAttribute(k,v){this[k]=v}};
+ ctx.discoveryEditInquiry(box,{});assert.equal(send.href,'#');
+ assert.match(preview.textContent,/01\/02\/2031/);
+ assert.equal(ctx.discoveryPrepareInquiry(send),true);
+ assert.equal(new URL(send.href).searchParams.get('text'),preview.textContent);
+ input.value='curto';ctx.discoveryEditInquiry(box,{});
+ assert.equal(send.href,'#');assert.equal(preview.textContent,'');
+ const anchor={dataset:{openProfessional:publicId},href:ctx.discoveryShareLink(item,'professionals'),closest:()=>null};
+ assert.equal(ctx.discoveryOpenProfessional({metaKey:true},anchor),true);
+ assert.equal(s.profile,null);
+ response={data:[{...item,whatsapp_e164:'+5555999992222'}]};
+ assert.equal(ctx.discoveryOpenProfessional({},anchor),false);
+ await tick();
+ assert.equal(new URL(location.href).searchParams.get('ref'),'LOCALTEST');
+ assert.equal(requests.at(-1).p_listing_id,publicId);
+ assert.equal(requests.at(-1).p_limit,1);
+ assert.equal(s.profile.status,'ready');
+ assert.match(ctx.discoveryPage(),/Voltar aos resultados/);
+ assert.doesNotMatch(ctx.discoveryPage(),/5555999991111/);
+ const detail=location.href;
+ const back=()=>{goTo(url);events.popstate({state:null});assert.equal(s.profile,null)};
+ const forward=()=>{goTo(detail);events.popstate({state:{tamaoProfessional:publicId}})};
+ back();assert.equal(s.city,'Santa Maria');assert.equal(s.items[0].whatsapp_e164,'+5555999992222');
+ response={data:[{...item,id:'00000000-0000-4000-8000-000000000123'}]};
+ forward();await tick();assert.equal(s.profile.status,'error');
+ assert.doesNotMatch(ctx.discoveryPage(),/wa\.me/);back();
+ let finish;response=new Promise(resolve=>{finish=resolve});
+ forward();await tick();back();
+ finish({data:[item]});await tick();
+ assert.equal(s.profile,null);assert.equal(s.items[0].whatsapp_e164,'+5555999992222');
+ response={data:[]};forward();await tick();
+ assert.equal(s.profile.status,'gone');back();assert.equal(s.items.length,0);
+ await ctx.discoveryFetch();assert.notEqual(s.searchId,search);
+}
+console.log('PASS: Home profession and city handoff, pagination, exact professional, history, revoked contact and stale requests.');
