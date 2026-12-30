@@ -1,0 +1,167 @@
+// Run with Node and Chrome. The Agenda assets are served from the checkout,
+// with no Supabase SDK, user sessions or external resources.
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import fs from 'node:fs';
+import {createServer} from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+const read=name=>fs.readFileSync(new URL('../'+name,import.meta.url),'utf8');
+function fakeBackend(){
+ const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ const pageId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ const owner={id},db={page:null,services:[],hours:[],writes:[],messages:[]};
+ window.testDB=db;
+ window.CHAMA_BACKEND={url:location.origin,publishableKey:'offline'};
+ window.chamaFetch=()=>{throw Error('unexpected network');};
+ window.tamaoNativePagePanel=()=>'';
+ const makePage=data=>({id:pageId,owner_id:id,photo_paths:[],updated_at:'2026-12-30T12:00:00Z',...data});
+ const client={
+  auth:{
+   async getUser(){return {data:{user:sessionStorage.getItem('signed')?owner:null}};},
+   onAuthStateChange(listener){db.signIn=()=>{sessionStorage.setItem('signed','1');listener('SIGNED_IN',{user:owner});};},
+   async signInWithOtp(args){db.messages.push(args);return {error:null};}
+  },
+  from(name){
+   const rows=()=>({agenda_services:db.services,agenda_hours:db.hours}[name]||[]);
+   const q={select(){return q;},eq(){return q;},in(){return q;},gte(){return q;},order(){return q;},limit(){return q;},
+    then(done){done({data:rows(),error:null});},
+    async maybeSingle(){return {data:name==='agenda_pages'?db.page:null,error:null};},
+    async insert(data){
+     db.writes.push([name,data]);
+     if(name!=='agenda_pages'||data.published!==false)throw Error('expected private page only');
+     db.page=makePage(data);return {error:null};
+    }};
+   return q;
+  },
+  async rpc(name,args){
+   if(name==='agenda_search_directory'||name==='agenda_my_bookings')return {data:[],error:null};
+   db.writes.push([name,args]);
+   if(name!=='agenda_create_atomic')throw Error('unexpected RPC '+name);
+   db.page=makePage({title:args.p_title,city:args.p_city,slug:args.p_slug,published:true});
+   const ref={page_id:pageId,owner_id:id};
+   db.services=[{...ref,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',title:args.p_service,
+    price_cents:args.p_price_cents,duration_min:args.p_duration,active:true}];
+   db.hours=[1,2,3,4,5].map(weekday=>({...ref,weekday,opens_min:540,closes_min:1080}));
+   return {data:{id:pageId,slug:db.page.slug,created:true,published:true},error:null};
+  }
+ };
+ window.loadSupabaseBrowser=async()=>({createClient:()=>client});
+}
+async function exercise(){
+ const frame=document.querySelector('iframe');
+ const node=sel=>frame.contentDocument.querySelector(sel);
+ const db=()=>frame.contentWindow.testDB;
+ const ok=(test,message)=>{if(!test)throw Error(message);};
+ const wait=async sel=>{
+  for(let i=0;i<160;i++){
+   if(node(sel))return node(sel);
+   await new Promise(resolve=>setTimeout(resolve,15));
+  }
+  throw Error('missing '+sel+' '+frame.contentDocument.body.innerText.slice(0,100));
+ };
+ const fill=(name,text)=>{
+  const el=node('[name="'+name+'"]');el.value=text;
+  el.dispatchEvent(new frame.contentWindow.Event('input',{bubbles:true}));
+ };
+ const widths=[320,360,375,390,412,540,600,768,800,801,960,1024,1280,1536];
+ let layouts=0;
+ const inspect=label=>{
+  for(const width of widths){
+   frame.width=String(width);
+   const doc=frame.contentDocument;
+   const root=doc.documentElement;
+   ok(root.scrollWidth<=root.clientWidth+1,label+' overflow '+width+' '+root.scrollWidth);
+   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice')){
+    const b=el.getBoundingClientRect();
+    if(!b.width||!b.height)continue;
+    ok(b.left>=-1&&b.right<=root.clientWidth+1,label+' clipped '+width+' '+el.className);
+    if(el.matches('button,.agenda-schedule-choice'))ok(b.height>=43,label+' target '+width);
+   }
+   layouts++;
+  }
+  frame.width='360';
+ };
+ const start=async()=>{
+  await new Promise(resolve=>{frame.onload=resolve;frame.src='/agenda/?agenda=1&criar=1';});
+ };
+ await start();await wait('.agenda-fast-entry input');inspect('access');
+ fill('email','teste@local');node('.agenda-login').requestSubmit();
+ ok(node('.agenda-login input').value==='teste@local'&&node('.agenda-login [role=alert]')&&!db().messages.length,'invalid email');
+ fill('email','teste@example.invalid');node('.agenda-login').requestSubmit();
+ await wait('.agenda-entry-form .agenda-note');
+ ok(db().messages.length===1&&db().messages[0].options.emailRedirectTo.endsWith('/?agenda=1&criar=1'),'entry intent');
+ node('.agenda-entry-form .secondary').click();
+ ok(node('.agenda-login input').value==='teste@example.invalid','correct email');
+ db().signIn();await wait('#agenda-quick-form');inspect('empty form');
+ ok(!node('[name=schedule]:checked'),'no implicit schedule');
+ fill('business','Barbearia da Praça');fill('city','São Gabriel');fill('service','Corte e barba');fill('price','30000');
+ node('.agenda-review-trigger').click();ok(node('[name=schedule][aria-invalid]'),'missing schedule');
+ node('[value=weekdays]').click();node('.agenda-review-trigger').click();
+ ok(node('[name=price][aria-invalid]')&&!db().writes.length,'price validation');
+ fill('price','35,50');fill('duration','45');
+ ok(node('#agenda-quick-preview').textContent.includes('35,50'),'live price');
+ ok(!JSON.stringify(sessionStorage).includes('example.invalid'),'no email in draft');
+ await new Promise(resolve=>{frame.onload=resolve;frame.contentWindow.location.reload();});
+ await wait('#agenda-quick-form');
+ ok(node('[name=business]').value==='Barbearia da Praça'&&node('[value=weekdays]').checked&&node('[name=price]').value==='35,50','restored after reload');
+ fill('business','B'.repeat(100));fill('service','S'.repeat(100));fill('city','C'.repeat(100));
+ inspect('long fields');node('.agenda-review-trigger').click();inspect('long review');
+ node('dialog .secondary').click();
+ ok(!db().writes.length,'edit without write');
+ fill('business','Barbearia da Praça');fill('service','Corte e barba');fill('city','São Gabriel');
+ node('.agenda-review-trigger').click();ok(node('dialog[open]'),'review required');
+ ok(node('dialog .agenda-preview-days').querySelectorAll('.on').length===5,'weekday preview');
+ ok(!db().writes.length,'review should not publish');
+ const confirm=node('.agenda-confirm-action');
+ confirm.click();confirm.click();
+ await wait('.agenda-owner-overview');
+ ok(db().writes.length===1&&db().writes[0][0]==='agenda_create_atomic'&&db().writes[0][1].p_price_cents===3550,'exactly one confirmed setup');
+ ok(node('.agenda-owner-overview .agenda-link')&&!sessionStorage.getItem('tamao-agenda-setup-v1'),'active page and cleared draft');
+ await start();await wait('#agenda-quick-form');
+ fill('business','Ateliê da Praça');fill('city','São Gabriel');node('[value=private]').click();
+ ok(!node('.agenda-setup-service').getBoundingClientRect().height,'private setup defers service');
+ inspect('private form');node('.agenda-review-trigger').click();inspect('private review');
+ ok(!db().writes.length,'private review is read-only');
+ node('.agenda-confirm-action').click();await wait('.agenda-owner-guide');
+ ok(db().writes.length===1&&db().writes[0][0]==='agenda_pages'&&db().page.published===false,'never publish a private setup');
+ ok(!node('.agenda-owner-overview .agenda-link')&&!node('.agenda-owner-overview .agenda-overview-actions'),'no sharing before readiness');
+ node('.agenda-guide-step').click();ok(frame.contentDocument.activeElement?.name==='title','service shortcut');
+ node('.agenda-guide-step:nth-of-type(2)').click();ok(frame.contentDocument.activeElement?.name==='open_0','hours shortcut');
+ return layouts;
+}
+const assets=new Set(['/js/agenda.js','/js/agenda-boot.js','/js/agenda-design.js','/css/agenda.css','/css/agenda-design.css']);
+const landing=read('agenda/index.html')
+ .replace('<script src="/js/runtime-config.js"></script>','<script>('+fakeBackend.toString()+')()</script>')
+ .replace('<script src="/js/backend.js"></script>','');
+const harness='<!doctype html><meta charset="utf-8"><iframe width="360" height="800"></iframe>'+
+ '<script>('+exercise.toString()+')().then(n=>document.body.textContent="AGENDA_OK "+n).catch(e=>document.body.textContent="AGENDA_FAIL "+e.message)</script>';
+const server=createServer((req,res)=>{
+ const p=new URL(req.url,'http://127.0.0.1').pathname;
+ res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; img-src 'none'");
+ if(p==='/'||p==='/agenda/'){
+  res.setHeader('Content-Type','text/html; charset=utf-8');
+  res.end(p==='/'?harness:landing);return;
+ }
+ if(assets.has(p)){
+  res.setHeader('Content-Type',p.endsWith('.css')?'text/css':'text/javascript');
+  res.end(read(p.slice(1)));return;
+ }
+ res.writeHead(404);res.end();
+});
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'agenda-setup-'));
+try{
+ await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+ const chrome=process.env.CHROME_PATH||'google-chrome';
+ const {stdout}=await promisify(execFile)(chrome,['--headless=new','--no-sandbox','--disable-gpu','--disable-background-networking','--disable-component-update',
+  '--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+  '--user-data-dir='+tmp,'--window-size=1700,950','--virtual-time-budget=15000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],
+  {timeout:45000,maxBuffer:1024*1024});
+ assert.match(stdout,/<body>AGENDA_OK 70<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
+ console.log('AGENDA_OWNER_SETUP_OK: 70 layouts, simulated login, scoped reload, explicit schedules, no write on review, single publication and private alternative.');
+}finally{
+ server.closeAllConnections();
+ await new Promise(ok=>server.close(ok));
+ fs.rmSync(tmp,{recursive:true,force:true,maxRetries:4,retryDelay:120});
+}
