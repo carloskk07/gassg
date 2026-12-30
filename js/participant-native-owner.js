@@ -13,13 +13,26 @@ const tamaoNativePagesCache=new Map();
 const TAMAO_NATIVE_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function tamaoNativePageKind(kind){return ['merchant','listing','agenda','customer','driver','advertiser'].includes(kind)?kind:'';}
 function tamaoNativePageKey(kind,id){return kind+':'+(kind==='customer'?'self':id);}
+// The lazy listing script declares a global lexical binding, not a window property.
+function tamaoNativeListingSession(kind){
+ return ['listing','driver'].includes(kind)&&typeof discoveryOwner!=='undefined'?discoveryOwner:null;
+}
+function tamaoNativeForgetListings(){
+ for(const key of tamaoNativePagesCache.keys()){
+  if(/^(listing|driver):/.test(key))tamaoNativePagesCache.delete(key);
+ }
+}
 function tamaoNativePageSessionId(kind){
+ const owner=tamaoNativeListingSession(kind);
+ if(owner)return String(owner.user?.id||'');
  const session=kind==='merchant'?globalThis.merchantRuntime?.session:
   ['listing','driver'].includes(kind)?{user:globalThis.discoveryOwner?.user}:
   kind==='agenda'?{user:globalThis.agendaRuntime?.user}:globalThis.liveRuntime?.session;
  return String(session?.user?.id||'');
 }
 function tamaoNativePageClient(kind){
+ const owner=tamaoNativeListingSession(kind);
+ if(owner)return owner.client;
  return kind==='merchant'?globalThis.merchantRuntime?.client:
   ['listing','driver'].includes(kind)?globalThis.discoveryOwner?.client:
   kind==='agenda'?globalThis.agendaRuntime?.client:globalThis.liveRuntime?.client;
@@ -30,7 +43,8 @@ async function tamaoNativePageAuthenticated(kind){
  const {data,error}=await client.auth.getSession();
  const session=data?.session;
  if(error||!session?.access_token||!TAMAO_NATIVE_ID.test(String(session.user?.id||''))||
-    session.user?.is_anonymous===true)throw Error('Entre com seu e-mail para configurar sua página.');
+    session.user?.is_anonymous===true||
+    (tamaoNativeListingSession(kind)&&session.user.id!==tamaoNativePageSessionId(kind)))throw Error('Entre com seu e-mail para configurar sua página.');
  return session;
 }
 async function tamaoNativePageApi(kind,payload){
@@ -84,6 +98,7 @@ async function tamaoNativePageMine(kind,subjectId){
 }
 function tamaoNativePagePublicLink(kind,subjectId){
  const cached=tamaoNativePagesCache.get(tamaoNativePageKey(kind,subjectId));
+ if(tamaoNativeListingSession(kind)&&(!cached?.userId||cached.userId!==tamaoNativePageSessionId(kind)))return '';
  return cached?.page?.published===true&&/^https:\/\/tamao\.com\.br\/p\/[a-z0-9-]+\/$/.test(cached.page.url||'')
   ?cached.page.url:'';
 }
@@ -102,12 +117,15 @@ function tamaoNativePagePanel(kind,subjectId=''){
  if(cache.error)return `<section class="card flat tamao-native-page-panel"><h2>Minha página TAMÃO</h2><p class="muted">${E(cache.error)}</p><button type="button" class="secondary" onclick="tamaoNativePageRetry('${kind}','${subjectId}')">Tentar novamente</button></section>`;
  const id='tamao-native-page-'+kind+'-'+(kind==='customer'?'self':subjectId);
  const p={...(cache.page||{}),...(cache.draft||{})};
- const url=tamaoNativePagePublicLink(kind,subjectId);
+ const listing=tamaoNativeListingSession(kind)?.items?.find(x=>x.id===subjectId);
+ const ride=listing?.vertical==='rides';
+ const url=listing&&typeof discoveryOwnerVisible==='function'&&!discoveryOwnerVisible(listing)
+  ?'':tamaoNativePagePublicLink(kind,subjectId);
  const nice={merchant:'Minha página da revenda',customer:'Minha página de indicações',
-  listing:'Minha página de serviços',agenda:'Minha página profissional',
+  listing:ride?'Minha página de carona':'Minha página de serviços',agenda:'Minha página profissional',
   driver:'Minha página de motorista',advertiser:'Minha página do anunciante'}[kind];
  const copy={merchant:'Seus produtos e sua revenda, com pedido direcionado para você.',
-  listing:'Seu serviço e o caminho oficial para o cliente entrar em contato.',
+  listing:ride?'Mostre o trajeto e o caminho para consultar a carona.':'Seu serviço e o caminho oficial para o cliente entrar em contato.',
   agenda:'Seu perfil e o caminho direto para agendamentos.',
   driver:'Sua atividade de moto ou carro e as solicitações oficiais.',
   advertiser:'Sua empresa e o endereço aprovado da campanha.',
@@ -153,7 +171,7 @@ function tamaoNativePagePanel(kind,subjectId=''){
      <label>Mensagem de apresentação<textarea class="input" name="tagline" maxlength="320" rows="3" placeholder="Uma frase sobre seu atendimento">${E(p.tagline)}</textarea></label>
     </details>
     <details><summary>Escolher o que aparece (opcional)</summary>
-     ${check('showAbout','Sobre a atividade',p.showAbout)}
+     ${check('showAbout',ride?'Sobre a carona':'Sobre a atividade',p.showAbout)}
      ${['listing','driver','agenda'].includes(kind)?check('showGallery','Galeria de fotos já publicadas',p.showGallery):''}
      ${kind==='merchant'?check('showCatalog','Produtos da minha revenda',p.showCatalog):''}
      ${check('showDiscover','Convite para conhecer outras áreas do TAMÃO',p.showDiscover)}
@@ -165,7 +183,7 @@ function tamaoNativePagePanel(kind,subjectId=''){
     <div class="tamao-native-page-mini" data-theme="${chosenTheme}" data-layout="${chosenLayout}">
      <div class="tamao-native-page-mini-art" aria-hidden="true"><img data-preview="cover" class="tamao-native-page-cover-photo" ${activePhoto?'src="'+E(imageURL(activePhoto))+'"':'hidden'} alt=""><span>✦</span><strong>${labelName}</strong></div>
      <div class="tamao-native-page-mini-copy"><span>ESPAÇO OFICIAL TAMÃO</span>
-      <strong data-preview="headline">${title}</strong><p data-preview="tagline">${sub}</p><div class="tamao-native-page-mini-cta">Conhecer esta atividade →</div>
+      <strong data-preview="headline">${title}</strong><p data-preview="tagline">${sub}</p><div class="tamao-native-page-mini-cta">${ride?'Consultar esta carona':'Conhecer esta atividade'} →</div>
      </div>
     </div>
     <p class="tiny muted">A página publicada exibirá apenas seus dados e imagens aprovados. A prévia não publica alterações.</p>
@@ -199,11 +217,19 @@ function tamaoNativePagePreview(kind,subjectId){
  const name=String(cache?.identityName||'Seu perfil TAMÃO');
  const title=String(form.querySelector('[name="headline"]')?.value||'').trim()||name;
  const tagline=String(form.querySelector('[name="tagline"]')?.value||'').trim()||
-  'Conheça esta atividade e as oportunidades no TAMÃO.';
+  (tamaoNativeListingSession(kind)?.items?.some(x=>x.id===subjectId&&x.vertical==='rides')
+   ?'Mostre o trajeto e o caminho para consultar a carona.':'Conheça esta atividade e as oportunidades no TAMÃO.');
  preview.querySelector('[data-preview="headline"]').textContent=title;
  preview.querySelector('[data-preview="tagline"]').textContent=tagline;
  const photos=Array.isArray(cache?.photoChoices)?cache.photoChoices:[];
  const selected=form.querySelector('[name="heroPhotoKey"]:checked')?.value||'';
+ if(cache&&tamaoNativeListingSession(kind)&&cache.userId===tamaoNativePageSessionId(kind)){
+  // Keep unsaved choices through a listing refresh in this account only.
+  const read=name=>form.querySelector('[name="'+name+'"]');
+  cache.draft={theme,layout,heroPhotoKey:selected,headline:read('headline')?.value||'',
+   tagline:read('tagline')?.value||'',...Object.fromEntries(
+    ['showAbout','showGallery','showCatalog','showDiscover'].map(name=>[name,read(name)?.checked!==false]))};
+ }
  const key=(photos.includes(selected)?selected:'')||photos[0]||'';
  const photo=preview.querySelector('[data-preview="cover"]');
  if(photo){
@@ -241,7 +267,7 @@ async function tamaoNativePageSave(kind,subjectId,published){
    showAbout,showGallery,showCatalog,showDiscover,headline,tagline,heroPhotoKey});
   if(tamaoNativePageSessionId(kind)!==startedUser)return;
   const updated=tamaoNativePagesCache.get(key);
-  if(updated&&updated.userId===startedUser){
+  if(updated===cache&&updated.userId===startedUser){
    updated.page=result.page;updated.draft=null;updated.identityName=result.identityName||updated.identityName||'';
    updated.savedMessage=published?'Sua página está publicada e pronta para compartilhar.':'Sua página não está mais visível publicamente.';
    updated.busy=false;updated.error='';
@@ -249,13 +275,14 @@ async function tamaoNativePageSave(kind,subjectId,published){
  }catch(e){
   if(tamaoNativePageSessionId(kind)!==startedUser)return;
   const updated=tamaoNativePagesCache.get(key);
-  if(updated&&updated.userId===startedUser){
+  if(updated===cache&&updated.userId===startedUser){
    updated.busy=false;updated.savedMessage=String(e?.message||e);
    updated.page=cache.page||{published:previous};
   }
  }finally{render();}
 }
 async function tamaoNativePageShare(kind,subjectId){
+ if(tamaoNativeListingSession(kind)&&typeof discoveryOwnerFollow==='function'&&!discoveryOwnerFollow(subjectId))return;
  const url=tamaoNativePagePublicLink(kind,subjectId);
  if(!url)return toast('Publique sua página para obter o link.');
  try{

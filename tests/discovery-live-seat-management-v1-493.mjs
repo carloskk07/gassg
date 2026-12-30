@@ -12,12 +12,19 @@ const publication={id,vertical:'rides',status:'published',title:'Carona eventual
  whatsapp_e164:'+5555999999999',photo_urls:[]};
 let remaining=2,changes=[],seatError=null,holdList=null;
 const afterDeparture=new Date(Date.now()+86400000*4).toISOString();
+let publicResult,publicCount=0;
 const client={
  auth:{signOut:async()=>({error:null})},
  rpc:async(name,args)=>{
   if(name==='discovery_my_listings'){
    if(holdList)return holdList;
    return {data:[{...publication}],error:null};
+  }
+  if(name==='discovery_public_search'){
+   publicCount++;
+   assert.equal(args.p_listing_id,id);
+   assert.equal(args.p_vertical,'rides');
+   return publicResult;
   }
   if(name==='discovery_update_ride_seats'){
    changes.push(args);
@@ -50,6 +57,22 @@ assert.equal(await ctx.discoveryOwnerRefresh(),true);
 assert.match(ctx.discoveryOwnerPage(),/Atualizar vagas/);
 assert.match(ctx.discoveryOwnerPage(),/Vagas disponíveis agora \(de 4\)/);
 assert.match(ctx.discoveryOwnerPage(),/value="2"/);
+const available={data:[{...publication,departure_at:afterDeparture,seats_available:2}]};
+assert.doesNotMatch(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp/);
+for(const row of [{seats_available:0},{departure_at:'2001-01-01T00:00:00Z'}, {departure_at:null}]){
+ publicResult={data:[{...available.data[0],...row}]};
+ await ctx.discoveryOwnerCheck(id);
+ assert.doesNotMatch(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp/);
+}
+publicResult=available;
+await ctx.discoveryOwnerCheck(id);
+assert.match(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp/);
+s.items[0].liveSeats.departure_at='2001-01-01T00:00:00Z';
+assert.equal(ctx.discoveryOwnerFollow(id),false);
+assert.match(ctx.discoveryOwnerPage(),/horário de saída já passou/);
+assert.doesNotMatch(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp|Atualizar vagas|Conferir na busca/);
+s.items[0].liveSeats.departure_at=afterDeparture;
+await ctx.discoveryOwnerCheck(id);
 const submit=n=>ctx.discoveryOwnerUpdateRideSeats({preventDefault(){},target:{fields:{seats:String(n)}}},id);
 assert.equal(await submit(0),false);
 assert.equal(changes.length,1);
@@ -58,7 +81,13 @@ assert.equal(changes[0].p_seats_available,0);
 assert.equal(s.items[0].liveSeats.seats_available,0);
 assert.match(s.notice,/retirada das buscas públicas/);
 assert.match(ctx.discoveryOwnerPage(),/value="0"/);
+const beforeFull=publicCount;
+await ctx.discoveryOwnerCheck(id);
+assert.equal(publicCount,beforeFull);
+assert.match(ctx.discoveryOwnerPage(),/Carona lotada/);
+assert.doesNotMatch(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp|Conferir na busca/);
 assert.equal(await submit(2),false);
+assert.doesNotMatch(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp/);
 assert.equal(remaining,2);
 assert.match(s.notice,/Vagas atualizadas/);
 const previous=changes.length;
@@ -71,6 +100,47 @@ assert.equal(remaining,2,'rejected mutation must preserve last confirmed capacit
 assert.equal(s.items[0].liveSeats.seats_available,2);
 assert.match(s.error,/não tem permissão/);
 seatError=null;
+// The listing workspace uses a lexical binding shared between classic scripts.
+ctx.document.querySelector=()=>true;
+vm.runInContext(read('js/participant-native-owner.js'),ctx);
+assert.equal(ctx.discoveryOwner,undefined);
+let active=owner;
+client.auth.getSession=async()=>({data:{session:{access_token:'fixture',user:active}}});
+for(const kind of ['listing','driver']){
+ assert.equal(ctx.tamaoNativePageClient(kind),client);
+ assert.equal(ctx.tamaoNativePageSessionId(kind),owner.id);
+ assert.equal((await ctx.tamaoNativePageAuthenticated(kind)).user.id,owner.id);
+}
+active={id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc'};
+await assert.rejects(ctx.tamaoNativePageAuthenticated('listing'),/Entre com seu e-mail/);
+active=owner;
+const nativeLink='https://tamao.com.br/p/somente-teste/';
+ctx.tamaoNativePageApi=async()=>({page:{published:true,url:nativeLink}});
+await ctx.tamaoNativePageMine('listing',id);
+assert.equal(ctx.tamaoNativePagePublicLink('listing',id),nativeLink);
+ctx.tamaoParticipantNativePanel=ctx.tamaoNativePagePanel;
+await ctx.discoveryOwnerCheck(id);
+ctx.discoveryOwnerDesign(id);
+assert.match(ctx.discoveryOwnerPage(),/Minha página de carona/);
+assert.match(ctx.discoveryOwnerPage(),/Consultar esta carona/);
+assert.ok(ctx.discoveryOwnerPage().includes(nativeLink));
+s.visibility.until=Date.now()-1;
+assert.match(ctx.discoveryOwnerPage(),/Minha página de carona/);
+assert.doesNotMatch(ctx.discoveryOwnerPage(),/Compartilhar no WhatsApp|Enviar pelo WhatsApp|\/p\/somente-teste/);
+await ctx.discoveryOwnerCheck(id);
+assert.ok(ctx.discoveryOwnerPage().includes(nativeLink));
+ctx.discoveryOwnerDesign(id);
+assert.doesNotMatch(ctx.discoveryOwnerPage(),/Minha página de carona/);
+let releasePublic;
+publicResult=new Promise(r=>{releasePublic=r});
+const oldCheck=ctx.discoveryOwnerCheck(id);
+ctx.discoveryOwnerClearPrivateState();
+s.user=active;s.items=[{...publication}];
+releasePublic(available);
+await oldCheck;
+assert.equal(s.visibility,null,'same user signing in again must not revive the previous request');
+assert.equal(ctx.tamaoNativePagePublicLink('listing',id),'');
+await ctx.discoveryOwnerRefresh();
 // A delayed refresh from a signed-out owner cannot resurrect a private draft.
 let releaseList;
 holdList=new Promise(resolve=>{releaseList=resolve});
