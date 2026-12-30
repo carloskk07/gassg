@@ -5,7 +5,7 @@
 const discoveryOwner={
   client:null,phase:'idle',user:null,items:[],editor:null,kind:'professionals',
   notice:'',error:'',busy:false,pendingPhotoRemovals:[],pendingDocumentRemovals:[],serviceIntent:'',
-  sessionEpoch:0,refreshSeq:0
+  sessionEpoch:0,refreshSeq:0,formSeq:0,photosSeq:0,docsSeq:0,previousForm:null,focusAfter:''
 };
 const discoveryOwnerTables={
   professionals:'discovery_professional_details',
@@ -396,6 +396,7 @@ function discoveryOwnerImportStay(){
     const v=String(values?.get(key)||'').trim();
     if(v)own[key]=v.slice(0,45);
   }
+  s.formSeq++;
   s.editor={...own,...data,vertical:'stays'};
   s.kind='stays';
   s.error='';
@@ -403,35 +404,184 @@ function discoveryOwnerImportStay(){
   render();return true;
 }
 // Suggested specialities keep the existing moderated free-text occupation.
+function discoveryOwnerLocalDeparture(value){
+  const date=new Date(value);
+  if(!value||!Number.isFinite(date.getTime()))return '';
+  const two=n=>String(n).padStart(2,'0');
+  return date.getFullYear()+'-'+two(date.getMonth()+1)+'-'+two(date.getDate())+'T'+
+    two(date.getHours())+':'+two(date.getMinutes());
+}
+function discoveryOwnerPhone(value){
+  const clean=String(value||'').trim().replace(/[().\s-]/g,'');
+  if(/^[1-9]\d{9,10}$/.test(clean))return '+55'+clean;
+  if(/^55[1-9]\d{9,10}$/.test(clean))return '+'+clean;
+  return /^\+[1-9]\d{7,14}$/.test(clean)?clean:'';
+}
+function discoveryOwnerIsDriver(kind,occupation){
+  return kind==='rides'||(kind==='professionals'&&
+    /(motot[aá]xi|moto.?taxi|motorista|t[aá]xi|taxista)/i.test(occupation||''));
+}
+function discoveryOwnerScope(){
+  const s=discoveryOwner;
+  return [s.sessionEpoch,s.formSeq,s.user?'editor':'login'].join('-');
+}
+// Transfer the existing controls only to the next paint of the same form.
+// Never persist contact details, free text or private files in browser storage.
+function discoveryOwnerCapture(){
+  const s=discoveryOwner,doc=globalThis.document;
+  s.previousForm=null;
+  const form=doc?.getElementById?.(s.user?'discovery-owner-form':'owner-login');
+  if(!form?.elements||form.dataset?.scope!==discoveryOwnerScope())return;
+  const active=doc.activeElement;
+  s.previousForm={form,active:form.contains(active)?active:null,listOpen:doc.getElementById('owner-list')?.open};
+}
+function discoveryOwnerRestore(){
+  const s=discoveryOwner,prev=s.previousForm;
+  s.previousForm=null;
+  const doc=globalThis.document;
+  const form=doc?.getElementById?.(s.user?'discovery-owner-form':'owner-login');
+  if(!form?.elements||form.dataset?.scope!==discoveryOwnerScope())return;
+  const old=prev?.form;
+  if(old&&old.dataset.scope===form.dataset.scope){
+    const sameKind=old.dataset.kind===form.dataset.kind;
+    for(const input of old.elements){
+      if(input.type==='file'){
+        // Never replay a file once its upload has started, even on a timeout.
+        if(!sameKind||!input.files?.length||!input.id)continue;
+        const target=doc.getElementById(input.id);
+        if(target?.type==='file'&&form.contains(target)&&input.dataset.batch===target.dataset.batch)
+          target.replaceWith(input);
+        continue;
+      }
+      if(!input.name||input.name==='finish'||input.name==='vertical'||input.type==='submit')continue;
+      const target=form.elements.namedItem(input.name);
+      if(!target||target.type!==input.type)continue;
+      target.value=input.value;
+      if(input===prev.active&&!s.busy&&!s.focusAfter){
+        target.focus({preventScroll:true});
+        if(input.selectionStart!=null)target.setSelectionRange(input.selectionStart,input.selectionEnd);
+      }
+    }
+    const list=doc.getElementById('owner-list');
+    if(list&&prev.listOpen!=null)list.open=prev.listOpen;
+    if(sameKind&&old.querySelector('#discovery-owner-documents')?.closest('details')?.open){
+      const drawer=doc.getElementById('discovery-owner-documents')?.closest('details');
+      if(drawer)drawer.open=true;
+    }
+    if(sameKind)for(const drawer of old.querySelectorAll('details[id]')){
+      const target=doc.getElementById(drawer.id);
+      if(target&&form.contains(target))target.open=drawer.open;
+    }
+    if(old.dataset.changed)form.dataset.changed='1';
+  }
+  if(s.user)discoveryOwnerPreview(form);
+  if(s.focusAfter){
+    const target=doc.getElementById(s.focusAfter);
+    if(s.error&&target?.matches('input,select,textarea')){
+      const feedback=doc.getElementById('owner-error');
+      if(feedback){
+        target.closest('label')?.after(feedback);
+        target.setAttribute('aria-invalid','true');
+        target.setAttribute('aria-describedby','owner-error');
+        target.addEventListener('input',()=>{
+          target.removeAttribute('aria-invalid');
+          target.removeAttribute('aria-describedby');
+          feedback.remove();s.error='';
+        },{once:true});
+      }
+    }
+    s.focusAfter='';
+    target?.focus?.({preventScroll:true});
+    target?.scrollIntoView?.({block:'center'});
+  }
+}
+function discoveryOwnerInvalid(message,field){
+  const s=discoveryOwner;
+  s.notice='';s.error=message;s.focusAfter=field||'owner-error';
+  render();
+  return false;
+}
+function discoveryOwnerPreview(form){
+  if(!form?.elements)return;
+  const field=name=>form.elements.namedItem(name);
+  const value=name=>String(field(name)?.value||'').trim();
+  const show=(key,text)=>{
+    const el=form.querySelector('[data-owner-preview="'+key+'"]');
+    if(el){el.textContent=text;el.hidden=!text;}
+  };
+  const ride=form.dataset.kind==='rides';
+  const driver=discoveryOwnerIsDriver(form.dataset.kind,value('occupation'));
+  const portrait=form.querySelector('.owner-driver');
+  if(portrait){
+    portrait.hidden=!driver;
+    const input=portrait.querySelector('input');
+    input.disabled=!driver;
+  }
+  const place=[value('city_name'),value('state_code')].filter(Boolean).join(' / ');
+  const route=[value('departure_city'),value('destination_city')].filter(Boolean).join(' → ');
+  const date=new Date(value('departure_at')),seats=value('seats_available'),fee=value('proposed_cost_share');
+  const facts=ride?[
+    Number.isFinite(+date)?date.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'',
+    seats==='0'?'Sem vagas':seats?seats+(seats==='1'?' vaga':' vagas'):'',
+    fee&&Number(fee)>=0?Number(fee).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' por vaga':''
+  ]:[value('occupation'),value('service_area')];
+  show('place',ride?route:value('city_name')?place:'');
+  show('title',value('title')||'O título aparecerá aqui');
+  show('facts',facts.filter(Boolean).join(' · '));
+  show('description',value('description'));
+  show('total',value('description').length+' / 3.500');
+}
+function discoveryOwnerSetOrigin(button){
+  const form=button.form,city=form.elements.namedItem('city_name');
+  if(!city.value.trim()){city.focus();return;}
+  form.elements.namedItem('departure_city').value=city.value.trim();
+  form.elements.namedItem('departure_state').value=form.elements.namedItem('state_code').value;
+  form.dataset.changed='1';
+  discoveryOwnerPreview(form);
+  form.elements.namedItem('destination_city').focus();
+}
+function discoveryOwnerMayReplace(){
+  const form=globalThis.document?.getElementById?.('discovery-owner-form');
+  return !form?.dataset?.changed||globalThis.confirm?.('Descartar as edições deste anúncio que ainda não foram salvas?');
+}
 function discoveryOwnerSuggestOccupation(value){
  const allowed=['Mototáxi','Motorista de carro / táxi','Frete e mudança','Entregador / motoboy'];
  if(!allowed.includes(value))return false;
  const field=document.querySelector?.('#discovery-owner-form [name="occupation"]');
  if(!field)return false;
  field.value=value;
+ if(field.form){field.form.dataset.changed='1';discoveryOwnerPreview(field.form);}
  field.focus?.();
  return true;
 }
+function discoveryOwnerStateField(name,label,value){
+  return '<label>'+label+'<select name="'+name+'" required aria-label="'+label+'">'+
+    discoveryOwnerStates.map(x=>'<option value="'+x+'"'+((value||'RS')===x?' selected':'')+'>'+x+'</option>').join('')+
+    '</select></label>';
+}
 function discoveryOwnerTypeFields(type,d){
   if(type==='professionals')return (
-    '<fieldset class="discovery-owner-specialties"><legend>Atalhos para seu tipo de serviço</legend>'+
+    '<h3 class="owner-section">Seu serviço</h3><details id="owner-presets" class="discovery-owner-specialties"><summary>Atalhos para serviços de transporte</summary>'+
     [['Mototáxi','🏍️ Mototáxi'],['Motorista de carro / táxi','🚕 Motorista / táxi'],
      ['Frete e mudança','🚚 Frete e mudança'],['Entregador / motoboy','📦 Entregas']].map(([value,label])=>
       '<button type="button" data-occupation="'+esc(value)+'" onclick="discoveryOwnerSuggestOccupation(this.dataset.occupation)">'+label+'</button>'
     ).join('')+
-    '<p class="tiny muted">Escolha uma sugestão ou descreva outra especialidade. Transporte de passageiros deve cumprir as regras locais; o cadastro não equivale a licença.</p></fieldset>'+
+    '<p class="tiny muted">Escolha uma sugestão ou descreva outra especialidade. Transporte de passageiros deve cumprir as regras locais. O cadastro não equivale a licença.</p></details>'+
     discoveryOwnerField('occupation','Profissão ou especialidade',d.occupation,'text','required minlength="3" maxlength="100"')+
     discoveryOwnerField('service_area','Onde atende',d.service_area,'text','required minlength="3" maxlength="200"')+
     discoveryOwnerField('years_experience','Anos de experiência (opcional)',d.years_experience,'number','min="0" max="80"')
   );
   if(type==='rides')return (
-    discoveryOwnerField('departure_state','UF de origem',d.departure_state||'RS','text','required minlength="2" maxlength="2"')+
+    '<div class="owner-section owner-route-top"><h3>Trajeto e saída</h3><button type="button" onclick="discoveryOwnerSetOrigin(this)">Usar cidade do anúncio como origem</button></div>'+
+    '<div class="owner-place">'+
     discoveryOwnerField('departure_city','Cidade de origem',d.departure_city,'text','required minlength="2" maxlength="120"')+
-    discoveryOwnerField('destination_state','UF de destino',d.destination_state||'RS','text','required minlength="2" maxlength="2"')+
+    discoveryOwnerStateField('departure_state','UF de origem',d.departure_state)+'</div><div class="owner-place">'+
     discoveryOwnerField('destination_city','Cidade de destino',d.destination_city,'text','required minlength="2" maxlength="120"')+
-    discoveryOwnerField('departure_at','Saída (data e hora)',d.departure_at?new Date(d.departure_at).toISOString().slice(0,16):'','datetime-local','required')+
+    discoveryOwnerStateField('destination_state','UF de destino',d.destination_state)+'</div>'+
+    discoveryOwnerField('departure_at','Saída no horário do seu aparelho',discoveryOwnerLocalDeparture(d.departure_at),'datetime-local','id="owner-departure" required')+
+    '<div class="owner-pair">'+
     discoveryOwnerField('seats_total','Vagas totais',d.seats_total||1,'number','required min="1" max="8"')+
-    discoveryOwnerField('seats_available','Vagas disponíveis',d.seats_available??1,'number','required min="0" max="8"')+
+    discoveryOwnerField('seats_available','Vagas disponíveis',d.seats_available??1,'number','id="owner-seats" required min="0" max="8"')+'</div>'+
     discoveryOwnerField('proposed_cost_share','Contribuição por vaga (R$), opcional',d.proposed_cost_share_cents===null?'':d.proposed_cost_share_cents===undefined?'':Number(d.proposed_cost_share_cents)/100,'number','min="0" max="5000" step=".01"')+
     '<label>Trajeto e paradas (opcional)<textarea name="route_notes" maxlength="600" rows="3" placeholder="Explique as paradas combinadas, sem publicar endereço residencial">'+esc(d.route_notes||'')+'</textarea></label>'
   );
@@ -453,26 +603,35 @@ function discoveryOwnerTypeFields(type,d){
 function discoveryOwnerPage(){
   const s=discoveryOwner;
   if(!discoveryOwnerRoute())return shell('<section><h1>Não encontrado</h1></section>');
+  discoveryOwnerCapture();
   const isRide=(s.editor?.vertical||s.kind)==='rides';
   const trade=!isRide&&!s.editor?.id&&discoveryOwnerTrade(s.serviceIntent);
   const preset=trade||(!isRide&&!s.editor?.id&&discoveryOwnerTransportPresets[s.serviceIntent])||null;
-  const header='<header class="discovery-owner-intro"><span class="section-kicker">TAMÃO • ANÚNCIOS</span>'+
+  const returnUrl=isRide?'/#rides':preset?'/?servico='+encodeURIComponent(s.serviceIntent)+'#professionals':'/#professionals';
+  const header='<header class="discovery-owner-intro"><div><span class="section-kicker">TAMÃO • ANÚNCIOS</span>'+
     '<h1>'+(isRide?'Ofereça uma carona.':trade?'Anuncie como '+esc(trade.name.toLowerCase())+'.':preset?'Anuncie seus serviços de '+esc(preset.label)+' no TAMÃO.':
       'Anuncie seus serviços e caronas.')+'</h1>'+
-    '<p>'+(isRide?'Informe o trajeto, a saída e as vagas. Combine os detalhes da viagem diretamente com os passageiros.':
-      'Apresente seu trabalho, a região que atende e como entrar em contato.')+'</p></header>';
-  const note=s.notice?'<p role="status" class="discovery-owner-message">'+esc(s.notice)+'</p>':'';
-  const error=s.error?'<p role="alert" class="discovery-owner-error">'+esc(s.error)+'</p>':'';
+    '<p>'+(isRide?'Combine a viagem diretamente com os passageiros.':'Mostre seu trabalho e onde você atende.')+'</p></div>'+
+    '<a class="owner-return" href="'+returnUrl+'">'+(isRide?'Ver caronas':'Encontrar profissionais')+' <span aria-hidden="true">↗</span></a></header>';
+  const note=s.notice?'<p id="owner-notice" tabindex="-1" role="status" class="discovery-owner-message">'+esc(s.notice)+'</p>':'';
+  const error=s.error?'<p id="owner-error" tabindex="-1" role="alert" class="discovery-owner-error">'+esc(s.error)+'</p>':'';
   if(s.phase==='idle'||s.phase==='loading')return shell('<section class="section discovery-owner">'+header+
     '<p role="status">Preparando sua área de anúncios…</p></section>');
   if(s.phase==='failed')return shell('<section class="section discovery-owner">'+header+error+
     '<button type="button" class="secondary" onclick="discoveryOwnerRetryInit()">Tentar conectar novamente</button></section>');
-  if(!s.user)return shell('<section class="section discovery-owner">'+header+note+error+
-    '<form class="discovery-owner-auth" onsubmit="return discoveryOwnerLogin(event)">'+
-    '<label>Seu e-mail<input type="email" name="email" autocomplete="email" required maxlength="254" placeholder="voce@exemplo.com"></label>'+
-    '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Receber link de acesso</button>'+
-    '<p class="tiny muted">Abra o link no seu e-mail para continuar. O anúncio só aparece após análise e liberação da modalidade na cidade.</p>'+
-    '</form></section>');
+  if(!s.user)return shell('<section class="section discovery-owner owner-guest">'+header+
+    '<div class="owner-entry"><form id="owner-login" data-scope="'+discoveryOwnerScope()+'" class="discovery-owner-auth" onsubmit="return discoveryOwnerLogin(event)">'+
+    '<h2>'+(s.notice?'Confira sua caixa de entrada':'Acesse seus anúncios')+'</h2>'+note+error+
+    '<label>Seu e-mail<input type="email" name="email" autocomplete="email" required maxlength="254" placeholder="voce@exemplo.com"'+(s.busy?' readonly':'')+'></label>'+
+    '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>'+(s.busy?'Solicitando link…':s.notice?'Solicitar outro link':'Receber link de acesso')+'</button>'+
+    '<p>Abra o link no seu e-mail para continuar. Você pode usar o mesmo acesso para editar anúncios.</p>'+
+    '</form><aside class="owner-steps"><h2>Como anunciar</h2><ol>'+
+      '<li>'+(isRide?'Informe o trajeto, o horário e as vagas.':'Descreva seu serviço e a região que atende.')+'</li>'+
+      '<li>'+(isRide||['moto','carro'].includes(s.serviceIntent)?'Inclua uma foto de rosto de quem vai dirigir.':'Informe seu WhatsApp e escolha as fotos públicas.')+'</li>'+
+      '<li>Salve um rascunho ou envie para análise.</li></ol>'+
+      '<p>O anúncio só aparece após análise e liberação da modalidade na cidade.</p></aside></div></section>');
+  const labels={professionals:'Profissionais',rides:'Caronas',stays:'Hospedagens',draft:'Rascunho',review:'Em análise',
+    rejected:'Precisa de ajustes',paused:'Pausado',published:'Publicado',archived:'Arquivado'};
   const cards=s.items.map(x=>{
     const id=String(x.id||'');
     if(!/^[a-f0-9-]{36}$/.test(id))return '';
@@ -485,7 +644,7 @@ function discoveryOwnerPage(){
     // Reuse the existing published mobility listing; no second driver signup.
     const pageKind=x.vertical==='professionals'&&['moto','carro'].includes(x.driverMode)?'driver':'listing';
     const native=typeof globalThis.tamaoNativePagePublicLink==='function'?tamaoNativePagePublicLink(pageKind,id):'';
-    const publicLink=native||discoveryOwnerPublishedLink(x);
+    const publicLink=x.status==='published'?(native||discoveryOwnerPublishedLink(x)):'';
     const share=publicLink?
       '<a class="secondary" href="'+esc(publicLink)+'" target="_blank" rel="noopener noreferrer">Ver anúncio</a>'+
       '<a class="secondary" href="https://wa.me/?text='+encodeURIComponent(
@@ -506,7 +665,9 @@ function discoveryOwnerPage(){
       x.vertical==='rides'&&x.status==='published'?
       '<p class="tiny muted">Vagas indisponíveis para edição; confira o horário ou atualize a página.</p>':'';
     return '<article class="discovery-owner-item"><strong>'+esc(x.title)+'</strong>'+
-      '<small>'+esc(x.vertical)+' · '+esc(x.city_name)+' / '+esc(x.state_code)+' · '+esc(x.status)+'</small>'+
+      '<small>'+esc(labels[x.vertical]||'Anúncio')+' · '+esc(x.city_name)+' / '+esc(x.state_code)+'</small>'+
+      '<span class="owner-state">'+esc(labels[x.status]||'Consulte a situação')+'</span>'+
+      (seatInfo&&discoveryOwnerLocalDeparture(seatInfo.departure_at)?'<small>Saída em '+esc(new Date(seatInfo.departure_at).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}))+'</small>':'')+
       '<div class="discovery-owner-actions">'+edit+review+share+pause+'</div>'+seats+
       (x.status==='published'&&['professionals','rides'].includes(x.vertical)&&
         typeof tamaoParticipantNativePanel==='function'
@@ -519,9 +680,11 @@ function discoveryOwnerPage(){
   const contact=/^[1-9][0-9]{9,10}$/.test(digits)?'+55'+digits:
     /^55[1-9][0-9]{9,10}$/.test(digits)?'+'+digits:'';
   const d=s.editor||{...(kind==='professionals'&&preset?{occupation:preset.name}:{}),whatsapp_e164:contact};
-  const form='<form id="discovery-owner-form" class="discovery-owner-form" onsubmit="return discoveryOwnerSave(event)">'+
-    '<h2>'+(s.editor?.id?'Editar rascunho':'Novo anúncio')+'</h2>'+
-    (s.editor?.id?'<p class="tiny muted">Tipo: '+esc(kind)+'</p>':
+  const form='<form id="discovery-owner-form" data-scope="'+discoveryOwnerScope()+'" data-kind="'+esc(kind)+'" class="discovery-owner-form" '+
+    'oninput="if(event.target.name!==\'vertical\'){this.dataset.changed=1;discoveryOwnerPreview(this)}" onchange="if(event.target.type===\'file\')this.dataset.changed=1" '+
+    'onsubmit="return discoveryOwnerSave(event)"'+(s.busy?' inert aria-busy="true"':'')+'>'+
+    '<h2 id="owner-heading" tabindex="-1">'+(s.editor?.id?'Editar rascunho':'Novo anúncio')+'</h2>'+
+    (s.editor?.id?'<p class="tiny muted">Tipo de anúncio · '+esc(labels[kind])+'</p>':
       '<label>O que deseja anunciar?<select name="vertical" onchange="discoveryOwnerTypeChanged(this.value)">'+
       Object.entries({professionals:'Profissionais',rides:'Caronas'})
         .map(([v,t])=>'<option value="'+v+'"'+(kind===v?' selected':'')+'>'+t+'</option>').join('')+
@@ -536,23 +699,23 @@ function discoveryOwnerPage(){
       '<button type="button" class="secondary" onclick="discoveryOwnerImportStay()">Aproveitar informações no cadastro</button>'+
       '<p class="tiny muted">Só você pode confirmar que administra o imóvel e tem direito de usar os textos e fotos. A importação não cria reservas nem publica sem análise.</p></details>':'')+
     discoveryOwnerField('title','Título do anúncio',d.title,'text','required minlength="8" maxlength="120"')+
-    '<label>Descrição<textarea name="description" minlength="30" maxlength="3500" rows="4" required>'+
+    '<label>Descrição <span class="owner-help">Mínimo de 30 caracteres <span data-owner-preview="total"></span></span><textarea name="description" minlength="30" maxlength="3500" rows="4" required>'+
       discoveryOwnerValue(d,'description')+'</textarea></label>'+
-    '<label>Estado (UF)<select name="state_code" required>'+
-      discoveryOwnerStates.map(x=>'<option value="'+x+'"'+((d.state_code||'RS')===x?' selected':'')+'>'+x+'</option>').join('')+
-    '</select></label>'+
-    discoveryOwnerField('city_name','Cidade',d.city_name,'text','required minlength="2" maxlength="120"')+
+    '<h3 class="owner-section">Local e contato público</h3><div class="owner-place">'+
+    discoveryOwnerField('city_name','Cidade do anúncio',d.city_name,'text','required minlength="2" maxlength="120"')+
+    discoveryOwnerStateField('state_code','UF',d.state_code)+'</div>'+
     discoveryOwnerField('public_area','Bairro ou área aproximada (opcional)',d.public_area,'text','maxlength="140"')+
-    discoveryOwnerField('whatsapp_e164','WhatsApp com DDI (ex.: +5555999999999)',d.whatsapp_e164,'tel','required pattern="\\+[1-9][0-9]{7,14}"')+
+    discoveryOwnerField('whatsapp_e164','WhatsApp com DDD',d.whatsapp_e164,'tel','id="owner-phone" autocomplete="tel" placeholder="(55) 99999-9999" maxlength="24" required')+
     discoveryOwnerTypeFields(kind,d)+
+    '<h3 class="owner-section">Fotos públicas</h3>'+
     (kind==='professionals'||kind==='rides'?
-      '<label>'+(kind==='rides'?'Foto do rosto do motorista da carona':'Foto do rosto do motorista (para mototáxi, táxi ou motorista de carro)')+
-      '<input id="discovery-owner-driver-portrait" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
-      '<p class="tiny muted">A primeira foto pública deve mostrar claramente o rosto de quem vai dirigir, sem capacete nem óculos escuros. Anexe somente foto atual com autorização para exibição pública; ela será mostrada antes do contato. A foto não equivale à verificação oficial de identidade.</p>':'')+
-    '<label>'+(kind==='rides'?'Fotos complementares da carona (opcionais; JPG, PNG ou WebP, até 5 MB)':'Fotos públicas do anúncio (JPG, PNG ou WebP, até 5 MB)')+'<input id="discovery-owner-photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>'+
+      '<div class="owner-driver"'+(discoveryOwnerIsDriver(kind,d.occupation)?'':' hidden')+'><label>'+(kind==='rides'?'Foto do rosto do motorista da carona':'Foto do rosto do motorista (para mototáxi, táxi ou motorista de carro)')+
+      '<input id="discovery-owner-driver-portrait" data-batch="'+s.photosSeq+'" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
+      '<p class="tiny muted">A primeira foto pública deve mostrar claramente o rosto de quem vai dirigir, sem capacete nem óculos escuros. Anexe somente foto atual com autorização para exibição pública; ela será mostrada antes do contato. A foto não equivale à verificação oficial de identidade.</p></div>':'')+
+    '<label>'+(kind==='rides'?'Fotos complementares da carona (opcionais; JPG, PNG ou WebP, até 5 MB)':'Fotos públicas do anúncio (JPG, PNG ou WebP, até 5 MB)')+'<input id="discovery-owner-photos" data-batch="'+s.photosSeq+'" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>'+
     '<details class="discovery-owner-import"'+(Array.isArray(d.documents)&&d.documents.length?' open':'')+'><summary>Comprovantes, somente quando necessários</summary>'+
     '<p class="tiny muted">Você é responsável pela regularidade da sua atividade. Não envie documentos pessoais sem necessidade.</p>'+
-    '<label>Comprovantes para análise privada (PDF ou imagem, até 10 MB; máximo de 4 por envio)<input id="discovery-owner-documents" name="documents" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple></label>'+
+    '<label>Comprovantes para análise privada (PDF ou imagem, até 10 MB; máximo de 4 por envio)<input id="discovery-owner-documents" data-batch="'+s.docsSeq+'" name="documents" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple></label>'+
     '<p class="tiny muted">Comprovantes não aparecem no anúncio: somente você e o superadministrador podem consultar esses arquivos. Envie apenas documentos necessários.</p>'+
     (Array.isArray(d.documents)&&d.documents.length?
       '<div class="discovery-owner-documents"><p class="tiny muted">Comprovantes anexados: '+d.documents.length+
@@ -576,28 +739,34 @@ function discoveryOwnerPage(){
       '>Repetir limpeza de comprovantes</button></div>':'')+
     (s.pendingPhotoRemovals.length?'<button type="button" onclick="discoveryOwnerRetryPhotoCleanup()">'+
       'Repetir limpeza de '+s.pendingPhotoRemovals.length+' foto(s) pendente(s)</button>':'')+
-    '<div class="discovery-owner-actions">'+
+    (kind==='stays'?'':'<details class="owner-preview" id="owner-preview"><summary>Conferir prévia do anúncio</summary>'+
+      '<article><small data-owner-preview="place"></small><h3 data-owner-preview="title"></h3>'+
+      '<strong data-owner-preview="facts"></strong><p data-owner-preview="description"></p></article>'+
+      '<p class="tiny muted">Prévia dos textos. O WhatsApp ficará disponível para contato no anúncio publicado.</p></details>')+
+    '<div class="discovery-owner-actions owner-finish">'+
       '<button type="submit" name="finish" value="review" class="primary"'+
         (s.busy||discoveryOwnerHasPendingDocuments(s.editor?.id)?' disabled':'')+
-        '>Salvar e enviar para análise</button>'+
+        '>'+(s.busy?'Aguarde…':'Salvar e enviar para análise')+'</button>'+
       '<button type="submit" name="finish" value="draft" class="secondary"'+(s.busy?' disabled':'')+
         '>Somente salvar rascunho</button></div>'+
     '<p class="tiny muted">O anúncio só aparece para visitantes depois da revisão e da abertura da modalidade nesta cidade.</p>'+
     '</form>';
   return shell('<section class="section discovery-owner">'+header+note+error+
     '<div class="discovery-owner-top"><strong>'+esc(s.user.email||'Conta verificada')+'</strong>'+
-    '<a href="/#mobility">Atender chamadas de moto e carro</a>'+
+    (isRide?'':'<a href="/#mobility">Atender chamadas de moto e carro</a>')+
     '<button type="button" onclick="discoveryOwnerLogout()">Sair</button></div>'+
-    '<div class="discovery-owner-layout"><section><h2>Meus anúncios</h2>'+
+    '<div class="discovery-owner-layout"><section class="owner-library"><details id="owner-list"'+(cards&&!s.editor?.id&&(s.notice||globalThis.matchMedia?.('(min-width:761px)').matches)?' open':'')+'>'+
+      '<summary>Meus anúncios <span>'+s.items.length+'</span></summary>'+
       (cards||'<p>Nenhum anúncio cadastrado.</p>')+
-      '<button type="button" class="secondary" onclick="discoveryOwnerNew()">Novo anúncio</button>'+
-      '<p class="tiny muted">Hospedagens temporariamente indisponíveis para novos anúncios.</p></section>'+
+      '<p class="tiny muted">Hospedagens temporariamente indisponíveis para novos anúncios.</p></details>'+
+      (cards||s.editor?.id?'<button type="button" class="secondary" onclick="discoveryOwnerNew()">Novo anúncio</button>':'')+'</section>'+
       form+'</div></section>');
 }
 // Invalidate pending private data responses before switching identities.
 function discoveryOwnerClearPrivateState(){
   const s=discoveryOwner;
   s.sessionEpoch++;s.refreshSeq++;
+  s.previousForm=null;s.focusAfter='';s.formSeq++;
   s.user=null;s.items=[];s.editor=null;s.pendingPhotoRemovals=[];s.pendingDocumentRemovals=[];
   s.notice='';s.error='';s.busy=false;
 }
@@ -681,7 +850,9 @@ async function discoveryOwnerInit(){
   if(discoveryOwnerRoute())render();
 }
 function discoveryOwnerAfterRender(){
-  if(discoveryOwnerRoute()&&discoveryOwner.phase==='idle')discoveryOwnerInit();
+  if(!discoveryOwnerRoute()){discoveryOwner.previousForm=null;return;}
+  if(discoveryOwner.phase==='idle')discoveryOwnerInit();
+  else discoveryOwnerRestore();
 }
 function discoveryOwnerRetryInit(){
   if(discoveryOwner.phase!=='failed')return;
@@ -777,17 +948,22 @@ async function discoveryOwnerLogin(ev){
   ev?.preventDefault?.();
   const s=discoveryOwner,form=ev?.target;
   const email=String(form?.elements?.email?.value||'').trim();
-  if(s.busy||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return false;
-  s.busy=true;s.error='';s.notice='';
+  if(s.busy||s.user)return false;
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return discoveryOwnerInvalid('Confira o endereço de e-mail antes de pedir o link.','owner-error');
+  const epoch=s.sessionEpoch;
+  s.busy=true;s.error='';s.notice='';render();
   try{
     const intent=discoveryOwnerSignupIntent();
     const dest=location.origin+location.pathname+'?advertise=1'+
       (intent?'&anunciar='+encodeURIComponent(intent):'');
     const {error}=await s.client.auth.signInWithOtp({email,options:{emailRedirectTo:dest}});
+    if(epoch!==s.sessionEpoch||s.user)return false;
     if(error)throw error;
     s.notice='Link de acesso solicitado. Confira seu e-mail para continuar.';
-  }catch(e){s.error=discoveryOwnerError(e);}
-  s.busy=false;render();return false;
+  }catch(e){if(epoch!==s.sessionEpoch||s.user)return false;s.error=discoveryOwnerError(e);}
+  s.busy=false;
+  if(discoveryOwnerRoute()){s.focusAfter=s.error?'owner-error':'owner-notice';render();}
+  return false;
 }
 async function discoveryOwnerLogout(){
   const s=discoveryOwner;
@@ -808,17 +984,26 @@ async function discoveryOwnerLogout(){
     return false;
   }
 }
-function discoveryOwnerNew(){discoveryOwner.editor=null;discoveryOwner.notice='';discoveryOwner.error='';render();}
+function discoveryOwnerNew(){
+  const s=discoveryOwner;
+  if(s.busy||!discoveryOwnerMayReplace())return;
+  s.formSeq++;s.editor=null;s.error='';s.notice='';s.focusAfter='owner-heading';render();
+}
 function discoveryOwnerTypeChanged(kind){
   const s=discoveryOwner;
-  if(!Object.hasOwn(discoveryOwnerTables,kind)||s.editor?.id)return;
+  if(s.busy||!Object.hasOwn(discoveryOwnerTables,kind)||s.editor?.id)return;
+  const form=globalThis.document?.getElementById?.('discovery-owner-form');
+  if(kind!==s.kind&&form?.dataset?.changed&&!globalThis.confirm?.('Trocar o tipo de anúncio? Os dados comuns serão mantidos. Os campos específicos e os anexos serão descartados.')){
+    form.elements.namedItem('vertical').value=s.kind;
+    return;
+  }
   // A manually chosen different vertical takes precedence over a landing link.
   if(kind!=='professionals'||s.serviceIntent==='carona')s.serviceIntent='';
-  s.kind=kind;s.error='';render();
+  s.kind=kind;s.error='';s.notice='';s.focusAfter='owner-heading';render();
 }
 async function discoveryOwnerOpen(id){
   const s=discoveryOwner,listing=s.items.find(x=>x.id===id);
-  if(s.busy||!s.user||!listing||!['draft','rejected','paused'].includes(listing.status))return;
+  if(s.busy||!s.user||!listing||!['draft','rejected','paused'].includes(listing.status)||!discoveryOwnerMayReplace())return;
   const epoch=s.sessionEpoch,userId=s.user.id;
   const current=()=>discoveryOwnerSessionValid(epoch,userId);
   s.busy=true;s.error='';
@@ -847,7 +1032,7 @@ async function discoveryOwnerOpen(id){
     if(!current())return;
     if(documents.error)throw documents.error;
     s.editor={...openedListing,...(data||{}),documents:Array.isArray(documents.data)?documents.data:[]};
-    s.kind=openedListing.vertical;
+    s.kind=openedListing.vertical;s.formSeq++;s.notice='';s.focusAfter='owner-heading';
   }catch(e){if(current())s.error=discoveryOwnerError(e);}
   if(!current())return;
   s.busy=false;render();
@@ -864,7 +1049,8 @@ function discoveryOwnerDetails(vertical,f){
     departure_city:field('departure_city'),
     destination_state:field('destination_state').toUpperCase(),
     destination_city:field('destination_city'),
-    departure_at:new Date(field('departure_at')).toISOString(),
+    departure_at:discoveryOwnerLocalDeparture(discoveryOwner.editor?.departure_at)===field('departure_at')&&field('departure_at')
+      ?new Date(discoveryOwner.editor.departure_at).toISOString():new Date(field('departure_at')).toISOString(),
     seats_total:nonneg('seats_total',1),seats_available:nonneg('seats_available',1),
     proposed_cost_share_cents:field('proposed_cost_share')===''?null:Math.round(Number(field('proposed_cost_share'))*100),
     route_notes:field('route_notes')||null
@@ -889,36 +1075,43 @@ async function discoveryOwnerSave(ev){
   const sendForReview=ev?.submitter?.name==='finish'&&ev.submitter.value==='review';
   if(sendForReview&&s.editor?.id&&(s.pendingDocumentRemovals||[]).some(key=>
     key.startsWith(userId+'/'+s.editor.id+'/'))){
-    s.error='Termine a limpeza dos comprovantes pendentes antes de enviar o anúncio para revisão.';
-    render();return false;
+    return discoveryOwnerInvalid('Termine a limpeza dos comprovantes pendentes antes de enviar o anúncio para revisão.');
   }
   const f=new FormData(form),get=n=>String(f.get(n)||'').trim();
   const vertical=s.editor?.vertical||get('vertical');
   if(!Object.hasOwn(discoveryOwnerTables,vertical))return false;
+  const contact=discoveryOwnerPhone(get('whatsapp_e164'));
+  if(!contact)return discoveryOwnerInvalid('Confira o WhatsApp. Use o DDD e o número ou inclua o código do país.','owner-phone');
+  if(vertical==='rides'){
+    const time=get('departure_at'),total=Number(get('seats_total')),available=Number(get('seats_available'));
+    if(!time||discoveryOwnerLocalDeparture(time)!==time||Date.parse(time)<=Date.now())
+      return discoveryOwnerInvalid('Escolha uma saída futura no horário do seu aparelho.','owner-departure');
+    if(!get('seats_total')||!get('seats_available')||!Number.isInteger(total)||total<1||total>8||
+       !Number.isInteger(available)||available<0||available>total)
+      return discoveryOwnerInvalid('As vagas disponíveis devem ficar entre zero e o total de vagas.','owner-seats');
+  }
+  const details=discoveryOwnerDetails(vertical,f);
   const files=Array.from(document.getElementById('discovery-owner-photos')?.files||[]);
-  const portrait=['professionals','rides'].includes(vertical)
-    ?Array.from(document.getElementById('discovery-owner-driver-portrait')?.files||[]):[];
-  const isPassengerDriver=vertical==='rides'||(vertical==='professionals'&&
-    /(motot[aá]xi|moto.?taxi|motorista|t[aá]xi|taxista)/i.test(get('occupation')));
+  const isPassengerDriver=discoveryOwnerIsDriver(vertical,get('occupation'));
+  const portrait=isPassengerDriver?Array.from(document.getElementById('discovery-owner-driver-portrait')?.files||[]):[];
   const documents=Array.from(document.getElementById('discovery-owner-documents')?.files||[]);
   let keys=Array.isArray(s.editor?.photo_urls)?s.editor.photo_urls.slice():[];
   if(files.length+portrait.length+keys.length>18){
-    s.error='No máximo 18 fotos por anúncio.';render();return false;
+    return discoveryOwnerInvalid('No máximo 18 fotos por anúncio.');
   }
   if(portrait.length>1){
-    s.error='Selecione apenas uma foto do rosto do motorista.';render();return false;
+    return discoveryOwnerInvalid('Selecione apenas uma foto do rosto do motorista.');
   }
   if(sendForReview&&isPassengerDriver&&!portrait.length&&!keys.length){
-    s.error='Para anunciar transporte de passageiros, inclua uma foto de rosto do motorista no campo específico.';
-    render();return false;
+    return discoveryOwnerInvalid('Para anunciar transporte de passageiros, inclua uma foto de rosto do motorista no campo específico.','discovery-owner-driver-portrait');
   }
   const mime={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
   if([...portrait,...files].some(x=>!mime[x.type]||x.size<1||x.size>5242880)){
-    s.error='Use JPG, PNG ou WebP, com até 5 MB por imagem.';render();return false;
+    return discoveryOwnerInvalid('Use JPG, PNG ou WebP, com até 5 MB por imagem.');
   }
   const documentMime={'application/pdf':'pdf',...mime};
   if(documents.length>4||documents.some(x=>!documentMime[x.type]||x.size<1||x.size>10485760)){
-    s.error='Use até 4 comprovantes PDF/JPG/PNG/WebP de até 10 MB por envio.';render();return false;
+    return discoveryOwnerInvalid('Use até 4 comprovantes PDF/JPG/PNG/WebP de até 10 MB por envio.');
   }
   s.busy=true;s.error='';s.notice='';render();
   let id=s.editor?.id||null;
@@ -926,7 +1119,7 @@ async function discoveryOwnerSave(ev){
     const data={
       title:get('title'),description:get('description'),state_code:get('state_code'),
       city_name:get('city_name'),city_key:discoveryOwnerCitySlug(get('city_name')),
-      public_area:get('public_area')||null,whatsapp_e164:get('whatsapp_e164')
+      public_area:get('public_area')||null,whatsapp_e164:contact
     };
     const client=s.client;
     if(!id){
@@ -941,11 +1134,13 @@ async function discoveryOwnerSave(ev){
       if(result.error)throw result.error;
     }
     if(!/^[a-f0-9-]{36}$/.test(String(id||'')))throw Error('Invalid inserted listing ID');
-    const details=discoveryOwnerDetails(vertical,f);
+    // Retrying a partial write must update this draft rather than insert a second listing.
+    if(!s.editor?.id)s.editor={...data,...details,vertical,id,status:'draft',photo_urls:[]};
     const saved=await client.from(discoveryOwnerTables[vertical])
       .upsert({listing_id:id,...details},{onConflict:'listing_id'});
     if(!same())return false;
     if(saved.error)throw saved.error;
+    if(documents.length)s.docsSeq++;
     for(const file of documents){
       if(!same())return false;
       const key=userId+'/'+id+'/'+crypto.randomUUID()+'.'+documentMime[file.type];
@@ -1004,6 +1199,7 @@ async function discoveryOwnerSave(ev){
     try{
       // A dedicated driver portrait always becomes the first approved public
       // image. Existing other photographs stay behind it in the gallery.
+      if(portrait.length||files.length)s.photosSeq++;
       for(const file of [...portrait,...files]){
         if(!same())return false;
         const key=userId+'/'+crypto.randomUUID()+'.'+mime[file.type];
@@ -1039,7 +1235,7 @@ async function discoveryOwnerSave(ev){
     if(!fresh)throw Error('Owner readback unavailable');
     discoveryOwnerRequireConfirmedListing(id,['draft','rejected'],
       data,(portrait.length||files.length)?keys:null);
-    s.editor=null;
+    s.editor=null;s.formSeq++;s.focusAfter='owner-notice';
     if(sendForReview){
       const sent=await client.rpc('discovery_transition_listing',{
         p_listing_id:id,p_next_status:'review',p_reason:'Envio pelo anunciante após salvar'
@@ -1048,7 +1244,7 @@ async function discoveryOwnerSave(ev){
       if(sent.error){
         // Keep the saved draft rather than pretending the review succeeded.
         s.notice='Rascunho salvo, mas ainda não enviado para análise.';
-        s.error=discoveryOwnerError(sent.error);
+        s.error=discoveryOwnerError(sent.error);s.focusAfter='owner-error';
       }else{
         const verified=await discoveryOwnerRefresh();
         if(!same())return false;
@@ -1061,9 +1257,17 @@ async function discoveryOwnerSave(ev){
     }
   }catch(e){
     if(!same())return false;
-    s.error=discoveryOwnerError(e);
+    s.error=discoveryOwnerError(e);s.focusAfter='owner-error';
     if(id){
-      try{await discoveryOwnerRefresh();}catch{}
+      try{
+        const fresh=await discoveryOwnerRefresh();
+        if(!same())return false;
+        const row=fresh&&discoveryOwnerVerifiedListing(id,['draft','rejected']);
+        if(row&&s.editor?.id===id){
+          s.editor={...s.editor,...row};
+          s.notice='Rascunho localizado. Confira os dados e anexos antes de tentar novamente.';
+        }
+      }catch{/* Keep the known draft id and the original failure. */}
     }
   }
   if(!same())return false;
@@ -1246,6 +1450,8 @@ async function discoveryOwnerSubmit(id){
   const s=discoveryOwner,entry=s.items.find(x=>x.id===id);
   if(s.busy||!entry||!['draft','rejected','paused'].includes(entry.status))return;
   if(!s.user)return;
+  if(s.editor?.id===id&&globalThis.document?.getElementById?.('discovery-owner-form')?.dataset?.changed)
+    return discoveryOwnerInvalid('Há alterações neste rascunho. Use “Salvar e enviar para análise” no formulário para incluir as edições.');
   if(discoveryOwnerHasPendingDocuments(id)){
     s.error='Conclua a limpeza dos comprovantes deste anúncio antes de solicitar revisão.';
     if(discoveryOwnerRoute())render();return;
@@ -1263,6 +1469,7 @@ async function discoveryOwnerSubmit(id){
     if(!same())return;
     if(!refreshed)throw Error('Owner readback unavailable');
     discoveryOwnerRequireConfirmedListing(id,['review']);
+    if(s.editor?.id===id){s.editor=null;s.formSeq++;}
     s.notice='Anúncio enviado para revisão.';
   }catch(e){if(same())s.error=discoveryOwnerError(e);}
   if(!same())return;
