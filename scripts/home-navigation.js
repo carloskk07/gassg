@@ -149,20 +149,41 @@
     [entry('Acessar painel da revenda','','','Parceiro',()=>globalThis.openMerchantPortal()),shop]:[shop];
   if(/\b(taxas?|pacotes?|cadastro|cadastrar|abrir|ser|sou)\b.*\brevendas?\b/.test(q)||q==='quero revender')
    return [shop];
+  if(/\bcaronas?\b/.test(q)){
+   if(/\b(anunciar|divulgar|ofereco|oferecer|publicar|cadastrar|dar|dou|tenho vagas?|levar passageiros|trabalhar)\b/.test(q))
+    return [entry('Oferecer carona','/?anunciar=carona#advertise','','Anunciar')];
+   const day=/\bhoje$/.test(q)?'today':/\bamanha$/.test(q)&&!q.endsWith('depois de amanha')?'tomorrow':'';
+   const route=!/\b(rua|avenida|bairro|trabalho|casa|depois de amanha)\b/.test(q)&&query.replace(/\s+/g,' ').replace(/ (hoje|amanh[ãa])\??$/i,'')
+    .match(/\bcaronas? de ([\p{L}\p{M}' -]{2,50}?) (?:para|pra) ([\p{L}\p{M}' -]{2,50})\??$/iu);
+   if(!day&&!route)return [find('/#rides')];
+   const origin=route?.[1]||'',destination=route?.[2]||'';
+   const title=(route?origin+' → '+destination:'Caronas')+(day==='today'?' hoje':day?' amanhã':'');
+   return [entry(title,'','','Buscar',()=>{
+    globalThis.tamaoRideSearch={origin,destination,day,at:Date.now()};
+    go('rides');
+   })];
+  }
   const local=localChoices(q);
   if(local)return local;
   if(/\b(vender|revender|revenda)\b.*\b(gas|agua|lenha|carvao|gelo|produtos|botijao)\b/.test(q))return [find('/#merchants')];
   if(/\b(ganhar dinheiro|renda extra|ganhar uma renda|trabalhar|quero trabalho|como ganhar)\b/.test(q)&&
     !/\b(moto|mototaxi|mototaxista|carro|motorista|taxi|taxista|fretes?|carretos?|entregas?|entregador|motoboy|caronas?)\b/.test(q))
    return [entry('Oferecer serviços ou carona','','','Trabalho',openWork),share,find('/#merchants')];
-  if(/\b(ser|sou|trabalho|trabalhar|anunciar|ofereco|oferecer|divulgar|prestar|cadastrar|dirigir|fazer entregas?|fazer fretes?|dar uma carona|dar carona|levar passageiros)\b/.test(q)){
+  if(/\b(ser|sou|trabalho|trabalhar|anunciar|ofereco|oferecer|divulgar|prestar|cadastrar|dirigir|(?:fazer|faco) (?:entregas?|fretes?|carretos?|mudancas?)|levar passageiros)\b/.test(q)){
    if(/\b(motoboy|entregas?|entregador|entregadora)\b/.test(q))return [entry('Fazer entregas','/?anunciar=entregas#advertise','','Anunciar')];
    if(/\b(fretes?|carretos?|mudancas?)\b/.test(q))return [entry('Oferecer fretes e mudanças','/?anunciar=fretes#advertise','','Anunciar')];
-   if(/\b(caronas?|levar passageiros)\b/.test(q))return [entry('Oferecer carona','/?anunciar=carona#advertise','','Anunciar')];
+   if(/\blevar passageiros\b/.test(q))return [entry('Oferecer carona','/?anunciar=carona#advertise','','Anunciar')];
    if(/\b(moto|mototaxi|mototaxista)\b/.test(q))return [entry('Trabalhar com mototáxi','/?anunciar=moto#advertise','','Anunciar')];
    if(/\b(carro|taxista|motorista|taxi|dirigir)\b/.test(q))return [entry('Dirigir carro ou táxi','/?anunciar=carro#advertise','','Anunciar')];
    if(/\b(servicos?|profissional|autonom[oa]|trabalho)\b/.test(q))return [find('/#advertise')];
   }
+  const transport=q.replace(/^(?:(?:eu|quero|preciso|procuro|buscar|procurar|encontrar|contratar|pedir|chamar|uma?|de|servico|corrida) )+/,'')
+   .replace(/ (agora|hoje|perto de mim)$/,'');
+  const key=/^(moto|moto taxi|mototaxi|mototaxista)$/.test(transport)?'moto':
+   /^(taxi|taxista|carro|motorista)$/.test(transport)?'carro':
+   /^(fretes?|carretos?|mudancas?)$/.test(transport)?'fretes':
+   /^(motoboy|entregadora?|entregas?)$/.test(transport)?'entregas':'';
+  if(key)return [find('/?servico='+key+'#professionals')];
   if(/^(meu link|meu convite|minha rede|meus indicados)$/.test(q))return [share,find('/ferramentas/criar-link-na-bio/')].filter(Boolean);
  }
  function rank(item,tokens){

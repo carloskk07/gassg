@@ -468,7 +468,7 @@ function discoveryInquiryForm(item,kind){
   '<div class="discovery-inquiry-fields">'+inputs+'</div>'+
   '<p class="tiny muted">É apenas uma consulta direta. Orçamento, disponibilidade e condições dependem do anunciante. O TAMÃO não recebe pagamentos nesta etapa.</p>'+
   '<p class="discovery-inquiry-feedback" role="alert"></p>'+
-  '<a href="#" target="_blank" rel="noopener noreferrer" onclick="return discoveryPrepareInquiry(this)">Preparar consulta no WhatsApp ↗</a>'+
+  '<a href="#" target="_blank" rel="noopener noreferrer" onclick="return discoveryPrepareInquiry(this)">Preparar consulta no WhatsApp<span aria-hidden="true">&nbsp;↗</span></a>'+
   '</details>';
 }
 function discoveryPrepareInquiry(anchor){
@@ -729,12 +729,15 @@ function discoveryHomeRegion(){
 // being typed. Restore only unsent edits for this exact search, never a new one.
 function discoveryCaptureFilters(s){
  const field=id=>globalThis.document?.getElementById?.(id);
- const form=field('pros-search');
+ const ride=discoveryKind()==='rides';
+ const form=field(ride?'rides-search-form':'pros-search');
  s.draft=null;
- if(!form||form.dataset?.query!==String(s.seq))return;
+ if(!form||form.dataset?.query!==String(ride?s.searchId||0:s.seq))return;
  const active=document.activeElement;
- s.draft={fields:['discovery-occupation','discovery-city','discovery-uf'].map(id=>[id,field(id)?.value]),
-   choices:field('pros-choices')?.open,tools:field('pros-tools-menu')?.open,
+ const names=ride?['origin','destination','city','uf','departure-after','min-seats']:['occupation','city','uf'];
+ s.draft={fields:names.map(name=>'discovery-'+name).map(id=>[id,field(id)?.value]),
+   refine:field('rides-filters')?.open,
+   choices:field('pros-choices')?.open,tools:field(ride?'rides-tools-menu':'pros-tools-menu')?.open,
    focus:form.contains(active)||active?.id==='discovery-sort'?active?.id:'',
    start:active?.selectionStart,end:active?.selectionEnd};
 }
@@ -747,8 +750,10 @@ function discoveryRestoreFilters(s){
   const input=field(id);
   if(input&&value!=null&&input.value!==value)input.value=value;
  }
+ if(d.refine!=null&&field('rides-filters'))field('rides-filters').open=d.refine;
  if(d.choices&&field('pros-choices'))field('pros-choices').open=true;
- if(d.tools&&field('pros-tools-menu'))field('pros-tools-menu').open=true;
+ const tools=field(discoveryKind()==='rides'?'rides-tools-menu':'pros-tools-menu');
+ if(d.tools&&tools)tools.open=true;
  if(!d.focus)return;
  const active=field(d.focus);
  active?.focus?.({preventScroll:true});
@@ -854,16 +859,15 @@ function discoveryStayFilters(s){
 function discoveryRidesHero(){
  return `<header class="rides-hero rides-signature-hero rides-atelier-hero" aria-labelledby="rides-hero-heading">
   <div class="rides-hero-copy">
-    <div class="rides-hero-eyebrow"><span class="rides-eyebrow-mark" aria-hidden="true"></span>TAMÃO CARONAS <span class="rides-eyebrow-divider">/</span> CAMINHOS COMPARTILHADOS</div>
-    <h1 id="rides-hero-heading">Seu destino.<br><em>Sua carona.</em></h1>
-    <p>Encontre viagens anunciadas para o seu trajeto. Veja a saída, confira as vagas e converse com quem vai dirigir antes de combinar.</p>
+    <div class="rides-hero-eyebrow"><span class="rides-eyebrow-mark" aria-hidden="true"></span>TAMÃO CARONAS</div>
+    <h1 id="rides-hero-heading">Para onde você vai?</h1>
     <div class="rides-hero-actions">
-      <button type="button" class="rides-hero-primary" onclick="document.getElementById('discovery-origin')?.focus()">Pesquisar caronas <span aria-hidden="true">↗</span></button>
-      <button class="rides-hero-secondary" type="button" onclick="location.assign('/?anunciar=carona#advertise')">Oferecer uma carona <span aria-hidden="true">→</span></button>
+      <button type="button" class="rides-hero-primary" onclick="document.getElementById('discovery-origin')?.focus()">Buscar carona</button>
+      <button class="rides-hero-secondary" type="button" onclick="location.assign('/?anunciar=carona#advertise')">Oferecer uma carona</button>
     </div>
   </div>
   <div class="rides-hero-visual">
-    <img src="https://images.unsplash.com/photo-1673528218483-cc37fb93b2fe?auto=format&amp;fit=crop&amp;w=1400&amp;q=82" alt="Rodovia entre campos em Arroio Grande, Rio Grande do Sul; fotografia ilustrativa da região" width="1400" height="940" decoding="async" fetchpriority="high">
+    <img src="https://images.unsplash.com/photo-1673528218483-cc37fb93b2fe?auto=format&amp;fit=crop&amp;w=1400&amp;q=82" alt="Rodovia entre campos em Arroio Grande, Rio Grande do Sul; fotografia ilustrativa da região" width="1400" height="940" decoding="async" fetchpriority="high" onerror="this.parentElement.classList.add('is-offline')">
     <div class="rides-photo-shade" aria-hidden="true"></div>
     <a class="rides-photo-credit" href="https://unsplash.com/photos/a-highway-with-a-car-driving-down-the-middle-of-it-J5HTafFYXL8" target="_blank" rel="noopener noreferrer" aria-label="Fotografia ilustrativa em Arroio Grande, RS, por Pedro Fritsch no Unsplash; abrir crédito original">Foto: Pedro Fritsch · Arroio Grande/RS · Unsplash</a>
   </div>
@@ -880,34 +884,34 @@ function discoveryRidesTrustBar(){
 
 function discoveryRidesSearch(s){
  const states=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
- const advanced=s.advancedOpen===undefined?Boolean(s.city||s.state||s.departureAfter||s.minSeats):Boolean(s.advancedOpen);
+ const advanced=s.advancedOpen===undefined?Boolean(s.city||s.state||s.departureAfter&&!s.quickDate||s.minSeats):Boolean(s.advancedOpen);
  const options=states.map(uf=>`<option value="${uf}"${s.state===uf?' selected':''}>${uf}</option>`).join('');
- const seats=Array.from({length:8},(_,i)=>`<option value="${i+1}"${String(s.minSeats)===String(i+1)?' selected':''}>${i+1} vaga(s)</option>`).join('');
- return `<form class="discovery-search rides-search-form" onsubmit="return discoverySearchFromUi(event)" aria-label="Buscar caronas anunciadas">
+ const seats=Array.from({length:8},(_,i)=>`<option value="${i+1}"${String(s.minSeats)===String(i+1)?' selected':''}>${i+1} ${i?'vagas':'vaga'}</option>`).join('');
+ return `<form id="rides-search-form" data-query="${s.searchId||0}" class="discovery-search rides-search-form" onsubmit="return discoverySearchFromUi(event)" aria-label="Buscar caronas anunciadas">
     <div class="rides-search-primary">
-      <label class="rides-search-place"><span class="rides-place-icon" aria-hidden="true">○</span><span class="rides-field-label">De onde você sai?</span><input id="discovery-origin" maxlength="120" autocomplete="off" placeholder="Cidade de partida" value="${esc(s.origin)}"></label>
-      <button class="rides-swap" type="button" aria-label="Inverter origem e destino" title="Inverter origem e destino" onclick="discoveryRidesSwap()">⇄</button>
-      <label class="rides-search-place"><span class="rides-place-icon rides-place-icon-end" aria-hidden="true">⌖</span><span class="rides-field-label">Para onde você vai?</span><input id="discovery-destination" maxlength="120" autocomplete="off" placeholder="Cidade de destino" value="${esc(s.destination)}"></label>
-      <button type="submit" class="primary rides-search-submit">Encontrar caronas <span aria-hidden="true">↗</span></button>
+      <label class="rides-search-place"><span class="rides-place-icon" aria-hidden="true">○</span><span class="rides-field-label">Origem</span><input id="discovery-origin" maxlength="120" autocomplete="off" placeholder="Cidade de partida" value="${esc(s.origin)}"></label>
+      <button class="rides-swap" id="rides-swap" type="button" aria-label="Inverter origem e destino" title="Inverter origem e destino" onclick="discoveryRidesSwap()">⇄</button>
+      <label class="rides-search-place"><span class="rides-place-icon rides-place-icon-end" aria-hidden="true">⌖</span><span class="rides-field-label">Destino</span><input id="discovery-destination" maxlength="120" autocomplete="off" placeholder="Cidade de destino" value="${esc(s.destination)}"></label>
+      <button type="submit" class="primary rides-search-submit" id="rides-submit">Ver caronas <span aria-hidden="true">→</span></button>
     </div>
     <div class="rides-search-toolbar">
-      <div class="rides-search-quick" aria-label="Data da saída"><span class="rides-search-quick-label">Quando?</span>
-        <button type="button" onclick="discoveryRidesQuickDate('today')"${s.quickDate==='today'?' aria-pressed="true"':' aria-pressed="false"'}>Hoje</button>
-        <button type="button" onclick="discoveryRidesQuickDate('tomorrow')"${s.quickDate==='tomorrow'?' aria-pressed="true"':' aria-pressed="false"'}>Amanhã</button>
-        <button type="button" onclick="discoveryRidesQuickDate('any')"${!s.departureAfter?' aria-pressed="true"':' aria-pressed="false"'}>Qualquer dia</button>
+      <div class="rides-search-quick" role="group" aria-label="Data da saída"><span class="rides-search-quick-label">Quando?</span>
+        <button type="button" id="rides-today" onclick="discoveryRidesQuickDate('today')"${s.quickDate==='today'?' aria-pressed="true"':' aria-pressed="false"'}>Hoje</button>
+        <button type="button" id="rides-tomorrow" onclick="discoveryRidesQuickDate('tomorrow')"${s.quickDate==='tomorrow'?' aria-pressed="true"':' aria-pressed="false"'}>Amanhã</button>
+        <button type="button" id="rides-any" onclick="discoveryRidesQuickDate('any')"${!s.departureAfter?' aria-pressed="true"':' aria-pressed="false"'}>Qualquer dia</button>
       </div>
-      <button class="rides-clear" type="button" onclick="discoveryClearFilters()">Limpar pesquisa</button>
+      <button class="rides-clear" type="button" onclick="discoveryClearFilters()">Limpar</button>
     </div>
-    <details class="rides-refine"${advanced?' open':''} ontoggle="discoveryRidesRefineChanged(this.open)">
-      <summary>Personalizar a busca <span class="rides-refine-supplement">Estado, cidade, saída e quantidade de vagas</span><span class="rides-refine-chevron" aria-hidden="true">⌄</span></summary>
+    <details id="rides-filters" class="rides-refine"${advanced?' open':''} ontoggle="if(this.isConnected)discoveryRidesRefineChanged(this.open)">
+      <summary id="rides-more-filters">Mais filtros <span class="rides-refine-supplement">Horário, vagas e região</span><span class="rides-refine-chevron" aria-hidden="true">⌄</span></summary>
       <div class="rides-refine-grid">
         <label>UF<select id="discovery-uf"><option value="">Todo o Brasil</option>${options}</select></label>
-        <label>Cidade ou região<input id="discovery-city" autocomplete="address-level2" maxlength="120" placeholder="Opcional" value="${esc(s.city)}"></label>
+        <label>Cidade do anúncio<input id="discovery-city" autocomplete="address-level2" maxlength="120" placeholder="Opcional" value="${esc(s.city)}"></label>
         <label>Saída a partir de<input id="discovery-departure-after" type="datetime-local" value="${esc(s.departureAfter)}"></label>
         <label>Vagas mínimas<select id="discovery-min-seats"><option value="">Qualquer quantidade</option>${seats}</select></label>
       </div>
+      <button class="rides-apply" type="submit">Aplicar filtros</button>
     </details>
-    <p class="rides-search-hint">Encontre viagens publicadas. Os detalhes e a disponibilidade são confirmados na conversa.</p>
   </form>`;
 }
 
@@ -928,81 +932,67 @@ function discoveryRidesRefineChanged(open){
  return false;
 }
 
+function discoveryRidesMidnight(mode){
+ if(mode!=='today'&&mode!=='tomorrow')return '';
+ const date=new Date();
+ if(mode==='tomorrow')date.setDate(date.getDate()+1);
+ const two=n=>String(n).padStart(2,'0');
+ return `${date.getFullYear()}-${two(date.getMonth()+1)}-${two(date.getDate())}T00:00`;
+}
+
 function discoveryRidesQuickDate(mode){
  if(discoveryKind()!=='rides'||!['today','tomorrow','any'].includes(mode))return false;
- const dateInput=document.getElementById('discovery-departure-after');
- if(!dateInput)return false;
- if(mode==='any')dateInput.value='';
- else{
-  const date=new Date();
-  date.setHours(0,0,0,0);
-  if(mode==='tomorrow')date.setDate(date.getDate()+1);
-  const two=n=>String(n).padStart(2,'0');
-  dateInput.value=`${date.getFullYear()}-${two(date.getMonth()+1)}-${two(date.getDate())}T00:00`;
- }
- const state=discoveryState('rides');
- state.quickDate=mode;
- return discoverySearchFromUi({preventDefault(){}});
+ const input=document.getElementById('discovery-departure-after');
+ if(!input)return false;
+ const focused=document.activeElement?.id==='rides-'+mode;
+ input.value=discoveryRidesMidnight(mode);
+ discoveryState('rides').quickDate=input.value?mode:'';
+ discoverySearchFromUi();
+ if(focused)document.getElementById('rides-'+mode)?.focus?.({preventScroll:true});
+ return false;
 }
 
 function discoveryRidesResultsHeading(s){
- const a=String(s.origin||'').trim(),b=String(s.destination||'').trim();
- const route=a&&b?`<span class="rides-results-route">${esc(a)} <i aria-hidden="true">→</i> ${esc(b)}</span>`:'';
+ const route=s.origin&&s.destination?s.origin+' → '+s.destination:
+   s.origin?'Saindo de '+s.origin:s.destination?'Para '+s.destination:'';
+ const day=s.quickDate==='today'?'Hoje':s.quickDate==='tomorrow'?'Amanhã':'';
+ const date=s.departureAfter&&Number.isFinite(Date.parse(s.departureAfter))?new Date(s.departureAfter):null;
+ const when=date?day?day+', '+date.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):
+   'A partir de '+date.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'';
+ const seats=s.minSeats?s.minSeats+(s.minSeats==='1'?' vaga ou mais':' vagas ou mais'):'';
+ const summary=[route,when,seats,[s.city,s.state].filter(Boolean).join(' / ')].filter(Boolean).join(' · ');
  return `<div class="rides-results-heading" id="rides-results">
-  <div><span class="rides-overline">ROTAS PUBLICADAS NO TAMÃO</span><h2>${a&&b?'Veja os trajetos encontrados':'Explore as caronas anunciadas'}</h2>${route}</div>
-  <p>As vagas e condições são informadas por cada anunciante. Escolha uma viagem para consultar os detalhes.</p>
+  <h2>${s.sharedId?'Carona compartilhada':s.savedOnly?'Caronas salvas':'Caronas anunciadas'}</h2>
+  ${!s.sharedId&&summary?`<p>${esc(summary)}</p>`:''}
  </div>`;
 }
 
 function discoveryRidesEmpty(s){
- const saved=Boolean(s.savedOnly);
- const hasOrigin=Boolean(String(s.origin||'').trim()),hasDestination=Boolean(String(s.destination||'').trim());
- const origin=esc(String(s.origin||'').slice(0,120))||'A definir';
- const destination=esc(String(s.destination||'').slice(0,120))||'A definir';
- return `<section class="discovery-empty rides-empty rides-atelier-empty" aria-label="Resultado da busca" role="status">
-  <div class="rides-empty-copy"><span class="rides-overline">A BUSCA CONTINUA</span><h3>${saved?'Seus anúncios salvos não aparecem aqui.':'Seu caminho pode começar por outra busca.'}</h3>
-   <p>${saved?'Nenhum anúncio salvo entre os resultados carregados desta busca.':'Ainda não há anúncios publicados para esta busca.'} Experimente retirar a data, ampliar a região ou pesquisar novamente em outro momento.</p>
-   <div class="rides-empty-actions"><button type="button" onclick="${saved?'discoveryToggleSavedFilter()':'discoveryClearFilters()'}">${saved?'Mostrar todos desta busca':'Ver todos os anúncios'}</button>
-   <button type="button" onclick="document.getElementById('discovery-origin')?.focus()">Alterar meu trajeto ↗</button></div>
-  </div>
-  <div class="rides-empty-journey" aria-label="Trajeto da pesquisa, sem anúncio correspondente">
-   <span class="rides-empty-journey-kicker">ROTA PESQUISADA · NÃO É UM ANÚNCIO</span>
-   <div class="rides-empty-journey-stop"><i aria-hidden="true"></i><div><small>PARTIDA</small><strong>${hasOrigin?origin:'A definir'}</strong></div></div>
-   <span class="rides-empty-journey-line" aria-hidden="true"></span>
-   <div class="rides-empty-journey-stop"><i aria-hidden="true"></i><div><small>DESTINO</small><strong>${hasDestination?destination:'A definir'}</strong></div></div>
-   <span class="rides-empty-journey-note">Sem vagas ou viagens garantidas nesta consulta.</span>
-  </div>
+ const filtered=s.origin||s.destination||s.city||s.state||s.minSeats||s.departureAfter||s.sharedId;
+ let message='Ainda não há anúncios publicados para esta busca.';
+ if(s.sharedId)message='Esta carona não está mais disponível.';
+ else if(s.savedOnly)message='Nenhum anúncio salvo entre os resultados carregados desta busca.';
+ else if(s.dayLimited)message='Nenhuma saída nesse dia entre os anúncios consultados.';
+ else if(s.departureAfter)message='Nenhuma carona encontrada nesse período.';
+ return `<section class="discovery-empty rides-no-results" aria-label="Resultado da busca" role="status">
+  <h3>${message}</h3>
+  ${s.savedOnly?'<button type="button" onclick="discoveryToggleSavedFilter()">Mostrar todos desta busca</button>':
+    filtered?`<div class="rides-empty-actions">
+     ${s.departureAfter&&!s.sharedId?`<button type="button" onclick="discoveryRidesQuickDate('any')">Buscar em qualquer dia</button>`:''}
+     <button type="button" onclick="discoveryClearFilters()">Ver todos os anúncios</button>
+    </div>`:'<button type="button" onclick="discoveryFetch()">Atualizar anúncios</button>'}
  </section>`;
-}
-
-function discoveryRidesResultsHeading(s){
- const a=String(s.origin||'').trim(),b=String(s.destination||'').trim();
- const route=a&&b?`<span class="rides-results-route">${esc(a)} <i aria-hidden="true">→</i> ${esc(b)}</span>`:'';
- return `<div class="rides-results-heading" id="rides-results">
-  <div><span class="rides-overline">VIAGENS ANUNCIADAS</span><h2>${a&&b?'Um caminho para explorar.':'Encontre a próxima viagem.'}</h2>${route}</div>
-  <p>Compare o trajeto, a saída e as vagas publicadas. Depois, confirme os detalhes diretamente com o anunciante.</p>
- </div>`;
 }
 
 function discoveryRidesAfterSearch(){
- return `<section class="rides-guide" aria-labelledby="rides-guide-title">
-  <div class="rides-guide-heading"><div><span class="rides-overline">UMA BOA VIAGEM COMEÇA ANTES DA PARTIDA</span><h2 id="rides-guide-title">Combine com clareza.<br><em>Viaje com mais tranquilidade.</em></h2></div>
-   <p>O TAMÃO aproxima pessoas que anunciaram caminhos em comum. Você continua no controle da conversa e da decisão.</p></div>
-  <div class="rides-guide-grid">
-   <article class="rides-guide-item"><span class="rides-guide-number">01</span><span class="rides-guide-glyph" aria-hidden="true">⌖</span><h3>Confira o caminho</h3><p>Combine a origem, o destino, os pontos de encontro e o horário de saída.</p></article>
-   <article class="rides-guide-item"><span class="rides-guide-number">02</span><span class="rides-guide-glyph" aria-hidden="true">◎</span><h3>Converse antes</h3><p>Confirme a identidade de quem dirige, o veículo, as vagas e eventuais valores.</p></article>
-   <article class="rides-guide-item"><span class="rides-guide-number">03</span><span class="rides-guide-glyph" aria-hidden="true">✓</span><h3>Decida com atenção</h3><p>Se algo não estiver claro, tire suas dúvidas antes de combinar a viagem.</p></article>
-  </div>
-  <div class="rides-guide-foot"><span aria-hidden="true">✳</span><p><strong>O TAMÃO é um espaço de anúncios.</strong> Não realiza a viagem, não confirma reservas e não processa pagamentos por caronas. Os detalhes são acertados diretamente entre os participantes.</p></div>
- </section>`;
-}
-
-function discoveryRidesFooter(){
- return `<section class="rides-partner rides-atelier-partner" aria-labelledby="rides-partner-heading">
-  <div class="rides-partner-copy"><span class="rides-overline">PARA QUEM JÁ VAI PEGAR A ESTRADA</span><h2 id="rides-partner-heading">Já tem um destino?<br><em>Divida o caminho.</em></h2><p>Apresente a rota que pretende fazer, informe as vagas e facilite o encontro com quem procura uma carona. Sua publicação passa por revisão antes de aparecer na busca.</p>
-   <div class="rides-partner-actions"><button type="button" onclick="location.assign('/?anunciar=carona#advertise')">Anunciar minha carona <span aria-hidden="true">↗</span></button><button type="button" class="rides-partner-search" onclick="document.getElementById('discovery-origin')?.focus()">Procurar uma carona</button></div>
-  </div><div class="rides-atelier-art" aria-hidden="true"><span class="rides-atelier-art-kicker">O PRÓXIMO CAMINHO</span><span class="rides-atelier-art-route"><span class="rides-atelier-art-dot"></span><span class="rides-atelier-art-stem"></span><span class="rides-atelier-art-dot"></span></span><span class="rides-atelier-art-label">Pode começar com uma conversa.</span></div>
- </section>`;
+ return discoveryRidesTrustBar()+`<section class="rides-safety" aria-label="Orientações para caronas">
+   <p><strong>O TAMÃO é um espaço de anúncios.</strong> Não realiza a viagem, não confirma reservas e não processa pagamentos por caronas.</p>
+   <details><summary>O que confirmar antes de viajar</summary>
+    <ul><li>Confira a identidade de quem dirige e os dados do veículo.</li>
+     <li>Combine o horário, os pontos de encontro e de chegada.</li>
+     <li>Confirme as vagas e eventuais valores diretamente com o anunciante. Tire suas dúvidas antes de aceitar.</li></ul>
+   </details>
+  </section>`;
 }
 
 function discoveryRidesCard(item){
@@ -1032,10 +1022,9 @@ function discoveryRidesCard(item){
   '<dl class="rides-card-details"><div><dt>Data e horário declarados</dt><dd>'+esc(time)+'</dd></div><div><dt>Vagas informadas</dt><dd>'+esc(seatsText)+'</dd></div><div><dt>Contribuição sugerida por vaga: '+esc(cost)+'</dt><dd>Confirme as condições antes de combinar</dd></div></dl>'+
   (typeof item.public_area==='string'&&item.public_area.trim()?'<p class="rides-card-area">Região: '+esc(item.public_area.slice(0,140))+'</p>':'')+
   (description?'<p class="rides-card-description">'+description+'</p>':'')+
-  '<p class="rides-card-declared">Informações fornecidas pelo anunciante; confirme antes de combinar.</p></div>'+
+  '</div>'+
   '<div class="discovery-actions rides-card-actions">'+
-   '<span class="rides-action-overline">PRÓXIMO PASSO</span><h3 class="rides-action-heading">'+(available?'Gostou deste trajeto?':'Esta saída não está disponível')+'</h3>'+
-   '<p class="rides-action-explain">'+(available?'Converse com o anunciante e confirme o encontro, as condições e as vagas.':'Procure outra data ou pesquise um novo trajeto.')+'</p>'+
+   '<p class="rides-action-explain">'+(available?'Confirme o encontro e as vagas com o anunciante.':'Procure outra data ou pesquise um novo trajeto.')+'</p>'+
    (contact&&available?'<a class="rides-card-contact" href="'+esc(contact)+'" target="_blank" rel="noopener noreferrer"'+(canSave?' data-listing-id="'+esc(id)+'" onclick="return discoveryConfirmRideContact(this)"':'')+'>Consultar vagas pelo WhatsApp <span aria-hidden="true">↗</span></a>':'<p class="rides-card-unavailable" role="status">Saída encerrada ou sem vagas disponíveis para consulta.</p>')+
    (canSave?'<button type="button" class="discovery-save" aria-pressed="'+saved+'" onclick="discoveryToggleSaved(\''+id+'\')">'+(saved?'★ Salvo':'☆ Salvar anúncio')+'</button>':'')+
    (saved?'<button type="button" class="discovery-pick" data-id="'+esc(id)+'" aria-pressed="'+compared+'" onclick="discoveryPickForComparison(this.dataset.id)">'+(compared?'✓ Comparando':'⇄ Comparar')+'</button>':'')+
@@ -1067,17 +1056,17 @@ function discoveryPage(){
      discoveryProfessionalsEmpty(s)):
     displayItems.map(item=>discoveryCard(item,kind)).join('');
   const pros=kind==='professionals';
-  const tools=pros?eligible.length>1||savedIds.length>0:eligible.length||savedIds.length;
+  const tools=eligible.length>1||savedIds.length>0||s.savedOnly;
   const count=visibleCount?'<p class="discovery-count" role="status">Exibindo '+visibleCount+
     (s.savedOnly?(visibleCount===1?' anúncio salvo':' anúncios salvos'):(visibleCount===1?' anúncio publicado':' anúncios publicados'))+
-    (s.hasMore?' nesta busca. Há mais resultados para carregar.':'.')+'</p>':'';
-  if(pros)discoveryCaptureFilters(s);
+    (s.hasMore?' nesta busca.':'.')+'</p>':'';
+  discoveryCaptureFilters(s);
   return shell('<section class="section discovery-page discovery-'+kind+'">'+
     (pros?'<div class="pros-finder">'+discoveryProfessionalsHero(s,shortcut)+
       (s.sharedId?'':discoveryProfessionalsForm(s)+discoveryProfessionalsCategories(s.service,s.occupation))+'</div>':
-      discoveryRidesHero()+'<div class="rides-search-panel" id="rides-search"><div class="rides-search-heading"><div><span class="rides-overline">PESQUISE UMA CARONA</span><h2>Encontre um caminho em comum.</h2></div><p>Escolha a partida e o destino. Os demais filtros são opcionais.</p></div>'+
-      discoveryRidesSearch(s)+'</div>'+discoveryRidesTrustBar()+discoveryRidesResultsHeading(s))+
-    (pros?'<div class="pros-tools">'+count+(tools?'<details id="pros-tools-menu"><summary>Ordenar e ver salvos</summary>':''):'')+
+      discoveryRidesHero()+'<div class="rides-search-panel" id="rides-search">'+discoveryRidesSearch(s)+'</div>'+discoveryRidesResultsHeading(s))+
+    '<div class="'+(pros?'pros':'rides')+'-tools">'+count+
+    (tools?'<details id="'+(pros?'pros':'rides')+'-tools-menu"><summary>Ordenar e ver salvos</summary>':'')+
     (tools?'<div class="discovery-tools" aria-label="Ferramentas para anúncios publicados">'+
     '<div class="discovery-sort-bar"><label for="discovery-sort">Ordenar resultados</label>'+
      '<select id="discovery-sort" onchange="discoverySetSort(this.value)">'+
@@ -1091,16 +1080,16 @@ function discoveryPage(){
       (loadedSaved?'':' disabled')+'>Comparar salvos ('+loadedSaved+')</button>'+
      (s.compareIds.length?'<button type="button" onclick="discoveryClearComparisonSelection()">Limpar seleção ('+s.compareIds.length+')</button>':'')+'</div>'+
     '<p class="discovery-saved-note">Os anúncios salvos só aparecem quando ainda estão publicados nesta busca.</p></div>':'')+
-    (pros?(tools?'</details>':'')+'</div>':'')+
+    (tools?'</details>':'')+'</div>'+
     (s.savedNotice?'<p class="discovery-saved-feedback" role="status">'+esc(s.savedNotice)+'</p>':'')+
     (s.compareOpen?discoverySavedComparison(kind,eligible):'')+
-    (!pros?'<p class="tiny muted discovery-disclaimer">Disponibilidade e condições são confirmadas com o anunciante. O TAMÃO não processa pagamentos dessas contratações.</p>'+count:'')+
+    (s.dayLimited?'<p class="discovery-count" role="status">A consulta atingiu o limite de 500 anúncios. Informe a origem ou o destino para restringir a busca.</p>':'')+
     '<div class="discovery-results" aria-live="polite">'+content+'</div>'+
     (s.hasMore?'<button type="button" class="secondary discovery-more" onclick="discoveryLoadMore()"'+(s.status==='loading-more'?' disabled':'')+'>'+(s.status==='loading-more'?'Carregando anúncios…':'Carregar mais anúncios')+'</button>':'')+
     (s.status==='ready'&&s.error?'<p role="alert">Não foi possível trazer mais anúncios. Tente novamente.</p>':'')+
     (pros&&eligible.length?'<p class="tiny muted discovery-disclaimer">A contratação e os detalhes do atendimento são combinados diretamente com o anunciante. O TAMÃO não processa pagamentos dessas contratações.</p>':'')+
     (pros&&s.sharedId&&eligible.length?'<button type="button" class="secondary" onclick="discoveryClearFilters()">Ver outros profissionais</button>':'')+
-    (pros?discoveryProfessionalsAfterSearch():discoveryRidesAfterSearch()+discoveryRidesFooter())+
+    (pros?discoveryProfessionalsAfterSearch():discoveryRidesAfterSearch())+
     '</section>');
 }
 function discoverySearchFromUi(event){
@@ -1113,11 +1102,15 @@ function discoverySearchFromUi(event){
   s.city=String(document.getElementById('discovery-city')?.value||'').trim().slice(0,120);
   s.origin=String(document.getElementById('discovery-origin')?.value||'').trim().slice(0,120);
   s.destination=String(document.getElementById('discovery-destination')?.value||'').trim().slice(0,120);
+  const selectedDay=s.departureAfter;
   s.departureAfter=kind==='rides'?String(document.getElementById('discovery-departure-after')?.value||'').trim().slice(0,16):'';
-  if(kind==='rides'&&['today','tomorrow'].includes(s.quickDate)){
-    const date=new Date();date.setHours(0,0,0,0);if(s.quickDate==='tomorrow')date.setDate(date.getDate()+1);
-    const two=n=>String(n).padStart(2,'0');const expected=`${date.getFullYear()}-${two(date.getMonth()+1)}-${two(date.getDate())}T00:00`;
-    if(s.departureAfter!==expected)s.quickDate='';
+  if(kind==='rides'){
+    const midnight=discoveryRidesMidnight(s.quickDate);
+    if(midnight&&s.departureAfter===selectedDay)s.departureAfter=midnight;
+    else if(s.departureAfter!==midnight)s.quickDate='';
+    s.advancedOpen=Boolean(document.getElementById('rides-filters')?.open);
+    s.savedOnly=false;
+    discoveryForgetServiceUrl();
   }
   s.guests=String(document.getElementById('discovery-guests')?.value||'').trim().slice(0,3);
   s.occupation=kind==='professionals'?String(document.getElementById('discovery-occupation')?.value||'').trim().slice(0,100):'';
@@ -1142,7 +1135,7 @@ function discoveryClearFilters(){
    'occupation','service','minSeats','propertyType','maxPrice','sharedId'])s[field]='';
  discoveryForgetServiceUrl();
  s.offset=0;s.hasMore=false;
- if(kind==='professionals')s.savedOnly=false;
+ s.savedOnly=false;
  if(kind==='rides')s.advancedOpen=false;
  discoveryFetch();
 }
@@ -1157,16 +1150,20 @@ async function discoveryFetch(more=false){
   if(more&&(!s.hasMore||s.status!=='ready'))return;
   const seq=++s.seq,previous=more?s.items.slice():[],offset=more?s.offset:0;
   s.status=more?'loading-more':'loading';
-  if(!more){s.items=[];s.offset=0;s.hasMore=false}
+  if(!more){
+    s.items=[];s.offset=0;s.hasMore=false;s.dayLimited=false;
+    if(kind==='rides')s.searchId=seq;
+  }
   s.error='';render();
   try{
     const sdk=await loadSupabaseBrowser();
+    if(seq!==s.seq)return;
     const client=sdk.createClient(CHAMA_BACKEND.url,CHAMA_BACKEND.publishableKey,{
       auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
       global:{fetch:chamaFetch}
     });
     const shared=Boolean(s.sharedId); // A verified listing link must not inherit past search filters.
-    const {data,error}=await client.rpc('discovery_public_search',{
+    const params={
       p_vertical:kind,p_state_code:shared?null:s.state||null,p_city_key:shared?null:discoveryCityKey(s.city)||null,
       p_departure_city:!shared&&kind==='rides'?s.origin||null:null,
       p_destination_city:!shared&&kind==='rides'?s.destination||null:null,
@@ -1178,19 +1175,37 @@ async function discoveryFetch(more=false){
       p_min_seats:!shared&&kind==='rides'&&/^[1-8]$/.test(s.minSeats)?Number(s.minSeats):null,
       p_property_type:!shared&&kind==='stays'&&['hotel','inn','holiday_house','beach_house','apartment','cabin','country_house','other'].includes(s.propertyType)?s.propertyType:null,
       p_max_price_cents:!shared&&kind==='stays'&&/^(?:0|[1-9][0-9]{0,5})(?:[.][0-9]{1,2})?$/.test(s.maxPrice)&&Number(s.maxPrice)<=500000?Math.round(Number(s.maxPrice)*100):null,
-      p_listing_id:s.sharedId||null,
-      p_limit:24,p_offset:offset
-    });
-    if(error)throw error;
-    if(seq!==s.seq)return;
-    if(!Array.isArray(data))throw new Error('Resposta inválida');
-    const rows=data.filter(item=>item&&item.vertical===kind);
-    if(more){
-      const seen=new Set(previous.map(item=>item.id));
-      s.items=[...previous,...rows.filter(item=>!seen.has(item.id))];
-    }else s.items=rows;
-    s.offset=offset+data.length;
-    s.hasMore=data.length===24&&s.offset<500;
+      p_listing_id:s.sharedId||null
+    };
+    // The RPC applies only a lower bound, and is ordered by publication.
+    // Advance by unfiltered rows until this local day has matches or is exhausted.
+    const exact=kind==='rides'&&params.p_departure_after&&['today','tomorrow'].includes(s.quickDate);
+    const start=exact?Date.parse(params.p_departure_after):0;
+    const end=new Date(start);
+    if(exact)end.setDate(end.getDate()+1);
+    const limit=exact?50:24,seen=new Set(previous.map(item=>item.id)),rows=[];
+    let cursor=offset,full;
+    do{
+      const {data,error}=await client.rpc('discovery_public_search',{...params,p_limit:limit,p_offset:cursor});
+      if(seq!==s.seq)return;
+      if(error)throw error;
+      if(!Array.isArray(data))throw new Error('Resposta inválida');
+      for(const item of data){
+        if(item?.vertical!==kind||seen.has(item.id))continue;
+        if(exact){
+          const time=Date.parse(item.departure_at);
+          if(!(time>=start&&time<end.getTime()))continue;
+        }
+        seen.add(item.id);
+        rows.push(item);
+      }
+      cursor+=data.length;
+      full=data.length===limit;
+    }while(exact&&!rows.length&&full&&cursor<500);
+    s.items=previous.concat(rows);
+    s.offset=cursor;
+    s.hasMore=full&&cursor<500;
+    s.dayLimited=Boolean(exact&&full&&cursor>=500);
     s.status='ready';
   }catch(e){
     if(seq!==s.seq)return;
@@ -1218,10 +1233,22 @@ function discoveryAfterRender(){
     }
     discoveryRestoreFilters(s);
   }
+  if(kind==='rides'){
+    const s=discoveryState(kind),plan=globalThis.tamaoRideSearch;
+    delete globalThis.tamaoRideSearch;
+    if(plan&&Date.now()-plan.at<60000){
+      discoveryForgetServiceUrl();
+      Object.assign(s,{status:'idle',sharedId:'',origin:plan.origin,destination:plan.destination,
+        city:'',state:'',minSeats:'',quickDate:plan.day,departureAfter:discoveryRidesMidnight(plan.day),
+        savedOnly:false,advancedOpen:false,compareOpen:false,draft:null});
+    }else discoveryRestoreFilters(s);
+  }
   if(kind==='stays')return;
   if(kind&&discoveryState(kind).status==='idle'){
     const s=discoveryState(kind);
     s.sharedId=discoverySharedListingId();
+    if(kind==='rides'&&s.sharedId)Object.assign(s,{origin:'',destination:'',city:'',state:'',
+      departureAfter:'',quickDate:'',minSeats:'',savedOnly:false,advancedOpen:false,compareOpen:false});
     if(kind==='professionals'){
      if(s.sharedId){
       s.city='';s.state='';s.service='';s.occupation='';s.savedOnly=false;
