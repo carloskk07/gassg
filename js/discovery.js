@@ -79,7 +79,7 @@ function discoverySaveIds(kind,ids){
 function discoveryToggleSaved(id){
  const kind=discoveryKind(),s=kind?discoveryState(kind):null;
  const normalized=String(id||'').toLowerCase();
- if(!s||s.status!=='ready'||!discoveryListingIdPattern.test(normalized)||
+ if(!s||!['ready','loading-more'].includes(s.status)||!discoveryListingIdPattern.test(normalized)||
     !s.items.some(item=>item?.id===normalized&&item.vertical===kind))return false;
  const saved=discoverySavedIds(kind),already=saved.includes(normalized);
  if(!already&&saved.length>=30){s.savedNotice='Limite de 30 anúncios salvos nesta categoria.';render();return false}
@@ -162,10 +162,16 @@ function discoverySavedComparison(kind,items){
     (price&&['night','stay','week'].includes(item.price_unit)?' · Desde '+esc(price)+
       ' por '+({night:'noite',stay:'estadia',week:'semana'})[item.price_unit]:'');
   }
+  if(kind==='professionals'){
+   const experience=discoveryExperience(item);
+   if(experience)fact+='<br>'+experience;
+   if(item.service_area)fact+='<br>Atende: '+esc(String(item.service_area).slice(0,200));
+  }
   const share=discoveryShareLink(item,kind);
   return '<article class="discovery-shortlist-card"><strong>'+esc(String(item.title||'').slice(0,120))+'</strong>'+
    '<span>'+parts.join(' / ')+'</span>'+(fact?'<p>'+fact+'</p>':'')+
-   (share?'<a href="'+esc(share)+'">Abrir anúncio ↗</a>':'')+'</article>';
+   (share?kind==='professionals'?discoveryProfessionalLink(item.id,share,'Abrir anúncio'):
+     '<a href="'+esc(share)+'">Abrir anúncio ↗</a>':'')+'</article>';
  }).join('');
  return '<section class="discovery-shortlist" aria-label="Comparação de anúncios salvos">'+
   '<h2>Compare os salvos desta busca</h2>'+
@@ -358,6 +364,10 @@ function discoveryInquiryPresetChanged(select){
   const key=String(select.value||'');
   if(key==='custom'){drawer.open=true;editor.focus?.();return true;}
   if(!Object.prototype.hasOwnProperty.call(DISCOVERY_SERVICE_INQUIRY_CHOICES,key))return false;
+  if(editor.value?.trim()&&!Object.values(DISCOVERY_SERVICE_INQUIRY_CHOICES).includes(editor.value)&&
+     typeof globalThis.confirm==='function'&&!globalThis.confirm('Substituir o texto que você escreveu pela mensagem pronta?')){
+   select.value='custom';drawer.open=true;return false;
+  }
   editor.value=DISCOVERY_SERVICE_INQUIRY_CHOICES[key];drawer.open=false;
   return true;
 }
@@ -408,8 +418,8 @@ function discoveryInquiryDayQuickChoice(select){
  dateInput.value=next;return true;
 }
 function discoveryInquiryDayChoices(){
- return '<label>Dia rápido (opcional)<select onchange="discoveryInquiryDayQuickChoice(this)">'+
-  '<option value="">Selecionar dia, sem enviar consulta</option>'+
+ return '<label>Dia rápido (opcional)<select data-day-preset onchange="if(!discoveryInquiryDayQuickChoice(this))this.selectedIndex=0">'+
+  '<option value="">Escolher dia</option>'+
   '<option value="1">Amanhã</option><option value="3">Daqui a 3 dias</option>'+
   '<option value="7">Daqui a 7 dias</option></select></label>';
 }
@@ -438,17 +448,16 @@ function discoveryInquiryForm(item,kind){
   '<label>Destino aproximado<input name="destination" required minlength="3" maxlength="120" placeholder="Bairro ou região de destino"></label>'+
   '<label>Detalhes adicionais (opcional)<textarea name="service" maxlength="350" rows="2" placeholder="Quantidade de pessoas, tipo de carga ou observações, sem dados pessoais"></textarea></label>'+
   discoveryInquiryDayChoices()+
-  '<label>Dia desejado (opcional)<input name="preferred_day" type="date"></label>';
+  '<label>Dia desejado (opcional)<input name="preferred_day" type="date" min="'+discoveryTodayLocal()+'"></label>';
  const inputs=kind==='professionals'?(mobility?mobilityInputs:
-  '<label>O que deseja saber?<select onchange="discoveryInquiryPresetChanged(this)">'+
-   '<option value="">Marque uma consulta pronta</option>'+
-   Object.entries(DISCOVERY_SERVICE_INQUIRY_CHOICES).map(([key,text])=>
-    '<option value="'+key+'">'+esc(text)+'</option>').join('')+
+  '<label>O que deseja saber?<select data-service-preset onchange="discoveryInquiryPresetChanged(this)">'+
+   '<option value="">Escolha uma opção</option>'+
+   '<option value="quote">Orçamento</option><option value="scope">Área de atendimento</option><option value="schedule">Horários disponíveis</option>'+
    '<option value="custom">Descrever outro serviço</option></select></label>'+
   '<details class="discovery-inquiry-manual"><summary>Personalizar serviço solicitado</summary>'+
   '<label>Qual serviço você precisa?<textarea name="service" required minlength="10" maxlength="500" rows="3" placeholder="Descreva o serviço e a região aproximada, sem informar dados pessoais."></textarea></label></details>'+
   discoveryInquiryDayChoices()+
-  '<label>Dia desejado (opcional)<input name="preferred_day" type="date"></label>'):
+  '<label>Dia desejado (opcional)<input name="preferred_day" type="date" min="'+discoveryTodayLocal()+'"></label>'):
   kind==='rides'?
   '<label>Quantas vagas deseja consultar?<select name="seats" required>'+
    Array.from({length:count},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+(i?' vagas':' vaga')+'</option>').join('')+
@@ -460,26 +469,57 @@ function discoveryInquiryForm(item,kind){
   '" data-phone="'+esc(phone)+
   '" data-kind="'+kind+'" data-service="'+mobility+'" data-title="'+title+
   '" data-departure="'+(kind==='rides'?esc(String(item.departure_at||'').slice(0,45)):'')+
-  '" data-max="'+count+'">'+
+  '" data-max="'+count+'"'+(kind==='professionals'?' oninput="discoveryEditInquiry(this,event)" onchange="discoveryEditInquiry(this,event)"':'')+'>'+
   '<summary>'+(kind==='professionals'?(mobility?
      (mobility==='moto'||mobility==='carro'?'Consultar trajeto e corrida':
       mobility==='fretes'?'Consultar frete':'Consultar entrega'):'Pedir orçamento com detalhes'):
     kind==='rides'?'Consultar quantidade de vagas':'Consultar datas e hóspedes')+'</summary>'+
   '<div class="discovery-inquiry-fields">'+inputs+'</div>'+
+  (kind==='professionals'?'<div class="pros-message"></div>':'')+
   '<p class="tiny muted">É apenas uma consulta direta. Orçamento, disponibilidade e condições dependem do anunciante. O TAMÃO não recebe pagamentos nesta etapa.</p>'+
   '<p class="discovery-inquiry-feedback" role="alert"></p>'+
   '<a href="#" target="_blank" rel="noopener noreferrer" onclick="return discoveryPrepareInquiry(this)">Preparar consulta no WhatsApp<span aria-hidden="true">&nbsp;↗</span></a>'+
   '</details>';
 }
-function discoveryPrepareInquiry(anchor){
+// The full WhatsApp text stays in this card. Only the explicit contact link opens it.
+function discoveryEditInquiry(box,event){
+ if(!box)return;
+ box.dataset.edited='1';
+ const anchor=box.querySelector('a');
+ if(!anchor)return;
+ anchor.setAttribute('href','#');
+ const feedback=box.querySelector('.discovery-inquiry-feedback');
+ if(feedback)feedback.textContent='';
+ if(event?.target?.name==='service'){
+  const select=box.querySelector('[data-service-preset]');
+  if(select)select.value='custom';
+ }
+ if(event?.target?.name==='preferred_day'){
+  const quick=box.querySelector('[data-day-preset]');
+  if(quick)quick.value='';
+ }
+ const preview=box.querySelector('.pros-message');
+ if(preview){
+  preview.textContent='';
+  discoveryPrepareInquiry(anchor,true);
+ }
+}
+function discoveryPrepareInquiry(anchor,previewOnly=false){
  const box=anchor?.closest?.('.discovery-inquiry');
  const kind=String(box?.dataset?.kind||''),phone=String(box?.dataset?.phone||'');
  const title=String(box?.dataset?.title||'').slice(0,80);
  const limit=Number(box?.dataset?.max);
  const feedback=box?.querySelector?.('.discovery-inquiry-feedback');
- const invalid=message=>{
+ const invalid=(message,field)=>{
+   if(previewOnly)return false;
    anchor?.removeAttribute?.('href');
    if(feedback)feedback.textContent=message;
+   if(field&&kind==='professionals'){
+    const input=box.querySelector('[name="'+field+'"]');
+    const section=input?.closest?.('details');
+    if(section)section.open=true;
+    input?.focus?.();
+   }
    return false;
  };
  if(!/^\+[1-9][0-9]{7,14}$/.test(phone)||!title||
@@ -517,6 +557,7 @@ function discoveryPrepareInquiry(anchor){
   const service=raw.replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim();
   const day=String(box?.querySelector?.('[name="preferred_day"]')?.value||'').trim();
   const validDay=discoveryValidCalendarDate;
+  const dateLine=day?'\nDia desejado: '+day.split('-').reverse().join('/'):'';
   const mode=String(box?.dataset?.service||'');
   const mobility=Object.hasOwn(discoveryServiceShortcuts,mode)?mode:'';
   if(mobility){
@@ -524,27 +565,24 @@ function discoveryPrepareInquiry(anchor){
       .replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim();
     const origin=cleanRoute('origin'),destination=cleanRoute('destination');
     if(origin.length<3||origin.length>120||destination.length<3||destination.length>120)
-      return invalid('Informe origem e destino aproximados, de 3 a 120 caracteres.');
+      return invalid('Informe origem e destino aproximados, de 3 a 120 caracteres.',origin.length<3||origin.length>120?'origin':'destination');
     if(service.length>350)return invalid('Detalhes excedem 350 caracteres.');
     if(day&&(!validDay(day)||day<discoveryTodayLocal()))
-      return invalid('Informe uma data válida, a partir de hoje.');
+      return invalid('Informe uma data válida, a partir de hoje.','preferred_day');
     const request={moto:'uma corrida de moto',carro:'uma corrida de carro',
       fretes:'um frete',entregas:'uma entrega'}[mobility];
-    message='Olá! Encontrei seu anúncio no TAMÃO: '+title+
-      '. Gostaria de consultar '+request+'. Origem aproximada: '+origin+
-      '. Destino aproximado: '+destination+
-      (service?'. Detalhes: '+service:'')+
-      (day?'. Dia desejado: '+day:'')+
-      '. Podemos confirmar valores e disponibilidade diretamente?';
+    message='Olá! Vi seu anúncio no TAMÃO — '+title+'\nGostaria de consultar '+request+'.'+
+      '\nOrigem aproximada: '+origin+'\nDestino aproximado: '+destination+
+      (service?'\nDetalhes: '+service:'')+dateLine+
+      '\nPodemos confirmar valores e disponibilidade?';
   }else{
     if(service.length<10||service.length>500)
-      return invalid('Descreva o serviço em 10 a 500 caracteres.');
+      return invalid('Descreva o serviço em 10 a 500 caracteres.','service');
     if(day&&(!validDay(day)||day<discoveryTodayLocal()))
-      return invalid('Informe uma data válida, a partir de hoje.');
-    message='Olá! Encontrei seu anúncio de serviço no TAMÃO: '+title+
-      '. Gostaria de solicitar um orçamento. Serviço: '+service+
-      (day?'. Dia desejado: '+day:'')+
-      '. Podemos conversar sobre valores, região atendida e disponibilidade?';
+      return invalid('Informe uma data válida, a partir de hoje.','preferred_day');
+    const preset=Object.values(DISCOVERY_SERVICE_INQUIRY_CHOICES).includes(service);
+    message='Olá! Vi seu anúncio no TAMÃO — '+title+'\n'+
+      (preset?'':'Gostaria de solicitar um orçamento.\n')+service+dateLine;
   }
  }else if(kind==='rides'){
   const seats=number('seats');
@@ -568,6 +606,11 @@ function discoveryPrepareInquiry(anchor){
     guests+(guests===1?' hóspede':' hóspedes')+
     '. Pode confirmar disponibilidade e condições?';
  }else return false;
+ if(previewOnly){
+  const preview=box.querySelector('.pros-message');
+  if(preview)preview.textContent=message;
+  return true;
+ }
  if(feedback)feedback.textContent='';
  anchor.href='https://wa.me/'+phone.slice(1)+'?text='+encodeURIComponent(message);
  return true;
@@ -642,6 +685,46 @@ async function discoverySubmitReport(event){
  }
  return false;
 }
+function discoveryExperience(item){
+ const value=item?.years_experience,years=Number(value);
+ return value!=null&&String(value).trim()!==''&&Number.isSafeInteger(years)&&years>=0&&years<=80?
+  years+' '+(years===1?'ano':'anos')+' de experiência declarada':'';
+}
+function discoveryProfessionalSummary(item,full){
+ const value=String(item.description||'').trim();
+ if(full||value.length<=176)return '<p class="pros-description">'+esc(value)+'</p>';
+ const short=Array.from(value).slice(0,160).join('');
+ const lead=short.replace(/\s+\S*$/,'')||short;
+ return '<div class="pros-overview"><p class="pros-description">'+esc(lead)+'…</p>'+
+  '<details class="pros-full-text"><summary>Descrição completa</summary><p class="pros-description">'+esc(value)+'</p></details></div>';
+}
+function discoveryProfessionalLink(id,share,label){
+ return `<a href="${esc(share)}" class="discovery-direct-link" data-open-professional="${id}" onclick="return discoveryOpenProfessional(event,this)">${label}</a>`;
+}
+function discoveryProfessionalCard(item,loc,facts,trackingLink){
+ const s=discoveryState('professionals'),id=String(item.id||'').toLowerCase();
+ const canSave=discoveryListingIdPattern.test(id),full=Boolean(s.sharedId||s.profile);
+ const saved=canSave&&discoverySavedIds('professionals').includes(id);
+ const compared=s.compareIds.includes(id);
+ const share=discoveryShareLink(item,'professionals'),contact=discoveryWhatsApp(item);
+ const title=esc(item.title),job=esc(item.occupation||'Serviço');
+ const gallery=discoveryPublicGallery(item);
+ const track=trackingLink?`<a class="discovery-ride-track" href="${trackingLink}">Solicitar e acompanhar no mapa ↗</a>`:'';
+ const direct=contact?`<a class="pros-contact" href="${esc(contact)}" rel="noopener noreferrer" target="_blank"${canSave?` data-listing-id="${id}" onclick="return discoveryConfirmDirectContact(this)"`:''}>Pedir orçamento pelo WhatsApp ↗</a>`:'';
+ const bookmark=canSave?`<button type="button" class="discovery-save" aria-pressed="${saved}" onclick="discoveryToggleSaved('${id}')">${saved?'★ Salvo':'☆ Salvar anúncio'}</button>`:'';
+ const detail=share&&!full?discoveryProfessionalLink(id,share,'Abrir anúncio'):'';
+ const pick=saved&&!full?`<button type="button" class="discovery-pick" data-id="${id}" aria-pressed="${compared}" onclick="discoveryPickForComparison(this.dataset.id)">${compared?'✓ Comparando':'Comparar'}</button>`:'';
+ const forward=share?`<a class="pros-share" href="${esc('https://wa.me/?text='+encodeURIComponent('Veja este anúncio publicado no TAMÃO: '+share))}" rel="noopener noreferrer" target="_blank">Compartilhar anúncio ↗</a>`:'';
+ return `<article class="discovery-result"${canSave?` data-professional="${id}" data-search="${s.searchId||0}"`:''}>
+  ${gallery}<div class="pros-meta"><span>${job}</span><small>${loc}</small></div>
+  <h2>${title}</h2>
+  ${facts.length?`<ul class="discovery-facts">${facts.map(x=>'<li>'+x+'</li>').join('')}</ul>`:''}
+  ${discoveryProfessionalSummary(item,full)}
+  ${track||direct?`<div class="discovery-actions pros-primary">${track}${direct}</div>`:''}
+  ${discoveryInquiryForm(item,'professionals')}
+  <div class="discovery-actions pros-options">${detail}${bookmark}${pick}${forward}</div>
+  ${discoveryReportForm(item,'professionals')}</article>`;
+}
 function discoveryCard(item,kind){
   if(item?.vertical!==kind)return '';
   if(kind==='rides')return discoveryRidesCard(item);
@@ -651,10 +734,9 @@ function discoveryCard(item,kind){
     Number.isSafeInteger(Number(v))&&Number(v)>=0&&Number(v)<=max?Number(v):null;
   const price=cents=>BRL.format(cents/100);
   if(kind==='professionals'){
-    if(item.occupation)facts.push(esc(item.occupation));
     if(item.service_area)facts.push('Atende: '+esc(String(item.service_area).slice(0,200)));
-    const years=safeInt(item.years_experience,80);
-    if(years!==null)facts.push(years+' '+(years===1?'ano':'anos')+' de experiência declarada');
+    const experience=discoveryExperience(item);
+    if(experience)facts.push(experience);
   }else if(kind==='rides'){
     const places=[item.departure_city,item.destination_city].map(x=>esc(String(x||'').slice(0,120)));
     facts.push(places.join(' → '));
@@ -697,13 +779,13 @@ function discoveryCard(item,kind){
   const trackingLink=trackedService&&discoveryListingIdPattern.test(id)&&
    discoveryProfessionalTransportKind(item.occupation)===trackedService
    ?'/?corrida='+id+'&modalidade='+trackedService+'#mobility':'';
+  if(kind==='professionals')return discoveryProfessionalCard(item,loc,facts,trackingLink);
   return '<article class="discovery-result">'+
     gallery+
     '<small>'+loc+'</small><h2>'+esc(item.title)+'</h2>'+
     (facts.length?'<ul class="discovery-facts">'+facts.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'')+
     '<p>'+esc(item.description)+'</p>'+
     '<div class="discovery-actions">'+
-    (trackingLink?'<a href="'+trackingLink+'" class="discovery-ride-track">Solicitar e acompanhar no mapa ↗</a>':'')+
     (contact?'<a href="'+esc(contact)+'" rel="noopener noreferrer" target="_blank"'+
       (canSave?' data-listing-id="'+esc(id)+'" onclick="return '+(kind==='rides'?'discoveryConfirmRideContact':'discoveryConfirmDirectContact')+'(this)"':'')+
       '>'+actionText+'</a>':'')+
@@ -731,8 +813,9 @@ function discoveryCaptureFilters(s){
  const field=id=>globalThis.document?.getElementById?.(id);
  const ride=discoveryKind()==='rides';
  const form=field(ride?'rides-search-form':'pros-search');
+ if(!form)return;
  s.draft=null;
- if(!form||form.dataset?.query!==String(ride?s.searchId||0:s.seq))return;
+ if(form.dataset?.query!==String(s.searchId||0))return;
  const active=document.activeElement;
  const names=ride?['origin','destination','city','uf','departure-after','min-seats']:['occupation','city','uf'];
  s.draft={fields:names.map(name=>'discovery-'+name).map(id=>[id,field(id)?.value]),
@@ -769,7 +852,7 @@ function discoveryProfessionalsHero(s,shortcut){
    '<a class="pros-advertise" href="'+invite+'">'+esc(label)+' <span aria-hidden="true">↗</span></a></header>';
 }
 function discoveryProfessionalsForm(s){
- return '<form id="pros-search" data-query="'+s.seq+'" class="discovery-search pros-form" onsubmit="return discoverySearchFromUi(event)" aria-label="Buscar anúncios publicados">'+
+ return '<form id="pros-search" data-query="'+(s.searchId||0)+'" class="discovery-search pros-form" onsubmit="return discoverySearchFromUi(event)" aria-label="Buscar anúncios publicados">'+
   discoveryOccupationQuickOptions()+'<label>Profissão ou especialidade<input id="discovery-occupation" aria-describedby="pros-hint" list="pros-trades" type="search" autocomplete="off" maxlength="100" placeholder="Ex.: eletricista" value="'+esc(s.occupation)+'"></label>'+
   '<label class="pros-town">Cidade<input id="discovery-city" autocomplete="address-level2" maxlength="120" placeholder="Qualquer cidade" value="'+esc(s.city)+'"></label>'+
   '<label class="pros-state">UF<select id="discovery-uf"><option value="">Todas</option>'+
@@ -1033,6 +1116,150 @@ function discoveryRidesCard(item){
   '</div>'+discoveryInquiryForm(item,'rides')+discoveryReportForm(item,'rides')+'</article>';
 }
 
+// Keep an in-progress request only for this search, listing and contact.
+// Reinsert the same controls so pending report feedback and caret positions survive.
+function discoveryCaptureProfessionals(s){
+ const doc=globalThis.document;
+ const memory=s.cardMemory??=new Map();
+ for(const card of doc?.querySelectorAll?.('.discovery-result[data-professional]')||[]){
+  const id=card.dataset.professional;
+  if(card.dataset.search!==String(s.searchId||0))continue;
+  const active=doc.activeElement;
+  const panels=[];
+  for(const node of card.querySelectorAll('.discovery-inquiry,.discovery-report')){
+   if(node.open||node.dataset.edited||node.querySelector('[disabled]')||node.querySelector('textarea')?.value)
+    panels.push(node);
+  }
+  const expanded=['.discovery-gallery-more','.pros-full-text'].filter(sel=>card.querySelector(sel)?.open);
+  const focus=card.contains(active)?active:null;
+  if(panels.length||expanded.length||focus){
+   memory.set(id,{panels,expanded,focus,phone:card.querySelector('.discovery-inquiry')?.dataset.phone,
+    title:card.querySelector('h2')?.textContent});
+  }else memory.delete(id);
+ }
+}
+function discoveryRestoreProfessionals(s){
+ const doc=globalThis.document;
+ if(!doc?.querySelectorAll)return;
+ for(const card of doc.querySelectorAll('.discovery-result[data-professional]')){
+  const id=card.dataset.professional,held=s.cardMemory?.get(id);
+  if(!held)continue;
+  s.cardMemory.delete(id);
+  const box=card.querySelector('.discovery-inquiry');
+  if(held.phone!==box?.dataset.phone||held.title!==card.querySelector('h2')?.textContent)continue;
+  for(const selector of held.expanded){
+   const next=card.querySelector(selector);
+   if(next)next.open=true;
+  }
+  for(const old of held.panels){
+   const inquiry=old.classList.contains('discovery-inquiry');
+   const next=inquiry?box:card.querySelector('.discovery-report');
+   if(!next||inquiry&&old.dataset.service!==next.dataset.service)continue;
+   if(inquiry)old.querySelector('a')?.setAttribute('href','#');
+   next.replaceWith(old);
+  }
+  if(held.focus&&!s.profileFocus&&!s.returnTo){
+   const active=held.focus;
+   const button=['discovery-save','discovery-pick'].find(c=>active.classList.contains(c));
+   const target=button?card.querySelector('.'+button):card.contains(active)?active:null;
+   target?.focus?.({preventScroll:true});
+  }
+ }
+ if(s.profileFocus){
+  s.profileFocus=false;
+  const back=doc.getElementById('pros-return');
+  back?.focus?.({preventScroll:true});
+  back?.scrollIntoView?.({block:'start'});
+ }
+ if(s.returnTo){
+  const {id,scroll,comparison}=s.returnTo;
+  s.returnTo=null;
+  const link=doc.querySelector((comparison?'.discovery-shortlist ':'.discovery-results ')+'[data-open-professional="'+id+'"]');
+  (link||doc.getElementById('discovery-occupation'))?.focus?.({preventScroll:true});
+  globalThis.scrollTo?.(0,scroll);
+ }
+}
+function discoveryOpenProfessional(event,anchor){
+ const s=discoveryState('professionals'),id=anchor?.dataset?.openProfessional;
+ if(event?.ctrlKey||event?.metaKey||event?.altKey||event?.shiftKey||event?.button>0||
+    discoveryKind()!=='professionals'||s.status!=='ready'||s.sharedId||s.profile||
+    !discoveryListingIdPattern.test(id)||!s.items.some(item=>item.id===id))return true;
+ const url=discoveryShareLink({id},'professionals');
+ if(!url||anchor.href!==url)return true;
+ const view={id,scroll:globalThis.scrollY||0,comparison:!!anchor.closest('.discovery-shortlist'),
+  list:location.href,searchId:s.searchId};
+ try{
+  const next=new URL(url),ref=new URL(location.href).searchParams.get('ref');
+  if(/^[A-Z0-9]{5,40}$/.test(ref||''))next.searchParams.set('ref',ref);
+  history.pushState({tamaoProfessional:id},'',next.href);
+ }catch{return true;}
+ s.navigation=view;
+ discoveryReadProfessional(id);
+ return false;
+}
+async function discoveryReadProfessional(id){
+ const s=discoveryState('professionals');
+ if(discoveryKind()!=='professionals'||s.navigation?.id!==id||discoverySharedListingId()!==id)return;
+ const profile={id,status:'loading'};
+ const active=()=>s.profile===profile&&discoveryKind()==='professionals'&&discoverySharedListingId()===id;
+ s.profile=profile;s.profileFocus=true;s.savedNotice='';render();
+ try{
+  const sdk=await loadSupabaseBrowser();
+  if(!active())return;
+  const client=discoveryPublicClient(sdk);
+  const {data,error}=await client.rpc('discovery_public_search',{
+   p_vertical:'professionals',p_listing_id:id,p_limit:1,p_offset:0
+  });
+  if(!active())return;
+  if(error||!Array.isArray(data)||data.length>1||
+     data.length&&(data[0]?.id!==id||data[0]?.vertical!=='professionals'))throw Error('Invalid listing response');
+  const item=data[0];
+  if(item){
+   const previous=s.items.find(x=>x.id===id);
+   if(previous&&(previous.whatsapp_e164!==item.whatsapp_e164||previous.title!==item.title)){
+    s.savedNotice='Os dados do anúncio mudaram. Confira o contato antes de escrever.';
+    s.cardMemory?.delete(id);
+   }
+   profile.status='ready';profile.item=item;
+   s.items=previous?s.items.map(x=>x.id===id?item:x):[...s.items,item];
+  }else{
+   profile.status='gone';
+   s.items=s.items.filter(x=>x.id!==id);
+   s.cardMemory?.delete(id);
+   s.compareIds=s.compareIds.filter(value=>value!==id);
+  }
+ }catch{
+  if(!active())return;
+  profile.status='error';
+ }
+ render();
+}
+function discoveryProfessionalDetail(s){
+ const {status,item,id}=s.profile;
+ const body=status==='loading'?'<p role="status">Conferindo o anúncio…</p>':
+  status==='error'?`<div class="discovery-empty" role="alert"><p>Não foi possível conferir este anúncio.</p>
+    <button type="button" onclick="discoveryReadProfessional('${id}')">Tentar novamente</button></div>`:
+  status==='gone'?'<div class="discovery-empty" role="status">Este anúncio não está mais disponível.</div>':
+  discoveryCard(item,'professionals');
+ return shell(`<section class="section discovery-page discovery-professionals pros-detail">
+  <button type="button" class="secondary" id="pros-return" onclick="history.back()">← Voltar aos resultados</button>
+  <h1 class="pros-kicker">TAMÃO PROFISSIONAIS</h1>
+  ${s.savedNotice?`<p class="discovery-saved-feedback" role="status">${esc(s.savedNotice)}</p>`:''}
+  <div class="discovery-results" aria-live="polite">${body}</div>
+  ${item?discoveryProfessionalDisclaimer():''}</section>`);
+}
+function discoveryProfessionalDisclaimer(){
+ return '<p class="tiny muted discovery-disclaimer">A contratação e os detalhes do atendimento são combinados diretamente com o anunciante. O TAMÃO não processa pagamentos dessas contratações.</p>';
+}
+globalThis.addEventListener?.('popstate',event=>{
+ const s=discoveryRuntime.professionals,view=s?.navigation;
+ if(!view||discoveryKind()!=='professionals'||view.searchId!==s.searchId)return;
+ if(s.profile&&location.href===view.list){
+  s.profile=null;s.returnTo=view;s.profileFocus=false;s.savedNotice='';render();
+ }else if(event.state?.tamaoProfessional===view.id&&discoverySharedListingId()===view.id){
+  discoveryReadProfessional(view.id);
+ }
+});
 function discoveryPage(){
   const kind=discoveryKind();
   if(!kind)return shell('<section><h1>Não encontrado</h1></section>');
@@ -1042,6 +1269,11 @@ function discoveryPage(){
     '<p>Esta modalidade está suspensa. Não estamos aceitando anúncios nem reservas de hospedagem.</p>'+
     '<button type="button" class="primary" onclick="go(\'home\')">Ver produtos TAMÃO →</button></div></section>');
   const s=discoveryState(kind),shortcut=kind==='professionals'?discoveryServiceShortcuts[s.service]:null;
+  discoveryCaptureFilters(s);
+  if(kind==='professionals'){
+   discoveryCaptureProfessionals(s);
+   if(s.profile)return discoveryProfessionalDetail(s);
+  }
   const savedIds=discoverySavedIds(kind);
   const savedSet=new Set(savedIds);
   const eligible=(s.status==='ready'||s.status==='loading-more')?s.items:[];
@@ -1060,7 +1292,6 @@ function discoveryPage(){
   const count=visibleCount?'<p class="discovery-count" role="status">Exibindo '+visibleCount+
     (s.savedOnly?(visibleCount===1?' anúncio salvo':' anúncios salvos'):(visibleCount===1?' anúncio publicado':' anúncios publicados'))+
     (s.hasMore?' nesta busca.':'.')+'</p>':'';
-  discoveryCaptureFilters(s);
   return shell('<section class="section discovery-page discovery-'+kind+'">'+
     (pros?'<div class="pros-finder">'+discoveryProfessionalsHero(s,shortcut)+
       (s.sharedId?'':discoveryProfessionalsForm(s)+discoveryProfessionalsCategories(s.service,s.occupation))+'</div>':
@@ -1087,7 +1318,7 @@ function discoveryPage(){
     '<div class="discovery-results" aria-live="polite">'+content+'</div>'+
     (s.hasMore?'<button type="button" class="secondary discovery-more" onclick="discoveryLoadMore()"'+(s.status==='loading-more'?' disabled':'')+'>'+(s.status==='loading-more'?'Carregando anúncios…':'Carregar mais anúncios')+'</button>':'')+
     (s.status==='ready'&&s.error?'<p role="alert">Não foi possível trazer mais anúncios. Tente novamente.</p>':'')+
-    (pros&&eligible.length?'<p class="tiny muted discovery-disclaimer">A contratação e os detalhes do atendimento são combinados diretamente com o anunciante. O TAMÃO não processa pagamentos dessas contratações.</p>':'')+
+    (pros&&eligible.length?discoveryProfessionalDisclaimer():'')+
     (pros&&s.sharedId&&eligible.length?'<button type="button" class="secondary" onclick="discoveryClearFilters()">Ver outros profissionais</button>':'')+
     (pros?discoveryProfessionalsAfterSearch():discoveryRidesAfterSearch())+
     '</section>');
@@ -1143,6 +1374,12 @@ function discoveryLoadMore(){
  const kind=discoveryKind();
  if(kind&&discoveryState(kind).status==='ready'&&discoveryState(kind).hasMore)discoveryFetch(true);
 }
+function discoveryPublicClient(sdk){
+ return sdk.createClient(CHAMA_BACKEND.url,CHAMA_BACKEND.publishableKey,{
+  auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+  global:{fetch:chamaFetch}
+});
+}
 async function discoveryFetch(more=false){
   const kind=discoveryKind();
   if(!kind)return;
@@ -1152,16 +1389,17 @@ async function discoveryFetch(more=false){
   s.status=more?'loading-more':'loading';
   if(!more){
     s.items=[];s.offset=0;s.hasMore=false;s.dayLimited=false;
-    if(kind==='rides')s.searchId=seq;
+    s.searchId=seq;s.draft=null;
+    if(kind==='professionals'){
+     s.cardMemory=null;s.profile=null;s.returnTo=null;s.navigation=null;s.profileFocus=false;s.savedNotice='';
+     s.compareOpen=false;s.compareIds=[];
+    }
   }
   s.error='';render();
   try{
     const sdk=await loadSupabaseBrowser();
     if(seq!==s.seq)return;
-    const client=sdk.createClient(CHAMA_BACKEND.url,CHAMA_BACKEND.publishableKey,{
-      auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-      global:{fetch:chamaFetch}
-    });
+    const client=discoveryPublicClient(sdk);
     const shared=Boolean(s.sharedId); // A verified listing link must not inherit past search filters.
     const params={
       p_vertical:kind,p_state_code:shared?null:s.state||null,p_city_key:shared?null:discoveryCityKey(s.city)||null,
@@ -1191,7 +1429,7 @@ async function discoveryFetch(more=false){
       if(error)throw error;
       if(!Array.isArray(data))throw new Error('Resposta inválida');
       for(const item of data){
-        if(item?.vertical!==kind||seen.has(item.id))continue;
+        if(item?.vertical!==kind||seen.has(item.id)||shared&&item.id!==s.sharedId)continue;
         if(exact){
           const time=Date.parse(item.departure_at);
           if(!(time>=start&&time<end.getTime()))continue;
@@ -1204,7 +1442,7 @@ async function discoveryFetch(more=false){
     }while(exact&&!rows.length&&full&&cursor<500);
     s.items=previous.concat(rows);
     s.offset=cursor;
-    s.hasMore=full&&cursor<500;
+    s.hasMore=!shared&&full&&cursor<500;
     s.dayLimited=Boolean(exact&&full&&cursor>=500);
     s.status='ready';
   }catch(e){
@@ -1219,6 +1457,10 @@ let discoveryLastView='';
 function discoveryAfterRender(){
   const kind=discoveryKind();
   const entering=kind!==discoveryLastView,fromHome=discoveryLastView==='home';
+  if(kind!=='professionals'&&discoveryRuntime.professionals){
+    const s=discoveryRuntime.professionals;
+    s.cardMemory=null;s.profile=null;s.navigation=null;s.draft=null;s.profileFocus=false;s.returnTo=null;
+  }
   discoveryLastView=kind||route();
   if(kind==='professionals'){
     const s=discoveryState(kind);
@@ -1231,7 +1473,8 @@ function discoveryAfterRender(){
         s.status='idle';
       }
     }
-    discoveryRestoreFilters(s);
+    if(!s.profile)discoveryRestoreFilters(s);
+    discoveryRestoreProfessionals(s);
   }
   if(kind==='rides'){
     const s=discoveryState(kind),plan=globalThis.tamaoRideSearch;

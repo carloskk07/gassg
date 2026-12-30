@@ -116,10 +116,30 @@
   return trades.find(t=>t.terms.includes(text));
  };
  const offer=/\b(sou|anunciar|anuncio|divulgar|ofereco|oferecer|cadastrar|cadastro|trabalho|trabalhar|faco|presto)\b/;
+ const tradePhrase=q=>tradeWords(q).replace(/\b(quero|um|uma|por|estou|procuro|procurar|procurando|buscar|encontrar|preciso|contratar|como|com|meus?|servicos?|perto|mim|na|minha|cidade|regiao|aqui|orcamento|bom|boa|me)\b/g,' ')
+   .split(' ').filter(word=>word&&!offer.test(word)).join(' ');
+ function localPlace(query){
+  // Resolve the entire occupation first, including "técnico em refrigeração".
+  const match=String(query).trim().replace(/\s+/g,' ').match(/^(.{2,110}) em (.{2,58}?)\??$/iu);
+  if(!match)return;
+  const q=normalize(match[1]),trade=globalThis.tamaoTradeForTerm(tradePhrase(q));
+  if(!trade||offer.test(q))return;
+  const region=match[2].match(/^(.+?)(?:\s*[-/,]\s*|\s+)(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/i);
+  const city=(region?.[1]||match[2]).trim(),state=region?.[2].toUpperCase()||'';
+  if(!/^\p{L}[\p{L}\p{M} .'-]{1,49}$/u.test(city)||
+     /^(casa|domicilio|minha |meu |residencia|apartamento|condominio|bairro|rua|avenida|travessa|estrada|tempo |geral|toda |todo |urgencia|horario|plantao|promocao)\b/.test(normalize(city)))return;
+  const label=trade.name+' em '+city+(state?' / '+state:'');
+  return [entry(label,'/?servico='+trade.key+'#professionals','','Encontrar',event=>{
+   if(event?.defaultPrevented||event?.ctrlKey||event?.metaKey||event?.shiftKey||event?.altKey||event?.button>0)return;
+   // Use the same one-shot city handoff as Agenda. Do not put the query into the URL.
+   try{sessionStorage.setItem('tamao-professionals-search-v1',JSON.stringify({
+    city,state,service:trade.key,at:Date.now()
+   }))}catch{}
+  })];
+ }
  function localChoices(q){
   const vendor=offer.test(q);
-  const phrase=tradeWords(q).replace(/\b(quero|um|uma|por|estou|procuro|procurar|procurando|buscar|encontrar|preciso|contratar|como|com|meus?|servicos?|perto|mim|na|minha|cidade|regiao|aqui|orcamento|bom|boa|me)\b/g,' ')
-   .split(' ').filter(word=>word&&!offer.test(word)).join(' ');
+  const phrase=tradePhrase(q);
   if(!phrase)return;
   const exact=globalThis.tamaoTradeForTerm(phrase);
   const matches=exact?[exact]:phrase.length>=4?trades.filter(t=>t.terms.some(w=>w.startsWith(phrase))).slice(0,3):[];
@@ -166,7 +186,7 @@
     go('rides');
    })];
   }
-  const local=localChoices(q);
+  const local=localPlace(query)||localChoices(q);
   if(local)return local;
   if(/\b(vender|revender|revenda)\b.*\b(gas|agua|lenha|carvao|gelo|produtos|botijao)\b/.test(q))return [find('/#merchants')];
   if(/\b(ganhar dinheiro|renda extra|ganhar uma renda|trabalhar|quero trabalho|como ganhar)\b/.test(q)&&
@@ -386,7 +406,7 @@
     el.textContent=r.title;
     const kind=document.createElement('small');kind.textContent=r.type;el.append(kind);
     el.onmousedown=e=>e.preventDefault();
-    el.onclick=e=>{if(r.url==='/agenda/')plan(e);close();r.action?.();};
+    el.onclick=e=>{if(r.url==='/agenda/')plan(e);close();r.action?.(e);};
     return el;
    }));
    pop.hidden=false;find.setAttribute('aria-expanded','true');status.textContent=title;

@@ -788,3 +788,61 @@
  .discovery-owner .owner-managing .owner-tools button,.discovery-owner .owner-managing .owner-tools label{flex:initial}
  .discovery-owner .owner-managing .owner-tools label{min-width:260px}
 }
+
+/* Diretório de profissionais. O contato vem antes das ações da lista. */
+.discovery-professionals .discovery-result{align-items:stretch;gap:10px;padding:clamp(14px,2vw,21px)}
+.discovery-professionals .discovery-result :is(div,form,details,label,select,button,a,textarea,input,li){min-width:0;max-width:100%}
+.discovery-professionals .pros-meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px}
+.discovery-professionals .pros-meta span{font-size:12px;font-weight:800;background:#e5f5ed;color:#116345;padding:5px 10px;border-radius:9px}
+.discovery-professionals .pros-meta small{font-weight:650;color:#476858;font-size:13px}
+.discovery-professionals .discovery-result h2{font-size:clamp(19px,2.2vw,23px);letter-spacing:-.025em;text-wrap:pretty}
+.discovery-professionals .discovery-facts{display:flex;flex-wrap:wrap;gap:3px 16px;margin:0}
+.discovery-professionals .discovery-facts li{border:none;background:transparent;padding:0;color:#3d6253;line-height:1.42}
+.discovery-professionals .discovery-result .pros-description{color:#314f44;font-size:15px;white-space:pre-line}
+.discovery-professionals .pros-overview:has(.pros-full-text[open])>.pros-description{display:none}
+.discovery-professionals .discovery-result summary{min-height:44px;padding:11px 0;line-height:1.5;font-weight:750;cursor:pointer;color:#145a42;font-size:14px}
+.discovery-professionals .discovery-result :is(a,button){margin:0;min-height:44px;text-align:center;justify-content:center;line-height:1.35}
+.discovery-professionals .discovery-actions{margin:0;gap:7px}
+.discovery-professionals .pros-primary{margin-top:4px;display:grid;grid-template-columns:minmax(0,1fr)}
+.discovery-professionals .pros-primary a{padding:12px 8px;font-size:14px;background:#096c4b;color:#fff}
+.discovery-professionals .pros-primary .discovery-ride-track{background:#123f32}
+.discovery-professionals .pros-primary a:hover{background:#074831}
+.discovery-professionals .pros-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.discovery-professionals .pros-options>*{padding:8px 5px;background:#f3f9f6;border:1px solid #c7dfd2;color:#17563f;font-size:13px;font-weight:750;border-radius:11px}
+.discovery-professionals .pros-options>:last-child:nth-child(odd){grid-column:1/-1}
+.discovery-professionals .pros-options .pros-share{color:#2f634e;background:#fff}
+.discovery-professionals .pros-options .pros-share:only-child{border:none}
+.discovery-professionals .discovery-result .discovery-inquiry{margin:0;border:0;padding:0}
+.discovery-professionals .discovery-inquiry>summary{padding:11px;background:#edf6f1;text-align:center;border-radius:11px}
+.discovery-professionals .discovery-inquiry[open]{margin-bottom:7px}
+.discovery-professionals .discovery-inquiry-fields,.discovery-professionals .discovery-report form{grid-template-columns:minmax(0,1fr);gap:12px}
+.discovery-professionals .discovery-result label{grid-template-columns:minmax(0,1fr);font-size:14px;line-height:1.5}
+.discovery-professionals .discovery-result :is(select,textarea,input){width:100%;min-height:44px;border-radius:10px;padding:10px;border:1px solid #a9c5b5;font-size:16px;font-weight:450;background:#fff;color:#163f32}
+.discovery-professionals .discovery-result :is(select,textarea,input,summary,a,button):focus-visible{outline:3px solid #b47c19;outline-offset:2px}
+.discovery-professionals .discovery-inquiry-manual summary{padding:10px 0}
+.discovery-professionals .discovery-inquiry .tiny{font-size:13px}
+.discovery-professionals .discovery-inquiry>a{width:100%;padding:11px 7px;margin-top:9px}
+.discovery-professionals .discovery-result:has(.discovery-inquiry[open]) .pros-contact{display:none}
+.discovery-professionals .discovery-result:has(.discovery-inquiry[open]) .pros-primary:not(:has(.discovery-ride-track)){display:none}
+.discovery-professionals .pros-message{white-space:pre-line}
+.discovery-professionals .pros-message:empty{display:none}
+.discovery-professionals .pros-message:not(:empty){margin:14px 0;border-left:3px solid #308563;background:#f2f8f5;border-radius:0 12px 12px 0;padding:11px 13px;color:#194232;font-size:14px;line-height:1.5}
+.discovery-professionals .pros-message:not(:empty)::before{display:block;content:"Mensagem para o WhatsApp";font-size:12px;font-weight:800;margin-bottom:4px}
+.discovery-professionals .discovery-report{background:transparent;border:0;border-top:1px solid #e3ece7;border-radius:0;padding:0;margin:0 0 -6px}
+.discovery-professionals .discovery-report>summary{color:#51675d;font-size:13px;font-weight:600}
+.discovery-professionals .discovery-report[open]{margin-bottom:6px}
+.discovery-professionals .discovery-report a{background:transparent;color:#12583e;text-decoration:underline;padding:4px}
+.discovery-professionals .discovery-shortlist-card{min-width:0;overflow-wrap:anywhere}
+.discovery-professionals .discovery-shortlist-card a{align-self:flex-start}
+.discovery-professionals.pros-detail{max-width:720px;margin-inline:auto}
+.discovery-professionals.pros-detail #pros-return{scroll-margin-top:95px;min-height:44px}
+.discovery-professionals.pros-detail .pros-kicker{margin:24px 0 8px;color:#245940}
+.discovery-professionals.pros-detail .discovery-results{margin-top:0;grid-template-columns:minmax(0,1fr)}
+.discovery-professionals .discovery-gallery img{display:block}
+.discovery-professionals .discovery-gallery:has(>.tiny) .discovery-photo,.discovery-professionals .discovery-results>.discovery-result:only-child .discovery-photo{object-fit:contain;max-height:412px}
+.discovery-professionals .discovery-gallery-more summary{display:list-item}
+@media(max-width:360px){
+ .discovery-professionals .discovery-result{padding:12px}
+ .discovery-professionals .pros-options>*{font-size:12px}
+ .discovery-professionals .pros-primary a{font-size:13px}
+}
