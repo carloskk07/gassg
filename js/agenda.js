@@ -1206,7 +1206,10 @@ function agendaSelectSlot(instant){
 async function agendaLogin(ev){
  ev.preventDefault();const s=agendaRuntime;
  const email=String(new FormData(ev.target).get('email')||'').trim();
- if(s.busy||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||!s.client)return false;
+ if(s.busy||!s.client)return false;
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+  s.notice='';s.error='Informe um e-mail válido para receber o link de acesso.';render();return false;
+ }
  s.busy=true;s.error='';s.notice='';
  const button=ev.target.querySelector?.('button[type="submit"]');
  if(button){button.disabled=true;button.textContent='Enviando link…';}
@@ -1671,7 +1674,8 @@ async function agendaJoinWaitlist(ev){
  }
  const service=s.serviceId,staff=s.staffId||null,day=s.day,page=s.publicProfile.id;
  const client=s.client,userId=s.user.id,epoch=s.epoch;
- const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch;
+ const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch&&
+  s.publicProfile?.id===page&&s.serviceId===service&&(s.staffId||null)===staff&&s.day===day;
  s.busy=true;s.error='';s.notice='';render();
  let confirmed=false;
  try{

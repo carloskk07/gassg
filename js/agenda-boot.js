@@ -75,6 +75,36 @@ function agendaSaveFields(app,s){
  agendaDraft.notice=s.notice;
  agendaFormFields(app,(input,key)=>agendaDraft.fields.set(key,input.value));
 }
+// Place a response next to the form that produced it, including after the
+// confirmed appointment replaces the form with a refreshed calendar.
+let agendaSubmission=null;
+window.addEventListener('submit',event=>{
+ const form=event.target,s=agendaRuntime;
+ agendaSubmission=form.closest?.('.agenda-slot-picker')?{
+  profile:s.publicProfile,user:s.user?.id,
+  selector:form.matches('.agenda-login')?'.agenda-login':form.matches('.agenda-book-form')?'.agenda-book-form':'.agenda-waitlist form'
+ }:null;
+},true);
+function agendaShowFeedback(app,s){
+ const posted=agendaSubmission;
+ if(!posted)return;
+ if(posted.profile!==s.publicProfile||posted.user!==s.user?.id||!agendaSlug()){
+  agendaSubmission=null;
+  return;
+ }
+ const box=app.querySelector('.agenda-slot-picker');
+ const note=app.querySelector('.agenda-standalone-profile > .agenda-error')||
+  app.querySelector('.agenda-standalone-profile > .agenda-note');
+ if(!box||!note)return;
+ if(posted.message&&posted.message!==note.textContent){agendaSubmission=null;return;}
+ const submit=box.querySelector(posted.selector+' button[type=submit]');
+ if(submit)submit.before(note);
+ else box.querySelector('.agenda-slot-grid').after(note);
+ if(!posted.message){
+  posted.message=note.textContent;
+  note.scrollIntoView({block:'nearest'});
+ }
+}
 function render(event){
  const app=document.getElementById('app');
  if(!app||typeof agendaPage!=='function')return;
@@ -89,6 +119,7 @@ function render(event){
  if(agendaDraft)agendaFormFields(app,(input,key)=>{
   if(agendaDraft.fields.has(key))input.value=agendaDraft.fields.get(key);
  });
+ agendaShowFeedback(app,s);
  if(focused){
   const control=[...app.querySelectorAll('[data-agenda-focus]')].find(el=>el.dataset.agendaFocus===focused);
   control?.focus({preventScroll:true});

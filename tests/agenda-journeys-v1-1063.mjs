@@ -295,6 +295,21 @@ fields[0].value='client@example.invalid';
 isolated.screen='loading';isolated.render();
 isolated.screen='email';isolated.render();
 assert.equal(fields[0].value,'client@example.invalid');
+// The standalone heading can be several screens away from the login action.
+const failure={textContent:'Falha no acesso',scrollIntoView(){this.visible=true;}};
+const submit={before(el){this.sibling=el;}};
+const picker={querySelector(selector){
+ assert.equal(selector,'.agenda-login button[type=submit]');
+ return submit;
+}};
+const find=app.querySelector;
+app.querySelector=selector=>selector==='.agenda-slot-picker'?picker:
+ selector.endsWith(' > .agenda-error')?failure:find(selector);
+hook.submit({target:{closest:selector=>selector==='.agenda-slot-picker',matches:selector=>selector==='.agenda-login'}});
+isolated.render();
+assert.equal(submit.sibling,failure);assert.equal(failure.visible,true);
+assert.equal(fields[0].value,'client@example.invalid');
+app.querySelector=find;
 isolated.agendaRuntime.user={id:'different-user'};
 isolated.render();assert.equal(fields[0].value,'');
 fields[0].value='new@example.invalid';
