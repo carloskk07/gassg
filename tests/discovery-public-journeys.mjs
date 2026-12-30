@@ -671,3 +671,76 @@ for(const page of ['learn','earn']){
  assert.equal(ctx.tamaoEditorialRecovery(page),'');
 }
 console.log('PASS: editorial premium download timeout, explicit retry, route and role isolation.');
+
+// A passenger's calendar day ends at the next local midnight. The public
+// service pages by publication, so an entire page can be outside the day.
+{
+ const inputs={'discovery-departure-after':{value:''}};
+ const requests=[];
+ let rows=[],blocked=false;
+ const ctx=vm.createContext({...sandbox,location:{search:''},route:()=> 'rides',
+   document:{getElementById:id=>inputs[id]},render:()=>{},
+   loadSupabaseBrowser:async()=>({createClient:()=>({rpc:async(name,params)=>{
+     assert.equal(name,'discovery_public_search');
+     requests.push(params);
+     if(blocked&&params.p_offset)return {error:new Error('test')};
+     return {data:rows.slice(params.p_offset,params.p_offset+params.p_limit)};
+   }})})
+ });
+ ctx.globalThis=ctx;
+ vm.runInContext(source,ctx);
+ const home=read('scripts/home-navigation.js');
+ vm.runInContext(home.replace(/\}\)\(\);\s*$/, 'globalThis.lookup=q=>participation(q,destinations.map(d=>entry(...d)))?.[0];})();'),ctx);
+ for(const [text,path] of [
+   ['quero um táxi','/?servico=carro#professionals'],['contratar frete','/?servico=fretes#professionals'],
+   ['procuro motoboy','/?servico=entregas#professionals'],['corrida de moto','/?servico=moto#professionals'],
+   ['faço entregas','/?anunciar=entregas#advertise'],['ofereço carona','/?anunciar=carona#advertise'],
+   ['carona para o trabalho','/#rides'],['carona de Rua 123 para casa','/#rides']
+ ])assert.equal(ctx.lookup(text).url,path,text);
+ ctx.go=kind=>assert.equal(kind,'rides');
+ ctx.lookup('carona de São Gabriel para Santa Maria amanhã').action();
+ const start=new Date(ctx.discoveryRidesMidnight('tomorrow')),end=new Date(start);
+ end.setDate(start.getDate()+1);
+ const ride=(id,time)=>({vertical:'rides',id,departure_at:new Date(time).toISOString()});
+ const other=Array.from({length:50},(_,i)=>ride('other'+i,end));
+ rows=[...other,ride('early',+start-1),ride('first',start),ride('first',start),
+   ride('last',+end-1),ride('later',end),{vertical:'rides',id:'bad',departure_at:'invalid'}];
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ ctx.discoveryAfterRender();await tick();
+ const state=ctx.discoveryState('rides');
+ assert.equal(ctx.tamaoRideSearch,undefined);
+ assert.equal(requests[0].p_departure_city,'São Gabriel');
+ assert.equal(requests[0].p_destination_city,'Santa Maria');
+ assert.equal(requests[0].p_departure_after,start.toISOString());
+ assert.deepEqual(requests.map(p=>p.p_offset),[0,50]);
+ assert.deepEqual(Array.from(state.items,r=>r.id),['first','last']);
+ assert.equal(state.offset,rows.length);
+ assert.equal(state.hasMore,false);
+ rows=[ride('1',start),...other.slice(1),...other,ride('1',start),ride('2',start)];
+ await ctx.discoveryFetch();
+ assert.equal(state.hasMore,true);
+ blocked=true;await ctx.discoveryFetch(true);
+ assert.equal(state.offset,50);
+ assert.equal(state.hasMore,true);
+ assert.equal(state.items.length,1);
+ blocked=false;await ctx.discoveryFetch(true);
+ assert.deepEqual(requests.slice(-2).map(p=>p.p_offset),[50,100]);
+ assert.deepEqual(Array.from(state.items,r=>r.id),['1','2']);
+ rows=Array(10).fill(other).flat();
+ await ctx.discoveryFetch();
+ assert.equal(state.offset,500);assert.equal(state.hasMore,false);
+ assert.match(ctx.discoveryPage(),/limite de 500/);
+ assert.doesNotMatch(ctx.discoveryPage(),/Ainda não há anúncios/);
+ rows=[ride('next',end)];
+ state.savedOnly=true;
+ ctx.discoveryRidesQuickDate('any');await tick();
+ assert.equal(requests.at(-1).p_departure_after,null);
+ assert.equal(state.savedOnly,false);
+ assert.equal(state.dayLimited,false);
+ assert.equal(state.items.length,1);
+ inputs['discovery-departure-after'].value=ctx.discoveryRidesMidnight('today').slice(0,11)+'09:30';
+ ctx.discoverySearchFromUi();await tick();
+ assert.equal(state.items.length,1,'a custom starting time stays open-ended');
+ assert.equal(requests.at(-1).p_limit,24);
+}
+console.log('PASS: Home transport, calendar boundaries, raw pagination, retry, limits and reset.');
