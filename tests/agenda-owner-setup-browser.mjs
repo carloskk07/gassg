@@ -26,9 +26,18 @@ function fakeBackend(){
   from(name){
    const rows=()=>({agenda_services:db.services,agenda_hours:db.hours}[name]||[]);
    const q={select(){return q;},eq(){return q;},in(){return q;},gte(){return q;},order(){return q;},limit(){return q;},
-    then(done){done({data:rows(),error:null});},
+    then(done){done({data:[...rows()],error:null});},
     async maybeSingle(){return {data:name==='agenda_pages'?db.page:null,error:null};},
-    async insert(data){
+    update(data){
+     if(name!=='agenda_pages')throw Error('unexpected update');
+     db.writes.push(['page_update',data]);db.page=makePage(data);return q;
+    },
+    insert(data){
+     if(name==='agenda_services'){
+      const row={...data,owner_id:id,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc'};
+      db.writes.push([name,data]);db.services.push(row);
+      return {select(){return {async single(){return {data:row,error:null}}}}};
+     }
      db.writes.push([name,data]);
      if(name!=='agenda_pages'||data.published!==false)throw Error('expected private page only');
      db.page=makePage(data);return {error:null};
@@ -38,6 +47,10 @@ function fakeBackend(){
   async rpc(name,args){
    if(name==='agenda_search_directory'||name==='agenda_my_bookings')return {data:[],error:null};
    db.writes.push([name,args]);
+   if(name==='agenda_replace_hours'){
+    if(db.rejectHours)throw Error('disconnected');
+    db.hours=args.p_hours.map(t=>({...t,page_id:pageId,owner_id:id}));return {error:null};
+   }
    if(name!=='agenda_create_atomic')throw Error('unexpected RPC '+name);
    db.page=makePage({title:args.p_title,city:args.p_city,slug:args.p_slug,published:true});
    const ref={page_id:pageId,owner_id:id};
@@ -73,7 +86,7 @@ async function exercise(){
    const doc=frame.contentDocument;
    const root=doc.documentElement;
    ok(root.scrollWidth<=root.clientWidth+1,label+' overflow '+width+' '+root.scrollWidth);
-   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice')){
+   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice,.agenda-day,.agenda-day select,.agenda-service-row input,.agenda-service-row select,.agenda-service-row button,.agenda-edit-message,.agenda-saved-week,.agenda-review-link')){
     const b=el.getBoundingClientRect();
     if(!b.width||!b.height)continue;
     ok(b.left>=-1&&b.right<=root.clientWidth+1,label+' clipped '+width+' '+el.className);
@@ -145,6 +158,59 @@ async function exercise(){
  const phone=node('#agenda-profile-form [name=whatsapp]');
  phone.value='1234';ok(phone.validity.patternMismatch,'invalid phone should be flagged');
  phone.value='+5555999999999';ok(phone.checkValidity(),'international phone');
+ phone.value='';
+ inspect('owner start');
+ const service='[data-edit=service-new]',hours='[data-edit=hours]',profile='#agenda-profile-form';
+ const submit=sel=>node(sel).requestSubmit();
+ const edit=(sel,value)=>{
+  const f=node(sel);f.value=value;ok(f.value===value,'value '+sel);
+  f.dispatchEvent(new frame.contentWindow.Event('input',{bubbles:true}));
+ };
+ const day=i=>node('[name=open_'+i+']');
+ const times=(i,start,end)=>{edit('[name=start_'+i+']',start);edit('[name=end_'+i+']',end);};
+ const visible=sel=>{const r=node(sel)?.getBoundingClientRect();return r?.height>0&&r.top>=0&&r.bottom<=frame.contentWindow.innerHeight;};
+ ok(node(profile+' [name=published]').disabled,'not ready for booking');
+ day(2).click();times(2,'11:30','10:00');submit(hours);
+ ok(day(2).checked&&node('[name=start_2]').value==='11:30'&&visible(hours+' [role=alert]'),'keep invalid hours and explain in view');
+ ok(db().writes.length===1,'invalid range reached database');
+ times(2,'09:30','10:00');
+ edit(service+' [name=title]','Corte e barba');edit(service+' [name=duration]','45');edit(service+' [name=price]','30000');
+ submit(service);
+ ok(visible(service+' [role=alert]')&&node(service+' [name=title]').value==='Corte e barba','service feedback');
+ edit(service+' [name=price]','35,50');submit(service);
+ await wait(service+' .agenda-edit-message');
+ ok(day(2).checked&&node('[name=start_2]').value==='09:30','service save discarded hours');
+ ok(db().services.length===1&&db().services[0].price_cents===3550,'exact service');
+ db().rejectHours=true;submit(hours);
+ await wait(hours+' [role=alert]');
+ ok(day(2).checked&&node('[name=end_2]').value==='10:00'&&visible(hours+' [role=alert]'),'failed confirmation should permit retry');
+ db().rejectHours=false;submit(hours);
+ await wait(hours+' .agenda-note');
+ ok(!node('.agenda-owner-guide .primary')&&node(profile+' [name=published]').disabled&&
+    node(hours+' .agenda-note').textContent.includes('45 min'),'short shift must stay private');
+ day(4).click();times(2,'09:30','17:30');
+ node('[name=open_2]').closest('.agenda-day').querySelector('.agenda-copy-day').click();
+ ok(node('[name=start_4]').value==='09:30'&&node('[name=end_4]').value==='17:30'&&!day(0).checked&&!day(6).checked,'copy marked days only');
+ ok(db().hours.length===1,'copy is a draft');
+ inspect('copy days');
+ edit(service+' [name=title]','Coloração');
+ submit(hours);await wait('.agenda-owner-guide .primary');
+ ok(db().hours.length===2&&db().hours.map(h=>h.weekday).join()==='2,4','saved days');
+ ok(node(service+' [name=title]').value==='Coloração','hours save discarded new service');
+ const review=()=>node('.agenda-owner-guide .primary').click();
+ review();ok(frame.contentDocument.activeElement?.name==='published','focus manual publication');
+ const rows=node('.agenda-saved-week').textContent;
+ ok(rows.includes('Corte e barba')&&rows.includes('Ter, Qui')&&rows.includes('09:30 às 17:30')&&!rows.includes('Coloração'),'saved data only');
+ const check=node(profile+' [name=published]');check.click();submit(profile);
+ ok(node(profile+' [role=alert]')&&!db().page.published&&!db().writes.some(([k])=>k==='page_update'),'block publication with pending work');
+ node(service+' .agenda-edit-bar button').click();
+ ok(!node(service+' [name=title]').value,'undo service draft');
+ review();inspect('final review');
+ if(!check.checked)check.click();
+ submit(profile);await wait('.agenda-overview-actions');
+ ok(db().page.published&&db().writes.filter(([k])=>k==='page_update').length===1,'publish once');
+ ok(node('.agenda-link a').href.endsWith('/agenda/atelie-da-praca'),'published link');
+ inspect('live owner');
  return layouts.size;
 }
 const assets=new Set(['/js/agenda.js','/js/agenda-boot.js','/js/agenda-design.js','/css/agenda.css','/css/agenda-design.css']);
@@ -174,8 +240,8 @@ try{
   '--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
   '--user-data-dir='+tmp,'--window-size=1700,950','--virtual-time-budget=15000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],
   {timeout:45000,maxBuffer:1024*1024});
- assert.match(stdout,/<body>AGENDA_OK 84<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
- console.log('AGENDA_OWNER_SETUP_OK: 84 layouts (6 stages x 14 widths), simulated login, scoped reload, explicit schedules, no write on review, single publication and private alternative.');
+ assert.match(stdout,/<body>AGENDA_OK 140<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
+ console.log('AGENDA_OWNER_SETUP_OK: 140 layouts (10 stages x 14 widths), simulated login, scoped reload, explicit schedules, no write on review, single publication and private-to-public setup with failure recovery.');
 }finally{
  server.closeAllConnections();
  await new Promise(ok=>server.close(ok));
