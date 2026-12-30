@@ -492,17 +492,28 @@ function agendaDepositQuoteView(q){
  // planned percentages belong only in the owner's editor.
  return '<p class="agenda-deposit-summary">Agendamento gratuito, sem sinal antecipado. O valor do serviço é pago diretamente ao profissional.</p>';
 }
+function agendaReturnLink(){
+ return typeof agendaFromResults==='function'&&agendaFromResults()?
+  '<a href="/agenda/#buscar" class="agenda-back-results"><span aria-hidden="true">←</span> Voltar à busca</a>':'';
+}
+function agendaRetryProfile(){
+ const pending=agendaRefreshPublic();
+ render();
+ pending.then(()=>render());
+}
 function agendaPublicView(){
  const s=agendaRuntime,p=s.publicProfile;
+ if(!p&&s.profileFailed)return '<section class="agenda-panel"><h1>Não foi possível abrir esta agenda</h1>'+
+  '<p role="alert">Confira sua conexão e tente novamente.</p><button class="primary" type="button" onclick="agendaRetryProfile()">Tentar novamente</button></section>';
  if(!p)return '<section class="agenda-panel"><h1>Página não disponível</h1><p>Confira o link enviado pelo profissional.</p><a href="/#professionals">Encontrar profissionais</a></section>';
  const service=(p.services||[]).find(x=>x.id===s.serviceId);
  const choices=(p.services||[]).map(x=>
-  '<option value="'+esc(x.id)+'"'+(s.serviceId===x.id?' selected':'')+'>'+esc(x.title)+' — '+agendaMoney(x.price_cents)+'</option>').join('');
+  '<option value="'+esc(x.id)+'"'+(s.serviceId===x.id?' selected':'')+'>'+esc(x.title)+'</option>').join('');
  const date=s.day||agendaToday();
  const dateShortcuts=[['Hoje',agendaToday()],['Amanhã',agendaToday(1)],['Depois',agendaToday(2)]];
  const isReschedule=!!s.rescheduleId;
  const slots=s.slots.map(x=>
-  '<button type="button" class="'+(s.selectedStart===x.starts_at?'primary':'secondary')+
+  '<button type="button" data-agenda-focus="slot-'+esc(x.label)+'" class="'+(s.selectedStart===x.starts_at?'primary':'secondary')+
   '" aria-pressed="'+(s.selectedStart===x.starts_at)+'" onclick="agendaSelectSlot(\''+esc(x.starts_at)+'\')">'+esc(x.label)+'</button>').join('');
  const waitingAlready=s.myWaiting.some(w=>w.service_id===s.serviceId &&
    (w.staff_id||'')===s.staffId && w.day===date);
@@ -516,26 +527,30 @@ function agendaPublicView(){
       '<label class="agenda-publish"><input name="consent" type="checkbox" required> Autorizo compartilhar meu nome, WhatsApp e dia desejado com este profissional para contato sobre a vaga.</label>'+
       '<button type="submit" class="secondary"'+(s.busy?' disabled':'')+'>Entrar na lista de espera</button></form>':
      agendaLoginForm())+'</div>':'';
- const form='<section class="agenda-panel"><h2>Escolha seu horário</h2>'+
-  '<label>Serviço<select'+(isReschedule?' disabled':'')+' onchange="agendaChooseService(this.value)">'+choices+'</select></label>'+
-  (p.staff?.length?'<label>Profissional<select'+(isReschedule?' disabled':'')+' onchange="agendaChooseStaff(this.value)">'+
+ const form='<section class="agenda-panel agenda-slot-picker" aria-label="Escolha seu horário">'+
+  (typeof agendaDesignPublicView==='function'?'':'<h2>Escolha seu horário</h2>')+
+  '<label>Serviço<select data-agenda-focus="service"'+(isReschedule?' disabled':'')+' onchange="agendaChooseService(this.value)">'+choices+'</select></label>'+
+  (p.staff?.length?'<label>Profissional<select data-agenda-focus="staff"'+(isReschedule?' disabled':'')+' onchange="agendaChooseStaff(this.value)">'+
    p.staff.map(t=>'<option value="'+esc(t.id)+'"'+(s.staffId===t.id?' selected':'')+'>'+esc(t.name)+'</option>').join('')+
    '</select></label>':'')+
   (isReschedule?'<p class="agenda-reschedule-hint">Escolha a nova data e um horário livre para remarcar sua reserva.</p>':'')+
-  (service?'<p class="agenda-service-summary">'+esc(service.title)+' • '+service.duration_min+' min • '+agendaMoney(service.price_cents)+'</p>':'')+
+  (service?'<div class="agenda-service-summary"><span>'+esc(service.title)+' · '+esc(service.duration_min)+'&nbsp;min</span><strong>'+agendaMoney(service.price_cents)+'</strong></div>':'')+
   (service?agendaDepositQuoteView(null):'')+
   '<div class="agenda-date-shortcuts" role="group" aria-label="Datas rápidas">'+
-   dateShortcuts.map(([label,day])=>'<button type="button" class="'+(date===day?'primary':'secondary')+
-    '" aria-pressed="'+(date===day)+'" onclick="agendaChooseDay(\''+day+'\')">'+label+'</button>').join('')+
+   dateShortcuts.map(([label,day])=>'<button type="button" data-agenda-focus="day-'+day+'" class="'+(date===day?'primary':'secondary')+
+    '" aria-pressed="'+(date===day)+'" onclick="agendaChooseDay(\''+day+'\')">'+label+'<small>'+agendaDateOnly(day).slice(0,5)+'</small></button>').join('')+
   '</div>'+
-  '<label>Outra data<input type="date" value="'+esc(date)+'" min="'+agendaToday()+'" max="'+agendaToday(30)+'" onchange="agendaChooseDay(this.value)"></label>'+
-  '<p class="tiny muted">Horários disponíveis, no fuso de Brasília.</p>'+
+  '<label class="agenda-custom-date">Outra data<input data-agenda-focus="other-day" type="date" value="'+esc(date)+'" min="'+agendaToday()+'" max="'+agendaToday(30)+'" onchange="agendaChooseDay(this.value,this)"></label>'+
+  '<p class="agenda-slot-date"><strong>'+esc(new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z')))+'</strong> · Horário de Brasília</p>'+
+  (s.slotSearchNote?'<p class="agenda-opening-note" role="status">'+esc(s.slotSearchNote)+'</p>':'')+
   '<div class="agenda-slot-grid" role="group" aria-label="Horários disponíveis">'+
-   (s.slotBusy?'<p role="status">Consultando horários…</p>':
+   (s.slotBusy?'<p role="status">'+(s.findingDay?'Procurando o próximo dia com vaga…':'Consultando horários…')+'</p>':
     s.slotError?'<div role="alert"><p>'+esc(s.slotError)+'</p><button type="button" class="secondary" onclick="agendaLoadSlots()">Tentar novamente</button></div>':
     s.dayClosed?'<p>Não há atendimento neste dia.</p>':slots||'<p>Não há horários livres nesta data.</p>')+'</div>'+
   (!s.slotBusy&&!s.slotError&&!s.slots.length&&agendaNextDay(date)?
-   '<button type="button" class="secondary agenda-next-day" onclick="agendaChooseDay(\''+agendaNextDay(date)+'\')">Ver horários do dia seguinte</button>':'')+
+   '<div class="agenda-opening-actions">'+(agendaNextDay(agendaNextDay(date))?
+    '<button type="button" class="primary" onclick="agendaLoadSlots(true)"'+(s.busy?' disabled':'')+'>Buscar próxima vaga <small>até 7 dias</small></button>':'')+
+   '<button type="button" class="secondary agenda-next-day" onclick="agendaChooseDay(\''+agendaNextDay(date)+'\')">Ver horários do dia seguinte</button></div>':'')+
   (s.selectedStart?(s.user?(isReschedule?
    '<div class="agenda-book-form"><h3>Confirme o novo horário</h3><p>'+esc(agendaDateTime(s.selectedStart))+'</p>'+
     '<button type="button" class="primary" onclick="agendaConfirmReschedule()"'+(s.busy?' disabled':'')+'>Confirmar remarcação</button> '+
@@ -547,7 +562,7 @@ function agendaPublicView(){
      '<p>'+esc(agendaDateTime(s.selectedStart))+'</p>'+
      '<p class="tiny muted">Seu nome e WhatsApp serão compartilhados com este profissional. Reserva gratuita: nenhum sinal é cobrado pelo TAMÃO nesta versão.</p>'+
      '<button type="submit" class="primary"'+(s.busy?' disabled':'')+'>Confirmar horário gratuitamente</button></form>'):
-    '<div class="agenda-login-prompt"><p>Entre pelo seu e-mail para confirmar este horário.</p>'+agendaLoginForm()+'</div>'):'')+
+    '<div class="agenda-login-prompt"><p><strong>'+esc(agendaDateTime(s.selectedStart))+'</strong><br>Entre pelo seu e-mail para confirmar este horário.</p>'+agendaLoginForm()+'</div>'):'')+
   queueForm+'</section>';
  if(typeof agendaDesignPublicView==='function')return agendaDesignPublicView(p,form);
  return '<div class="agenda-public-grid"><section class="agenda-panel agenda-showcase">'+
@@ -722,7 +737,7 @@ function agendaDirectoryView(focused=false){
   '<div class="agenda-directory-search" role="search">'+
    '<label for="agenda-directory-search">Nome, especialidade ou cidade</label>'+
    '<div class="agenda-directory-search-row"><input id="agenda-directory-search" type="search" maxlength="80" autocomplete="off"'+
-     ' placeholder="Ex.: barbearia, corte ou São Gabriel" aria-controls="agenda-directory-cards" value="'+esc(query)+'"'+
+     ' placeholder="Ex.: corte ou São Gabriel" aria-controls="agenda-directory-cards" value="'+esc(query)+'"'+
      ' oninput="agendaDirectoryFilter(this.value)">'+
     '<button type="button" class="secondary" onclick="agendaDirectoryClearSearch()">Limpar busca</button></div>'+
   '</div>'+
@@ -905,10 +920,11 @@ function agendaPage(){
  if(s.phase==='idle'||s.phase==='loading')return shell('<section class="section agenda">'+head+'<p>Carregando agenda…</p></section>');
  if(s.phase==='failed')return shell('<section class="section agenda">'+head+agendaNote()+
   '<button type="button" onclick="agendaRetry()">Tentar novamente</button></section>');
- if(slug && s.slug!==slug)return shell('<section class="section agenda">'+head+'<p>Consultando a página do profissional…</p></section>');
+ if(slug&&(s.slug!==slug||s.profileLoading))return shell('<section class="section agenda">'+agendaReturnLink()+
+  '<p role="status">Consultando a página do profissional…</p></section>');
  // A customized professional page is a standalone storefront, not a subpanel of the TAMÃO landing.
  if(slug&&s.publicProfile?.id&&typeof agendaDesignPublicView==='function')
-  return shell('<section class="section agenda agenda-standalone-profile">'+agendaNote()+agendaPublicView()+agendaMyBookingsView()+agendaMyWaitingView()+'</section>');
+  return shell('<section class="section agenda agenda-standalone-profile">'+agendaReturnLink()+agendaNote()+agendaPublicView()+agendaMyBookingsView()+agendaMyWaitingView()+'</section>');
  const ownerInvite='<div class="agenda-intro"><div class="agenda-example-invite">'+
   '<div class="agenda-example-copy"><span class="section-kicker">SUA MARCA PODE TER UMA PÁGINA ASSIM</span>'+
    '<h2>Atende clientes com hora marcada?</h2>'+
@@ -919,7 +935,7 @@ function agendaPage(){
    '<img src="https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&amp;fit=crop&amp;w=740&amp;q=76"'+
     ' loading="lazy" width="370" height="230" alt="Interior de barbearia elegante, imagem ilustrativa">'+
    '<span><strong>Black Gold</strong><small>Conheça a vitrine premium ↗</small></span></a></div></div>';
- return shell('<section class="section agenda">'+head+agendaNote()+
+ return shell('<section class="section agenda">'+(slug&&agendaReturnLink()||head)+agendaNote()+
   (slug?agendaPublicView()+agendaMyBookingsView()+agendaMyWaitingView():
    (s.ownerMode&&!s.user?
     '<section class="agenda-panel agenda-fast-entry"><span class="section-kicker">TAMÃO AGENDA</span>'+
@@ -1074,56 +1090,98 @@ function agendaPageIdentity(profile){
  if(canonical)canonical.href=valid?agendaShareLink(profile.slug):'https://tamao.com.br/agenda/';
 }
 async function agendaRefreshPublic(){
- const s=agendaRuntime,slug=agendaSlug();s.slug=slug;s.publicProfile=null;
+ const s=agendaRuntime,slug=agendaSlug(),client=s.client;
+ const request=s.profileRequest=(s.profileRequest||0)+1;
+ const current=()=>request===s.profileRequest&&s.client===client&&agendaRoute()&&agendaSlug()===slug;
+ s.slug=slug;s.publicProfile=null;s.profileFailed=false;s.profileLoading=!!(slug&&client);s.slotSearchNote='';s.findingDay=false;
  agendaPageIdentity(null);
  s.slotRequest++;s.slotBusy=false;s.slotError='';s.serviceId='';s.staffId='';s.selectedStart='';s.slots=[];s.day=agendaToday();s.requestKey='';
- if(!slug||!s.client)return;
- const {data,error}=await s.client.rpc('agenda_public_page',{p_slug:slug});
- if(!agendaRoute()||agendaSlug()!==slug)return;
- if(error){s.error='Não foi possível consultar este profissional.';return;}
- s.publicProfile=data||null;
- if(typeof agendaDesignLoadPublic==='function')await agendaDesignLoadPublic(s.publicProfile);
- agendaPageIdentity(s.publicProfile);
- const editing=s.rescheduleId?[...s.mine,...s.bookings].find(x=>x.id===s.rescheduleId&&x.page_id===data?.id):null;
- const pending=!editing&&s.user?agendaReadPendingChoice(slug):null;
- if(s.rescheduleId&&!editing)s.rescheduleId='';
- s.serviceId=editing?.service_id||
-  ((data?.services||[]).some(x=>x.id===pending?.serviceId)?pending.serviceId:(data?.services||[])[0]?.id)||'';
- s.staffId=editing?(editing.staff_id||''):
-  ((data?.staff||[]).some(x=>x.id===pending?.staffId)?pending.staffId:(data?.staff||[])[0]?.id)||'';
- if(pending)s.day=pending.day;
- if(s.serviceId)await agendaLoadSlots();
- // A previous choice is never a booking; always verify it is still available.
- if(pending&&s.serviceId===pending.serviceId&&s.staffId===(pending.staffId||'')&&
-  s.slots.some(x=>x.starts_at===pending.instant)){
-  s.selectedStart=pending.instant;s.requestKey=crypto.randomUUID();
+ if(!slug||!client)return;
+ try{
+  const {data,error}=await client.rpc('agenda_public_page',{p_slug:slug});
+  if(!current())return;
+  if(error||data&&data.slug!==slug)throw Error('AGENDA_PAGE_UNAVAILABLE');
+  if(!data)return;
+  s.publicProfile=data;
+  if(typeof agendaDesignLoadPublic==='function')await agendaDesignLoadPublic(s.publicProfile);
+  if(!current())return;
+  s.profileLoading=false;
+  agendaPageIdentity(s.publicProfile);
+  const editing=s.rescheduleId?[...s.mine,...s.bookings].find(x=>x.id===s.rescheduleId&&x.page_id===data.id):null;
+  const pending=!editing&&s.user?agendaReadPendingChoice(slug):null;
+  if(s.rescheduleId&&!editing)s.rescheduleId='';
+  s.serviceId=editing?.service_id||
+   ((data.services||[]).some(x=>x.id===pending?.serviceId)?pending.serviceId:(data.services||[])[0]?.id)||'';
+  s.staffId=editing?(editing.staff_id||''):
+   ((data.staff||[]).some(x=>x.id===pending?.staffId)?pending.staffId:(data.staff||[])[0]?.id)||'';
+  if(pending)s.day=pending.day;
+  if(s.serviceId)await agendaLoadSlots();
+  if(!current())return;
+  // A previous choice is never a booking; always verify it is still available.
+  if(pending&&s.serviceId===pending.serviceId&&s.staffId===(pending.staffId||'')&&s.day===pending.day&&
+    s.slots.some(x=>x.starts_at===pending.instant)){
+   s.selectedStart=pending.instant;s.requestKey=crypto.randomUUID();
+  }
+  if(pending)agendaClearPendingChoice();
+ }catch{
+  if(current()){s.publicProfile=null;s.profileFailed=true;}
+ }finally{
+  if(current())s.profileLoading=false;
  }
- if(pending)agendaClearPendingChoice();
 }
-async function agendaLoadSlots(){
+async function agendaReadSlotDay(client,service,day,staffId){
+ const [slots,closed]=await Promise.all([
+  client.rpc('agenda_available_staff_slots',{p_service_id:service,p_day:day,p_staff_id:staffId||null}),
+  client.rpc('agenda_day_is_closed',{p_service_id:service,p_day:day})
+ ]);
+ if(slots.error||closed.error||!Array.isArray(slots.data)||typeof closed.data!=='boolean')
+  throw slots.error||closed.error||Error('invalid availability response');
+ const available=closed.data?[]:slots.data;
+ if(available.some(x=>typeof x?.starts_at!=='string'||!Number.isFinite(Date.parse(x.starts_at))||
+   !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x.label)))throw Error('invalid time slot');
+ return {day,closed:closed.data,slots:available.slice(0,36)};
+}
+async function agendaLoadSlots(ahead=false){
  const s=agendaRuntime,service=s.serviceId,day=s.day,staffId=s.staffId;
+ if(ahead&&(s.slotBusy||s.busy||s.slotError||s.slots.length||!agendaNextDay(day)))return;
  const request=++s.slotRequest,client=s.client,slug=agendaSlug(),epoch=s.epoch;
  const current=()=>request===s.slotRequest&&s.client===client&&s.epoch===epoch&&
    s.serviceId===service&&s.day===day&&s.staffId===staffId&&agendaSlug()===slug;
- s.selectedStart='';s.requestKey='';s.slots=[];s.paymentQuote=null;s.dayClosed=false;
- s.slotError='';s.slotBusy=false;
+ s.selectedStart='';s.requestKey='';s.slots=[];s.paymentQuote=null;
+ s.slotError='';s.slotBusy=false;s.slotSearchNote='';s.findingDay=false;
+ if(!ahead)s.dayClosed=false;
  if(!service||!day||!client)return;
- s.slotBusy=true;render();
+ let result=null;
+ s.slotBusy=true;s.findingDay=ahead;render();
  try{
-  const [slots,closed]=await Promise.all([
-   client.rpc('agenda_available_staff_slots',{p_service_id:service,p_day:day,p_staff_id:staffId||null}),
-   client.rpc('agenda_day_is_closed',{p_service_id:service,p_day:day})
-  ]);
-  if(!current())return;
-  if(slots.error||closed.error||!Array.isArray(slots.data)||typeof closed.data!=='boolean')
-   throw slots.error||closed.error||Error('invalid availability response');
-  s.dayClosed=closed.data===true;
-  s.slots=(s.dayClosed?[]:slots.data).filter(x=>typeof x?.starts_at==='string'&&
-   Number.isFinite(Date.parse(x.starts_at))&&/^\d{2}:\d{2}$/.test(x.label)).slice(0,36);
- }catch(e){
-  if(current())s.slotError='Não foi possível consultar os horários. Tente novamente.';
+  if(!ahead)result=await agendaReadSlotDay(client,service,day,staffId);
+  else{
+   // An explicit request only. Stop at the first free day, the booking limit
+   // or a failed query. Never infer availability or select a time for the user.
+   let candidate=day;
+   for(let i=0;i<7&&agendaNextDay(candidate);i++){
+    candidate=agendaNextDay(candidate);
+    const next=await agendaReadSlotDay(client,service,candidate,staffId);
+    if(!current())return;
+    if(next.slots.length){result=next;break;}
+   }
+   s.slotSearchNote=result?'Há horários em '+agendaDateOnly(candidate)+'. Escolha o melhor para você.':
+    'Nenhum horário livre até '+agendaDateOnly(candidate)+'. Você pode escolher outra data.';
+  }
+ }catch{
+  if(current()){
+   if(ahead)s.slotSearchNote='Não foi possível concluir a busca. Tente buscar a próxima vaga novamente.';
+   else s.slotError='Não foi possível consultar os horários. Tente novamente.';
+  }
  }finally{
-  if(current()){s.slotBusy=false;if(agendaRoute())render();}
+  if(current()){
+   if(result){
+    s.day=result.day;s.dayClosed=result.closed;s.slots=result.slots;
+    if(ahead)agendaClearPendingChoice();
+   }
+   s.slotBusy=false;s.findingDay=false;
+   if(agendaRoute())render();
+  }
  }
 }
 function agendaChooseService(id){const s=agendaRuntime;if(s.rescheduleId||!(s.publicProfile?.services||[]).some(x=>x.id===id))return;
@@ -1131,33 +1189,42 @@ function agendaChooseService(id){const s=agendaRuntime;if(s.rescheduleId||!(s.pu
 function agendaChooseStaff(id){const s=agendaRuntime;if(s.rescheduleId)return;
  if(!(s.publicProfile?.staff||[]).some(x=>x.id===id))return;
  s.staffId=id;s.error='';agendaClearPendingChoice();agendaLoadSlots();}
-function agendaChooseDay(day){const s=agendaRuntime;
- if(!/^\d{4}-\d{2}-\d{2}$/.test(String(day)))return;
- if(day<agendaToday()||day>agendaToday(30))return;
+function agendaChooseDay(day,input){const s=agendaRuntime;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(day))||day<agendaToday()||day>agendaToday(30)||
+   !Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day){
+  if(input)input.value=s.day;
+  return;
+ }
  s.day=day;s.error='';agendaClearPendingChoice();agendaLoadSlots();}
 function agendaSelectSlot(instant){
- const s=agendaRuntime;if(!s.slots.some(x=>x.starts_at===instant))return;
+ const s=agendaRuntime;if(s.slotBusy||s.busy||!s.slots.some(x=>x.starts_at===instant))return;
  s.selectedStart=instant;s.requestKey=crypto.randomUUID();s.error='';
  agendaRememberPendingChoice();render();
+ const target=globalThis.document?.querySelector?.('.agenda-slot-picker .agenda-login-prompt,.agenda-slot-picker .agenda-book-form');
+ if(target&&target.getBoundingClientRect().bottom>globalThis.innerHeight)target.scrollIntoView({block:'nearest'});
 }
 async function agendaLogin(ev){
  ev.preventDefault();const s=agendaRuntime;
  const email=String(new FormData(ev.target).get('email')||'').trim();
- if(s.busy||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||!s.client)return false;
+ if(s.busy||!s.client)return false;
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+  s.notice='';s.error='Informe um e-mail válido para receber o link de acesso.';render();return false;
+ }
  s.busy=true;s.error='';s.notice='';
  const button=ev.target.querySelector?.('button[type="submit"]');
  if(button){button.disabled=true;button.textContent='Enviando link…';}
- const epoch=s.epoch;
+ const epoch=s.epoch,slug=agendaSlug(),profile=s.publicProfile;
+ const samePage=()=>epoch===s.epoch&&!s.user&&agendaSlug()===slug&&s.publicProfile===profile;
  try{
-  const slug=agendaSlug();const url=location.origin+'/?agenda=1'+
+  const url=location.origin+'/?agenda=1'+
    (slug?'&profissional='+encodeURIComponent(slug):(s.ownerMode?'&criar=1':''));
   const {error}=await s.client.auth.signInWithOtp({email,options:{emailRedirectTo:url}});
   if(error)throw error;
-  if(epoch===s.epoch&&!s.user)s.notice='Enviamos um link de acesso para seu e-mail. Abra o link para continuar.';
- }catch(e){if(epoch===s.epoch&&!s.user)s.error='Não foi possível enviar o link. Confira o e-mail e tente novamente.';}
+  if(samePage())s.notice='Enviamos um link de acesso para seu e-mail. Abra o link para continuar.';
+ }catch(e){if(samePage())s.error='Não foi possível enviar o link. Confira o e-mail e tente novamente.';}
  if(epoch===s.epoch&&!s.user){
   s.busy=false;render();
-  if(s.error&&s.ownerMode){
+  if(samePage()&&s.error&&s.ownerMode){
    const input=globalThis.document?.querySelector?.('.agenda-fast-entry input[name="email"]');
    if(input){input.value=email;input.focus();}
   }
@@ -1607,7 +1674,8 @@ async function agendaJoinWaitlist(ev){
  }
  const service=s.serviceId,staff=s.staffId||null,day=s.day,page=s.publicProfile.id;
  const client=s.client,userId=s.user.id,epoch=s.epoch;
- const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch;
+ const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch&&
+  s.publicProfile?.id===page&&s.serviceId===service&&(s.staffId||null)===staff&&s.day===day;
  s.busy=true;s.error='';s.notice='';render();
  let confirmed=false;
  try{

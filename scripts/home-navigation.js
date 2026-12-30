@@ -96,15 +96,17 @@
  }));
  globalThis.tamaoLocalTrades=Object.freeze(trades);
  // Same-tab navigation only. Never copy the search box, CEP or an address into a link.
- globalThis.tamaoPlanAgenda=(event,region,trade)=>{
+ globalThis.tamaoPlanAgenda=(event,region,trade,haircut=false)=>{
   if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.button>0)return;
   const city=String(region?.city||'').trim().replace(/ +/g,' ');
   const job=trades.includes(trade)?trade:null;
+  const cut=haircut&&job?.key==='cabeleireira';
   const area=/^[\p{L}\p{M} .'-]{2,50}$/u.test(city)?city:'';
   const state=/^[A-Z]{2}$/.test(region?.state)?region.state:'';
   try{
    sessionStorage.setItem('tamao-agenda-search-v1',JSON.stringify({
-    at:Date.now(),city:area,state,name:job?.name||'',term:job?.key==='barbeiro'?'Barbe':job?.query||'',key:job?.key||''
+    at:Date.now(),city:area,state,name:cut?'Corte de cabelo':job?.name||'',
+    term:cut?'Corte cabelo':job?.key==='barbeiro'?'Barbe':job?.query||'',key:job?.key||''
    }));
   }catch{
    event.preventDefault();
@@ -118,7 +120,7 @@
  const offer=/\b(sou|anunciar|anuncio|divulgar|ofereco|oferecer|cadastrar|cadastro|trabalho|trabalhar|faco|presto)\b/;
  const tradePhrase=q=>tradeWords(q).replace(/\b(quero|um|uma|por|estou|procuro|procurar|procurando|buscar|encontrar|preciso|contratar|como|com|meus?|servicos?|perto|mim|na|minha|cidade|regiao|aqui|orcamento|bom|boa|me)\b/g,' ')
    .split(' ').filter(word=>word&&!offer.test(word)).join(' ');
- function localPlace(query){
+ function localTradeRegion(query){
   // Resolve the entire occupation first, including "técnico em refrigeração".
   const match=String(query).trim().replace(/\s+/g,' ').match(/^(.{2,110}) em (.{2,58}?)\??$/iu);
   if(!match)return;
@@ -128,6 +130,12 @@
   const city=(region?.[1]||match[2]).trim(),state=region?.[2].toUpperCase()||'';
   if(!/^\p{L}[\p{L}\p{M} .'-]{1,49}$/u.test(city)||
      /^(casa|domicilio|minha |meu |residencia|apartamento|condominio|bairro|rua|avenida|travessa|estrada|tempo |geral|toda |todo |urgencia|horario|plantao|promocao)\b/.test(normalize(city)))return;
+  return {trade,city,state};
+ }
+ function localPlace(query){
+  const place=localTradeRegion(query);
+  if(!place)return;
+  const {trade,city,state}=place;
   const label=trade.name+' em '+city+(state?' / '+state:'');
   return [entry(label,'/?servico='+trade.key+'#professionals','','Encontrar',event=>{
    if(event?.defaultPrevented||event?.ctrlKey||event?.metaKey||event?.shiftKey||event?.altKey||event?.button>0)return;
@@ -136,6 +144,21 @@
     city,state,service:trade.key,at:Date.now()
    }))}catch{}
   })];
+ }
+ function bookingChoice(query){
+  // Match an explicit booking request before ranking individual words.
+  const request=String(query).trim().replace(/\s+/g,' ').match(/^(?:(?:eu )?(?:quero|preciso|gostaria de|vou) )?(?:agendar|marcar|reservar|agendamento|agenda|hor[áa]rios?)(?: (?:um |uma )?(?:hor[áa]rio|atendimento|consulta|vaga))? (.+)$/iu);
+  if(!request)return;
+  const subject=request[1].replace(/^(?:(?:para|com|no|na|de|do|da|o|a|um|uma) )+/iu,'');
+  const place=localTradeRegion(subject);
+  const trade=place?.trade||globalThis.tamaoTradeForTerm(subject);
+  if(!trade)return;
+  const where=place?' em '+place.city+(place.state?' / '+place.state:''):'';
+  // Haircuts are also offered by barbers. Match the service in public descriptions.
+  const haircut=trade.key==='cabeleireira'&&/^corte (de )?cabelo( em |$)/.test(normalize(subject));
+  const choice=entry((haircut?'Corte de cabelo':trade.name)+where,'/agenda/','','Agendar');
+  choice.booking={trade,region:place,haircut};
+  return [choice];
  }
  function localChoices(q){
   const vendor=offer.test(q);
@@ -186,7 +209,7 @@
     go('rides');
    })];
   }
-  const local=localPlace(query)||localChoices(q);
+  const local=bookingChoice(query)||localPlace(query)||localChoices(q);
   if(local)return local;
   if(/\b(vender|revender|revenda)\b.*\b(gas|agua|lenha|carvao|gelo|produtos|botijao)\b/.test(q))return [find('/#merchants')];
   if(/\b(ganhar dinheiro|renda extra|ganhar uma renda|trabalhar|quero trabalho|como ganhar)\b/.test(q)&&
@@ -334,7 +357,8 @@
   const find=app.querySelector('#th-query');
   if(!find)return;
   const region=homeMarketRegion(),rt=globalThis.liveRuntime;
-  const plan=e=>globalThis.tamaoPlanAgenda(e,['chosen','confirmed'].includes(region.origin)?region:null);
+  const plan=(e,booking)=>globalThis.tamaoPlanAgenda(e,booking?.region||
+   (['chosen','confirmed'].includes(region.origin)?region:null),booking?.trade,booking?.haircut);
   const agenda=app.querySelector('.th-feature a[href="/agenda/"]');
   if(agenda)agenda.onclick=plan;
   find.homeScope=JSON.stringify([region.city,region.state,rt?.authGeneration,rt?.session?.user?.id]);
@@ -406,7 +430,7 @@
     el.textContent=r.title;
     const kind=document.createElement('small');kind.textContent=r.type;el.append(kind);
     el.onmousedown=e=>e.preventDefault();
-    el.onclick=e=>{if(r.url==='/agenda/')plan(e);close();r.action?.(e);};
+    el.onclick=e=>{if(r.url==='/agenda/')plan(e,r.booking);close();r.action?.(e);};
     return el;
    }));
    pop.hidden=false;find.setAttribute('aria-expanded','true');status.textContent=title;

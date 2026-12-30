@@ -307,3 +307,51 @@ body:has(.agenda-standalone-profile){background:#f5f6f3}
 .agenda-premium-highlights div>span::before{
  content:"";display:block;width:8px;height:8px;border-radius:50%;background:var(--ap-accent)
 }
+
+/* Booking controls share one surface with the professional's page. */
+.agenda-back-results{display:inline-flex;align-items:center;gap:9px;min-height:46px;padding:9px clamp(16px,4vw,50px);color:#13543d;font-size:14px;font-weight:800;text-decoration:none}
+.agenda-back-results span{font-size:20px;line-height:1}
+.agenda-back-results:focus-visible{outline:3px solid #126747;outline-offset:-4px}
+.agenda-premium{overflow-wrap:anywhere}
+.agenda-premium :is(.agenda-premium-nav,.agenda-premium-hero,.agenda-premium-main,.agenda-premium-team,.agenda-premium-service)>*{min-width:0}
+.agenda-premium-hero-inner{width:100%}
+.agenda-premium-nav>div a{display:inline-flex;align-items:center;min-height:40px}
+.agenda-premium .agenda-slot-picker{border:0;padding:0;min-width:0;max-width:100%;border-radius:0}
+.agenda-slot-picker>label+label{margin-top:12px}
+.agenda-slot-picker :is(label,select,input){min-width:0;max-width:100%}
+.agenda-slot-picker .agenda-service-summary{display:flex;align-items:center;flex-wrap:wrap;gap:3px 16px;margin:14px 0 8px;font-size:15px;line-height:1.35}
+.agenda-slot-picker .agenda-service-summary span{flex:1 1 145px}
+.agenda-slot-picker .agenda-service-summary strong{font-size:19px;letter-spacing:-.035em;white-space:nowrap}
+.agenda-slot-picker .agenda-deposit-summary{margin:0;padding:0 0 15px;background:none;border:0;border-bottom:1px solid #deebe4;border-radius:0;font-size:13px;line-height:1.45}
+.agenda-slot-picker .agenda-date-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:16px 0 12px}
+.agenda-slot-picker .agenda-date-shortcuts button{min-width:0;padding:9px 1px;line-height:1.25;font-size:14px}
+.agenda-date-shortcuts small{display:block;margin-top:3px;font-variant-numeric:tabular-nums;font-size:12px;font-weight:600}
+.agenda-slot-picker .agenda-custom-date{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+.agenda-slot-picker .agenda-slot-date{font-size:13px;margin:17px 0 10px;line-height:1.5}
+.agenda-slot-date strong{color:#184b3b}
+.agenda-slot-picker .agenda-slot-grid{grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px;margin:0}
+.agenda-slot-picker .agenda-slot-grid button{font-variant-numeric:tabular-nums;min-height:46px;padding-inline:4px;font-size:16px}
+.agenda-slot-grid>:is(p,div){grid-column:1/-1;margin:0}
+.agenda-opening-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.agenda-opening-actions button{flex:1 1 220px;min-height:46px}
+.agenda-opening-actions small{font-size:12px;font-weight:600;white-space:nowrap;margin-left:4px}
+.agenda-slot-picker .agenda-opening-note{padding:10px 13px;font-size:14px;margin:10px 0;border-radius:10px;background:#eff8f4;color:#174934}
+.agenda-slot-picker :is(.agenda-book-form,.agenda-login-prompt){scroll-margin-bottom:16px}
+.agenda-slot-picker .agenda-error,.agenda-slot-picker .agenda-note{font-size:14px;line-height:1.45;scroll-margin-block:15px}
+.agenda-slot-picker .agenda-error{color:#842820}
+.agenda-slot-picker .agenda-note{color:#195437}
+.agenda-slot-grid+.agenda-note,.agenda-slot-grid+.agenda-error{margin-top:14px}
+.agenda-slot-picker .agenda-login-prompt strong{color:#17573f;font-size:17px}
+@media(min-width:760px){
+ .agenda-slot-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px}
+ .agenda-slot-picker>*{grid-column:1/-1}
+ .agenda-slot-picker:has(select[data-agenda-focus=staff])>label:has(select){grid-column:span 1;margin:0}
+ .agenda-slot-picker .agenda-custom-date{max-width:360px}
+}
+@media(max-width:500px){
+ .agenda-premium-book .agenda-premium-heading{margin-bottom:16px}
+ .agenda-premium-nav{gap:2px;padding-block:14px 8px}
+ .agenda-premium-nav>div{gap:0 16px}
+ .agenda-premium-nav>div a{font-size:13px;min-height:44px}
+ .agenda-slot-picker .agenda-custom-date input[type=date]{padding-inline:7px}
+}

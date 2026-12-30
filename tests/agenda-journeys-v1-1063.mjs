@@ -174,3 +174,147 @@ for(const action of ['agendaCopyLink','agendaSharePublicLink','agendaToggleQr'])
 state.hours=[];
 assert.doesNotMatch(render(),/onclick="agenda(?:CopyLink|SharePublicLink|ToggleQr)\(\)"/);
 console.log('Agenda professional PASS — blank city, draft scope, decimal prices, link and single share panel.');
+
+// Public searches only read availability, never reserve a slot. The next free
+// day must follow both the service calendar and the selected staff member.
+const browse=vm.createContext({
+ location:{pathname:'/agenda/barbearia-central',search:'',hash:''},
+ render(){},route:()=> 'agenda',shell:html=>html,esc:value=>String(value??''),
+ URL,URLSearchParams,BRL:new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'})
+});
+vm.runInContext(source,browse,{filename:'js/agenda.js'});
+const visit=vm.runInContext('agendaRuntime',browse);
+const day=i=>browse.agendaToday(i);
+const visitProfile={id:'page',slug:'barbearia-central',title:'Barbearia Central',
+ services:[{id:'cut',title:'Corte',price_cents:3500,duration_min:30}],
+ staff:[{id:'one',name:'Ana'}]};
+const calls=[];
+let free=3,failOn='',holdReply;
+const slotsClient={
+ async rpc(name,args){
+  calls.push([name,args]);
+  const date=args.p_day;
+  if(name==='agenda_day_is_closed')return {data:date===day(1)};
+  if(name!=='agenda_available_staff_slots')throw Error('Unexpected RPC '+name);
+  if(failOn===date)return {error:{message:'disconnected'}};
+  if(holdReply)await new Promise(resolve=>{holdReply=resolve;});
+  return {data:date===day(1)||date===day(free)?[{starts_at:date+'T13:00:00Z',label:'10:00'}]:[]};
+ }
+};
+const resetVisit=(n=0)=>{
+ calls.length=0;
+ Object.assign(visit,{phase:'ready',client:slotsClient,slug:visitProfile.slug,
+  publicProfile:visitProfile,serviceId:'cut',staffId:'one',slots:[],slotBusy:false,
+  selectedStart:'',requestKey:'',day:day(n),dayClosed:false,slotError:''});
+};
+resetVisit();
+assert.match(browse.agendaPublicView(),/Buscar próxima vaga/);
+await browse.agendaLoadSlots(true);
+assert.equal(visit.day,day(3),'Closed day with stray slots must be skipped');
+assert.equal(visit.slots[0].label,'10:00');
+assert.equal(visit.selectedStart,'');
+assert.equal(visit.requestKey,'');
+assert.equal(calls.length,6);
+assert.ok(calls.every(([rpc,params])=>params.p_service_id==='cut'&&
+ (rpc==='agenda_day_is_closed'||rpc==='agenda_available_staff_slots'&&params.p_staff_id==='one')));
+assert.doesNotMatch(browse.agendaPublicView(),/Buscar próxima vaga/);
+free=14;
+resetVisit();
+await browse.agendaLoadSlots(true);
+assert.equal(visit.day,day(0));assert.equal(calls.length,14);
+assert.match(visit.slotSearchNote,/Nenhum horário livre/);
+resetVisit(28);
+await browse.agendaLoadSlots(true);
+assert.equal(calls.length,4);
+assert.ok(calls.every(([,params])=>params.p_day<=day(30)));
+resetVisit(30);
+assert.doesNotMatch(browse.agendaPublicView(),/Buscar próxima vaga/);
+await browse.agendaLoadSlots(true);
+assert.equal(calls.length,0);
+resetVisit();failOn=day(2);
+await browse.agendaLoadSlots(true);
+assert.equal(visit.day,day(0));assert.equal(calls.length,4);
+assert.match(visit.slotSearchNote,/Não foi possível/);
+assert.doesNotMatch(visit.slotSearchNote,/Nenhum horário livre/);
+failOn='';
+resetVisit();holdReply=true;
+const old=browse.agendaLoadSlots(true);
+const finishOld=holdReply;holdReply=null;
+visit.day=day(14);
+await browse.agendaLoadSlots();
+finishOld();await old;
+assert.equal(visit.day,day(14));
+assert.equal(visit.slots[0].starts_at,day(14)+'T13:00:00Z');
+assert.equal(visit.slotSearchNote,'');
+assert.equal(calls.length,4,'Do not continue a superseded search');
+
+// A late design response must not undo a return to the results.
+let releaseDesign;
+browse.agendaDesignLoadPublic=()=>new Promise(resolve=>{releaseDesign=resolve;});
+visit.client={rpc:async name=>{assert.equal(name,'agenda_public_page');return {data:visitProfile};}};
+const slow=browse.agendaRefreshPublic();
+await new Promise(resolve=>setImmediate(resolve));
+browse.location.pathname='/agenda/';
+await browse.agendaRefreshPublic();
+releaseDesign();await slow;
+assert.equal(visit.publicProfile,null);
+assert.equal(visit.serviceId,'');
+assert.equal(visit.slots.length,0);
+assert.equal(visit.profileLoading,false);
+browse.location.pathname='/agenda/outro';
+await browse.agendaRefreshPublic();
+assert.equal(visit.publicProfile,null);
+assert.match(browse.agendaPublicView(),/Tentar novamente/);
+visit.client={rpc:async()=>({data:null})};
+await browse.agendaRefreshPublic();
+assert.match(browse.agendaPublicView(),/Página não disponível/);
+console.log('Agenda PASS — bounded vacancy search, no automatic selection, late responses and retries.');
+
+// Exercise the actual standalone renderer across the intermediate loading
+// state, profile changes and session changes. No browser storage for contacts.
+const fields=[],hook={};
+const app={
+ contains:()=>false,querySelector:selector=>selector==='.agenda-premium-book'?app:null,
+ querySelectorAll:()=>fields,
+ set innerHTML(html){
+  fields.length=0;
+  if(html==='email')fields.push({name:'email',value:'',closest:selector=>selector==='.agenda-login'});
+ }
+};
+const isolated=vm.createContext({
+ URL,URLSearchParams,location:{pathname:'/agenda/barbearia-central',search:'',hash:''},
+ window:{addEventListener:(name,fn)=>{hook[name]=fn;}},
+ document:{getElementById:()=>app},history:{state:null},
+ agendaRuntime:{user:null,publicProfile:visitProfile,notice:'',slug:visitProfile.slug},
+ agendaSlug:()=>isolated.agendaRuntime.slug,agendaPage:()=>isolated.screen,
+ agendaAfterRender(){},screen:'email'
+});
+vm.runInContext(read('js/agenda-boot.js'),isolated);
+isolated.render();
+fields[0].value='client@example.invalid';
+isolated.screen='loading';isolated.render();
+isolated.screen='email';isolated.render();
+assert.equal(fields[0].value,'client@example.invalid');
+// The standalone heading can be several screens away from the login action.
+const failure={textContent:'Falha no acesso',scrollIntoView(){this.visible=true;}};
+const submit={before(el){this.sibling=el;}};
+const picker={querySelector(selector){
+ assert.equal(selector,'.agenda-login button[type=submit]');
+ return submit;
+}};
+const find=app.querySelector;
+app.querySelector=selector=>selector==='.agenda-slot-picker'?picker:
+ selector.endsWith(' > .agenda-error')?failure:find(selector);
+hook.submit({target:{closest:selector=>selector==='.agenda-slot-picker',matches:selector=>selector==='.agenda-login'}});
+isolated.render();
+assert.equal(submit.sibling,failure);assert.equal(failure.visible,true);
+assert.equal(fields[0].value,'client@example.invalid');
+app.querySelector=find;
+isolated.agendaRuntime.user={id:'different-user'};
+isolated.render();assert.equal(fields[0].value,'');
+fields[0].value='new@example.invalid';
+isolated.agendaRuntime.publicProfile={...visitProfile,slug:'outro'};
+isolated.agendaRuntime.slug='outro';
+isolated.render();assert.equal(fields[0].value,'');
+assert.equal(isolated.history.state,null);
+console.log('Agenda PASS — contact draft stays in the same open profile and account.');
