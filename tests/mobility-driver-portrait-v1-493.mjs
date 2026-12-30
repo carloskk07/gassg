@@ -105,15 +105,19 @@ assert.equal(await late,false);
 assert.equal(s.selectedPortraitKey,'');
 // Actual registration: a selected driver portrait must precede gallery photos
 // even when an older approved draft has other photos.
-const begin=ownSrc.indexOf('async function discoveryOwnerSave(');
-const end=ownSrc.indexOf('// First unlink an editable photo',begin);
-assert.ok(begin>=0&&end>begin);
+// Run the real module so validation, upload and authenticated readback are
+// exercised together. Only the data store, browser and network are synthetic.
 const formFields={occupation:'Mototáxi',title:'Motorista da cidade',description:'Atendo minha região',
  state_code:'RS',city_name:'São Gabriel',public_area:'Centro',
  whatsapp_e164:'+5555999999999',service_area:'São Gabriel'};
 const oldPhoto=userId+'/dddddddd-dddd-4ddd-8ddd-dddddddddddd.jpg';
 const uploaded=[],writes=[];
+const storedDraft={id:listingId,vertical:'professionals',status:'draft',photo_urls:[oldPhoto]};
 const ownerClient={
+ async rpc(name){
+  assert.equal(name,'discovery_my_listings');
+  return {data:[{...storedDraft}],error:null};
+ },
  from(table){
   if(table==='discovery_professional_details')
    return {upsert:async()=>({error:null})};
@@ -121,6 +125,7 @@ const ownerClient={
   return {update(data){
    return {eq:async()=>{
     writes.push(data);
+    Object.assign(storedDraft,data);
     return {error:null};
    }};
   }};
@@ -135,25 +140,23 @@ const ownerClient={
 const portraitFile={type:'image/jpeg',size:2048};
 const galleryFile={type:'image/png',size:1024};
 let portraitFiles=[portraitFile],galleryFiles=[galleryFile];
-let renderCount=0;
-const state={user:{id:userId},client:ownerClient,editor:{id:listingId,vertical:'professionals',
- photo_urls:[oldPhoto]},busy:false,items:[],error:'',notice:''};
 const ownerCtx={
  console,Date,FormData:class{constructor(){ } get(key){return formFields[key]??null}},
  document:{getElementById:id=>id==='discovery-owner-photos'?{files:galleryFiles}:
   id==='discovery-owner-driver-portrait'?{files:portraitFiles}:
   id==='discovery-owner-documents'?{files:[]}:null},
- discoveryOwner:state,discoveryOwnerTables:{professionals:'discovery_professional_details'},render:()=>renderCount++,
- discoveryOwnerRoute:()=>true,discoveryOwnerCitySlug:()=> 'sao-gabriel',
- discoveryOwnerDetails:()=>({occupation:'Mototáxi'}),
- discoveryOwnerRefresh:async()=>true,discoveryOwnerError:e=>String(e),
+ route:()=> 'advertise',render:()=>{},
  crypto:{randomUUID:()=>imageId}
 };
-const isolated=ownSrc.slice(begin,end);
-vm.runInNewContext(isolated+';this.save=discoveryOwnerSave;',ownerCtx);
+vm.runInNewContext(ownSrc+';this.state=discoveryOwner;this.save=discoveryOwnerSave;',ownerCtx);
+const state=ownerCtx.state;
+Object.assign(state,{phase:'ready',user:{id:userId},client:ownerClient,editor:{...storedDraft}});
 const form={checkValidity:()=>true};
 await ownerCtx.save({preventDefault(){},target:form,
  submitter:{name:'finish',value:'draft'}});
+assert.equal(state.error,'');
+assert.match(state.notice,/Rascunho salvo/);
+assert.equal(state.editor,null);
 assert.equal(uploaded.length,2);
 assert.equal(uploaded[0].file,portraitFile,'driver headshot uploaded first');
 assert.equal(uploaded[1].file,galleryFile);
@@ -162,12 +165,14 @@ assert.ok(persisted,'photo paths must be persisted');
 assert.equal(persisted[0],uploaded[0].key,'driver headshot is the main public photo');
 assert.equal(persisted[1],oldPhoto,'previous gallery images remain');
 assert.equal(persisted[2],uploaded[1].key);
+assert.deepEqual(state.items[0].photo_urls,persisted,'freshly loaded gallery preserves the primary portrait');
 state.editor={id:listingId,vertical:'professionals',photo_urls:[]};
 portraitFiles=[];galleryFiles=[galleryFile];uploaded.length=0;writes.length=0;
 await ownerCtx.save({preventDefault(){},target:form,
  submitter:{name:'finish',value:'review'}});
 assert.match(state.error,/foto de rosto/);
 assert.equal(writes.length,0,'new driver cannot request review with generic-only photos');
+assert.equal(uploaded.length,0,'reject before sending a generic image to storage');
 // Before request, the public gallery labels the portrait without pretending
 // that a user-supplied photo constitutes verified identity.
 assert.match(pubSrc,/Foto do motorista fornecida pelo anunciante/);

@@ -833,3 +833,76 @@ assert.ok(!htmlOriginal.includes('js/discovery-owner.js'));
 assert.ok(!sw.includes('js/discovery-owner.js'));
 assert.ok(read('css/discovery.css').includes('.discovery-owner-layout'));
 console.log('PASS advertiser module: auth OTP, owner draft, image upload, review, validation, lazy route, isolated bundles.');
+
+// The database stores instants. The owner's datetime-local input uses the
+// device clock. Pin a non-UTC zone so the regression also fails on UTC CI.
+{
+ const before=process.env.TZ;
+ try{
+  process.env.TZ='America/Sao_Paulo';
+  const listing='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const fields={vertical:'rides',title:'São Gabriel a Santa Maria',description:'Trajeto com ponto de encontro a combinar no centro.',
+    city_name:'São Gabriel',state_code:'RS',whatsapp_e164:'(55) 99999-1234',departure_state:'RS',departure_city:'São Gabriel',
+    destination_state:'RS',destination_city:'Santa Maria',departure_at:'2099-01-02T08:30',seats_total:'3',seats_available:'4'};
+  const history=[];
+  let row,details,failDetails=true;
+  const mock={
+   from(table){
+    if(table==='discovery_listings')return {
+     insert(data){return {select:()=>({single:async()=>{
+      history.push('insert');row={...data,id:listing,status:'draft'};return {data:{id:listing}};
+     }})}},
+     update(data){return {eq:async(_,id)=>{
+      assert.equal(id,listing);history.push('update');Object.assign(row,data);return {};
+     }}}
+    };
+    assert.equal(table,'discovery_ride_details');
+    return {upsert:async data=>{history.push('details');details=data;return failDetails?{error:{code:'22023'}}:{}}};
+   },
+   rpc:async name=>{assert.equal(name,'discovery_my_listings');return {data:[{...row}]}}
+  };
+  const test=vm.createContext({Date,URL,URLSearchParams,esc,render(){},shell:v=>v,
+   route:()=> 'advertise',document:{getElementById:()=>null},
+   FormData:class{get(key){return fields[key]??null}}
+  });
+  vm.runInContext(source+';globalThis.state=discoveryOwner;',test);
+  const owner=test.state;
+  Object.assign(owner,{kind:'rides',phase:'ready',client:mock,user:{id:userId}});
+  const save=()=>test.discoveryOwnerSave({target:{checkValidity:()=>true},preventDefault(){}});
+  await save();assert.match(owner.error,/vagas disponíveis/i);
+  fields.seats_available='2';fields.departure_at='2000-01-01T08:30';
+  await save();assert.match(owner.error,/saída futura/);
+  fields.departure_at='2099-01-02T08:30';fields.whatsapp_e164='inválido';
+  await save();assert.match(owner.error,/WhatsApp/);
+  assert.equal(history.length,0,'reject invalid fields before inserting a listing');
+  fields.whatsapp_e164='(55) 99999-1234';
+  await save();
+  assert.equal(owner.editor.id,listing,'keep confirmed id across partial failure');
+  assert.equal(row.whatsapp_e164,'+5555999991234');
+  assert.equal(details.departure_at,'2099-01-02T11:30:00.000Z');
+  assert.match(test.discoveryOwnerPage(),/name="departure_at"[^>]+value="2099-01-02T08:30"/);
+  failDetails=false;
+  await save();
+  assert.deepEqual(history,['insert','details','update','details']);
+  assert.equal(owner.editor,null);
+  assert.equal(details.departure_at,'2099-01-02T11:30:00.000Z');
+  const original='2099-01-02T01:15:47.000Z';
+  assert.equal(test.discoveryOwnerLocalDeparture(original),'2099-01-01T22:15');
+  assert.equal(test.discoveryOwnerLocalDeparture('invalid'),'');
+  owner.editor={departure_at:original};
+  fields.departure_at='2099-01-01T22:15';
+  assert.equal(test.discoveryOwnerDetails('rides',new test.FormData()).departure_at,original,'unmodified time retains seconds');
+  fields.departure_at='2099-01-01T23:45';
+  assert.equal(test.discoveryOwnerDetails('rides',new test.FormData()).departure_at,'2099-01-02T02:45:00.000Z');
+  test.tamaoNativePagePublicLink=()=>'/public-page';
+  assert.doesNotMatch(test.discoveryOwnerPage(),/Compartilhar no WhatsApp/,'a draft cannot be shared');
+  const scope=test.discoveryOwnerScope();
+  owner.previousForm={form:{private:true}};
+  test.discoveryOwnerClearPrivateState();
+  assert.equal(owner.previousForm,null);
+  assert.notEqual(test.discoveryOwnerScope(),scope);
+ }finally{
+  if(before===undefined)delete process.env.TZ;else process.env.TZ=before;
+ }
+}
+console.log('PASS: ride local clock, phone, seat validation, one listing on retry and form isolation.');
