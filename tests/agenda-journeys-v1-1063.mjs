@@ -318,3 +318,41 @@ isolated.agendaRuntime.slug='outro';
 isolated.render();assert.equal(fields[0].value,'');
 assert.equal(isolated.history.state,null);
 console.log('Agenda PASS — contact draft stays in the same open profile and account.');
+
+// First-time providers must confirm the schedule, price and release mode.
+// A draft may survive a reload of this tab, never a change of account.
+Object.assign(state,{page:null,user:{id:'draft-owner'},ownerMode:true,quickDraft:null});
+const draftKey='tamao-agenda-setup-v1';
+const setupFields={business:'Estúdio Central',city:'São Gabriel',service:'Corte',price:'45,50',duration:30,schedule:'weekdays',slug:''};
+assert.equal(ctx.agendaSetupIssue(setupFields),null);
+for(const schedule of ['weekdays','week_sat','all_week']){
+ const d={...setupFields,schedule};
+ assert.equal(ctx.agendaSetupIssue(d),null);
+ const count=(ctx.agendaQuickPreview(d).match(/class="on"/g)||[]).length;
+ assert.equal(count,{weekdays:5,week_sat:6,all_week:7}[schedule]);
+}
+for(const schedule of ['','constructor','unknown']){
+ assert.equal(ctx.agendaSetupIssue({...setupFields,schedule})[0],'schedule');
+}
+assert.equal(ctx.agendaSetupIssue({...setupFields,price:'20000,01'})[0],'price');
+assert.equal(ctx.agendaSetupIssue({...setupFields,schedule:'private',price:'',service:''}),null);
+assert.equal(ctx.agendaSetupIssue({...setupFields,schedule:'private',slug:'exemplo'})[0],'slug');
+ctx.agendaKeepSetup(setupFields);
+state.quickDraft=null;
+assert.match(render(),/Rascunho recuperado/);
+assert.match(render(),/Estúdio Central/);
+state.user={id:'next-owner'};
+assert.doesNotMatch(render(),/Estúdio Central/);
+assert.equal(memory.has(draftKey),false);
+ctx.agendaKeepSetup(setupFields);state.quickDraft=null;
+memory.set(draftKey,JSON.stringify({...JSON.parse(memory.get(draftKey)),at:Date.now()-7200001}));
+assert.equal(ctx.agendaReadSetup(),null);
+assert.equal(memory.has(draftKey),false);
+ctx.agendaKeepSetup(setupFields);
+state.quickDraft.at=Date.now()-7200001;
+assert.equal(ctx.agendaReadSetup(),null);
+assert.equal(memory.has(draftKey),false);
+console.log('Agenda PASS — explicit schedules, blank private service, draft expiry and isolation.');
+// The Linux audit runner provides Chrome. Developers can run the browser
+// suite directly with CHROME_PATH on a computer with Chromium installed.
+if(process.env.GITHUB_ACTIONS==='true'&&process.platform==='linux')await import('./agenda-owner-setup-browser.mjs');
