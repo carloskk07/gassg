@@ -147,7 +147,12 @@ assert.doesNotMatch(vm.runInContext('agendaPublicView()',ctx),/Confirmar horári
 vm.runInContext('agendaRuntime.rescheduleId="";',ctx);
 assert.match(vm.runInContext('agendaPublicView()',ctx),/Confirmar horário gratuitamente/);
 vm.runInContext('agendaRuntime.mine=[{id:"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",starts_at:"2026-11-23T14:00:00Z",ends_at:"2026-11-23T14:45:00Z",status:"confirmed",page_title:"Barbearia Centro",service_title:"Corte",staff_title:"Ana",reschedule_count:0,slug:"barbearia-centro"}];',ctx);
-assert.match(vm.runInContext('agendaMyBookingsView()',ctx),/Remarcar/);
+vm.runInContext('globalThis.originalNow=Date.now; Date.now=()=>Date.parse("2026-11-23T12:59:59Z")',ctx);
+assert.match(vm.runInContext('agendaMyBookingsView()',ctx),/onclick="agendaBeginReschedule/);
+vm.runInContext('Date.now=()=>Date.parse("2026-11-23T13:00:00Z")',ctx);
+assert.doesNotMatch(vm.runInContext('agendaMyBookingsView()',ctx),/onclick="agendaBeginReschedule/);
+assert.match(vm.runInContext('agendaMyBookingsView()',ctx),/mais de uma hora/);
+vm.runInContext('Date.now=originalNow;delete globalThis.originalNow',ctx);
 assert.match(vm.runInContext('agendaMyBookingsView()',ctx),/Ana/);
 assert.match(vm.runInContext('agendaIcsContent({...agendaRuntime.mine[0],reschedule_count:2},"Corte")',ctx),/SEQUENCE:2/);
 const operations=readFileSync('supabase/migrations/20261117135108_agenda_operacao_v1_1051.sql','utf8');
@@ -433,6 +438,7 @@ console.log('PASS: cancellation reconciles exact authorized record, lost write r
 const moveCtx=vm.createContext({URL,URLSearchParams,location:{pathname:'/agenda/barbearia-sg',hash:'',search:''},
  route:()=> 'agenda',render(){},BRL:new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'})});
 vm.runInContext(source+';this.rt=agendaRuntime;this.move=agendaConfirmReschedule;',moveCtx);
+vm.runInContext('Date.now=()=>Date.parse("2026-12-01T10:00:00Z")',moveCtx);
 const moveRt=moveCtx.rt,moveOld='2026-12-01T12:00:00Z',moveNew='2026-12-02T12:00:00Z';
 const moveId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',moveUser='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
  moveOwner='cccccccc-cccc-4ccc-8ccc-cccccccccccc',movePage='dddddddd-dddd-4ddd-8ddd-dddddddddddd',
@@ -452,6 +458,18 @@ moveCtx.agendaLoadSlots=async()=>{};
 const prepareMove=()=>Object.assign(moveRt,{client:moveClient,user:{id:moveUser},busy:false,slotBusy:false,slotError:'',
  mine:[{...moveBooking}],bookings:[],publicProfile:{id:movePage},serviceId:moveService,staffId:moveStaff,
  rescheduleId:moveId,selectedStart:moveNew,slots:[{starts_at:moveNew}],notice:'',error:''});
+// Old and new times must both be strictly over an hour away, including
+// a selection left open until the cutoff expires. No write or readback.
+for(const field of ['original','target']){
+ prepareMove();
+ const cutoff='2026-12-01T11:00:00Z';
+ if(field==='original')moveRt.mine[0].starts_at=cutoff;
+ else{moveRt.selectedStart=cutoff;moveRt.slots=[{starts_at:cutoff}];}
+ await moveCtx.move();
+ assert.match(moveRt.error,/mais de uma hora/);
+ assert.equal(moveRt.selectedStart,'');assert.equal(moveRt.rescheduleId,moveId);
+ assert.equal(moveWrites,0);assert.equal(moveReads,0);
+}
 for(const mismatch of [{id:moveOwner},{page_id:moveOwner},{service_id:moveOwner},{staff_id:null},
  {customer_id:moveOwner},{status:'cancelled'},{starts_at:moveOld},{ends_at:moveNew},{reschedule_count:0}]){
  prepareMove();moveRow={...moveEvidence,...mismatch};await moveCtx.move();

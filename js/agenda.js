@@ -1,6 +1,6 @@
 /* TAMÃO Agenda: optional professional booking module; no payment processing. */
 const agendaRuntime={
- phase:'idle',client:null,user:null,page:null,services:[],staff:[],depositSettings:[],hours:[],bookings:[],mine:[],waiting:[],myWaiting:[],blocks:[],closedDays:[],dayClosed:false,
+ phase:'idle',client:null,user:null,page:null,services:[],staff:[],depositSettings:[],hours:[],bookings:[],visits:null,mine:[],waiting:[],myWaiting:[],blocks:[],closedDays:[],dayClosed:false,
  slug:'',publicProfile:null,directory:[],directoryQuery:'',directoryTotal:0,directoryMode:'idle',directoryLoading:false,directoryLoadingMore:false,directoryError:'',directoryRequest:0,directoryTimer:null,ownerMode:false,serviceId:'',staffId:'',rescheduleId:'',day:'',slots:[],paymentQuote:null,selectedStart:'',
  notice:'',error:'',busy:false,slotBusy:false,slotError:'',slotRequest:0,requestKey:'',epoch:0,authReady:false,qrOpen:false,qrBusy:false,advancedOpen:false,hoursOpen:false
 };
@@ -642,6 +642,262 @@ function agendaGoToSetup(id){
  target?.focus({preventScroll:true});
  panel.scrollIntoView({block:'start'});
 }
+// The owner's next bookings must never compete with history for the same limit.
+const agendaVisitLabels={next:'Próximos',now:'Em andamento',due:'A finalizar',history:'Histórico'};
+const agendaVisitSize=8;
+function agendaVisitScope(){
+ const s=agendaRuntime,v=s.visits;
+ return v&&v.owner===s.user?.id&&v.page===s.page?.id&&v.client===s.client&&v.epoch===s.epoch?v:null;
+}
+function agendaVisitState(){
+ const s=agendaRuntime;
+ if(!agendaVisitScope()){
+  s.visits={owner:s.user.id,page:s.page.id,client:s.client,epoch:s.epoch,tab:'next',
+   sections:{},seq:0,asOf:0,error:'',loading:false,focus:''};
+  s.bookings=[];
+ }
+ return s.visits;
+}
+function agendaCanMoveTime(instant){
+ return Date.parse(instant)>Date.now()+3600000;
+}
+function agendaVisitKind(row,asOf){
+ if(row.status==='completed'||row.status==='no_show')return 'history';
+ if(row.status!=='confirmed')return '';
+ if(Date.parse(row.ends_at)<=asOf)return 'due';
+ return Date.parse(row.starts_at)<=asOf?'now':'next';
+}
+async function agendaVisitPage(v,kind,asOf,start=0){
+ const time=new Date(asOf).toISOString(),days=kind==='due'?90:30;
+ const q=v.client.from('agenda_appointments')
+  .select('id,owner_id,page_id,service_id,staff_id,reschedule_count,customer_name,customer_phone,starts_at,ends_at,status',{count:'exact'})
+  .eq('owner_id',v.owner).eq('page_id',v.page);
+ if(kind==='history')q.in('status',['completed','no_show']);else q.eq('status','confirmed');
+ if(kind==='next')q.gt('starts_at',time);
+ else if(kind==='now')q.lte('starts_at',time).gt('ends_at',time);
+ else q.gte('ends_at',new Date(asOf-days*86400000).toISOString()).lte('ends_at',time);
+ const ascending=kind==='next'||kind==='now';
+ const {data,error,count}=await q.order(ascending?'starts_at':'ends_at',{ascending})
+  .order('id',{ascending}).range(start,start+agendaVisitSize-1);
+ // PostgREST can report a range error when the former last page vanished.
+ if(start&&error?.code==='PGRST103')return agendaVisitPage(v,kind,asOf,0);
+ if(error||!Array.isArray(data)||!Number.isSafeInteger(count)||count<0||data.length>agendaVisitSize||
+    data.some(row=>!agendaUuid.test(row?.id||'')||row.owner_id!==v.owner||row.page_id!==v.page||
+     !agendaUuid.test(row.service_id||'')||!(Date.parse(row.ends_at)>Date.parse(row.starts_at))||
+     agendaVisitKind(row,asOf)!==kind))throw error||Error('Unconfirmed appointment page');
+ if(start&&start>=count)return agendaVisitPage(v,kind,asOf,0);
+ if(data.length!==Math.min(agendaVisitSize,count-start))throw Error('Incomplete appointment page');
+ return {kind,start,total:count,rows:data};
+}
+async function agendaReadVisits(v,kind='',start=0){
+ const seq=++v.seq,asOf=kind?v.asOf:Date.now();
+ const current=()=>v===agendaVisitScope()&&seq===v.seq;
+ v.loading=true;v.error='';
+ try{
+  const keys=kind?[kind]:Object.keys(agendaVisitLabels);
+  const pages=await Promise.all(keys.map(k=>agendaVisitPage(v,k,asOf,kind?start:v.sections[k]?.start||0)));
+  if(!current())return false;
+  const sections={...v.sections};
+  for(const page of pages)sections[page.kind]=page;
+  const rows=Object.values(sections).flatMap(p=>p.rows);
+  if(new Set(rows.map(row=>row.id)).size!==rows.length)throw Error('Appointments changed while reading');
+  if(!v.asOf&&!sections.next.total)v.tab=sections.now.total?'now':sections.due.total?'due':'next';
+  v.asOf=asOf;v.sections=sections;agendaRuntime.bookings=rows;
+  return true;
+ }catch(_){
+  if(current())v.error=v.asOf?'A atualização falhou. Mantivemos a última consulta. Atualize antes de alterar um atendimento.':
+   'Não foi possível consultar os atendimentos. Tente atualizar.';
+  return false;
+ }finally{if(current())v.loading=false;}
+}
+function agendaVisitRefreshView(focus=''){
+ const node=document.getElementById('agenda-visits');
+ if(!node||!agendaVisitScope())return;
+ node.innerHTML=agendaVisitBody();
+ const count=document.getElementById('agenda-upcoming-count');
+ if(count)count.innerHTML=agendaUpcomingLabel();
+ if(!focus)return;
+ const target=node.querySelector(focus)||node.querySelector('h2');
+ target?.focus({preventScroll:true});
+ target?.scrollIntoView({block:'nearest'});
+}
+function agendaVisitTab(key){
+ const v=agendaVisitScope();
+ if(!v||v.loading||agendaRuntime.busy||!Object.hasOwn(agendaVisitLabels,key))return;
+ v.tab=key;v.focus='';
+ agendaVisitRefreshView('[data-view="'+key+'"]');
+}
+async function agendaVisitLoad(direction=0){
+ const v=agendaVisitScope(),s=agendaRuntime;
+ if(!v||v.loading||s.busy||![-1,0,1].includes(direction))return;
+ const page=v.sections[v.tab];
+ const start=direction&&page?page.start+direction*agendaVisitSize:0;
+ if(direction&&(!page||start<0||start>=page.total||v.error))return;
+ v.focus='';
+ const promise=agendaReadVisits(v,direction?v.tab:'',start);
+ agendaVisitRefreshView();
+ await promise;
+ if(v!==agendaVisitScope())return;
+ agendaVisitRefreshView(v.error?'[data-refresh]':direction?'.agenda-visit summary':'[data-view="'+v.tab+'"]');
+}
+function agendaUpcomingLabel(){
+ const s=agendaRuntime,v=agendaVisitScope();
+ if(v&&!v.asOf)return 'Reservas a conferir';
+ const n=v?.sections.next?.total??s.bookings.filter(x=>x.status==='confirmed'&&Date.parse(x.starts_at)>Date.now()).length;
+ return '<strong>'+n+'</strong> '+(n===1?'próxima reserva':'próximas reservas');
+}
+function agendaVisitTime(value){
+ return new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hourCycle:'h23',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
+}
+function agendaVisitDay(value){
+ const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+ const parts=Object.fromEntries(fmt.formatToParts(new Date(value)).map(t=>[t.type,t.value]));
+ return parts.year+'-'+parts.month+'-'+parts.day;
+}
+function agendaVisitHeading(day){
+ const time=new Date(day+'T12:00:00Z');
+ const date=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'short'}).format(time);
+ const label=day===agendaToday()?'Hoje':day===agendaToday(1)?'Amanhã':agendaDays[time.getUTCDay()];
+ return label+' · '+date+(day.slice(0,4)!==agendaToday().slice(0,4)?' de '+day.slice(0,4):'');
+}
+function agendaVisitPhone(raw){
+ const text=String(raw||'').trim();
+ if(!/^\+?[0-9 ()-]+$/.test(text))return '';
+ let digits=text.replace(/\D/g,'');
+ if(text[0]!=='+'&&[10,11].includes(digits.length))digits='55'+digits;
+ return /^[1-9][0-9]{9,14}$/.test(digits)?digits:'';
+}
+function agendaVisitReminder(link){
+ const v=agendaVisitScope();
+ if(!v||v.loading||v.error||agendaRuntime.busy||v.tab!=='next')return false;
+ const row=v.sections.next.rows.find(x=>x.id===link.closest('[data-visit]')?.dataset.visit);
+ if(row&&agendaVisitKind(row,Date.now())==='next')return true;
+ agendaVisitLoad();return false;
+}
+function agendaVisitLine(b,v){
+ const s=agendaRuntime,when=agendaVisitKind(b,Date.now());
+ const title=s.services.find(item=>item.id===b.service_id)?.title||'Atendimento';
+ const staff=s.staff.find(item=>item.id===b.staff_id)?.name;
+ const tel=agendaVisitPhone(b.customer_phone);
+ const future=when==='next',live=when==='now';
+ const status=when==='history'?(b.status==='completed'?'Concluído':'Não compareceu'):
+  when==='due'?'A finalizar':live?'Em andamento':'Confirmado';
+ const allow=!s.busy&&!v.loading&&!v.error&&when===v.tab;
+ const action=(key,label,danger=false)=>'<button type="button" class="secondary'+(danger?' agenda-visit-danger':'')+
+  '" data-visit-action="'+key+'" data-id="'+esc(b.id)+'" onclick="agendaVisitAction(this)"'+(!allow?' disabled':'')+'>'+label+'</button>';
+ const end=agendaVisitTime(b.ends_at)+(agendaVisitDay(b.starts_at)!==agendaVisitDay(b.ends_at)?' (+1 dia)':'');
+ const name=String(b.customer_name||'Cliente').replace(/\s+/g,' ').trim();
+ const reminder=tel&&future&&allow?'<a class="agenda-wa" href="https://wa.me/'+tel+
+  '?text='+encodeURIComponent('Olá, '+name+'! Este é um lembrete do seu horário em '+agendaDateTime(b.starts_at)+'.')+
+  '" onclick="return agendaVisitReminder(this)" target="_blank" rel="noopener noreferrer">Abrir lembrete no WhatsApp</a>':'';
+ return '<details class="agenda-visit" data-visit="'+esc(b.id)+'"'+(v.focus===b.id?' open':'')+'>'+
+  '<summary><span class="agenda-visit-when"><strong>'+esc(agendaVisitTime(b.starts_at))+'</strong><small>até '+esc(end)+'</small></span>'+
+  '<span class="agenda-visit-main"><strong>'+esc(name)+'</strong><small>'+esc([title,staff].filter(Boolean).join(' · '))+'</small>'+
+  (!future?'<small class="agenda-visit-state">'+status+'</small>':'')+'</span></summary>'+
+  '<div class="agenda-visit-info">'+(future?'<strong>Confirmado</strong>':'')+
+  (b.customer_phone?'<span>Contato · '+esc(b.customer_phone)+'</span>':'')+
+  (future&&!agendaCanMoveTime(b.starts_at)?'<small>A remarcação exige mais de uma hora de antecedência.</small>':'')+
+  '<div class="agenda-visit-actions">'+reminder+
+   (future?action('calendar','Adicionar ao calendário'):'')+
+   (future&&agendaCanMoveTime(b.starts_at)&&b.reschedule_count<20&&s.page?.published?action('move','Remarcar'):'')+
+   (live||future?action('cancel','Cancelar horário',true):'')+
+   (when==='due'?action('completed','Marcar como concluído')+action('no_show','Não compareceu',true):'')+
+  '</div></div></details>';
+}
+function agendaVisitBody(){
+ const s=agendaRuntime,v=agendaVisitScope();
+ const base='<div class="agenda-visit-top"><div><h2 tabindex="-1">Atendimentos e histórico</h2>'+
+  '<small>Horário de Brasília'+(v?.asOf?' · Consulta às '+agendaVisitTime(v.asOf):'')+'</small></div>'+
+  '<button type="button" data-refresh class="secondary" onclick="agendaVisitLoad()"'+(v?.loading||s.busy?' disabled':'')+'>'+
+  (v?.loading?'Atualizando…':'Atualizar')+'</button></div>';
+ if(!v)return base;
+ const alert=v.error?'<p class="agenda-error" role="alert">'+esc(v.error)+'</p>':'';
+ if(!v.asOf)return base+alert;
+ const page=v.sections[v.tab],disabled=v.loading||s.busy?' disabled':'';
+ const tabs='<div class="agenda-visit-nav" role="group" aria-label="Filtrar atendimentos">'+
+  Object.entries(agendaVisitLabels).map(([key,title])=>'<button type="button" data-view="'+key+'" aria-pressed="'+(v.tab===key)+
+   '" onclick="agendaVisitTab(this.dataset.view)"'+disabled+'>'+title+' <span>'+v.sections[key].total+'</span></button>').join('')+'</div>';
+ const range=v.tab==='due'?'Atendimentos encerrados nos últimos 90 dias sem registro de conclusão ou ausência.':
+  v.tab==='history'?'Atendimentos concluídos e ausências dos últimos 30 dias.':'';
+ let day='';
+ const list=page.rows.map(saved=>{
+  const row=s.bookings.find(b=>b.id===saved.id);
+  if(!row||agendaVisitKind(row,v.asOf)!==v.tab)return '';
+  const date=agendaVisitDay(row.starts_at);
+  const heading=day!==date?'<h3>'+esc(agendaVisitHeading(date))+'</h3>':'';
+  day=date;return heading+agendaVisitLine(row,v);
+ }).join('');
+ const pager=page.total>agendaVisitSize?'<div class="agenda-visit-pager">'+
+  '<button type="button" class="secondary" onclick="agendaVisitLoad(-1)"'+(!page.start||v.error?' disabled':disabled)+'>Anterior</button>'+
+  '<span>'+(page.start+1)+'–'+(page.start+page.rows.length)+' de '+page.total+'</span>'+
+  '<button type="button" class="secondary" onclick="agendaVisitLoad(1)"'+(page.start+page.rows.length>=page.total||v.error?' disabled':disabled)+'>Próxima</button></div>':'';
+ const empty={next:'Nenhuma reserva futura confirmada.',now:'Nenhum atendimento em andamento.',due:'Tudo em dia. Nenhum atendimento para finalizar.',history:'Nenhum resultado neste período.'};
+ return base+alert+tabs+(range?'<p class="agenda-visit-range">'+range+'</p>':'')+
+  (list||(!v.error?'<p class="agenda-visit-empty">'+empty[v.tab]+'</p>':''))+pager;
+}
+function agendaVisitPanel(){
+ return '<section class="agenda-panel" id="agenda-visits" aria-label="Atendimentos e histórico">'+agendaVisitBody()+'</section>';
+}
+function agendaVisitPrompt(booking,question){
+ const s=agendaRuntime;
+ const service=s.services.find(x=>x.id===booking.service_id)?.title||booking.service_title;
+ const colleague=s.staff.find(x=>x.id===booking.staff_id)?.name||booking.staff_title;
+ const pieces=[booking.customer_name||booking.page_title,service,colleague,booking.starts_at&&agendaDateTime(booking.starts_at)];
+ return [question,...pieces.filter(Boolean).map(p=>String(p).replace(/\s+/g,' ').trim())].join('\n');
+}
+// Recheck the precise appointment that the owner saw before changing it.
+async function agendaVisitStillCurrent(client,userId,booking){
+ const {data:r,error}=await client.from('agenda_appointments')
+  .select('id,owner_id,page_id,service_id,staff_id,starts_at,ends_at,reschedule_count,status')
+  .eq('id',booking.id).eq('owner_id',userId).eq('page_id',booking.page_id).maybeSingle();
+ return !error&&r?.id===booking.id&&r.owner_id===userId&&r.page_id===booking.page_id&&
+  r.status==='confirmed'&&r.service_id===booking.service_id&&r.staff_id===booking.staff_id&&
+  r.reschedule_count===booking.reschedule_count&&Date.parse(r.starts_at)===Date.parse(booking.starts_at)&&
+  Date.parse(r.ends_at)===Date.parse(booking.ends_at);
+}
+async function agendaVisitAction(button){
+ const v=agendaVisitScope(),s=agendaRuntime;
+ if(!v||s.busy||v.loading||v.error)return;
+ const {id,visitAction:action}=button.dataset;
+ const b=s.bookings.find(x=>x.id===id&&x.status==='confirmed'&&x.owner_id===v.owner&&x.page_id===v.page);
+ if(!b||!agendaUuid.test(id))return;
+ const when=agendaVisitKind(b,Date.now());
+ if(when!==v.tab||action==='move'&&!agendaCanMoveTime(b.starts_at)){
+  await agendaVisitLoad();return;
+ }
+ if(action==='calendar'){agendaDownloadCalendar(id);return;}
+ const previous=document.getElementById('agenda-visits');
+ v.focus=id;
+ if(action==='move'){
+  v.returning=true;agendaBeginReschedule(id);return;
+ }
+ if(action==='cancel')await agendaCancel(id);
+ else if(action==='completed'||action==='no_show')await agendaMarkAttendance(id,action);
+ if(v!==agendaVisitScope()||agendaSlug())return;
+ const panel=document.getElementById('agenda-visits');
+ if(!panel||previous===panel){v.focus='';return;}
+ let note=document.querySelector('.section.agenda > .agenda-error,.section.agenda > .agenda-note');
+ if(note){
+  if(s.error){
+   v.error=s.error;note.remove();
+   agendaVisitRefreshView();
+   note=panel.querySelector('.agenda-error');
+  }else panel.querySelector('.agenda-visit-top')?.after(note);
+  note.tabIndex=-1;note.focus({preventScroll:true});
+  note.scrollIntoView({block:'nearest'});
+  s.error='';s.notice='';
+ }
+}
+function agendaRestoreVisit(){
+ const v=agendaVisitScope();
+ if(!v?.returning||agendaSlug()||agendaRuntime.slug||typeof document==='undefined')return;
+ v.returning=false;
+ const target=document.querySelector('.agenda-visit[open] summary')||document.querySelector('#agenda-visits h2');
+ if(target)requestAnimationFrame(()=>{
+  if(v!==agendaVisitScope()||!target.isConnected)return;
+  target.focus({preventScroll:true});target.scrollIntoView({block:'center'});
+ });
+}
 function agendaOwnerEditor(){
  const s=agendaRuntime,p=s.page||{},link=p.published&&p.slug?agendaShareLink(p.slug):'';
  if(!p.id)return agendaQuickStartView();
@@ -680,28 +936,29 @@ function agendaOwnerEditor(){
   '<p class="tiny muted">A página é gratuita. Por enquanto, reservas não recebem sinal antecipado.</p></section>';
  const appearance=(typeof agendaDesignOwnerEditor==='function'?agendaDesignOwnerEditor():'')+agendaNativePageOwnerPanel(p.id);
  const stat=(n,singular,plural)=>'<span><strong>'+n+'</strong> '+(n===1?singular:plural)+'</span>';
- const upcoming=s.bookings.filter(x=>x.status==='confirmed'&&Date.parse(x.starts_at)>Date.now()).length;
+ const showVisits=!!(p.published||s.bookings.length||agendaVisitScope()?.error);
  return '<div class="agenda-owner-grid'+(p.published?'':' agenda-private-editor')+'" oninput="agendaEditOwnerField(event)" onchange="agendaEditOwnerField(event)">'+
   '<section class="agenda-panel agenda-owner-overview">'+
    '<span class="section-kicker">MINHA AGENDA</span>'+
    '<h1>'+esc(p.title)+'</h1>'+
    (!p.published?'<p class="agenda-status">Página privada'+(p.city?' · '+esc(p.city):'')+'</p>':ready?'<p class="agenda-status">Recebendo reservas'+(p.city?' · '+esc(p.city):'')+'</p>':
     '<p class="agenda-status">Ainda falta configurar a agenda.</p>')+
-   (p.published||upcoming?'<div class="agenda-overview-stats">'+
-    stat(upcoming,'próxima reserva','próximas reservas')+
+   (showVisits?'<div class="agenda-overview-stats">'+
+    '<span id="agenda-upcoming-count">'+agendaUpcomingLabel()+'</span>'+
     stat(active,'serviço ativo','serviços ativos')+
     stat(s.hours.length,'dia por semana','dias por semana')+
    '</div>':'')+
-   (link&&ready?'<p class="agenda-link">Seu link <a href="'+esc(link)+'">'+esc(link)+'</a></p>'+
+   (link&&ready?(s.bookings.length?'<details class="agenda-visit-share"><summary>Compartilhar agenda e QR Code</summary>':'')+'<p class="agenda-link">Seu link <a href="'+esc(link)+'">'+esc(link)+'</a></p>'+
     '<div class="agenda-overview-actions">'+
      '<button type="button" class="primary" onclick="agendaSharePublicLink()">Compartilhar agenda</button>'+
      '<button type="button" class="secondary" onclick="agendaCopyLink()">Copiar link</button>'+
      '<button type="button" class="secondary" id="agenda-qr-toggle" aria-controls="agenda-share-qr" aria-expanded="'+s.qrOpen+'" onclick="agendaToggleQr()"'+(s.qrBusy?' disabled':'')+'>'+agendaQrLabel()+'</button>'+
      '<a class="agenda-action-link" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">Ver como cliente</a></div>'+
      '<p id="agenda-share-feedback" class="agenda-share-feedback" role="status" aria-live="polite"></p>'+
-     '<div id="agenda-share-qr">'+agendaQrPanel()+'</div>':
+     '<div id="agenda-share-qr">'+agendaQrPanel()+'</div>'+(s.bookings.length?'</details>':''):
     p.published?'<p class="tiny muted">Confira se o expediente comporta pelo menos um serviço ativo.</p>':agendaOwnerGuide())+
   '</section>'+
+  (showVisits?agendaVisitPanel():'')+
   (p.published?appearance:'')+
   '<section id="agenda-service-setup" class="agenda-panel"><h2>Serviços e preços</h2>'+
    (p.id?'<form class="agenda-service-row" data-edit="service-new" onsubmit="return agendaSaveService(event)">'+
@@ -723,31 +980,7 @@ function agendaOwnerEditor(){
    (fits?'Revisar e publicar':'Dados da página e link')+'</summary>'+profileForm+'</details>'+
    (appearance?'<details class="agenda-other-pages agenda-owner-look"'+(s.appearanceOpen?' open':'')+' ontoggle="agendaRememberPanel(\'appearance\',this.open)"><summary>Personalizar visual e divulgação</summary>'+appearance+'</details>':''):'')+
   (!p.published&&!s.bookings.length&&!s.waiting.length?'<details class="agenda-other-pages"><summary>Histórico e lista de espera</summary>':'')+
-  '<section class="agenda-panel"><h2>Atendimentos e histórico</h2>'+
-   '<p>'+s.bookings.filter(b=>b.status==='completed').length+' concluídos • '+
-     s.bookings.filter(b=>b.status==='no_show').length+' ausências registradas • '+
-     s.waiting.length+' na lista de espera (período recente).</p>'+
-   (s.bookings.length?s.bookings.map(b=>{
-    const serv=s.services.find(x=>x.id===b.service_id);
-    const colleague=s.staff.find(x=>x.id===b.staff_id);
-    const past=Date.parse(b.ends_at)<=Date.now();
-    const upcoming=Date.parse(b.starts_at)>Date.now();
-    return '<article class="agenda-booking"><strong>'+esc(b.customer_name)+'</strong>'+
-     '<span>'+esc([serv?.title||'Atendimento',colleague?.name,agendaDateTime(b.starts_at)].filter(Boolean).join(' • '))+'</span>'+
-     '<span>'+esc(b.status==='completed'?'Concluído':b.status==='no_show'?'Não compareceu':'Confirmado')+'</span>'+
-     (b.customer_phone?'<span>Contato: '+esc(b.customer_phone)+'</span>':'')+
-     (b.status==='confirmed'&&b.customer_phone&&/^\+?[0-9 ()-]{8,25}$/.test(b.customer_phone)?
-      '<a class="agenda-wa" href="https://wa.me/'+esc(b.customer_phone.replace(/\D/g,''))+
-      '?text='+encodeURIComponent('Olá, '+b.customer_name+'! Este é um lembrete do seu horário em '+agendaDateTime(b.starts_at)+'.')+
-      '" target="_blank" rel="noopener noreferrer">Enviar lembrete pelo WhatsApp</a>':'')+
-     (b.status==='confirmed'?'<button type="button" class="secondary" onclick="agendaDownloadCalendar(\''+esc(b.id)+'\')">Adicionar ao calendário</button>':'')+
-     (b.status==='confirmed'&&b.reschedule_count<20&&upcoming?'<button type="button" class="secondary" onclick="agendaBeginReschedule(\''+esc(b.id)+'\')">Remarcar</button>':'')+
-     (b.status==='confirmed'&&!past?'<button type="button" class="secondary" onclick="agendaCancel(\''+esc(b.id)+'\')">Cancelar horário</button>':'')+
-     (b.status==='confirmed'&&past?'<button type="button" class="secondary" onclick="agendaMarkAttendance(\''+esc(b.id)+'\',\'completed\')">Concluído</button>'+
-      '<button type="button" class="secondary" onclick="agendaMarkAttendance(\''+esc(b.id)+'\',\'no_show\')">Não compareceu</button>':'')+
-      '</article>';
-   }).join(''):'<p>Quando receber um agendamento, ele aparecerá aqui.</p>')+
-  '</section>'+
+  (showVisits?'':agendaVisitPanel())+
   '<section class="agenda-panel"><h2>Lista de espera</h2>'+
    '<p>Quando não encontrarem horário, os clientes podem deixar contato voluntariamente. Você entra em contato pelo WhatsApp, sem disparos automáticos.</p>'+
    (s.waiting.length?'<div class="agenda-waiting-list">'+s.waiting.map(w=>{
@@ -877,6 +1110,7 @@ function agendaDepositQuoteView(q){
  return '<p class="agenda-deposit-summary">Agendamento gratuito, sem sinal antecipado. O valor do serviço é pago diretamente ao profissional.</p>';
 }
 function agendaReturnLink(){
+ if(agendaVisitScope()?.returning)return '<button type="button" class="agenda-back-results" onclick="history.back()">← Voltar aos atendimentos</button>';
  return typeof agendaFromResults==='function'&&agendaFromResults()?
   '<a href="/agenda/#buscar" class="agenda-back-results"><span aria-hidden="true">←</span> Voltar à busca</a>':'';
 }
@@ -896,6 +1130,7 @@ function agendaPublicView(){
  const date=s.day||agendaToday();
  const dateShortcuts=[['Hoje',agendaToday()],['Amanhã',agendaToday(1)],['Depois',agendaToday(2)]];
  const isReschedule=!!s.rescheduleId;
+ const original=isReschedule?[...s.mine,...s.bookings].find(x=>x.id===s.rescheduleId&&x.page_id===p.id):null;
  const slots=s.slots.map(x=>
   '<button type="button" data-agenda-focus="slot-'+esc(x.label)+'" class="'+(s.selectedStart===x.starts_at?'primary':'secondary')+
   '" aria-pressed="'+(s.selectedStart===x.starts_at)+'" onclick="agendaSelectSlot(\''+esc(x.starts_at)+'\')">'+esc(x.label)+'</button>').join('');
@@ -917,7 +1152,7 @@ function agendaPublicView(){
   (p.staff?.length?'<label>Profissional<select data-agenda-focus="staff"'+(isReschedule?' disabled':'')+' onchange="agendaChooseStaff(this.value)">'+
    p.staff.map(t=>'<option value="'+esc(t.id)+'"'+(s.staffId===t.id?' selected':'')+'>'+esc(t.name)+'</option>').join('')+
    '</select></label>':'')+
-  (isReschedule?'<p class="agenda-reschedule-hint">Escolha a nova data e um horário livre para remarcar sua reserva.</p>':'')+
+  (isReschedule?'<p class="agenda-reschedule-hint">'+(original?'Horário atual · '+esc(agendaDateTime(original.starts_at))+'<br>':'')+'Escolha o novo horário com mais de uma hora de antecedência.</p>':'')+
   (service?'<div class="agenda-service-summary"><span>'+esc(service.title)+' · '+esc(service.duration_min)+'&nbsp;min</span><strong>'+agendaMoney(service.price_cents)+'</strong></div>':'')+
   (service?agendaDepositQuoteView(null):'')+
   '<div class="agenda-date-shortcuts" role="group" aria-label="Datas rápidas">'+
@@ -936,7 +1171,8 @@ function agendaPublicView(){
     '<button type="button" class="primary" onclick="agendaLoadSlots(true)"'+(s.busy?' disabled':'')+'>Buscar próxima vaga <small>até 7 dias</small></button>':'')+
    '<button type="button" class="secondary agenda-next-day" onclick="agendaChooseDay(\''+agendaNextDay(date)+'\')">Ver horários do dia seguinte</button></div>':'')+
   (s.selectedStart?(s.user?(isReschedule?
-   '<div class="agenda-book-form"><h3>Confirme o novo horário</h3><p>'+esc(agendaDateTime(s.selectedStart))+'</p>'+
+   '<div class="agenda-book-form"><h3>Confirme o novo horário</h3>'+
+    (original?'<p>De '+esc(agendaDateTime(original.starts_at))+'</p>':'')+'<p>Para '+esc(agendaDateTime(s.selectedStart))+'</p>'+
     '<button type="button" class="primary" onclick="agendaConfirmReschedule()"'+(s.busy?' disabled':'')+'>Confirmar remarcação</button> '+
     '<button type="button" class="secondary" onclick="agendaCancelReschedule()">Desistir</button></div>':
     '<form class="agenda-book-form" onsubmit="return agendaBook(event)">'+
@@ -1224,7 +1460,9 @@ function agendaMyBookingsView(){
     (agendaSlugPattern.test(b.slug||'')?'<a class="agenda-wa" href="'+esc(agendaShareLink(b.slug))+'">Ver página do profissional</a>':'')+
     '<button type="button" class="secondary" data-id="'+esc(b.id)+
     '" onclick="agendaDownloadCalendar(this.dataset.id)">Adicionar ao calendário</button>'+ 
-    (b.reschedule_count<2?'<button type="button" class="secondary" data-id="'+esc(b.id)+
+    (b.reschedule_count<2&&!agendaCanMoveTime(b.starts_at)?
+     '<small>Remarcar exige mais de uma hora de antecedência.</small>':
+     b.reschedule_count<2?'<button type="button" class="secondary" data-id="'+esc(b.id)+
     '" onclick="agendaBeginReschedule(this.dataset.id)">Remarcar</button>':'')+ 
     '<button type="button" class="secondary" data-id="'+esc(b.id)+
     '" onclick="agendaCancel(this.dataset.id)">Cancelar reserva</button></article>';
@@ -1351,11 +1589,11 @@ async function agendaInit(){
   s.user=user.data?.user||null;
   s.authReady=true;
   s.client.auth.onAuthStateChange((type,session)=>{
-   if(type==='SIGNED_OUT'){agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';render();return;}
+   if(type==='SIGNED_OUT'){agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';render();return;}
    if(type==='SIGNED_IN'&&session?.user?.id!==s.user?.id){
     const creating=!s.user&&s.ownerMode&&!agendaSlug();
     if(s.user){agendaOwnerIntent(false);agendaClearSetup();}
-    s.ownerEmail='';s.ownerLinkSent=false;s.quickDraft=null;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=session.user;s.ownerMode=creating;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
+    s.ownerEmail='';s.ownerLinkSent=false;s.quickDraft=null;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=session.user;s.ownerMode=creating;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
     const owner=session.user.id;
     Promise.resolve().then(()=>agendaRefreshOwner()).then(()=>render()).catch(()=>{
      if(s.user?.id===owner&&s.epoch===epoch){s.phase='failed';s.error='Não foi possível conferir sua agenda. Tente novamente.';render();}
@@ -1390,6 +1628,7 @@ function agendaRetry(){agendaRuntime.phase='idle';agendaInit();}
 function agendaAfterRender(){
  if(!agendaRoute())return;
  agendaRestoreEditor();
+ agendaRestoreVisit();
  const s=agendaRuntime,slug=agendaSlug();
  if(s.phase==='idle')agendaInit();
  else if(s.phase==='ready'&&slug!==s.slug)agendaRefreshPublic().then(()=>render());
@@ -1402,21 +1641,22 @@ async function agendaRefreshOwner(){
  if(e)throw e;if(epoch!==s.epoch||s.user?.id!==u.id)return;
  s.page=p;
  if(p){
-  const [services,staff,depositSettings,hours,bookings,closedDays,blocks,waiting]=await Promise.all([
+  const visits=agendaVisitState();
+  const [services,staff,depositSettings,hours,closedDays,blocks,waiting]=await Promise.all([
    s.client.from('agenda_services').select('*').eq('page_id',p.id).order('created_at'),
    s.client.from('agenda_staff').select('*').eq('page_id',p.id).order('created_at'),
    s.client.from('agenda_service_deposit_settings').select('service_id,percent,policy_text,policy_version').eq('owner_id',u.id).eq('page_id',p.id),
    s.client.from('agenda_hours').select('*').eq('page_id',p.id).order('weekday'),
-   s.client.from('agenda_appointments').select('id,page_id,service_id,staff_id,reschedule_count,customer_name,customer_phone,starts_at,ends_at,status')
-     .eq('owner_id',u.id).in('status',['confirmed','completed','no_show']).gte('starts_at',new Date(Date.now()-30*86400000).toISOString()).order('starts_at').limit(100),
    s.client.from('agenda_closed_days').select('day').eq('owner_id',u.id).gte('day',agendaToday()).order('day').limit(180),
    s.client.from('agenda_staff_blocks').select('id,staff_id,starts_at,ends_at').eq('owner_id',u.id).gte('ends_at',new Date().toISOString()).order('starts_at').limit(100),
-   s.client.from('agenda_waitlist').select('id,service_id,staff_id,day,customer_name,customer_phone,created_at').eq('owner_id',u.id).eq('status','waiting').gte('day',agendaToday()).order('created_at').limit(100)
+   s.client.from('agenda_waitlist').select('id,service_id,staff_id,day,customer_name,customer_phone,created_at').eq('owner_id',u.id).eq('status','waiting').gte('day',agendaToday()).order('created_at').limit(100),
+   agendaReadVisits(visits)
   ]);
   if(epoch!==s.epoch||s.user?.id!==u.id)return;
-  if(services.error||staff.error||depositSettings.error||hours.error||bookings.error||closedDays.error||blocks.error||waiting.error)throw services.error||staff.error||depositSettings.error||hours.error||bookings.error||closedDays.error||blocks.error||waiting.error;
-  s.services=services.data||[];if(s.services.length)s.serviceDraft=null;s.staff=staff.data||[];s.depositSettings=depositSettings.data||[];s.hours=hours.data||[];s.bookings=bookings.data||[];s.closedDays=closedDays.data||[];s.blocks=blocks.data||[];s.waiting=waiting.data||[];
- }else{s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.closedDays=[];s.blocks=[];s.waiting=[];}
+  if(visits!==agendaVisitScope())return;
+  if(services.error||staff.error||depositSettings.error||hours.error||closedDays.error||blocks.error||waiting.error)throw services.error||staff.error||depositSettings.error||hours.error||closedDays.error||blocks.error||waiting.error;
+  s.services=services.data||[];if(s.services.length)s.serviceDraft=null;s.staff=staff.data||[];s.depositSettings=depositSettings.data||[];s.hours=hours.data||[];s.closedDays=closedDays.data||[];s.blocks=blocks.data||[];s.waiting=waiting.data||[];
+ }else{s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.closedDays=[];s.blocks=[];s.waiting=[];}
  if(typeof agendaDesignLoadOwner==='function')await agendaDesignLoadOwner();
  try{await agendaReadCustomerReservations();}catch(_){}
  if(epoch===s.epoch&&s.user?.id===u.id){try{await agendaReadCustomerWaitlist();}catch(_){if(epoch===s.epoch&&s.user?.id===u.id)s.waitlistVerified=false;}}
@@ -1529,7 +1769,8 @@ async function agendaReadSlotDay(client,service,day,staffId){
  const available=closed.data?[]:slots.data;
  if(available.some(x=>typeof x?.starts_at!=='string'||!Number.isFinite(Date.parse(x.starts_at))||
    !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x.label)))throw Error('invalid time slot');
- return {day,closed:closed.data,slots:available.slice(0,36)};
+ const eligible=agendaRuntime.rescheduleId?available.filter(x=>agendaCanMoveTime(x.starts_at)):available;
+ return {day,closed:closed.data,slots:eligible.slice(0,36)};
 }
 async function agendaLoadSlots(ahead=false){
  const s=agendaRuntime,service=s.serviceId,day=s.day,staffId=s.staffId;
@@ -2174,12 +2415,19 @@ async function agendaMarkAttendance(id,result){
  if(s.busy||!s.user||!s.client||!s.page||!agendaUuid.test(id)||!booking||
   booking.page_id!==s.page.id||booking.status!=='confirmed'||!Number.isFinite(ends)||ends>Date.now()||
   !['completed','no_show'].includes(result))return;
- if(result==='no_show'&&!confirm('Registrar que o cliente não compareceu? Esta conclusão não pode ser desfeita pela agenda.'))return;
+ if(!confirm(agendaVisitPrompt(booking,result==='no_show'?
+  'Registrar ausência? Esta ação não pode ser desfeita pela agenda.':
+  'Marcar como concluído? Esta ação não pode ser desfeita pela agenda.')))return;
  const client=s.client,userId=s.user.id,epoch=s.epoch,page=s.page.id;
  const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch&&s.page?.id===page;
  s.busy=true;s.error='';s.notice='';render();
  let verified=false;
  try{
+  if(agendaVisitScope()){
+   const valid=await agendaVisitStillCurrent(client,userId,booking);
+   if(!current())return;
+   if(!valid){s.error='O atendimento mudou ou não pôde ser conferido. Atualize a lista antes de registrar o resultado.';return;}
+  }
   // The RPC may commit even if its response is lost.
   try{await client.rpc('agenda_mark_attendance',{p_appointment_id:id,p_result:result});}catch(_){}
   if(!current())return;
@@ -2387,6 +2635,7 @@ function agendaBeginReschedule(id){
  const s=agendaRuntime;
  const b=[...s.mine,...s.bookings].find(x=>x.id===id&&x.status==='confirmed');
  if(!b||s.busy||!agendaUuid.test(b.id))return;
+ if(!agendaCanMoveTime(b.starts_at)){s.error='A remarcação exige mais de uma hora de antecedência.';render();return;}
  if(b.customer_id===s.user?.id&&b.reschedule_count>=2)return;
  if(b.reschedule_count>=20)return;
  const slug=b.slug||((s.page?.id===b.page_id)?s.page.slug:'');
@@ -2397,7 +2646,12 @@ function agendaBeginReschedule(id){
   if(location.pathname!==next.pathname){
    history.pushState(null,'',next.pathname);
   }
-  agendaRefreshPublic().then(()=>render()).catch(()=>{
+  agendaRefreshPublic().then(()=>{
+   render();
+   if(s.rescheduleId!==id||agendaSlug()!==slug||!agendaVisitScope()?.returning)return;
+   const form=document.querySelector('.agenda-slot-picker');
+   if(form){form.tabIndex=-1;form.focus({preventScroll:true});form.scrollIntoView({block:'start'});}
+  }).catch(()=>{
    s.error='Não foi possível abrir os horários.';render();
   });
  }else{
@@ -2420,6 +2674,10 @@ async function agendaConfirmReschedule(){
   booking.service_id!==s.serviceId||(booking.staff_id||'')!==s.staffId)return;
  const target=s.selectedStart;
  if(!s.slots.some(x=>x.starts_at===target))return;
+ if(!agendaCanMoveTime(booking.starts_at)||!agendaCanMoveTime(target)){
+  s.selectedStart='';s.notice='';s.error='Tanto o horário atual quanto o novo precisam começar daqui a mais de uma hora. Sua reserva foi mantida.';
+  render();return;
+ }
  const client=s.client,userId=s.user.id,epoch=s.epoch,slug=agendaSlug();
  const id=booking.id,page=booking.page_id,service=booking.service_id,staff=booking.staff_id||null,original=booking.starts_at;
  const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch;
@@ -2477,12 +2735,19 @@ async function agendaConfirmReschedule(){
 async function agendaCancel(id){
  const s=agendaRuntime;
  const booking=[...s.mine,...s.bookings].find(x=>x.id===id&&x.status==='confirmed');
- if(s.busy||!s.user||!s.client||!booking||!agendaUuid.test(id)||!confirm('Cancelar este horário?'))return;
+ if(s.busy||!s.user||!s.client||!booking||!agendaUuid.test(id)||!confirm(agendaVisitPrompt(booking,'Cancelar este horário?')))return;
  const client=s.client,userId=s.user.id,epoch=s.epoch,slug=agendaSlug();
  const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch;
  s.busy=true;s.error='';s.notice='';render();
  let confirmed=false;
  try{
+  if(agendaVisitScope()&&booking.owner_id===userId){
+   const valid=await agendaVisitStillCurrent(client,userId,booking);
+   if(!current())return;
+   if(!valid||Date.parse(booking.ends_at)<=Date.now()){
+    s.error='O horário mudou ou não pôde ser conferido. Atualize a lista antes de cancelar.';return;
+   }
+  }
   // A lost RPC response may still have cancelled the reservation.
   try{await client.rpc('agenda_cancel_booking',{p_appointment_id:id});}catch(_){}
   if(!current())return;
@@ -2676,7 +2941,7 @@ async function agendaLogout(){
  try{
   const {error}=await s.client.auth.signOut();
   if(error)throw error;
-  agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
+  agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
   s.notice='Você saiu da conta.';
  }catch(_){s.error='Não foi possível sair. Tente novamente.';}
  s.busy=false;render();
