@@ -13,6 +13,48 @@ function fakeBackend(){
  const pageId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
  const owner={id},db={page:null,services:[],hours:[],writes:[],messages:[]};
  window.testDB=db;
+ // The private setup starts empty. Add a large mixed schedule only after publication.
+ db.records=[];
+ db.seed=()=>{
+  const now=Date.parse('2027-01-01T01:00:00Z');
+  Date.now=()=>now;
+  const appointment=(n,name,minutes,status='confirmed')=>({
+   id:'20000000-0000-4000-8000-'+String(n).padStart(12,'0'),page_id:pageId,owner_id:id,
+   service_id:db.services[0].id,staff_id:null,reschedule_count:0,customer_name:name,customer_phone:'(55) 99999-0000',
+   starts_at:new Date(now+minutes*60000).toISOString(),ends_at:new Date(now+(minutes+30)*60000).toISOString(),status
+  });
+  db.records=[
+   ...Array.from({length:120},(_,i)=>appointment(i+1,'Anterior '+i,-60*(122-i),i%2?'completed':'no_show')),
+   appointment(121,'Pendente',-60),appointment(122,'Em atendimento',-15),
+   appointment(123,'Próxima cliente',30),appointment(124,'Ana Silva',120),
+   ...Array.from({length:111},(_,i)=>appointment(125+i,'Visita '+i,180+i*35))
+  ];
+ };
+ function appointments(){
+  const filters=[],orders=[];
+  let size=1000,start=0,exact=false;
+  const query={
+   select(fields,options){exact=options?.count==='exact';return query;},
+   order(key,{ascending=true}={}){orders.push([key,ascending?1:-1]);return query;},
+   eq(k,v){filters.push(x=>x[k]===v);return query;},
+   in(k,v){filters.push(x=>v.includes(x[k]));return query;},
+   gte(k,v){filters.push(x=>x[k]>=v);return query;},
+   gt(k,v){filters.push(x=>x[k]>v);return query;},
+   lte(k,v){filters.push(x=>x[k]<=v);return query;},
+   range(a,b){start=a;size=b-a+1;return query;},
+   async maybeSingle(){return {data:db.records.find(row=>filters.every(f=>f(row)))||null,error:null};},
+   then(done){
+    if(db.failVisits)return done({error:{message:'offline'}});
+    const rows=db.records.filter(row=>filters.every(f=>f(row))).sort((a,b)=>{
+     for(const [key,dir] of orders)if(a[key]!==b[key])return a[key]<b[key]?-dir:dir;
+     return 0;
+    });
+    done({data:rows.slice(start,start+size).map(x=>({...x})),count:exact?rows.length:null,error:null});
+   }
+  };
+  return query;
+ }
+
  window.CHAMA_BACKEND={url:location.origin,publishableKey:'offline'};
  window.chamaFetch=()=>{throw Error('unexpected network');};
  window.tamaoNativePagePanel=()=>'';
@@ -24,6 +66,7 @@ function fakeBackend(){
    async signInWithOtp(args){db.messages.push(args);return {error:null};}
   },
   from(name){
+   if(name==='agenda_appointments')return appointments();
    const rows=()=>({agenda_services:db.services,agenda_hours:db.hours}[name]||[]);
    const q={select(){return q;},eq(){return q;},in(){return q;},gte(){return q;},order(){return q;},limit(){return q;},
     then(done){done({data:[...rows()],error:null});},
@@ -46,6 +89,9 @@ function fakeBackend(){
   },
   async rpc(name,args){
    if(name==='agenda_search_directory'||name==='agenda_my_bookings')return {data:[],error:null};
+   if(name==='agenda_public_page')return {data:{...db.page,services:db.services,staff:[]},error:null};
+   if(name==='agenda_available_staff_slots')return {data:[],error:null};
+   if(name==='agenda_day_is_closed')return {data:false,error:null};
    db.writes.push([name,args]);
    if(name==='agenda_replace_hours'){
     if(db.rejectHours)throw Error('disconnected');
@@ -86,7 +132,7 @@ async function exercise(){
    const doc=frame.contentDocument;
    const root=doc.documentElement;
    ok(root.scrollWidth<=root.clientWidth+1,label+' overflow '+width+' '+root.scrollWidth);
-   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice,.agenda-day,.agenda-day select,.agenda-service-row input,.agenda-service-row select,.agenda-service-row button,.agenda-edit-message,.agenda-saved-week,.agenda-review-link')){
+   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice,.agenda-day,.agenda-day select,.agenda-service-row input,.agenda-service-row select,.agenda-service-row button,.agenda-edit-message,.agenda-saved-week,.agenda-review-link,#agenda-visits button,.agenda-visit summary,.agenda-visit a')){
     const b=el.getBoundingClientRect();
     if(!b.width||!b.height)continue;
     ok(b.left>=-1&&b.right<=root.clientWidth+1,label+' clipped '+width+' '+el.className);
@@ -211,6 +257,59 @@ async function exercise(){
  ok(db().page.published&&db().writes.filter(([k])=>k==='page_update').length===1,'publish once');
  ok(node('.agenda-link a').href.endsWith('/agenda/atelie-da-praca'),'published link');
  inspect('live owner');
+ const win=frame.contentWindow;
+ const visits=()=>frame.contentDocument.querySelectorAll('.agenda-visit');
+ const count=k=>node('[data-view="'+k+'"] span').textContent;
+ const tab=k=>node('[data-view="'+k+'"]').click();
+ const action=k=>node('.agenda-visit[open] [data-visit-action="'+k+'"]');
+ const refresh=async()=>{node('#agenda-visits [data-refresh]').click();await wait('[data-refresh]:enabled');};
+ const written=db().writes.length;
+ ok(count('next')==='0'&&!node('.agenda-visit'),'new page starts empty');
+ db().seed();
+ edit(service+' [name=title]','Penteado');
+ await refresh();
+ ok(count('next')==='113'&&count('now')==='1'&&count('due')==='1'&&count('history')==='120','independent appointment totals');
+ ok(visits().length===8&&node('#agenda-upcoming-count').textContent.includes('113'),'bounded page with exact total');
+ ok(node('.agenda-visit').textContent.includes('Próxima cliente')&&node('#agenda-visits h3').textContent.includes('Hoje')&&
+    node('#agenda-visits').textContent.includes('Amanhã')&&visits()[1].textContent.includes('00:00'),'Brasília midnight');
+ node('.agenda-visit summary').click();
+ ok(!action('move')&&action('cancel')&&action('calendar')&&node('.agenda-visit[open] .agenda-wa').href.startsWith('https://wa.me/5555999990000?'),'only valid actions before appointment');
+ const prompts=[];
+ win.confirm=message=>{prompts.push(message);return false;};
+ action('cancel').click();
+ ok(prompts[0].includes('Próxima cliente')&&prompts[0].includes('Corte e barba')&&prompts[0].includes('22:30'),'identify booking in confirmation');
+ inspect('next');
+ node('.agenda-visit-pager button:last-child').click();
+ await wait('.agenda-visit-pager button:first-child:enabled');
+ ok(node('.agenda-visit-pager span').textContent==='9–16 de 113'&&node('.agenda-visit').textContent.includes('Visita 6'),'second page');
+ tab('now');node('.agenda-visit summary').click();
+ ok(action('cancel')&&!action('move')&&!action('completed')&&!node('.agenda-visit .agenda-wa'),'ongoing actions');
+ tab('due');node('.agenda-visit summary').click();
+ ok(!action('cancel')&&!action('move')&&!node('.agenda-visit .agenda-wa'),'past actions');
+ action('completed').click();action('no_show').click();
+ ok(prompts.length===3&&prompts.slice(1).every(t=>t.includes('Pendente')),'both results require confirmation');
+ inspect('due');
+ tab('history');node('.agenda-visit summary').click();
+ ok(!node('.agenda-visit button,.agenda-visit a')&&node('.agenda-visit').textContent.includes('Anterior 119'),'read-only history, newest first');
+ tab('next');
+ ok(node('.agenda-visit-pager span').textContent==='9–16 de 113','retain page when switching lists');
+ db().failVisits=true;await refresh();
+ ok(node('#agenda-visits [role=alert]')&&visits().length===8&&!node('.agenda-visit button:enabled,.agenda-visit .agenda-wa'),'keep previous page, block stale actions');
+ inspect('offline');
+ db().failVisits=false;await refresh();
+ ok(!node('#agenda-visits [role=alert]')&&node(service+' [name=title]').value==='Penteado','refresh recovered without losing service draft');
+ node('.agenda-visit-pager button:first-child').click();await wait('.agenda-visit-pager button:first-child:disabled:not([data-refresh])');
+ await wait('[data-refresh]:enabled');
+ ok(node('.agenda-visit').textContent.includes('Próxima cliente'),'first page again');
+ visits()[1].querySelector('summary').click();action('move').click();
+ await wait('button.agenda-back-results');
+ node('button.agenda-back-results').click();await wait('.agenda-visit[open]');
+ ok(node('.agenda-visit[open]').textContent.includes('Ana Silva'),'return to same appointment');
+ win.confirm=()=>true;
+ db().records.find(row=>row.customer_name==='Ana Silva').reschedule_count++;
+ action('cancel').click();await wait('#agenda-visits .agenda-error');
+ ok(!node('.agenda-visit button:enabled,.agenda-visit .agenda-wa'),'changed record should require fresh data');
+ ok(db().writes.length===written,'declined confirmations, navigation or stale booking caused a write');
  return layouts.size;
 }
 const assets=new Set(['/js/agenda.js','/js/agenda-boot.js','/js/agenda-design.js','/css/agenda.css','/css/agenda-design.css']);
@@ -240,8 +339,8 @@ try{
   '--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
   '--user-data-dir='+tmp,'--window-size=1700,950','--virtual-time-budget=15000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],
   {timeout:45000,maxBuffer:1024*1024});
- assert.match(stdout,/<body>AGENDA_OK 140<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
- console.log('AGENDA_OWNER_SETUP_OK: 140 layouts (10 stages x 14 widths), simulated login, scoped reload, explicit schedules, no write on review, single publication and private-to-public setup with failure recovery.');
+ assert.match(stdout,/<body>AGENDA_OK 182<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
+ console.log('AGENDA_OWNER_SETUP_OK: 182 layouts (13 stages x 14 widths), simulated login, scoped reload, explicit schedules, no write on review, single publication and private-to-public setup with failure recovery, exact appointment totals, paging, stale records and return to list.');
 }finally{
  server.closeAllConnections();
  await new Promise(ok=>server.close(ok));

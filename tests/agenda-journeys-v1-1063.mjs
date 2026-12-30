@@ -379,6 +379,62 @@ assert.equal(ctx.agendaScheduleFits([{...svc[0],active:false}],[{...shortDay,clo
 Object.assign(state,{services:svc,hours:[shortDay],page:{id:'q',title:'Centro',slug:'centro',published:true}});
 assert.doesNotMatch(render(),/Recebendo reservas|onclick="agendaSharePublicLink/);
 console.log('Agenda PASS — editor draft scope, boundaries and compatible service before sharing.');
+
+{
+ // A late response must not replace newer results or expose a previous owner's list.
+ const clock=Date.parse('2027-01-01T01:00:00Z');
+ assert.equal(ctx.agendaVisitDay(clock),'2026-12-31');
+ assert.equal(ctx.agendaVisitTime(clock),'22:00');
+ assert.equal(ctx.agendaVisitDay(clock+7200000),'2027-01-01');
+ const visit={starts_at:new Date(clock).toISOString(),ends_at:new Date(clock+1800000).toISOString(),status:'confirmed'};
+ assert.equal(ctx.agendaVisitKind(visit,clock-1),'next');
+ assert.equal(ctx.agendaVisitKind(visit,clock),'now');
+ assert.equal(ctx.agendaVisitKind(visit,clock+1800000),'due');
+ assert.equal(ctx.agendaVisitKind({...visit,status:'cancelled'},clock),'');
+ assert.equal(ctx.agendaVisitPhone('(55) 99999-0000'),'5555999990000');
+ assert.equal(ctx.agendaVisitPhone('+55 55 99999-0000'),'5555999990000');
+ assert.equal(ctx.agendaVisitPhone('55 99999-0000?texto'),'');
+ assert.equal(ctx.agendaVisitPhone('1234'),'');
+ const visitPage=ctx.agendaVisitPage;
+ Object.assign(state,{client:{},user:{id:'owner'},page:{id:'studio'},bookings:[]});
+ let release;
+ const pendingPage=()=>new Promise(resolve=>{release=resolve;});
+ const pageResult=(kind,id)=>({kind,total:id?1:0,start:0,rows:id?[{id}]:[]});
+ const view=ctx.agendaVisitState();
+ ctx.agendaVisitPage=pendingPage;
+ const slow=ctx.agendaReadVisits(view,'next');
+ ctx.agendaVisitPage=async(v,kind)=>pageResult(kind,kind==='next'?'latest':null);
+ assert.equal(await ctx.agendaReadVisits(view),true);
+ release(pageResult('next','old'));assert.equal(await slow,false);
+ assert.equal(state.bookings[0].id,'latest');
+ ctx.agendaVisitPage=async(v,kind)=>pageResult(kind,'duplicate');
+ assert.equal(await ctx.agendaReadVisits(view),false);
+ assert.match(view.error,/última consulta/);
+ assert.equal(state.bookings[0].id,'latest');
+ ctx.agendaVisitPage=pendingPage;
+ const changing=ctx.agendaReadVisits(view,'next');
+ state.user={id:'another'};state.page={id:'different'};
+ const another=ctx.agendaVisitState();
+ release(pageResult('next','owner-data'));assert.equal(await changing,false);
+ assert.equal(state.bookings.length,0);assert.equal(another.asOf,0);
+ ctx.agendaVisitPage=visitPage;
+ assert.equal(await ctx.agendaReadVisits(another),false);
+ assert.match(ctx.agendaVisitBody(),/Não foi possível consultar/);
+ assert.doesNotMatch(ctx.agendaUpcomingLabel(),/0 próximas/);
+ const testTime=Date.parse('2026-12-01T10:00:00Z');
+ vm.runInContext('Date.now=()=>'+testTime,ctx);
+ const slotClient={rpc:async name=>({error:null,data:name==='agenda_day_is_closed'?false:[
+  {label:'08:00',starts_at:'2026-12-01T11:00:00Z'},
+  {label:'08:15',starts_at:'2026-12-01T11:15:00Z'}
+ ]})};
+ state.rescheduleId='active';
+ const moves=await ctx.agendaReadSlotDay(slotClient,'service','2026-12-01',null);
+ assert.equal(moves.slots.length,1);assert.equal(moves.slots[0].label,'08:15');
+ state.rescheduleId='';
+ assert.equal((await ctx.agendaReadSlotDay(slotClient,'service','2026-12-01',null)).slots.length,2);
+ console.log('Agenda PASS — isolated owner pages, failed refresh, Brasília boundaries and reschedule lead time.');
+}
+
 // The Linux audit runner provides Chrome. Developers can run the browser
 // suite directly with CHROME_PATH on a computer with Chromium installed.
 if(process.env.GITHUB_ACTIONS==='true'&&process.platform==='linux')await import('./agenda-owner-setup-browser.mjs');
