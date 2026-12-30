@@ -66,7 +66,7 @@ async function agendaDesignLoadPublic(profile){
  const {data,error}=await s.client.from('agenda_page_design').select('*')
   .eq('page_id',profile.id).maybeSingle();
  if(error)return;
- if(s.publicProfile?.id===profile.id)s.design=data||null;
+ if(s.publicProfile===profile)s.design=data||null;
 }
 function agendaDesignPhotoOptions(profile,choice){
  const photos=profile.photo_paths||[];
@@ -326,8 +326,10 @@ async function agendaDesignSave(event){
 function agendaDesignChooseService(id){
  const s=agendaRuntime;
  if(!s.publicProfile?.services?.some(x=>x.id===id)||s.rescheduleId)return;
- s.serviceId=id;s.selectedStart='';s.error='';
- void agendaLoadSlots().then(()=>{document.getElementById('agenda-premium-book')?.scrollIntoView({behavior:'smooth',block:'start'});});
+ agendaChooseService(id);
+ const target=document.getElementById('agenda-premium-book');
+ target?.querySelector('select')?.focus({preventScroll:true});
+ target?.scrollIntoView({block:'start'});
 }
 // Enlarged gallery is browser-only; these are the business owner's approved photo paths.
 function agendaDesignGalleryOpen(event,index){
@@ -365,8 +367,8 @@ function agendaDesignPublicView(p,bookingForm){
   (cover?'<img class="agenda-premium-cover" src="'+esc(cover)+'" alt="">':'')+
   '<div class="agenda-premium-hero-inner">'+
    (logo?'<img class="agenda-premium-logo" src="'+esc(logo)+'" alt="Marca de '+safe(p.title)+'">':'<span class="agenda-premium-symbol" aria-hidden="true">'+safe(String(p.title||'A').trim().charAt(0).toUpperCase())+'</span>')+
-   '<span class="agenda-premium-overline">BEM-VINDO A '+safe(p.title)+'</span>'+
-   '<h1>'+safe(title)+'</h1><p>'+safe(d.tagline||p.about||'Seu próximo atendimento começa aqui.')+'</p>'+
+   (title!==p.title?'<span class="agenda-premium-overline">'+safe(p.title)+'</span>':d.show_location&&p.city?'<span class="agenda-premium-overline">'+safe(p.city)+'</span>':'')+
+   '<h1>'+safe(title)+'</h1><p>'+safe(d.tagline||(d.show_location&&p.public_area)||'Veja os serviços e escolha um horário.')+'</p>'+
    '<a href="#agenda-premium-book" class="agenda-premium-button">Agendar horário</a>'+
   '</div></section>';
  const services='<section class="agenda-premium-section" id="servicos"><div class="agenda-premium-heading">'+
@@ -379,7 +381,7 @@ function agendaDesignPublicView(p,bookingForm){
     '<strong>'+agendaMoney(item.price_cents)+'</strong>'+
     '<button type="button" onclick="agendaDesignChooseService(\''+esc(item.id)+'\')">Escolher serviço</button></div></article>';
   }).join('')+'</div>':'<p>Os serviços estarão disponíveis em breve.</p>')+'</section>';
- const about=d.show_about?'<section class="agenda-premium-section agenda-premium-about" id="sobre"><div class="agenda-premium-heading">'+
+ const about=d.show_about&&p.about&&p.about!==d.tagline?'<section class="agenda-premium-section agenda-premium-about" id="sobre"><div class="agenda-premium-heading">'+
   '<span>QUEM SOMOS</span><h2>Conheça nosso trabalho</h2></div><p>'+safe(p.about||'Atendimento profissional com hora marcada.')+'</p></section>':'';
  const highlights=d.show_highlights&&d.highlights.length?'<section class="agenda-premium-highlights" aria-label="Diferenciais">'+
   d.highlights.map(x=>'<div><span aria-hidden="true"></span><strong>'+safe(x)+'</strong></div>').join('')+'</section>':'';
@@ -407,9 +409,9 @@ function agendaDesignPublicView(p,bookingForm){
  const booking=realService.length?bookingForm:'<section class="agenda-panel"><h2>Em preparação</h2><p>Os serviços ainda não estão disponíveis para agendar.</p></section>';
  return '<div class="agenda-premium theme-'+d.template+' font-'+d.font_style+'" style="--ap-primary:'+color+';--ap-accent:'+accent+'">'+
   '<nav class="agenda-premium-nav" aria-label="Navegação do estabelecimento"><a href="#inicio">'+safe(p.title)+'</a>'+
-  '<div><a href="#servicos">Serviços</a>'+(d.show_about?'<a href="#sobre">Sobre</a>':'')+
-  (d.show_team&&team.length?'<a href="#equipe">Equipe</a>':'')+
-  (d.show_gallery&&photos.length?'<a href="#galeria">Fotos</a>':'')+
+  '<div><a href="#servicos">Serviços</a>'+(about?'<a href="#sobre">Sobre</a>':'')+
+  (teamSection?'<a href="#equipe">Equipe</a>':'')+
+  (gallery?'<a href="#galeria">Fotos</a>':'')+
   '<a href="#agenda-premium-book">Agendar</a></div></nav>'+
   hero+highlights+'<div class="agenda-premium-main">'+about+services+teamSection+gallery+
   '<section class="agenda-premium-section agenda-premium-book" id="agenda-premium-book">'+
