@@ -84,10 +84,19 @@ async function exercise(){
   }
   frame.width='360';
  };
- const start=async()=>{
-  await new Promise(resolve=>{frame.onload=resolve;frame.src='/agenda/?agenda=1&criar=1';});
+ const start=async(url='/agenda/?agenda=1&criar=1')=>{
+  await new Promise(resolve=>{frame.onload=resolve;frame.src=url;});
  };
- await start();await wait('.agenda-fast-entry input');inspect('access');
+ await start('/agenda/');await wait('.agenda-intro button.primary');
+ const w=frame.contentWindow,before=w.location.href,historyLength=w.history.length;
+ node('.agenda-top-links a[href="/agenda/"]').click();
+ await wait('.agenda-fast-entry input');
+ ok(w.location.href===before&&w.history.length===historyLength,'owner shortcut changed address or history length');
+ node('.agenda-entry-form .agenda-text-action').click();await wait('.agenda-intro button.primary');
+ ok(!w.history.state?.agendaCreating&&w.location.href===before,'back to directory');
+ node('.agenda-intro button.primary').click();await wait('.agenda-fast-entry input');
+ ok(w.location.href===before&&w.history.length===historyLength&&w.history.state?.agendaCreating,'owner intent in this history entry');
+ inspect('access');
  fill('email','teste@local');node('.agenda-login').requestSubmit();
  ok(node('.agenda-login input').value==='teste@local'&&node('.agenda-login [role=alert]')&&!db().messages.length,'invalid email');
  fill('email','teste@example.invalid');node('.agenda-login').requestSubmit();

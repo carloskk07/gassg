@@ -1170,10 +1170,10 @@ async function agendaInit(){
   s.user=user.data?.user||null;
   s.authReady=true;
   s.client.auth.onAuthStateChange((type,session)=>{
-   if(type==='SIGNED_OUT'){agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';render();return;}
+   if(type==='SIGNED_OUT'){agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';render();return;}
    if(type==='SIGNED_IN'&&session?.user?.id!==s.user?.id){
     const creating=!s.user&&s.ownerMode&&!agendaSlug();
-    if(s.user)agendaClearSetup();
+    if(s.user){agendaOwnerIntent(false);agendaClearSetup();}
     s.ownerEmail='';s.ownerLinkSent=false;s.quickDraft=null;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=session.user;s.ownerMode=creating;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
     const owner=session.user.id;
     Promise.resolve().then(()=>agendaRefreshOwner()).then(()=>render()).catch(()=>{
@@ -1181,7 +1181,7 @@ async function agendaInit(){
     });
    }
   });
-  if(!agendaSlug()&&location.hash==='#criar')s.ownerMode=true;
+  if(!agendaSlug()&&(location.hash==='#criar'||globalThis.history?.state?.agendaCreating===true))s.ownerMode=true;
   if(s.user)await agendaRefreshOwner();
   s.phase='ready';
   if(!s.user||s.page)agendaClearSetup();
@@ -2398,12 +2398,27 @@ function agendaGoMyPage(){
  }else location.hash='#agenda';
 }
 
+// Remember an in-page choice on this history entry, never in a shared URL.
+// The explicit #criar link remains valid for the return from email.
+function agendaOwnerIntent(creating){
+ if(!/^\/agenda\/?$/.test(location.pathname))return;
+ try{
+  const state={...history.state};
+  if(creating){
+   state.agendaCreating=true;history.replaceState(state,'');
+  }else if(state.agendaCreating||location.hash==='#criar'){
+   delete state.agendaCreating;
+   if(location.hash==='#criar')history.replaceState(state,'',location.pathname+location.search+'#buscar');
+   else history.replaceState(state,'');
+  }
+ }catch{/* Keep the current view usable if the browser restricts history. */}
+}
 function agendaStartOwner(){
  const s=agendaRuntime;
  if(s.busy)return;
  if(!s.ownerMode&&!s.page){
   s.ownerMode=true;s.error='';s.notice='';
-  if(/^\/agenda\/?$/.test(location.pathname))history.replaceState(history.state,'',location.pathname+'#criar');
+  agendaOwnerIntent(true);
   render();
  }
  const panel=globalThis.document?.querySelector?.('.agenda-fast-entry,.agenda-quick-start,.agenda-owner-overview');
@@ -2413,7 +2428,7 @@ function agendaStopOwner(){
  const s=agendaRuntime;
  if(s.busy)return;
  s.ownerMode=false;s.error='';s.notice='';s.ownerEmail='';s.ownerLinkSent=false;
- if(location.hash==='#criar')history.replaceState(history.state,'',location.pathname+'#buscar');
+ agendaOwnerIntent(false);
  render();
 }
 async function agendaLogout(){
@@ -2422,7 +2437,7 @@ async function agendaLogout(){
  try{
   const {error}=await s.client.auth.signOut();
   if(error)throw error;
-  agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
+  agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
   s.notice='Você saiu da conta.';
  }catch(_){s.error='Não foi possível sair. Tente novamente.';}
  s.busy=false;render();
