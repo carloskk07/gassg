@@ -199,6 +199,7 @@ const agendaQuickKey='tamao-agenda-setup-v1';
 function agendaClearSetup(){
  const s=agendaRuntime;
  s.quickDraft=null;s.review=null;s.resumeSetup=false;s.serviceDraft=null;
+ s.edits=null;s.reviewOpen=false;s.appearanceOpen=false;
  try{sessionStorage.removeItem(agendaQuickKey);}catch{}
 }
 function agendaReadSetup(){
@@ -443,66 +444,254 @@ function agendaNativePageOwnerPanel(id){
  return '<section class="agenda-panel"><h2>Minha página TAMÃO</h2><p role="status">Preparando o link da sua página comercial…</p></section>';
 }
 
-function agendaOwnerGuide(){
+// Only keep in-progress edits while this owner is editing this page.
+// No contact data, file or publish decision goes into browser storage.
+function agendaOwnerEdits(){
+ const s=agendaRuntime,owner=s.user?.id,page=s.page?.id;
+ if(!owner||!page)return null;
+ if(s.edits?.page!==page||s.edits.owner!==owner)
+  s.edits={page,owner,forms:new Map()};
+ return s.edits.forms;
+}
+function agendaEditBar(){
+ return '<div class="agenda-edit-bar" hidden><small>Alterações não salvas</small>'+
+  '<button type="button" onclick="agendaUndoEdit(this.form)">Desfazer</button></div>';
+}
+function agendaSyncEditor(form){
+ const name=form.dataset.edit;
+ form.querySelector('.agenda-edit-bar').hidden=!agendaOwnerEdits()?.has(name);
+ if(name==='hours'){
+  const days=form.querySelectorAll('.agenda-day-check input:checked').length;
+  form.classList.toggle('agenda-copy-enabled',days>1);
+  form.querySelector('.agenda-week-count').textContent=days===1?'1 dia marcado':days+' dias marcados';
+ }
+ if(name==='profile'){
+  const submit=form.querySelector('[type=submit]');
+  if(!agendaRuntime.page.published)submit.textContent=form.elements.published.checked?'Publicar minha agenda':'Salvar em privado';
+  const identity=form.querySelector('.agenda-review-identity');
+  if(identity)identity.textContent=form.elements.namedItem('title').value.trim()+' · '+form.elements.city.value.trim();
+  const address=form.querySelector('.agenda-review-link');
+  if(address)address.textContent='tamao.com.br/agenda/'+form.elements.slug.value.trim();
+ }
+}
+function agendaEditOwnerField(ev){
+ const form=ev.target.form,key=form?.dataset.edit;
+ if(!key)return;
+ const drafts=agendaOwnerEdits();
+ if(!drafts)return;
+ if(key!=='profile'&&!agendaRuntime.page.published){
+  const profile=document.getElementById('agenda-profile-form');
+  if(profile?.elements.published.checked){
+   profile.elements.published.checked=false;agendaSyncEditor(profile);
+  }
+ }
+ const values={};
+ for(const field of form.elements){
+  if(!field.name||field.type==='file'||field.name==='published')continue;
+  const check=field.type==='checkbox';
+  const current=check?field.checked:field.value;
+  const baseline=check?field.defaultChecked:field.tagName==='SELECT'?
+   ([...field.options].find(o=>o.defaultSelected)||field.options[0]).value:field.defaultValue;
+  if(current!==baseline)values[field.name]=current;
+ }
+ if(Object.keys(values).length)drafts.set(key,values);else drafts.delete(key);
+ form.querySelector('.agenda-edit-message')?.remove();
+ form.querySelectorAll('[aria-invalid]').forEach(n=>n.removeAttribute('aria-invalid'));
+ agendaSyncEditor(form);
+}
+function agendaUndoEdit(form){
+ if(agendaRuntime.busy)return;
+ form.reset();
+ agendaEditOwnerField({target:form.elements[0]});
+}
+function agendaRestoreEditor(){
+ if(!agendaRuntime.page?.id||typeof document==='undefined'||!document.querySelectorAll)return;
+ const drafts=agendaOwnerEdits();
+ if(!drafts)return;
+ const forms=[...document.querySelectorAll('.agenda-owner-grid form[data-edit]')];
+ if(!forms.length)return;
+ for(const key of drafts.keys()){
+  if(!forms.some(form=>form.dataset.edit===key))drafts.delete(key);
+ }
+ for(const form of forms){
+  const values=drafts.get(form.dataset.edit);
+  if(values){
+   for(const [key,value] of Object.entries(values)){
+    const field=form.elements.namedItem(key);
+    if(!field)continue;
+    if(field.type==='checkbox')field.checked=value;else field.value=value;
+   }
+  }
+  agendaSyncEditor(form);
+ }
+}
+function agendaEditorMessage(form,message,field,next,anchor){
+ if(!form?.dataset?.edit||!form.isConnected)return;
+ const root=form.closest('details');
+ if(root)root.open=true;
+ form.querySelector('.agenda-edit-message')?.remove();
+ const note=document.createElement('div');
+ note.className='agenda-edit-message '+(field?'agenda-error':'agenda-note');
+ note.setAttribute('role',field?'alert':'status');note.textContent=message;
+ if(next){
+  const button=document.createElement('button');
+  button.type='button';button.className='secondary';button.textContent=next[1];
+  button.onclick=()=>agendaGoToSetup(next[0]);note.append(button);
+ }
+ const input=form.elements.namedItem(field);
+ if(input){
+  const group=input.closest('details');
+  if(group)group.open=true;
+  input.setAttribute('aria-invalid','true');
+  (input.closest('.agenda-day')||input.closest('label')).after(note);
+  input.focus({preventScroll:true});
+ }else if(anchor)anchor.after(note);
+ else form.append(note);
+ note.scrollIntoView({block:anchor?'nearest':'center'});
+}
+function agendaEditorResult(key,ok){
  const s=agendaRuntime;
- const active=s.services.filter(item=>item.active);
- const fits=active.some(item=>s.hours.some(row=>row.closes_min-row.opens_min>=item.duration_min));
- const item=(done,target,label)=>'<button type="button" class="agenda-guide-step" onclick="agendaGoToSetup(\''+target+'\')">'+
+ if(!key||typeof document==='undefined'||!s.page?.id)return;
+ const form=[...document.querySelectorAll('.agenda-owner-grid form[data-edit]')].find(n=>n.dataset.edit===key);
+ if(!form)return;
+ const good=ok&&!s.error;
+ let next=null;
+ if(good&&!s.page.published&&key!=='profile'){
+  if(!s.services.some(v=>v.active))next=['agenda-service-setup','Configurar serviço'];
+  else if(agendaScheduleFits(s.services,s.hours))next=['agenda-profile-form','Revisar e publicar'];
+  else if(key!=='hours')next=['agenda-hours-setup','Definir horários'];
+ }
+ if(!s.notice&&!s.error)return;
+ if(key==='profile'&&good&&s.page.published){
+  document.querySelector('.agenda-owner-overview')?.scrollIntoView({block:'start'});return;
+ }
+ const message=s.error||s.notice;
+ document.querySelectorAll('.section.agenda > .agenda-note,.section.agenda > .agenda-error').forEach(n=>n.remove());
+ agendaEditorMessage(form,message,good?'':'submit',next);
+}
+function agendaCopyDay(form,day){
+ if(agendaRuntime.busy||!form.elements['open_'+day]?.checked)return;
+ const start=form.elements['start_'+day],end=form.elements['end_'+day];
+ if(start.value>=end.value){
+  agendaEditorMessage(form,'O fim do atendimento deve ser depois do início.',end.name);return;
+ }
+ let count=0;
+ for(let i=0;i<7;i++){
+  if(i===day||!form.elements['open_'+i].checked)continue;
+  form.elements['start_'+i].value=start.value;form.elements['end_'+i].value=end.value;count++;
+ }
+ if(!count)return;
+ agendaEditOwnerField({target:start});
+ agendaEditorMessage(form,'Período de '+start.value+' às '+end.value+' aplicado aos dias marcados. Salve os horários para confirmar.',null,null,start.closest('.agenda-day'));
+}
+function agendaTimeLabel(n){
+ return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+}
+function agendaDayFields(label,i){
+ const day=agendaRuntime.hours.find(row=>row.weekday===i);
+ const choices=(start,end,current)=>{
+  let html='';
+  for(let n=start;n<=end;n+=30){
+   const time=agendaTimeLabel(n);
+   html+='<option value="'+time+'"'+(current===n?' selected':'')+'>'+time+'</option>';
+  }
+  return html;
+ };
+ return '<div class="agenda-day"><label class="agenda-day-check"><input type="checkbox" name="open_'+i+'"'+(day?' checked':'')+'>'+label+'</label>'+
+  '<div class="agenda-day-range"><label>Das<select aria-label="Início '+label+'" name="start_'+i+'">'+choices(0,1380,day?.opens_min??540)+'</select></label>'+
+  '<label>Até<select aria-label="Fim '+label+'" name="end_'+i+'">'+choices(30,1440,day?.closes_min??1080)+'</select></label>'+
+  '<button type="button" class="agenda-copy-day" onclick="agendaCopyDay(this.form,'+i+')" aria-label="Repetir horário de '+label+' nos outros dias marcados">Repetir nos outros dias marcados</button></div></div>';
+}
+function agendaScheduleFits(services,hours){
+ return services.some(item=>item.active&&hours.some(row=>row.closes_min-row.opens_min>=item.duration_min));
+}
+function agendaSavedWeek(){
+ const s=agendaRuntime,days=new Map();
+ for(const i of [1,2,3,4,5,6,0]){
+  const row=s.hours.find(h=>h.weekday===i);
+  if(!row)continue;
+  const range=agendaTimeLabel(row.opens_min)+' às '+agendaTimeLabel(row.closes_min);
+  if(!days.has(range))days.set(range,[]);
+  days.get(range).push(agendaDays[i].slice(0,3));
+ }
+ const line=(label,value)=>'<div><strong>'+esc(label)+'</strong><span>'+esc(value)+'</span></div>';
+ return '<div class="agenda-saved-week"><h3>Serviços e horários salvos</h3>'+
+  s.services.filter(v=>v.active).map(v=>line(v.title,v.duration_min+' min · '+agendaMoney(v.price_cents))).join('')+
+  '<h4>Expediente · horário de Brasília</h4>'+
+  [...days].map(([range,list])=>line(list.join(', '),range)).join('')+
+  '<small>Ao publicar, clientes poderão reservar os horários livres pelo seu link.</small></div>';
+}
+function agendaOwnerGuide(){
+ const s=agendaRuntime,active=s.services.filter(item=>item.active);
+ const fits=agendaScheduleFits(active,s.hours);
+ const item=(done,target,label)=>'<button type="button" class="agenda-guide-step'+(done?' is-ready':'')+'" onclick="agendaGoToSetup(\''+target+'\')">'+
   '<span>'+label+'</span><strong>'+(done?'Conferir':'Configurar')+' <span aria-hidden="true">→</span></strong></button>';
  return '<div class="agenda-owner-guide"><h2>Prepare sua página privada</h2>'+
-  '<p>Os clientes só poderão reservar depois que você publicar.</p>'+
+  '<p>'+(fits?'Revise o que os clientes poderão reservar.':!active.length?'Comece por um serviço ativo, com duração e preço.':
+    !s.hours.length?'Escolha os dias e horários de atendimento.':'Amplie o expediente para caber pelo menos um serviço ativo.')+'</p>'+
   item(active.length,'agenda-service-setup','1. Serviço e preço')+
-  item(s.hours.length,'agenda-hours-setup','2. Dias e horários')+
-  (active.length&&s.hours.length&&!fits?'<p>Reserve tempo suficiente para pelo menos um dos serviços ativos.</p>':'')+
-  (fits?'<button type="button" class="primary" onclick="agendaGoToSetup(\'agenda-profile-form\')">3. Revisar e publicar</button>':
-  '<p>O próximo passo é '+(!active.length?'adicionar um serviço ativo.':'definir o expediente.')+'</p>')+'</div>';
+  item(s.hours.length&&(!active.length||fits),'agenda-hours-setup','2. Dias e horários')+
+  (fits?'<button type="button" class="primary" onclick="agendaGoToSetup(\'agenda-profile-form\')">3. Revisar e publicar</button>':'')+'</div>';
 }
 function agendaGoToSetup(id){
  const panel=document.getElementById(id);
  if(!panel)return;
  const details=panel.closest('details');
  if(details)details.open=true;
- const target=id==='agenda-profile-form'?panel.querySelector('[name="published"]'):panel.querySelector('input,select');
+ const target=id==='agenda-profile-form'?panel.querySelector('[name="published"]:enabled'):panel.querySelector('input,select');
  target?.focus({preventScroll:true});
- if(id==='agenda-profile-form')target?.scrollIntoView({block:'center'});
- else panel.scrollIntoView({block:'start'});
+ panel.scrollIntoView({block:'start'});
 }
 function agendaOwnerEditor(){
  const s=agendaRuntime,p=s.page||{},link=p.published&&p.slug?agendaShareLink(p.slug):'';
  if(!p.id)return agendaQuickStartView();
  const draft=s.serviceDraft?.owner===s.user?.id&&s.serviceDraft?.page===p.id&&!s.services.length?s.serviceDraft:null;
  const photo=(p.photo_paths||[]).length;
- const allDays=agendaDays.map((label,i)=>{
-  const found=s.hours.find(h=>h.weekday===i);
-  const hh=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-  return '<div class="agenda-day"><label class="agenda-day-check"><input type="checkbox" name="open_'+i+'"'+(found?' checked':'')+'> '+label+'</label>'+
-   '<label>Das <input aria-label="Início '+label+'" type="time" name="start_'+i+'" step="1800" value="'+hh(found?.opens_min??540)+'"></label>'+
-   '<label>Até <input aria-label="Fim '+label+'" type="time" name="end_'+i+'" step="1800" value="'+hh(found?.closes_min??1080)+'"></label></div>';
- }).join('');
+ const allDays=agendaDays.map(agendaDayFields).join('');
  const serviceCards=s.services.map(service=>
-  '<form class="agenda-service-row" data-id="'+esc(service.id)+'" onsubmit="return agendaSaveService(event)">'+
+  '<form class="agenda-service-row" data-edit="service-'+esc(service.id)+'" data-id="'+esc(service.id)+'" onsubmit="return agendaSaveService(event)">'+
   '<label>Serviço<input name="title" required minlength="3" maxlength="100" value="'+esc(service.title)+'"></label>'+
   '<label>Duração<select name="duration">'+[15,30,45,60,75,90,120,150,180,240].map(m=>
     '<option value="'+m+'"'+(Number(service.duration_min)===m?' selected':'')+'>'+m+' min</option>').join('')+'</select></label>'+
-  '<label>Preço R$<input name="price" required inputmode="decimal" type="text" maxlength="8" pattern="[0-9]+([.,][0-9]{1,2})?" value="'+(service.price_cents/100).toFixed(2)+'"></label>'+
+  '<label>Preço R$<input name="price" required inputmode="decimal" type="text" maxlength="8" pattern="[0-9]+([.,][0-9]{1,2})?" value="'+(service.price_cents/100).toFixed(2).replace('.',',')+'"></label>'+
   '<button class="secondary" type="submit"'+(s.busy?' disabled':'')+'>Salvar</button>'+
-  '<button class="secondary" type="button" onclick="agendaToggleService(\''+esc(service.id)+'\')"'+(s.busy?' disabled':'')+'>'+ (service.active?'Pausar':'Reativar')+'</button></form>'
+  '<button class="secondary" type="button" onclick="agendaToggleService(\''+esc(service.id)+'\')"'+(s.busy?' disabled':'')+'>'+ (service.active?'Pausar':'Reativar')+'</button>'+agendaEditBar()+'</form>'
  ).join('');
  const active=s.services.filter(x=>x.active).length;
- const ready=!!p.published&&active>0&&s.hours.length>0;
+ const fits=agendaScheduleFits(s.services,s.hours),ready=!!p.published&&fits;
+ const profileForm='<section class="agenda-panel agenda-owner-profile">'+(p.published?'<h2>Minha página</h2>':'')+
+  '<form id="agenda-profile-form" data-edit="profile" onsubmit="return agendaSaveProfile(event)">'+
+   (!p.published?'<strong class="agenda-review-identity">'+esc(p.title)+' · '+esc(p.city)+'</strong>'+(fits?agendaSavedWeek():'')+
+    '<span class="agenda-review-link">'+esc(agendaShareLink(p.slug).replace('https://',''))+'</span>'+
+    '<details class="agenda-profile-options"><summary>Editar nome, link, cidade, contato e fotos</summary><div>':'')+
+   '<label>Nome do estabelecimento<input required minlength="3" maxlength="100" name="title" value="'+esc(p.title||'')+'" placeholder="Ex.: Barbearia do João"></label>'+
+   '<label>Link personalizado<input required minlength="4" maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" name="slug" value="'+esc(p.slug||'')+'" placeholder="barbearia-do-joao"></label>'+
+   '<label>Apresentação<textarea name="about" maxlength="1000" rows="3">'+esc(p.about||'')+'</textarea></label>'+
+   '<label>Cidade<input name="city" minlength="2" maxlength="100" required value="'+esc(p.city||'')+'"></label>'+
+   '<label>Bairro ou região (opcional)<input maxlength="120" name="public_area" value="'+esc(p.public_area||'')+'"></label>'+
+   '<label>WhatsApp com DDI (opcional)<input name="whatsapp" type="tel" pattern="\\+[1-9][0-9]{7,14}" value="'+esc(p.whatsapp_e164||'')+'" placeholder="+5555999999999"></label>'+
+   '<label>Fotos da página (até 6 imagens, JPG/PNG/WebP, 5 MB por imagem)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"'+(photo>=6?' disabled':'')+'></label>'+
+   agendaPhotoStrip(p.photo_paths)+
+   (p.published?'':'</div></details>')+
+   (p.published||fits?'<label class="agenda-publish"><input type="checkbox" name="published"'+(p.published?' checked':'')+'> Disponibilizar minha página para agendamentos</label>':'<p>Para publicar, salve um serviço ativo e um expediente que comporte a duração do atendimento.</p><input type="checkbox" name="published" hidden disabled>')+
+   agendaEditBar()+
+   '<button type="submit" class="primary"'+(s.busy?' disabled':'')+'>' +(p.published?'Salvar minha página':'Salvar em privado')+'</button>'+
+  '</form>'+
+  '<p class="tiny muted">A página é gratuita. Por enquanto, reservas não recebem sinal antecipado.</p></section>';
+ const appearance=(typeof agendaDesignOwnerEditor==='function'?agendaDesignOwnerEditor():'')+agendaNativePageOwnerPanel(p.id);
  const stat=(n,singular,plural)=>'<span><strong>'+n+'</strong> '+(n===1?singular:plural)+'</span>';
  const upcoming=s.bookings.filter(x=>x.status==='confirmed'&&Date.parse(x.starts_at)>Date.now()).length;
- return '<div class="agenda-owner-grid">'+
+ return '<div class="agenda-owner-grid'+(p.published?'':' agenda-private-editor')+'" oninput="agendaEditOwnerField(event)" onchange="agendaEditOwnerField(event)">'+
   '<section class="agenda-panel agenda-owner-overview">'+
    '<span class="section-kicker">MINHA AGENDA</span>'+
    '<h1>'+esc(p.title)+'</h1>'+
-   (ready?'<p class="agenda-status">Recebendo reservas'+(p.city?' · '+esc(p.city):'')+'</p>':
+   (!p.published?'<p class="agenda-status">Página privada'+(p.city?' · '+esc(p.city):'')+'</p>':ready?'<p class="agenda-status">Recebendo reservas'+(p.city?' · '+esc(p.city):'')+'</p>':
     '<p class="agenda-status">Ainda falta configurar a agenda.</p>')+
-   '<div class="agenda-overview-stats">'+
+   (p.published||upcoming?'<div class="agenda-overview-stats">'+
     stat(upcoming,'próxima reserva','próximas reservas')+
     stat(active,'serviço ativo','serviços ativos')+
     stat(s.hours.length,'dia por semana','dias por semana')+
-   '</div>'+
+   '</div>':'')+
    (link&&ready?'<p class="agenda-link">Seu link <a href="'+esc(link)+'">'+esc(link)+'</a></p>'+
     '<div class="agenda-overview-actions">'+
      '<button type="button" class="primary" onclick="agendaSharePublicLink()">Compartilhar agenda</button>'+
@@ -511,25 +700,29 @@ function agendaOwnerEditor(){
      '<a class="agenda-action-link" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">Ver como cliente</a></div>'+
      '<p id="agenda-share-feedback" class="agenda-share-feedback" role="status" aria-live="polite"></p>'+
      '<div id="agenda-share-qr">'+agendaQrPanel()+'</div>':
-    p.published?'<p class="tiny muted">Adicione um serviço, defina os horários e publique nos ajustes da página.</p>':agendaOwnerGuide())+
+    p.published?'<p class="tiny muted">Confira se o expediente comporta pelo menos um serviço ativo.</p>':agendaOwnerGuide())+
   '</section>'+
-  (typeof agendaDesignOwnerEditor==='function'?agendaDesignOwnerEditor():'')+
-  agendaNativePageOwnerPanel(p.id)+
+  (p.published?appearance:'')+
   '<section id="agenda-service-setup" class="agenda-panel"><h2>Serviços e preços</h2>'+
-   (p.id?'<form class="agenda-service-row" onsubmit="return agendaSaveService(event)">'+
+   (p.id?'<form class="agenda-service-row" data-edit="service-new" onsubmit="return agendaSaveService(event)">'+
     '<label>Serviço<input required minlength="3" maxlength="100" name="title" placeholder="Ex.: Corte masculino" value="'+esc(draft?.title||'')+'"></label>'+
     '<label>Duração<select name="duration">'+[15,30,45,60,75,90,120,150,180,240].map(m=>'<option value="'+m+'"'+(m===(draft?.duration||30)?' selected':'')+'>'+m+' min</option>').join('')+'</select></label>'+
     '<label>Preço R$<input type="text" name="price" inputmode="decimal" maxlength="8" pattern="[0-9]+([.,][0-9]{1,2})?" required placeholder="0,00" value="'+esc(draft?.price||'')+'"></label>'+
-    '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Adicionar serviço</button></form>'+serviceCards:
+    '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Adicionar serviço</button>'+agendaEditBar()+'</form>'+serviceCards:
     '<p>Salve sua página para adicionar os serviços.</p>')+
   '</section>'+
   '<details class="agenda-hours-wrap"'+(s.hoursOpen||!s.hours.length?' open':'')+
-   ' ontoggle="agendaRememberPanel(\'hours\',this.open)"><summary>Horários de atendimento • '+s.hours.length+' dias por semana</summary>'+ 
-  '<section id="agenda-hours-setup" class="agenda-panel"><h2>Meus horários</h2><p>Marque os dias em que atende. Horários ocupados ficam indisponíveis automaticamente.</p>'+
-   (p.id?'<form onsubmit="return agendaSaveHours(event)">'+allDays+
+   ' ontoggle="agendaRememberPanel(\'hours\',this.open)"><summary>Horários de atendimento'+(s.hours.length===1?' · 1 dia':s.hours.length?' · '+s.hours.length+' dias':'')+'</summary>'+ 
+  '<section id="agenda-hours-setup" class="agenda-panel" aria-label="Meus horários"><p>Marque os dias e ajuste o início e o fim do atendimento. Horário de Brasília.</p>'+
+   (p.id?'<form data-edit="hours" onsubmit="return agendaSaveHours(event)">'+
+    '<div class="agenda-week-count" role="status"></div><div class="agenda-week-grid">'+allDays+'</div>'+agendaEditBar()+
     '<button type="submit" class="primary"'+(s.busy?' disabled':'')+'>Salvar horários</button></form>':
     '<p>Salve sua página para configurar a agenda.</p>')+'</section>'+
   '</details>'+ 
+  (!p.published?'<details class="agenda-owner-review agenda-other-pages"'+(s.reviewOpen?' open':'')+' ontoggle="agendaRememberPanel(\'review\',this.open)"><summary>'+
+   (fits?'Revisar e publicar':'Dados da página e link')+'</summary>'+profileForm+'</details>'+
+   (appearance?'<details class="agenda-other-pages agenda-owner-look"'+(s.appearanceOpen?' open':'')+' ontoggle="agendaRememberPanel(\'appearance\',this.open)"><summary>Personalizar visual e divulgação</summary>'+appearance+'</details>':''):'')+
+  (!p.published&&!s.bookings.length&&!s.waiting.length?'<details class="agenda-other-pages"><summary>Histórico e lista de espera</summary>':'')+
   '<section class="agenda-panel"><h2>Atendimentos e histórico</h2>'+
    '<p>'+s.bookings.filter(b=>b.status==='completed').length+' concluídos • '+
      s.bookings.filter(b=>b.status==='no_show').length+' ausências registradas • '+
@@ -570,23 +763,11 @@ function agendaOwnerEditor(){
      '<button type="button" class="secondary" data-id="'+esc(w.id)+
      '" onclick="agendaCloseWaitlist(this.dataset.id,false)">Remover da fila</button></article>';
    }).join('')+'</div>':'<p>Nenhuma pessoa na fila de espera neste momento.</p>')+'</section>'+
-  '<details class="agenda-more"'+(s.advancedOpen||!ready?' open':'')+
-   ' ontoggle="agendaRememberPanel(\'advanced\',this.open)"><summary>Personalizar página, equipe e ajustes opcionais</summary>'+ 
+  (!p.published&&!s.bookings.length&&!s.waiting.length?'</details>':'')+
+  '<details class="agenda-more"'+(s.advancedOpen||p.published&&!ready?' open':'')+
+   ' ontoggle="agendaRememberPanel(\'advanced\',this.open)"><summary>'+(p.published?'Personalizar página, equipe e ajustes opcionais':'Equipe, folgas e ajustes opcionais')+'</summary>'+ 
   '<div class="agenda-more-grid">'+
-  '<section class="agenda-panel"><h2>Minha página</h2><p>Apresente seu trabalho e compartilhe o link com seus clientes.</p>'+
-  '<form id="agenda-profile-form" onsubmit="return agendaSaveProfile(event)">'+
-   '<label>Nome do estabelecimento<input required minlength="3" maxlength="100" name="title" value="'+esc(p.title||'')+'" placeholder="Ex.: Barbearia do João"></label>'+
-   '<label>Link personalizado<input required minlength="4" maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" name="slug" value="'+esc(p.slug||'')+'" placeholder="barbearia-do-joao"></label>'+
-   '<label>Apresentação<textarea name="about" maxlength="1000" rows="3">'+esc(p.about||'')+'</textarea></label>'+
-   '<label>Cidade<input name="city" minlength="2" maxlength="100" required value="'+esc(p.city||'')+'"></label>'+
-   '<label>Bairro ou região (opcional)<input maxlength="120" name="public_area" value="'+esc(p.public_area||'')+'"></label>'+
-   '<label>WhatsApp com DDI (opcional)<input name="whatsapp" type="tel" pattern="\\+[1-9][0-9]{7,14}" value="'+esc(p.whatsapp_e164||'')+'" placeholder="+5555999999999"></label>'+
-   '<label>Fotos da página (até 6 imagens, JPG/PNG/WebP, 5 MB por imagem)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"'+(photo>=6?' disabled':'')+'></label>'+
-   agendaPhotoStrip(p.photo_paths)+
-   '<label class="agenda-publish"><input type="checkbox" name="published"'+(p.published?' checked':'')+'> Disponibilizar minha página para agendamentos</label>'+
-   '<button type="submit" class="primary"'+(s.busy?' disabled':'')+'>Salvar minha página</button>'+
-  '</form>'+
-  '<p class="tiny muted">A página é gratuita. Por enquanto, reservas não recebem sinal antecipado.</p></section>'+
+  (p.published?profileForm:'')+
   '<section class="agenda-panel"><h2>Equipe e agendas simultâneas</h2>'+
    '<p>Cadastre até 12 colaboradores. Cada um terá horários livres independentes, dentro do expediente geral do estabelecimento.</p>'+
    (p.id?'<form class="agenda-staff-add" onsubmit="return agendaSaveStaff(event)">'+
@@ -1208,6 +1389,7 @@ async function agendaInit(){
 function agendaRetry(){agendaRuntime.phase='idle';agendaInit();}
 function agendaAfterRender(){
  if(!agendaRoute())return;
+ agendaRestoreEditor();
  const s=agendaRuntime,slug=agendaSlug();
  if(s.phase==='idle')agendaInit();
  else if(s.phase==='ready'&&slug!==s.slug)agendaRefreshPublic().then(()=>render());
@@ -1570,21 +1752,35 @@ async function agendaPublicationReady(client,page,userId){
 }
 async function agendaSaveProfile(ev){
  ev.preventDefault();const s=agendaRuntime;if(s.busy||!s.user||!s.client)return false;
- const form=ev.target,f=new FormData(form);
+ const form=ev.target,f=new FormData(form),edit=form.dataset?.edit;
+ const reject=(text,field)=>{
+  if(edit){agendaEditorMessage(form,text,field);return false;}
+  s.error=text;render();return false;
+ };
+ if(edit&&f.get('published')==='on'&&!s.page?.published){
+  const pending=[...agendaOwnerEdits()?.keys()||[]].find(k=>k!=='profile');
+  if(pending){
+   form.elements.published.checked=false;agendaSyncEditor(form);
+   const hours=pending==='hours';
+   agendaEditorMessage(form,'Antes de publicar, salve ou desfaça as alterações '+(hours?'nos horários.':'nos serviços.'),'published',
+    [hours?'agenda-hours-setup':'agenda-service-setup',hours?'Conferir horários':'Conferir serviços']);
+   return false;
+  }
+ }
  const slug=String(f.get('slug')||'').trim();
- if(slug==='exemplo'){s.error='O link “exemplo” é reservado para a demonstração. Escolha outro endereço.';render();return false;}
- if(!agendaSlugPattern.test(slug)||slug.length<4||slug.length>60){s.error='Escolha um link com letras minúsculas, números e hífens.';render();return false;}
+ if(slug==='exemplo')return reject('O link “exemplo” é reservado para a demonstração. Escolha outro endereço.','slug');
+ if(!agendaSlugPattern.test(slug)||slug.length<4||slug.length>60)return reject('Escolha um link com letras minúsculas, números e hífens.','slug');
  const data={slug,title:String(f.get('title')||'').trim(),about:String(f.get('about')||'').trim(),
   city:String(f.get('city')||'').trim(),public_area:String(f.get('public_area')||'').trim(),
   whatsapp_e164:String(f.get('whatsapp')||'').trim()||null,published:f.get('published')==='on'};
  if(data.title.length<3||data.title.length>100||data.city.length<2||data.city.length>100||
   data.about.length>1000||data.public_area.length>120||
   (data.whatsapp_e164&&!/^\+[1-9][0-9]{7,14}$/.test(data.whatsapp_e164))){
-  s.error='Confira o nome, a cidade, a apresentação e o WhatsApp.';render();return false;
+  return reject('Confira o nome, a cidade, a apresentação e o WhatsApp.',data.title.length<3?'title':data.city.length<2?'city':'whatsapp');
  }
  const file=form.elements?.photo?.files?.[0]||null;
  if(file&&(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size<1||file.size>5242880)){
-  s.error='Selecione uma imagem JPG, PNG ou WebP de até 5 MB.';render();return false;}
+  return reject('Selecione uma imagem JPG, PNG ou WebP de até 5 MB.','photo');}
  const client=s.client,userId=s.user.id,epoch=s.epoch,initial=s.page?.id||null;
  const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch&&
   (!initial||s.page?.id===initial);
@@ -1597,6 +1793,7 @@ async function agendaSaveProfile(ev){
   return row;
  };
  s.busy=true;s.error='';s.notice='';
+ if(edit)form.inert=true;
  let saved=false,photoDone=!file,failure=null,publishDeferred=false;
  try{
   if(data.published){
@@ -1623,6 +1820,7 @@ async function agendaSaveProfile(ev){
    return false;
   }
   s.page=page;saved=true;
+  if(edit)agendaOwnerEdits()?.delete(edit);
   if(file){
    try{
     const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];
@@ -1661,7 +1859,10 @@ async function agendaSaveProfile(ev){
   if(current()){try{await agendaRefreshDirectory();}catch(_){}}
  }catch(_){if(current())s.error=saved?'Dados salvos, mas não foi possível confirmar todos os ajustes.':
   'Não foi possível confirmar a página salva. Confira os dados antes de repetir.';}
- finally{if(current()){s.busy=false;if(agendaRoute())render();}}
+ finally{
+  if(edit)form.inert=false;
+  if(current()){s.busy=false;if(agendaRoute()){render();agendaEditorResult(edit,saved);}}
+ }
  return false;
 }
 async function agendaSaveDepositPolicy(ev){
@@ -1690,7 +1891,7 @@ async function agendaSaveDepositPolicy(ev){
 // Preserve server-generated IDs and existing column grants. An uncertain creation
 // is reconciled before any repeat submission; never blindly insert a second row.
 const agendaCatalogPending=new Map();
-async function agendaWriteCatalog({table,list,id,values,notice,errorText,creating=false}){
+async function agendaWriteCatalog({table,list,id,values,notice,errorText,creating=false,form}){
  const s=agendaRuntime;
  if(s.busy||!s.client||!s.page||!s.user)return false;
  const client=s.client,userId=s.user.id,page=s.page.id,epoch=s.epoch,slug=agendaSlug();
@@ -1707,6 +1908,8 @@ async function agendaWriteCatalog({table,list,id,values,notice,errorText,creatin
  };
  if(!creating&&!agendaUuid.test(id||''))return false;
  s.busy=true;s.notice='';s.error='';
+ const edit=form?.dataset?.edit;
+ if(edit)form.inert=true;
  let failure=null,verified=false,row=null;
  try{
   if(creating){
@@ -1743,6 +1946,7 @@ async function agendaWriteCatalog({table,list,id,values,notice,errorText,creatin
     errorText+(creating?' Confira a lista e atualize a página antes de iniciar outro cadastro.':' Confira os dados antes de repetir.');
    return false;
   }
+  if(edit)agendaOwnerEdits()?.delete(edit);
   if(creating)agendaCatalogPending.delete(key);
   const index=s[list].findIndex(x=>x.id===row.id);
   if(index<0)s[list].push(row);else s[list][index]=row;
@@ -1752,7 +1956,10 @@ async function agendaWriteCatalog({table,list,id,values,notice,errorText,creatin
    try{await agendaRefreshPublic();}catch(_){}
   }
  }catch(_){if(current()&&!verified)s.error=errorText+' Confira a lista antes de repetir.';}
- finally{if(current()){s.busy=false;if(agendaRoute())render();}}
+ finally{
+  if(edit)form.inert=false;
+  if(current()){s.busy=false;if(agendaRoute()){render();agendaEditorResult(edit,verified);}}
+ }
  return false;
 }
 async function agendaSaveService(ev){
@@ -1763,9 +1970,17 @@ async function agendaSaveService(ev){
  const cents=agendaServiceCents(String(f.get('price')??'').trim()),duration=Number(f.get('duration'));
  const title=String(f.get('title')||'').trim();
  if(title.length<3||title.length>100||cents===null||!Number.isInteger(duration)||duration<15||
-  duration>240||duration%15){s.error='Confira o nome, o preço e a duração do serviço.';render();return false;}
+   duration>240||duration%15){
+  if(ev.target.dataset?.edit){
+   const field=title.length<3||title.length>100?'title':cents===null?'price':'duration';
+   const hint=field==='price'?'Use um preço de R$ 0,00 a R$ 20.000,00, sem ponto de milhar.':
+    field==='title'?'Informe o nome do serviço com pelo menos três caracteres.':'Confira a duração do serviço.';
+   agendaEditorMessage(ev.target,hint,field);return false;
+  }
+  s.error='Confira o nome, o preço e a duração do serviço.';render();return false;
+ }
  const values={title,price_cents:cents,duration_min:duration,...(!id?{active:true}:{})};
- return agendaWriteCatalog({table:'agenda_services',list:'services',id,values,creating:!id,
+ return agendaWriteCatalog({table:'agenda_services',list:'services',id,values,creating:!id,form:ev.target,
   notice:id?'Serviço atualizado.':'Serviço adicionado.',errorText:'Não foi possível confirmar o serviço.'});
 }
 async function agendaToggleService(id){
@@ -1994,7 +2209,7 @@ async function agendaMarkAttendance(id,result){
 }
 async function agendaSaveHours(ev){
  ev.preventDefault();const s=agendaRuntime;if(s.busy||!s.page||!s.user||!s.client)return false;
- const f=new FormData(ev.target),hours=[];
+ const form=ev.target,edit=form.dataset?.edit,f=new FormData(form),hours=[];
  for(let i=0;i<7;i++){
   if(f.get('open_'+i)!=='on')continue;
   const mins=value=>{
@@ -2005,9 +2220,22 @@ async function agendaSaveHours(ev){
   };
   const opens=mins(f.get('start_'+i)),closes=mins(f.get('end_'+i));
   if(!Number.isInteger(opens)||!Number.isInteger(closes)||opens>=closes||opens%30||closes%30||
-    opens<0||opens>1380||closes>1440){s.error='Confira o início e o fim do expediente.';render();return false;}
+    opens<0||opens>1380||closes>1440){
+   if(edit){
+    agendaEditorMessage(form,'O atendimento de '+agendaDays[i].toLowerCase()+' precisa terminar depois do início.','end_'+i);return false;
+   }
+   s.error='Confira o início e o fim do expediente.';render();return false;
+  }
   hours.push({weekday:i,opens_min:opens,closes_min:closes});
  }
+ if(edit&&!hours.length){
+  if(!s.hours.length){
+   agendaEditorMessage(form,'Marque pelo menos um dia de atendimento.','open_0');return false;
+  }
+  if(!confirm('Retirar todos os dias de atendimento? Nenhum novo horário ficará disponível. As reservas existentes serão mantidas.'))return false;
+ }
+ if(edit)form.inert=true;
+ let verified=false;
  const client=s.client,userId=s.user.id,page=s.page.id,epoch=s.epoch;
  const current=()=>s.client===client&&s.user?.id===userId&&s.page?.id===page&&s.epoch===epoch;
  s.busy=true;s.error='';s.notice='';
@@ -2024,11 +2252,20 @@ async function agendaSaveHours(ev){
    rows.every((row,i)=>row.page_id===page&&row.owner_id===userId&&
     row.weekday===hours[i].weekday&&row.opens_min===hours[i].opens_min&&row.closes_min===hours[i].closes_min);
   if(!exact){s.error='Não foi possível confirmar os horários. Confira o expediente antes de tentar novamente.';return false;}
+  verified=true;
+  if(edit)agendaOwnerEdits()?.delete(edit);
   s.hours=rows;s.notice='Horários atualizados.';
+  if(edit&&rows.length&&s.services.some(v=>v.active)&&!agendaScheduleFits(s.services,rows)){
+   const shortest=Math.min(...s.services.filter(v=>v.active).map(v=>v.duration_min));
+   s.notice='Horários salvos. O serviço mais curto dura '+shortest+' min. Amplie pelo menos um período para receber reservas.';
+  }
   try{await agendaRefreshOwner();}catch(_){}
  }catch(_){
   if(current())s.error='Não foi possível confirmar os horários. Confira o expediente antes de tentar novamente.';
- }finally{s.busy=false;if(agendaRoute())render();}
+ }finally{
+  if(edit)form.inert=false;
+  if(current()){s.busy=false;if(agendaRoute()){render();agendaEditorResult(edit,verified);}}
+ }
  return false;
 }
 async function agendaAddClosedDay(ev){
@@ -2388,6 +2625,8 @@ async function agendaCopyLink(){
 }
 function agendaRememberPanel(which,open){
  const s=agendaRuntime;
+ if(which==='review')s.reviewOpen=!!open;
+ if(which==='appearance')s.appearanceOpen=!!open;
  if(which==='hours')s.hoursOpen=!!open;
  if(which==='advanced')s.advancedOpen=!!open;
 }

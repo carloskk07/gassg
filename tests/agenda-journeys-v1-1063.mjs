@@ -353,6 +353,32 @@ state.quickDraft.at=Date.now()-7200001;
 assert.equal(ctx.agendaReadSetup(),null);
 assert.equal(memory.has(draftKey),false);
 console.log('Agenda PASS — explicit schedules, blank private service, draft expiry and isolation.');
+// Editor state is deliberately memory-only. A late response from an older
+// page or a subsequent session must never restore another owner's edits.
+Object.assign(state,{ownerMode:true,user:{id:'a'},page:{id:'p',published:false},services:[],hours:[]});
+const drafts=ctx.agendaOwnerEdits();
+drafts.set('hours',{open_2:true,start_2:'08:30'});
+assert.equal(ctx.agendaOwnerEdits().get('hours').start_2,'08:30');
+state.page={id:'q',published:false};
+assert.equal(ctx.agendaOwnerEdits().size,0);
+ctx.agendaOwnerEdits().set('service-new',{title:'Corte'});
+state.user={id:'b'};
+assert.equal(ctx.agendaOwnerEdits().size,0);
+ctx.agendaOwnerEdits().set('profile',{city:'São Gabriel'});
+ctx.agendaClearSetup();
+assert.equal(ctx.agendaOwnerEdits().size,0);
+assert.equal(memory.has(draftKey),false);
+assert.equal(ctx.agendaTimeLabel(0),'00:00');
+assert.equal(ctx.agendaTimeLabel(570),'09:30');
+assert.equal(ctx.agendaTimeLabel(1440),'24:00');
+const svc=[{id:'s',active:true,title:'Corte',duration_min:45,price_cents:3550}];
+const shortDay={weekday:3,opens_min:600,closes_min:630};
+assert.equal(ctx.agendaScheduleFits(svc,[shortDay]),false);
+assert.equal(ctx.agendaScheduleFits(svc,[{...shortDay,closes_min:660}]),true);
+assert.equal(ctx.agendaScheduleFits([{...svc[0],active:false}],[{...shortDay,closes_min:660}]),false);
+Object.assign(state,{services:svc,hours:[shortDay],page:{id:'q',title:'Centro',slug:'centro',published:true}});
+assert.doesNotMatch(render(),/Recebendo reservas|onclick="agendaSharePublicLink/);
+console.log('Agenda PASS — editor draft scope, boundaries and compatible service before sharing.');
 // The Linux audit runner provides Chrome. Developers can run the browser
 // suite directly with CHROME_PATH on a computer with Chromium installed.
 if(process.env.GITHUB_ACTIONS==='true'&&process.platform==='linux')await import('./agenda-owner-setup-browser.mjs');
