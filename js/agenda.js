@@ -204,7 +204,11 @@ function agendaClearSetup(){
 function agendaReadSetup(){
  const s=agendaRuntime;
  if(!s.user?.id||s.page)return null;
- if(s.quickDraft?.owner===s.user.id)return s.quickDraft.fields;
+ if(s.quickDraft){
+  const {owner,at,fields}=s.quickDraft;
+  if(owner===s.user.id&&at<=Date.now()&&Date.now()-at<=7200000)return fields;
+  agendaClearSetup();return null;
+ }
  try{
   const raw=sessionStorage.getItem(agendaQuickKey);
   if(!raw)return null;
@@ -214,16 +218,16 @@ function agendaReadSetup(){
     !agendaQuickDurations.includes(fields.duration)||!agendaSetupOptions.has(fields.schedule)){
    agendaClearSetup();return null;
   }
-  s.resumeSetup=true;s.quickDraft={owner,fields};
+  s.resumeSetup=true;s.quickDraft={owner,at,fields};
   return fields;
  }catch{return null;}
 }
 function agendaKeepSetup(fields){
  const s=agendaRuntime;
  if(!s.user?.id||s.page)return;
- s.quickDraft={owner:s.user.id,fields};s.resumeSetup=false;
+ s.quickDraft={owner:s.user.id,at:Date.now(),fields};s.resumeSetup=false;
  try{
-  sessionStorage.setItem(agendaQuickKey,JSON.stringify({...s.quickDraft,at:Date.now()}));
+  sessionStorage.setItem(agendaQuickKey,JSON.stringify(s.quickDraft));
   return true;
  }catch{return false;}
 }
@@ -576,7 +580,7 @@ function agendaOwnerEditor(){
    '<label>Apresentação<textarea name="about" maxlength="1000" rows="3">'+esc(p.about||'')+'</textarea></label>'+
    '<label>Cidade<input name="city" minlength="2" maxlength="100" required value="'+esc(p.city||'')+'"></label>'+
    '<label>Bairro ou região (opcional)<input maxlength="120" name="public_area" value="'+esc(p.public_area||'')+'"></label>'+
-   '<label>WhatsApp com DDI (opcional)<input name="whatsapp" type="tel" pattern="\+[1-9][0-9]{7,14}" value="'+esc(p.whatsapp_e164||'')+'" placeholder="+5555999999999"></label>'+
+   '<label>WhatsApp com DDI (opcional)<input name="whatsapp" type="tel" pattern="\\+[1-9][0-9]{7,14}" value="'+esc(p.whatsapp_e164||'')+'" placeholder="+5555999999999"></label>'+
    '<label>Fotos da página (até 6 imagens, JPG/PNG/WebP, 5 MB por imagem)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"'+(photo>=6?' disabled':'')+'></label>'+
    agendaPhotoStrip(p.photo_paths)+
    '<label class="agenda-publish"><input type="checkbox" name="published"'+(p.published?' checked':'')+'> Disponibilizar minha página para agendamentos</label>'+
@@ -1447,7 +1451,7 @@ async function agendaQuickCreate(ev){
  const fields=agendaQuickData(ev.target);
  const {business:title,city,service,duration,schedule}=fields;
  const cents=agendaServiceCents(fields.price);
- s.quickDraft={owner:s.user.id,fields};
+ agendaKeepSetup(fields);
  if(title.length<3||title.length>100||city.length<2||city.length>100||
   service.length<3||service.length>100||!agendaQuickDurations.includes(duration)||
   cents===null||!Object.hasOwn(agendaQuickSchedules,schedule)){

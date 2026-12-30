@@ -348,6 +348,10 @@ ctx.agendaKeepSetup(setupFields);state.quickDraft=null;
 memory.set(draftKey,JSON.stringify({...JSON.parse(memory.get(draftKey)),at:Date.now()-7200001}));
 assert.equal(ctx.agendaReadSetup(),null);
 assert.equal(memory.has(draftKey),false);
+ctx.agendaKeepSetup(setupFields);
+state.quickDraft.at=Date.now()-7200001;
+assert.equal(ctx.agendaReadSetup(),null);
+assert.equal(memory.has(draftKey),false);
 console.log('Agenda PASS — explicit schedules, blank private service, draft expiry and isolation.');
 // The Linux audit runner provides Chrome. Developers can run the browser
 // suite directly with CHROME_PATH on a computer with Chromium installed.

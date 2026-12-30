@@ -66,7 +66,7 @@ async function exercise(){
   el.dispatchEvent(new frame.contentWindow.Event('input',{bubbles:true}));
  };
  const widths=[320,360,375,390,412,540,600,768,800,801,960,1024,1280,1536];
- let layouts=0;
+ const layouts=new Set();
  const inspect=label=>{
   for(const width of widths){
    frame.width=String(width);
@@ -79,7 +79,8 @@ async function exercise(){
     ok(b.left>=-1&&b.right<=root.clientWidth+1,label+' clipped '+width+' '+el.className);
     if(el.matches('button,.agenda-schedule-choice'))ok(b.height>=43,label+' target '+width);
    }
-   layouts++;
+   ok(frame.contentWindow.innerWidth===width,label+' incorrect viewport '+width);
+   layouts.add(label+' '+width);
   }
   frame.width='360';
  };
@@ -100,6 +101,9 @@ async function exercise(){
  node('.agenda-review-trigger').click();ok(node('[name=schedule][aria-invalid]'),'missing schedule');
  node('[value=weekdays]').click();node('.agenda-review-trigger').click();
  ok(node('[name=price][aria-invalid]')&&!db().writes.length,'price validation');
+ const errorBox=node('#agenda-setup-error').getBoundingClientRect();
+ ok(errorBox.height>0&&errorBox.top>=0&&errorBox.bottom<=frame.contentWindow.innerHeight,'price error outside viewport');
+ ok(frame.contentDocument.activeElement.name==='price','price input not focused');
  fill('price','35,50');fill('duration','45');
  ok(node('#agenda-quick-preview').textContent.includes('35,50'),'live price');
  ok(!JSON.stringify(sessionStorage).includes('example.invalid'),'no email in draft');
@@ -129,7 +133,10 @@ async function exercise(){
  ok(!node('.agenda-owner-overview .agenda-link')&&!node('.agenda-owner-overview .agenda-overview-actions'),'no sharing before readiness');
  node('.agenda-guide-step').click();ok(frame.contentDocument.activeElement?.name==='title','service shortcut');
  node('.agenda-guide-step:nth-of-type(2)').click();ok(frame.contentDocument.activeElement?.name==='open_0','hours shortcut');
- return layouts;
+ const phone=node('#agenda-profile-form [name=whatsapp]');
+ phone.value='1234';ok(phone.validity.patternMismatch,'invalid phone should be flagged');
+ phone.value='+5555999999999';ok(phone.checkValidity(),'international phone');
+ return layouts.size;
 }
 const assets=new Set(['/js/agenda.js','/js/agenda-boot.js','/js/agenda-design.js','/css/agenda.css','/css/agenda-design.css']);
 const landing=read('agenda/index.html')
@@ -158,8 +165,8 @@ try{
   '--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
   '--user-data-dir='+tmp,'--window-size=1700,950','--virtual-time-budget=15000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],
   {timeout:45000,maxBuffer:1024*1024});
- assert.match(stdout,/<body>AGENDA_OK 70<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
- console.log('AGENDA_OWNER_SETUP_OK: 70 layouts, simulated login, scoped reload, explicit schedules, no write on review, single publication and private alternative.');
+ assert.match(stdout,/<body>AGENDA_OK 84<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
+ console.log('AGENDA_OWNER_SETUP_OK: 84 layouts (6 stages x 14 widths), simulated login, scoped reload, explicit schedules, no write on review, single publication and private alternative.');
 }finally{
  server.closeAllConnections();
  await new Promise(ok=>server.close(ok));
