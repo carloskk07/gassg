@@ -85,10 +85,14 @@ dctx.discoveryState('stays').status='ready';
 const rides=dctx.discoveryPage();
 assert.match(rides,/<select id="discovery-min-seats">/);
 assert.match(rides,/<option value="">Qualquer quantidade<\/option>/);
-assert.match(rides,/<option value="8"[^>]*>8 vaga\(s\)<\/option>/);
-assert.doesNotMatch(rides,/<option value="9"[^>]*>9 vaga\(s\)<\/option>/);
+const seatOptions=html=>html.match(/<select id="discovery-min-seats">([\s\S]*?)<\/select>/)?.[1];
+const seatLabels=['Qualquer quantidade','1 vaga','2 vagas','3 vagas','4 vagas','5 vagas','6 vagas','7 vagas','8 vagas'];
+const expectedSeats=selected=>seatLabels.map((label,n)=>
+ '<option value="'+(n||'')+'"'+(n===selected?' selected':'')+'>'+label+'</option>'
+).join('');
+assert.equal(seatOptions(rides),expectedSeats(null),'only 1 to 8 seats plus the unrestricted choice');
 dctx.discoveryState('rides').minSeats='3';
-assert.match(dctx.discoveryPage(),/<option value="3" selected>3 vaga\(s\)<\/option>/);
+assert.equal(seatOptions(dctx.discoveryPage()),expectedSeats(3),'retain the selected minimum and all other options');
 kind='stays';
 const stays=dctx.discoveryPage();
 assert.match(stays,/Hospedagens temporariamente indisponíveis/);
