@@ -117,12 +117,15 @@ function tamaoNativePagePanel(kind,subjectId=''){
  if(cache.error)return `<section class="card flat tamao-native-page-panel"><h2>Minha página TAMÃO</h2><p class="muted">${E(cache.error)}</p><button type="button" class="secondary" onclick="tamaoNativePageRetry('${kind}','${subjectId}')">Tentar novamente</button></section>`;
  const id='tamao-native-page-'+kind+'-'+(kind==='customer'?'self':subjectId);
  const p={...(cache.page||{}),...(cache.draft||{})};
- const url=tamaoNativePagePublicLink(kind,subjectId);
+ const listing=tamaoNativeListingSession(kind)?.items?.find(x=>x.id===subjectId);
+ const ride=listing?.vertical==='rides';
+ const url=listing&&typeof discoveryOwnerVisible==='function'&&!discoveryOwnerVisible(listing)
+  ?'':tamaoNativePagePublicLink(kind,subjectId);
  const nice={merchant:'Minha página da revenda',customer:'Minha página de indicações',
-  listing:'Minha página de serviços',agenda:'Minha página profissional',
+  listing:ride?'Minha página de carona':'Minha página de serviços',agenda:'Minha página profissional',
   driver:'Minha página de motorista',advertiser:'Minha página do anunciante'}[kind];
  const copy={merchant:'Seus produtos e sua revenda, com pedido direcionado para você.',
-  listing:'Seu serviço e o caminho oficial para o cliente entrar em contato.',
+  listing:ride?'Mostre o trajeto e o caminho para consultar a carona.':'Seu serviço e o caminho oficial para o cliente entrar em contato.',
   agenda:'Seu perfil e o caminho direto para agendamentos.',
   driver:'Sua atividade de moto ou carro e as solicitações oficiais.',
   advertiser:'Sua empresa e o endereço aprovado da campanha.',
@@ -168,7 +171,7 @@ function tamaoNativePagePanel(kind,subjectId=''){
      <label>Mensagem de apresentação<textarea class="input" name="tagline" maxlength="320" rows="3" placeholder="Uma frase sobre seu atendimento">${E(p.tagline)}</textarea></label>
     </details>
     <details><summary>Escolher o que aparece (opcional)</summary>
-     ${check('showAbout','Sobre a atividade',p.showAbout)}
+     ${check('showAbout',ride?'Sobre a carona':'Sobre a atividade',p.showAbout)}
      ${['listing','driver','agenda'].includes(kind)?check('showGallery','Galeria de fotos já publicadas',p.showGallery):''}
      ${kind==='merchant'?check('showCatalog','Produtos da minha revenda',p.showCatalog):''}
      ${check('showDiscover','Convite para conhecer outras áreas do TAMÃO',p.showDiscover)}
@@ -180,7 +183,7 @@ function tamaoNativePagePanel(kind,subjectId=''){
     <div class="tamao-native-page-mini" data-theme="${chosenTheme}" data-layout="${chosenLayout}">
      <div class="tamao-native-page-mini-art" aria-hidden="true"><img data-preview="cover" class="tamao-native-page-cover-photo" ${activePhoto?'src="'+E(imageURL(activePhoto))+'"':'hidden'} alt=""><span>✦</span><strong>${labelName}</strong></div>
      <div class="tamao-native-page-mini-copy"><span>ESPAÇO OFICIAL TAMÃO</span>
-      <strong data-preview="headline">${title}</strong><p data-preview="tagline">${sub}</p><div class="tamao-native-page-mini-cta">Conhecer esta atividade →</div>
+      <strong data-preview="headline">${title}</strong><p data-preview="tagline">${sub}</p><div class="tamao-native-page-mini-cta">${ride?'Consultar esta carona':'Conhecer esta atividade'} →</div>
      </div>
     </div>
     <p class="tiny muted">A página publicada exibirá apenas seus dados e imagens aprovados. A prévia não publica alterações.</p>
@@ -214,7 +217,8 @@ function tamaoNativePagePreview(kind,subjectId){
  const name=String(cache?.identityName||'Seu perfil TAMÃO');
  const title=String(form.querySelector('[name="headline"]')?.value||'').trim()||name;
  const tagline=String(form.querySelector('[name="tagline"]')?.value||'').trim()||
-  'Conheça esta atividade e as oportunidades no TAMÃO.';
+  (tamaoNativeListingSession(kind)?.items?.some(x=>x.id===subjectId&&x.vertical==='rides')
+   ?'Mostre o trajeto e o caminho para consultar a carona.':'Conheça esta atividade e as oportunidades no TAMÃO.');
  preview.querySelector('[data-preview="headline"]').textContent=title;
  preview.querySelector('[data-preview="tagline"]').textContent=tagline;
  const photos=Array.isArray(cache?.photoChoices)?cache.photoChoices:[];

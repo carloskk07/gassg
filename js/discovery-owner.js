@@ -633,7 +633,8 @@ async function discoveryOwnerCheck(id){
  const s=discoveryOwner,x=s.items.find(item=>item.id===id);
  if(s.busy||!s.client||!s.user||!discoveryOwnerPublishedLink(x))return;
  if(discoveryOwnerRideState(x)){discoveryOwnerFollow(id);return;}
- const epoch=s.sessionEpoch,v={listing:x,userId:s.user.id,status:'checking'};
+ const design=s.visibility?.listing===x&&s.visibility.design===true;
+ const epoch=s.sessionEpoch,v={listing:x,userId:s.user.id,status:'checking',design};
  s.visibility=v;
  const current=()=>s.visibility===v&&discoveryOwnerSessionValid(epoch,v.userId)&&s.items.includes(x);
  if(discoveryOwnerRoute())render();
@@ -654,13 +655,14 @@ async function discoveryOwnerCheck(id){
   v.status='failed';
  }
  if(discoveryOwnerRoute()){
-  s.focusAfter='owner-card-'+id;render();
+  s.focusAfter=v.design&&v.status==='visible'?'owner-designer':'owner-card-'+id;render();
  }
 }
 function discoveryOwnerDesign(id){
  const s=discoveryOwner;
- if(!discoveryOwnerFollow(id))return;
- s.visibility.design=!s.visibility.design;
+ const closing=s.visibility?.listing?.id===id&&s.visibility.design;
+ if(!closing&&!discoveryOwnerFollow(id))return;
+ s.visibility.design=!closing;
  s.focusAfter=s.visibility.design?'owner-designer':'owner-card-'+id;
  render();
 }
@@ -759,10 +761,13 @@ function discoveryOwnerPage(){
     const v=s.visibility?.listing===x?s.visibility:null;
     const unavailable=published?discoveryOwnerRideState(x):'';
     const check=published&&!unavailable?`<button type="button" onclick="discoveryOwnerCheck('${id}')"${s.busy||v?.status==='checking'?' disabled':''}>${v?.status==='checking'?'Conferindo…':v?'Conferir novamente':'Conferir na busca'}</button>`:'';
-    const design=visible&&['professionals','rides'].includes(x.vertical)&&typeof tamaoParticipantNativePanel==='function'
+    // A slow edit can outlive a share check. Keep the editor but withhold links.
+    const editing=published&&v?.design&&v.userId===s.user.id;
+    const design=(visible||editing)&&['professionals','rides'].includes(x.vertical)&&typeof tamaoParticipantNativePanel==='function'
      ?`<button type="button" onclick="discoveryOwnerDesign('${id}')" aria-expanded="${!!v.design}">${v.design?'Fechar personalização':'Personalizar página'}</button>`:'';
-    if(design&&v.design)designer=`<section id="owner-designer" tabindex="-1" class="owner-designer" onclick="if(event.target.closest('a'))return discoveryOwnerFollow('${id}')">
+    if(design&&editing)designer=`<section id="owner-designer" tabindex="-1" class="owner-designer" onclick="if(event.target.closest('a'))return discoveryOwnerFollow('${id}')">
       <div class="owner-tools"><strong>${esc(x.title)}</strong><button type="button" class="secondary" onclick="discoveryOwnerDesign('${id}')">Voltar à lista</button></div>
+      ${visible?'':`<div class="discovery-owner-actions"><p role="status">${esc(unavailable||'Confira a busca novamente para liberar o compartilhamento.')}</p>${check}</div>`}
       ${tamaoParticipantNativePanel(pageKind,id)}</section>`;
     const guidance={
       rejected:'Confira os dados e as fotos. Salve as correções e envie de novo para análise.',

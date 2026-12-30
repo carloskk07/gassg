@@ -122,6 +122,7 @@
   text("page-title",title);text("card-name",name);
   text("tagline",String(data.tagline||(
    data.kind==="merchant"?"Conheça esta revenda e consulte produtos disponíveis para sua região.":
+   data.kind==="listing"&&data.vertical==="rides"?"Confira o trajeto, o horário de saída e as vagas da carona.":
    data.kind==="listing"?"Conheça os serviços e as condições do anunciante.":
    data.kind==="driver"?"Conheça o motorista e solicite atendimento pela plataforma.":
    data.kind==="advertiser"?"Conheça esta empresa e sua campanha na região.":
