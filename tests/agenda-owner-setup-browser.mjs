@@ -105,10 +105,12 @@ function fakeBackend(){
    return q;
   },
   async rpc(name,args){
-   if(name==='agenda_search_directory'||name==='agenda_my_bookings')return {data:[],error:null};
+   if(name==='agenda_search_directory')return {data:[],error:null};
+   if(name==='agenda_my_bookings')return db.failMine?{error:{message:'offline'}}:
+    {data:db.records.filter(r=>r.customer_id===id&&r.status==='confirmed').map(({customer_id,owner_id,...r})=>({...r})),error:null};
    if(name==='agenda_my_waitlist')return db.failPersonal?{error:{code:'offline'}}:
     {data:db.queue.filter(x=>x.customer_id===id&&x.status==='waiting').map(x=>({...x})),error:null};
-   if(name==='agenda_public_page')return {data:{...db.page,services:db.services,staff:[]},error:null};
+   if(name==='agenda_public_page')return {data:db.guestProfile||{...db.page,services:db.services,staff:[]},error:null};
    if(name==='agenda_available_staff_slots'){
     db.queueCalls.push(args);
     if(db.slotFailure)return {error:{message:'offline'}};
@@ -116,6 +118,12 @@ function fakeBackend(){
    }
    if(name==='agenda_day_is_closed')return {data:!!db.dayClosed,error:null};
    db.writes.push([name,args]);
+   if(name==='agenda_cancel_matching_booking'){
+    const r=db.records.find(x=>x.id===args.p_appointment_id&&x.customer_id===id);
+    if(!r||r.starts_at!==args.p_expected_starts_at||r.ends_at!==args.p_expected_ends_at||
+     r.reschedule_count!==args.p_expected_reschedule_count)return {error:{message:'AGENDA_BOOKING_CHANGED'}};
+    r.status='cancelled';throw Error('response lost');
+   }
    if(name==='agenda_close_waitlist'){
     const item=db.queue.find(x=>x.id===args.p_wait_id);
     if(item?.status==='waiting')Object.assign(item,{customer_name:null,customer_phone:null,
@@ -161,11 +169,11 @@ async function exercise(){
    const doc=frame.contentDocument;
    const root=doc.documentElement;
    ok(root.scrollWidth<=root.clientWidth+1,label+' overflow '+width+' '+root.scrollWidth);
-   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice,.agenda-day,.agenda-day select,.agenda-service-row input,.agenda-service-row select,.agenda-service-row button,.agenda-edit-message,.agenda-saved-week,.agenda-review-link,#agenda-visits button,.agenda-visit summary,.agenda-visit a,#agenda-queue button,#agenda-queue input,#agenda-queue select,#agenda-queue summary,#agenda-queue a,#agenda-my-waiting a,#agenda-my-waiting button,.agenda-waiting-card')){
+   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice,.agenda-day,.agenda-day select,.agenda-service-row input,.agenda-service-row select,.agenda-service-row button,.agenda-edit-message,.agenda-saved-week,.agenda-review-link,#agenda-visits button,.agenda-visit summary,.agenda-visit a,#agenda-queue button,#agenda-queue input,#agenda-queue select,#agenda-queue summary,#agenda-queue a,#agenda-my-waiting a,#agenda-my-waiting button,.agenda-waiting-card,.agenda-reservation,#agenda-my-bookings a,#agenda-my-bookings button,.agenda-reschedule-hint button')){
     const b=el.getBoundingClientRect();
     if(!b.width||!b.height)continue;
     ok(b.left>=-1&&b.right<=root.clientWidth+1,label+' clipped '+width+' '+el.className);
-    if(el.matches('button,.agenda-schedule-choice,#agenda-my-waiting a'))ok(b.height>=43,label+' target '+width);
+    if(el.matches('button,.agenda-schedule-choice,#agenda-my-waiting a,#agenda-my-bookings a'))ok(b.height>=43,label+' target '+width);
    }
    ok(frame.contentWindow.innerWidth===width,label+' incorrect viewport '+width);
    layouts.add(label+' '+width);
@@ -459,6 +467,63 @@ async function exercise(){
  await start('/agenda/?agenda=1');await wait('#agenda-my-waiting');
  ok(!node('#agenda-quick-form')&&!db().writes.length&&node('.agenda-hero h1').textContent.includes('reservas'),
   'email return in a new document');
+ // An actual RPC result has no customer_id. Confirm identity only on readback.
+ win.Date.now=()=>Date.parse('2027-01-01T01:00:00Z');
+ db().records=[0,1].map(i=>({
+  id:'51000000-0000-4000-8000-00000000000'+i,customer_id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  owner_id:'55000000-0000-4000-8000-000000000000',page_id:'52000000-0000-4000-8000-00000000000'+i,
+  service_id:'53000000-0000-4000-8000-00000000000'+i,staff_id:'54000000-0000-4000-8000-00000000000'+i,
+  slug:i?'estudio-da-marina':'atelie-da-praca',page_title:i?'Estúdio da Marina':'Ateliê da Praça',
+  service_title:i?'Coloração':'Corte e barba',staff_title:i?'Marina':'Clara',status:'confirmed',reschedule_count:i,
+  starts_at:'2027-01-0'+(2+i)+'T14:30:00Z',ends_at:'2027-01-0'+(2+i)+'T15:15:00Z'
+ })).reverse();
+ const second=db().records[0],earlier=db().records[1];
+ const minePanel='#agenda-my-bookings',refreshBookings=async()=>{
+  node(minePanel+' .agenda-reservation-tools button').click();
+  await wait(minePanel+' .agenda-reservation-tools button:enabled');
+ };
+ const rowFor=r=>'.agenda-reservation[data-reservation="'+r.id+'"]';
+ await refreshBookings();
+ ok(node(minePanel+' h1')&&node('.agenda-reservation').dataset.reservation===earlier.id&&
+  node(rowFor(second)).textContent.includes('Coloração · Marina')&&
+  node(rowFor(second)).textContent.includes('11:30 – 12:15'),'chronological reservations and actual end time');
+ inspect('personal bookings');
+ db().failMine=true;await refreshBookings();
+ ok(node(minePanel+' .agenda-error')&&node(rowFor(second))&&!node('.agenda-reservation button:enabled'),
+  'retain visible evidence but prevent stale actions');
+ inspect('offline bookings');
+ db().failMine=false;await refreshBookings();
+ db().guestProfile={id:second.page_id,title:second.page_title,slug:second.slug,city:'São Gabriel',
+  services:[{id:second.service_id,title:second.service_title,duration_min:45,price_cents:5000}],
+  staff:[{id:second.staff_id,name:second.staff_title}],photos:[]};
+ node(rowFor(second)+' .primary').click();
+ await wait('.agenda-slot-picker .agenda-reschedule-hint button');
+ await wait('.agenda-slot-picker:focus');
+ const asked=db().queueCalls.at(-1);
+ ok(asked.p_day==='2027-01-03'&&asked.p_service_id===second.service_id&&asked.p_staff_id===second.staff_id&&
+  !win.location.href.includes(second.id)&&!node('.agenda-book-form')&&!db().writes.length,'move on original day, no implicit selection');
+ inspect('move without openings');
+ node('.agenda-reschedule-hint button').click();
+ await wait(rowFor(second)+':focus');
+ ok(!db().writes.length&&node(rowFor(second)+' .agenda-note')&&win.location.pathname==='/agenda/','keep time, return to original booking');
+ const cancelSelected=()=>node(rowFor(second)+' .agenda-reservation-cancel').click();
+ win.confirm=msg=>{prompts.push(msg);return false;};
+ cancelSelected();
+ ok(['Estúdio da Marina','Coloração','03/01/2027','11:30'].every(x=>prompts.at(-1).includes(x))&&!db().writes.length,
+  'identify the exact appointment before cancel');
+ win.confirm=()=>true;
+ second.reschedule_count++;
+ cancelSelected();await wait(minePanel+' .agenda-error');
+ ok(second.status==='confirmed'&&db().writes.length===1&&node(minePanel+' .agenda-error').textContent.includes('horário mudou')&&
+  !node('.agenda-reservation button:enabled'),'same time but later revision blocks cancellation');
+ inspect('booking changed');
+ await refreshBookings();
+ ok(!node(rowFor(second)+' .primary')&&node(rowFor(second)).textContent.includes('duas remarcações'),'two moves maximum');
+ cancelSelected();await wait(minePanel+' .agenda-note');
+ ok(db().writes.length===2&&db().writes.every(([name,args])=>name==='agenda_cancel_matching_booking'&&args.p_appointment_id===second.id)&&
+  !node(rowFor(second))&&node(rowFor(earlier))&&earlier.status==='confirmed'&&second.status==='cancelled'&&
+  node(minePanel+' .agenda-note').textContent.includes('Horário cancelado'),'verify exact cancellation after lost response');
+ inspect('booking cancelled');
  return layouts.size;
 }
 const assets=new Set(['/js/agenda.js','/js/agenda-boot.js','/js/agenda-design.js','/css/agenda.css','/css/agenda-design.css']);
@@ -488,8 +553,8 @@ try{
   '--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
   '--user-data-dir='+tmp,'--window-size=1700,950','--virtual-time-budget=15000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],
   {timeout:45000,maxBuffer:1024*1024});
- assert.match(stdout,/<body>AGENDA_OK 322<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
- console.log('AGENDA_OWNER_SETUP_OK: 322 layouts (23 stages x 14 widths), separate customer and owner sign-in, scoped reload, explicit schedules, no write on review, single publication and private-to-public setup with failure recovery, exact appointment totals, paging, stale records, return to list, filtered waitlist, slot checks, contact consent, identified customer requests, offline recovery, withdrawal and hidden pages.');
+ assert.match(stdout,/<body>AGENDA_OK 392<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
+ console.log('AGENDA_OWNER_SETUP_OK: 392 layouts (28 stages x 14 widths), separate customer and owner sign-in, scoped reload, explicit schedules, no write on review, single publication and private-to-public setup with failure recovery, exact appointment totals, paging, stale records, return to list, filtered waitlist, slot checks, contact consent, identified customer requests, offline recovery, withdrawal, hidden pages, reschedule return, stale and exact cancellation.');
 }finally{
  server.closeAllConnections();
  await new Promise(ok=>server.close(ok));

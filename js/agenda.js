@@ -1351,6 +1351,9 @@ function agendaDepositQuoteView(q){
  return '<p class="agenda-deposit-summary">Agendamento gratuito, sem sinal antecipado. O valor do serviço é pago diretamente ao profissional.</p>';
 }
 function agendaReturnLink(){
+ const m=agendaRuntime.moveReturn;
+ if(m?.pushed&&m.user===agendaRuntime.user?.id&&m.target===agendaSlug()&&globalThis.history?.state?.agendaMoving)
+  return '<button type="button" class="agenda-back-results" onclick="history.back()">← Voltar às minhas reservas</button>';
  if(agendaVisitScope()?.returning)return '<button type="button" class="agenda-back-results" onclick="history.back()">← Voltar aos atendimentos</button>';
  return typeof agendaFromResults==='function'&&agendaFromResults()?
   '<a href="/agenda/#buscar" class="agenda-back-results"><span aria-hidden="true">←</span> Voltar à busca</a>':'';
@@ -1362,6 +1365,9 @@ function agendaRetryProfile(){
 }
 function agendaPublicView(){
  const s=agendaRuntime,p=s.publicProfile;
+ if(s.rescheduleId&&s.moveUnavailable)return '<section class="agenda-panel agenda-move-unavailable"><h2>Remarcação indisponível</h2>'+
+  '<p>Esta opção de serviço ou profissional não está mais disponível. Sua reserva original foi mantida.</p>'+
+  '<button type="button" class="secondary" onclick="agendaCancelReschedule()">Manter horário atual</button></section>';
  if(!p&&s.profileFailed)return '<section class="agenda-panel"><h1>Não foi possível abrir esta agenda</h1>'+
   '<p role="alert">Confira sua conexão e tente novamente.</p><button class="primary" type="button" onclick="agendaRetryProfile()">Tentar novamente</button></section>';
  if(!p)return '<section class="agenda-panel"><h1>Página não disponível</h1><p>Confira o link enviado pelo profissional.</p><a href="/#professionals">Encontrar profissionais</a></section>';
@@ -1394,7 +1400,10 @@ function agendaPublicView(){
   (p.staff?.length?'<label>Profissional<select data-agenda-focus="staff"'+(isReschedule?' disabled':'')+' onchange="agendaChooseStaff(this.value)">'+
    p.staff.map(t=>'<option value="'+esc(t.id)+'"'+(s.staffId===t.id?' selected':'')+'>'+esc(t.name)+'</option>').join('')+
    '</select></label>':'')+
-  (isReschedule?'<p class="agenda-reschedule-hint">'+(original?'Horário atual · '+esc(agendaDateTime(original.starts_at))+'<br>':'')+'Escolha o novo horário com mais de uma hora de antecedência.</p>':'')+
+  (isReschedule?'<div class="agenda-reschedule-hint"><strong>'+esc(p.title)+'</strong>'+
+   (original?'<p>Horário atual · '+esc(agendaDateTime(original.starts_at))+'</p>':'')+
+   '<p>Escolha o novo horário com mais de uma hora de antecedência. O atual só muda após a confirmação.</p>'+
+   (!s.selectedStart?'<button type="button" class="secondary" onclick="agendaCancelReschedule()"'+(s.busy?' disabled':'')+'>Manter horário atual</button>':'')+'</div>':'')+
   (service?'<div class="agenda-service-summary"><span>'+esc(service.title)+' · '+esc(service.duration_min)+'&nbsp;min</span><strong>'+agendaMoney(service.price_cents)+'</strong></div>':'')+
   (service?agendaDepositQuoteView(null):'')+
   '<div class="agenda-date-shortcuts" role="group" aria-label="Datas rápidas">'+
@@ -1416,7 +1425,7 @@ function agendaPublicView(){
    '<div class="agenda-book-form"><h3>Confirme o novo horário</h3>'+
     (original?'<p>De '+esc(agendaDateTime(original.starts_at))+'</p>':'')+'<p>Para '+esc(agendaDateTime(s.selectedStart))+'</p>'+
     '<button type="button" class="primary" onclick="agendaConfirmReschedule()"'+(s.busy?' disabled':'')+'>Confirmar remarcação</button> '+
-    '<button type="button" class="secondary" onclick="agendaCancelReschedule()">Desistir</button></div>':
+    '<button type="button" class="secondary" onclick="agendaCancelReschedule()"'+(s.busy?' disabled':'')+'>Manter horário atual</button></div>':
     '<form class="agenda-book-form" onsubmit="return agendaBook(event)">'+
      '<h3>Confirme sua reserva</h3>'+
      '<label>Seu nome<input name="name" minlength="2" maxlength="90" required autocomplete="name" value="'+esc(agendaSuggestedName(s.user))+'"></label>'+
@@ -1632,7 +1641,7 @@ function agendaWaitingTitle(row,info){
 function agendaCustomerWaitRow(w){
  const s=agendaRuntime,info=agendaWaitingDetails(w);
  const active=s.waitlistVerified&&!s.busy&&agendaQueueDate(w.day);
- const matches=s.mine.filter(b=>b.status==='confirmed'&&b.page_id===w.page_id&&b.service_id===w.service_id&&
+ const matches=s.reservationsStale?[]:s.mine.filter(b=>b.status==='confirmed'&&b.page_id===w.page_id&&b.service_id===w.service_id&&
   (b.staff_id||null)===(w.staff_id||null)&&Date.parse(b.starts_at)>Date.now()&&agendaVisitDay(b.starts_at)===w.day);
  const title=agendaWaitingTitle(w,info);
  const description=[info.service,info.staff].filter(Boolean).join(' · ');
@@ -1730,16 +1739,36 @@ async function agendaRefreshCustomerWaitlist(){
 async function agendaReadCustomerReservations(){
  const s=agendaRuntime,client=s.client,userId=s.user?.id,epoch=s.epoch;
  if(!client||!userId)return false;
- const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch;
- const result=await client.rpc('agenda_my_bookings');
- if(!current())return false;
- if(result.error||!Array.isArray(result.data)||result.data.some(x=>!agendaUuid.test(x?.id||'')||
-  !agendaUuid.test(x.page_id||'')||!agendaUuid.test(x.service_id||'')||
-  x.status!=='confirmed'||!Number.isFinite(Date.parse(x.starts_at))||
-  !Number.isFinite(Date.parse(x.ends_at))||Date.parse(x.ends_at)<=Date.parse(x.starts_at)))
-  throw result.error||Error('invalid reservations');
- s.mine=result.data;
- return true;
+ const seq=s.reservationReadSeq=(s.reservationReadSeq||0)+1;
+ const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch&&s.reservationReadSeq===seq;
+ try{
+  const result=await client.rpc('agenda_my_bookings');
+  if(!current())return false;
+  const rows=result?.data;
+  if(result?.error||!Array.isArray(rows)||rows.length>50||new Set(rows.map(x=>x?.id)).size!==rows.length||
+   rows.some(x=>!agendaUuid.test(x?.id||'')||!agendaUuid.test(x.page_id||'')||!agendaUuid.test(x.service_id||'')||
+    (x.staff_id!=null&&!agendaUuid.test(x.staff_id))||(x.customer_id!=null&&x.customer_id!==userId)||
+    !Number.isSafeInteger(x.reschedule_count)||x.reschedule_count<0||x.status!=='confirmed'||
+    !Number.isFinite(Date.parse(x.starts_at))||!Number.isFinite(Date.parse(x.ends_at))||
+    Date.parse(x.ends_at)<=Date.parse(x.starts_at)))
+   throw result?.error||Error('invalid reservations');
+  s.mine=rows.slice().sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)||a.id.localeCompare(b.id));
+  s.reservationsStale=false;
+  return true;
+ }catch(error){
+  if(!current())return false;
+  s.reservationsStale=true;throw error;
+ }
+}
+function agendaReservationFeedback(){
+ if(typeof document==='undefined')return;
+ const panel=document.getElementById('agenda-my-bookings');
+ const note=document.querySelector('.section.agenda > .agenda-error,.section.agenda > .agenda-note');
+ if(!panel||!note)return;
+ const group=panel.closest('details');
+ if(group)group.open=true;
+ panel.querySelector('.agenda-reservation-tools')?.after(note);
+ note.tabIndex=-1;note.focus({preventScroll:true});note.scrollIntoView({block:'nearest'});
 }
 async function agendaRefreshCustomerReservations(){
  const s=agendaRuntime;if(s.busy||!s.user||!s.client)return;
@@ -1750,30 +1779,50 @@ async function agendaRefreshCustomerReservations(){
   if(await agendaReadCustomerReservations()&&current())
    s.notice=s.mine.length?'Reservas atualizadas.':'Nenhuma reserva futura confirmada nesta conta.';
  }catch(_){if(current())s.error='Não foi possível consultar suas reservas. Os últimos dados disponíveis foram mantidos.';}
- finally{if(current()){s.busy=false;if(agendaRoute())render();}}
+ finally{if(current()){s.busy=false;if(agendaRoute()){render();agendaReservationFeedback();}}}
 }
-function agendaMyBookingsView(){
+function agendaCustomerBookingCard(b){
+ const s=agendaRuntime,profile=s.publicProfile?.id===b.page_id?s.publicProfile:null;
+ const title=b.page_title||profile?.title||'Atendimento no TAMÃO';
+ const names=[b.service_title||profile?.services?.find(x=>x.id===b.service_id)?.title,b.staff_title].filter(Boolean).join(' · ');
+ const start=agendaVisitDay(b.starts_at);
+ const end=Number.isFinite(Date.parse(b.ends_at))?agendaVisitTime(b.ends_at)+(start!==agendaVisitDay(b.ends_at)?' (+1 dia)':''):'';
+ const hours=agendaVisitTime(b.starts_at)+(end?' – '+end:'');
+ const summary=[title,names,agendaDateOnly(start),hours].filter(Boolean).join(' · ');
+ const live=Date.parse(b.starts_at)>Date.now(),locked=s.busy||s.reservationsStale||!live;
+ const slug=agendaSlugPattern.test(b.slug||'')&&b.slug.length<=60?b.slug:'';
+ const id=esc(b.id);
+ const button=(fn,label,style)=>'<button type="button" class="'+style+'" data-id="'+id+'" aria-label="'+
+  esc(label+' · '+summary)+'" onclick="'+fn+'(this.dataset.id)"'+(locked?' disabled':'')+'>'+label+'</button>';
+ const hint=!live?'Este horário já começou. Atualize as reservas.':
+  b.reschedule_count>=2?'Limite de duas remarcações atingido.':
+  !agendaCanMoveTime(b.starts_at)?'Remarcar exige mais de uma hora de antecedência.':
+  !slug?'Atualize as reservas para conferir a página do profissional.':'';
+ return '<article class="agenda-booking agenda-reservation" tabindex="-1" data-reservation="'+id+'" aria-label="'+esc(summary)+'">'+
+  '<div class="agenda-reservation-when"><strong>'+esc(agendaVisitHeading(start))+'</strong><span>'+esc(hours)+'</span></div>'+
+  '<h3>'+esc(title)+'</h3>'+(names?'<p>'+esc(names)+'</p>':'')+
+  (hint?'<small>'+esc(hint)+'</small>':'')+
+  '<div class="agenda-reservation-main">'+
+   (hint?'':button('agendaBeginReschedule','Remarcar','primary'))+
+   button('agendaDownloadCalendar','Adicionar ao calendário','secondary')+'</div>'+
+  '<div class="agenda-reservation-other">'+
+   (slug?'<a href="'+esc(agendaShareLink(slug))+'" aria-label="'+esc('Ver página de '+title)+'">Ver página</a>':'')+
+   button('agendaCancel','Cancelar reserva','agenda-reservation-cancel')+'</div></article>';
+}
+function agendaMyBookingsView(lead=false){
  const s=agendaRuntime,recovery=agendaAttemptRecoveryView();
  if(!s.user)return '';
- return recovery+'<section class="agenda-panel"><h2>Minhas reservas</h2>'+
-  '<p>Consulte seus próximos horários nesta conta, inclusive os agendados em outro aparelho.</p>'+
-  '<button type="button" class="secondary" onclick="agendaRefreshCustomerReservations()"'+(s.busy?' disabled':'')+'>Atualizar reservas</button>'+
-  (!s.mine.length?'<p>Nenhuma reserva exibida. Atualize para conferir seus horários.</p>':'')+
-  s.mine.map(b=>{
-   const profile=s.publicProfile?.id===b.page_id?s.publicProfile:null;
-   const service=profile?.services?.find(x=>x.id===b.service_id);
-   return '<article class="agenda-booking"><strong>'+esc(b.page_title||profile?.title||'Atendimento no TAMÃO')+'</strong>'+
-    '<span>'+esc([b.service_title||service?.title,b.staff_title,agendaDateTime(b.starts_at)].filter(Boolean).join(' • '))+'</span>'+ 
-    (agendaSlugPattern.test(b.slug||'')?'<a class="agenda-wa" href="'+esc(agendaShareLink(b.slug))+'">Ver página do profissional</a>':'')+
-    '<button type="button" class="secondary" data-id="'+esc(b.id)+
-    '" onclick="agendaDownloadCalendar(this.dataset.id)">Adicionar ao calendário</button>'+ 
-    (b.reschedule_count<2&&!agendaCanMoveTime(b.starts_at)?
-     '<small>Remarcar exige mais de uma hora de antecedência.</small>':
-     b.reschedule_count<2?'<button type="button" class="secondary" data-id="'+esc(b.id)+
-    '" onclick="agendaBeginReschedule(this.dataset.id)">Remarcar</button>':'')+ 
-    '<button type="button" class="secondary" data-id="'+esc(b.id)+
-    '" onclick="agendaCancel(this.dataset.id)">Cancelar reserva</button></article>';
-  }).join('')+'</section>';
+ const count=s.mine.length;
+ return recovery+'<section class="agenda-panel" id="agenda-my-bookings">'+
+  (lead?'<span class="section-kicker">MINHA AGENDA</span><h1>Minhas reservas</h1>':'<h2>Minhas reservas</h2>')+
+  '<div class="agenda-reservation-tools"><span>'+
+   (s.reservationsStale?'Consulta indisponível':count?(count===1?'1 confirmada':count+' confirmadas'):'Horários desta conta')+'</span>'+
+   '<button type="button" class="secondary" onclick="agendaRefreshCustomerReservations()"'+(s.busy?' disabled':'')+'>Atualizar reservas</button></div>'+
+  (s.reservationsStale?'<p class="agenda-reservation-warning">Atualize as reservas antes de usar estes horários.</p>':
+   !count?'<p>Nenhuma reserva exibida. Atualize para conferir seus horários.</p>':'')+
+  (count?'<p class="agenda-reservation-zone">Horário de Brasília'+(count===50?' · Até 50 reservas mais próximas':'')+'</p>'+
+   '<div class="agenda-reservation-list">'+s.mine.map(agendaCustomerBookingCard).join('')+'</div>':'')+
+  (lead?'<a class="agenda-waiting-find" href="#agenda-directory">Buscar outros profissionais</a>':'')+'</section>';
 }
 // Some browsers rebuild the previous document instead of keeping it in memory.
 // Keep only the catalog selection on this history entry, never an edited free-text query.
@@ -1835,7 +1884,8 @@ function agendaPage(){
  const focused=directoryFirst&&!!s.searchOrigin;
  const editing=!slug&&s.phase==='ready'&&(s.page||s.ownerMode);
  const waitingFirst=customerWithBookings&&s.myWaiting.length>0&&!s.mine.length&&!agendaReadAttempts(s.user.id).length;
- const head=editing||waitingFirst?'':focused?'<section class="agenda-hero agenda-search-heading"><div><span class="section-kicker">TAMÃO AGENDA</span>'+
+ const reservationsFirst=customerWithBookings&&s.mine.length>0&&!agendaReadAttempts(s.user.id).length;
+ const head=editing||waitingFirst||reservationsFirst?'':focused?'<section class="agenda-hero agenda-search-heading"><div><span class="section-kicker">TAMÃO AGENDA</span>'+
   '<h1>Encontre um horário</h1><p>Escolha um profissional para consultar os serviços e as datas livres.</p></div></section>':
   '<section class="agenda-hero"><div><span class="section-kicker">TAMÃO AGENDA</span>'+
  '<h1>'+ (slug?'Seu próximo atendimento, sem complicação.':
@@ -1871,7 +1921,7 @@ function agendaPage(){
    (s.ownerMode&&!s.user?
     agendaOwnerEntry():
     (waitingFirst?agendaMyWaitingView(true)+agendaMyBookingsView():
-     customerWithBookings?agendaMyBookingsView()+agendaMyWaitingView():'')+
+     customerWithBookings?agendaMyBookingsView(reservationsFirst)+agendaMyWaitingView():'')+
     (directoryFirst?agendaDirectoryView(focused):'')+
     (s.user&&(s.page||s.ownerMode)?agendaOwnerEditor():
      customerWithBookings?'':focused?'<details class="agenda-invite-toggle"><summary>Atende com hora marcada? Crie sua agenda</summary>'+ownerInvite+'</details>':ownerInvite)+
@@ -1899,12 +1949,12 @@ async function agendaInit(){
   s.user=user.data?.user||null;
   s.authReady=true;
   s.client.auth.onAuthStateChange((type,session)=>{
-   if(type==='SIGNED_OUT'){agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=null;s.ownerMode=false;s.accountMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';render();return;}
+   if(type==='SIGNED_OUT'){agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=null;s.ownerMode=false;s.accountMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.reservationsStale=false;s.reservationReadSeq=(s.reservationReadSeq||0)+1;s.moveReturn=null;s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';render();return;}
    if(type==='SIGNED_IN'&&session?.user?.id!==s.user?.id){
     const creating=!s.user&&s.ownerMode&&!agendaSlug();
     s.accountMode=!s.user&&s.accountMode&&!agendaSlug();
     if(s.user){agendaOwnerIntent(false);agendaClearSetup();}
-    s.ownerEmail='';s.ownerLinkSent=false;s.quickDraft=null;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=session.user;s.ownerMode=creating;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
+    s.ownerEmail='';s.ownerLinkSent=false;s.quickDraft=null;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=session.user;s.ownerMode=creating;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.reservationsStale=false;s.reservationReadSeq=(s.reservationReadSeq||0)+1;s.moveReturn=null;s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
     const owner=session.user.id;
     Promise.resolve().then(()=>agendaRefreshOwner()).then(()=>render()).catch(()=>{
      if(s.user?.id===owner&&s.epoch===epoch){s.phase='failed';s.error='Não foi possível conferir sua agenda. Tente novamente.';render();}
@@ -1947,6 +1997,7 @@ function agendaAfterRender(){
  if(!agendaRoute())return;
  agendaRestoreEditor();
  agendaRestoreVisit();
+ agendaRestoreCustomerBooking();
  const s=agendaRuntime,slug=agendaSlug();
  if(s.queueFocus&&slug&&!s.slotBusy&&s.phase==='ready'&&globalThis.requestAnimationFrame){
   s.queueFocus=false;
@@ -2049,7 +2100,7 @@ async function agendaRefreshPublic(){
  const s=agendaRuntime,slug=agendaSlug(),client=s.client;
  const request=s.profileRequest=(s.profileRequest||0)+1;
  const current=()=>request===s.profileRequest&&s.client===client&&agendaRoute()&&agendaSlug()===slug;
- s.queueHint='';s.queueFocus=false;
+ s.queueHint='';s.queueFocus=false;s.moveUnavailable=false;
  s.slug=slug;s.publicProfile=null;s.profileFailed=false;s.profileLoading=!!(slug&&client);s.slotSearchNote='';s.findingDay=false;
  agendaPageIdentity(null);
  s.slotRequest++;s.slotBusy=false;s.slotError='';s.serviceId='';s.staffId='';s.selectedStart='';s.slots=[];s.day=agendaToday();s.requestKey='';
@@ -2065,9 +2116,16 @@ async function agendaRefreshPublic(){
   s.profileLoading=false;
   agendaPageIdentity(s.publicProfile);
   const editing=s.rescheduleId?[...s.mine,...s.bookings].find(x=>x.id===s.rescheduleId&&x.page_id===data.id):null;
+  if(s.rescheduleId&&(!editing||!(data.services||[]).some(x=>x.id===editing.service_id)||
+    (editing.staff_id?!(data.staff||[]).some(x=>x.id===editing.staff_id):data.staff?.length))){
+   s.moveUnavailable=true;return;
+  }
+  if(editing){
+   const originalDay=agendaVisitDay(editing.starts_at);
+   if(agendaQueueDate(originalDay))s.day=originalDay;
+  }
   const invitation=editing?null:agendaQueueChoice(data);
   const pending=!invitation&&!editing&&s.user?agendaReadPendingChoice(slug):null;
-  if(s.rescheduleId&&!editing)s.rescheduleId='';
   s.serviceId=editing?.service_id||
    ((data.services||[]).some(x=>x.id===pending?.serviceId)?pending.serviceId:(data.services||[])[0]?.id)||'';
   s.staffId=editing?(editing.staff_id||''):
@@ -3013,25 +3071,67 @@ async function agendaBook(ev){
  }
  return false;
 }
+// The return target lives only in this tab. Never include a reservation ID in a URL.
+function agendaReturnToReservation(message){
+ const s=agendaRuntime,r=s.moveReturn;
+ if(!r||!s.user||r.user!==s.user.id||agendaSlug()!==r.target)return false;
+ r.message=message;
+ if(r.pushed&&globalThis.history?.state?.agendaMoving){
+  history.back();return true;
+ }
+ r.returning=true;
+ return false;
+}
+function agendaRestoreCustomerBooking(){
+ const s=agendaRuntime,r=s.moveReturn;
+ if(!r||s.profileLoading||s.slug!==agendaSlug()||s.busy||typeof document==='undefined')return;
+ if(!s.user||r.user!==s.user.id){s.moveReturn=null;return;}
+ if(!r.returning&&(!r.pushed||agendaSlug()!==r.source))return;
+ if(s.rescheduleId||agendaSlug()!==r.source)return;
+ const panel=document.getElementById('agenda-my-bookings');
+ if(!panel)return;
+ const target=panel.querySelector('[data-reservation="'+r.id+'"]')||panel.querySelector('button');
+ if(!target)return;
+ s.moveReturn=null;
+ const group=panel.closest('details');if(group)group.open=true;
+ if(r.message){
+  const note=document.createElement('p');note.className='agenda-note';note.setAttribute('role','status');
+  note.textContent=r.message;
+  if(target.matches('article'))target.prepend(note);else panel.querySelector('.agenda-reservation-tools')?.after(note);
+ }
+ // The list is already rendered. Focus it even if animation frames are suspended.
+ target.focus({preventScroll:true});target.scrollIntoView({block:'center'});
+ // Back navigation may restore the old scroll offset after popstate.
+ requestAnimationFrame(()=>{
+  if(document.activeElement!==target||!target.isConnected)return;
+  const box=target.getBoundingClientRect();
+  if(box.bottom<0||box.top>innerHeight)target.scrollIntoView({block:'center'});
+ });
+}
 function agendaBeginReschedule(id){
  const s=agendaRuntime;
  const b=[...s.mine,...s.bookings].find(x=>x.id===id&&x.status==='confirmed');
  if(!b||s.busy||!agendaUuid.test(b.id))return;
  if(!agendaCanMoveTime(b.starts_at)){s.error='A remarcação exige mais de uma hora de antecedência.';render();return;}
- if(b.customer_id===s.user?.id&&b.reschedule_count>=2)return;
+ const customer=s.mine.includes(b);
+ if(customer&&(!s.user||s.reservationsStale||b.reschedule_count>=2))return;
  if(b.reschedule_count>=20)return;
  const slug=b.slug||((s.page?.id===b.page_id)?s.page.slug:'');
  if(!agendaSlugPattern.test(slug))return;
  s.rescheduleId=id;s.error='';s.notice='Escolha o novo horário abaixo.';
  if(/^\/agenda(?:\/|$)/.test(location.pathname)){
   const next=new URL(agendaShareLink(slug));
-  if(location.pathname!==next.pathname){
-   history.pushState(null,'',next.pathname);
+  const source=agendaSlug(),pushed=source!==slug;
+  s.moveReturn=customer?{user:s.user.id,id,source,target:slug,pushed}:null;
+  if(pushed){
+   if(customer)history.pushState({agendaMoving:true},'',next.pathname);
+   else history.pushState(null,'',next.pathname);
   }
   agendaRefreshPublic().then(()=>{
    render();
-   if(s.rescheduleId!==id||agendaSlug()!==slug||!agendaVisitScope()?.returning)return;
-   const form=document.querySelector('.agenda-slot-picker');
+   if(agendaSlug()!==slug||typeof document==='undefined'||s.busy||
+      !(s.moveReturn?.id===id&&s.moveReturn.user===s.user?.id||s.rescheduleId===id&&agendaVisitScope()?.returning))return;
+   const form=document.querySelector('.agenda-slot-picker,.agenda-move-unavailable')||document.querySelector('.agenda-back-results');
    if(form){form.tabIndex=-1;form.focus({preventScroll:true});form.scrollIntoView({block:'start'});}
   }).catch(()=>{
    s.error='Não foi possível abrir os horários.';render();
@@ -3045,7 +3145,11 @@ function agendaBeginReschedule(id){
  }
 }
 function agendaCancelReschedule(){
- const s=agendaRuntime;s.rescheduleId='';s.error='';s.notice='Remarcação interrompida. Sua reserva original está mantida.';
+ const s=agendaRuntime;if(s.busy)return;
+ s.rescheduleId='';s.selectedStart='';s.error='';s.moveUnavailable=false;
+ const msg='Remarcação interrompida. Sua reserva original está mantida.';
+ s.notice=s.moveReturn?'':msg;
+ if(agendaReturnToReservation(msg))return;
  if(s.serviceId)agendaLoadSlots();else render();
 }
 async function agendaConfirmReschedule(){
@@ -3061,12 +3165,14 @@ async function agendaConfirmReschedule(){
   render();return;
  }
  const client=s.client,userId=s.user.id,epoch=s.epoch,slug=agendaSlug();
+ const customer=s.mine.includes(booking);
+ if(customer&&(s.reservationsStale||booking.reschedule_count>=2))return;
  const id=booking.id,page=booking.page_id,service=booking.service_id,staff=booking.staff_id||null,original=booking.starts_at;
  const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch;
  const sameChoice=()=>current()&&agendaSlug()===slug&&s.rescheduleId===id&&
   s.serviceId===service&&(s.staffId||null)===staff&&s.selectedStart===target;
  const matches=row=>row?.id===id&&row.status==='confirmed'&&
-  (row.customer_id===userId||row.owner_id===userId)&&row.page_id===page&&
+  (customer?row.customer_id===userId:row.owner_id===userId)&&row.page_id===page&&
   row.service_id===service&&(row.staff_id||null)===staff&&
   Date.parse(row.starts_at)===Date.parse(target)&&Date.parse(row.ends_at)>Date.parse(target)&&
   Number.isSafeInteger(row.reschedule_count)&&row.reschedule_count>0;
@@ -3107,17 +3213,38 @@ async function agendaConfirmReschedule(){
   try{await agendaRefreshOwner();}catch(_){}
   if(!current())return;
   s.mine=update(s.mine);s.bookings=update(s.bookings);
-  if(agendaSlug()===slug&&s.serviceId===service&&(s.staffId||null)===staff)await agendaLoadSlots();
+  if(agendaSlug()===slug&&s.serviceId===service&&(s.staffId||null)===staff&&!s.moveReturn?.pushed)await agendaLoadSlots();
  }catch(_){
   if(!confirmed&&sameChoice())s.error='A remarcação não foi confirmada. Confira sua reserva antes de tentar novamente.';
  }finally{
-  s.busy=false;if(agendaRoute())render();
+  if(current()){
+   s.busy=false;
+   if(confirmed&&s.notice&&s.moveReturn?.id===id&&agendaSlug()===slug){
+    const msg=s.notice;s.notice='';
+    if(agendaReturnToReservation(msg))return;
+   }
+   if(agendaRoute()){
+    render();
+    if(s.error&&s.rescheduleId===id&&typeof document!=='undefined'){
+     const note=document.querySelector('.section.agenda > .agenda-error');
+     const picker=document.querySelector('.agenda-slot-picker');
+     if(note&&picker){
+      (picker.querySelector('.agenda-book-form')||picker).prepend(note);
+      note.tabIndex=-1;note.focus({preventScroll:true});note.scrollIntoView({block:'nearest'});
+     }
+    }
+   }
+  }
  }
 }
 async function agendaCancel(id){
  const s=agendaRuntime;
  const booking=[...s.mine,...s.bookings].find(x=>x.id===id&&x.status==='confirmed');
- if(s.busy||!s.user||!s.client||!booking||!agendaUuid.test(id)||!confirm(agendaVisitPrompt(booking,'Cancelar este horário?')))return;
+ if(s.busy||!s.user||!s.client||!booking||!agendaUuid.test(id))return;
+ const customer=s.mine.includes(booking);
+ if((customer&&s.reservationsStale)||!Number.isFinite(Date.parse(booking.starts_at))||
+   !(Date.parse(booking.ends_at)>Date.parse(booking.starts_at))||!Number.isSafeInteger(booking.reschedule_count)||
+   booking.reschedule_count<0||!confirm(agendaVisitPrompt(booking,'Cancelar este horário?')))return;
  const client=s.client,userId=s.user.id,epoch=s.epoch,slug=agendaSlug();
  const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch;
  s.busy=true;s.error='';s.notice='';render();
@@ -3130,16 +3257,31 @@ async function agendaCancel(id){
     s.error='O horário mudou ou não pôde ser conferido. Atualize a lista antes de cancelar.';return;
    }
   }
-  // A lost RPC response may still have cancelled the reservation.
-  try{await client.rpc('agenda_cancel_booking',{p_appointment_id:id});}catch(_){}
+  // Check the displayed time and revision under a row lock. Never retry
+  // through the legacy ID-only RPC, including after an ambiguous response.
+  let failure;
+  try{
+   const reply=await client.rpc('agenda_cancel_matching_booking',{
+    p_appointment_id:id,p_expected_starts_at:booking.starts_at,
+    p_expected_ends_at:booking.ends_at,p_expected_reschedule_count:booking.reschedule_count
+   });
+   failure=reply?.error;
+  }catch(e){failure=e;}
   if(!current())return;
   const result=await client.from('agenda_appointments')
-   .select('id,status,customer_id,owner_id').eq('id',id).maybeSingle();
+   .select('id,status,customer_id,owner_id,starts_at,ends_at,reschedule_count').eq('id',id).maybeSingle();
   if(!current())return;
-  confirmed=!result.error&&result.data?.id===id&&result.data.status==='cancelled'&&
-    (result.data.customer_id===userId||result.data.owner_id===userId);
+  const row=result.data;
+  const allowed=!result.error&&row?.id===id&&(customer?row.customer_id===userId:row.owner_id===userId);
+  const sameSlot=allowed&&Date.parse(row.starts_at)===Date.parse(booking.starts_at)&&
+   Date.parse(row.ends_at)===Date.parse(booking.ends_at)&&row.reschedule_count===booking.reschedule_count;
+  confirmed=sameSlot&&row.status==='cancelled';
   if(!confirmed){
-   s.error='Não foi possível confirmar o cancelamento. Confira sua agenda antes de tentar novamente.';
+   const changed=failure?.message?.includes('AGENDA_BOOKING_CHANGED')||(allowed&&!sameSlot&&row.status==='confirmed'&&
+    Number.isFinite(Date.parse(row.starts_at))&&Date.parse(row.ends_at)>Date.parse(row.starts_at)&&
+    Number.isSafeInteger(row.reschedule_count));
+   s.error=changed?'O horário mudou em outro acesso. Atualize a lista e confira a reserva antes de cancelar.':
+    'Não foi possível confirmar o cancelamento. Confira sua agenda antes de tentar novamente.';
    return;
   }
   const removeConfirmed=()=>{
@@ -3156,7 +3298,14 @@ async function agendaCancel(id){
  }catch(_){
   if(current()&&!confirmed)s.error='Não foi possível confirmar o cancelamento. Confira sua agenda antes de tentar novamente.';
  }finally{
-  s.busy=false;if(agendaRoute())render();
+  if(current()){
+   s.busy=false;
+   if(customer&&!confirmed)s.reservationsStale=true;
+   if(agendaRoute()){
+    render();
+    if(customer&&agendaSlug()===slug)agendaReservationFeedback();
+   }
+  }
  }
 }
 function agendaQrSvg(slug){
@@ -3335,7 +3484,7 @@ async function agendaLogout(){
  try{
   const {error}=await s.client.auth.signOut();
   if(error)throw error;
-  agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.user=null;s.ownerMode=false;s.accountMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
+  agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.user=null;s.ownerMode=false;s.accountMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.reservationsStale=false;s.reservationReadSeq=(s.reservationReadSeq||0)+1;s.moveReturn=null;s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
   s.notice='Você saiu da conta.';
  }catch(_){s.error='Não foi possível sair. Tente novamente.';}
  s.busy=false;render();

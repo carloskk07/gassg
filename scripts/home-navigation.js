@@ -177,11 +177,16 @@
   const q=normalize(query).trim(),find=url=>all.find(item=>item.url===url);
   const share=find('/#refer');
   const book=find('/agenda/'),manage=find('/agenda/?agenda=1&criar=1');
+  const mine=entry('Minhas reservas e listas de espera','/agenda/#minha-agenda','','Agenda');
+  if(/^(?:abrir |ver |acessar |consultar )?minha agenda$/.test(q))return [mine,manage];
+  if(/^(?:(?:ver|abrir|consultar|acompanhar|acessar|conferir) )?(?:(?:minhas?|meus?) )?(?:reservas?|agendamentos? (?:confirmados?|marcados?)|listas? de espera|fila de espera)$/.test(q)||
+     /^(?:(?:ver|consultar|conferir) )?meus? (?:agendamentos?|horarios?)$/.test(q)||
+     /^(?:(?:quero|preciso|como) )?(?:reagendar|remarcar|desmarcar|cancelar|alterar|mudar)(?: (?:a |o |minha |meu )?(?:reserva|horario|agendamento|consulta))?$/.test(q)||
+     /^(?:sair|me retirar) da (?:lista|fila) de espera$/.test(q))return [mine];
   if(/\b(minha agenda|agenda (profissional|do meu negocio|de atendimento)|receber (reservas|agendamentos)|abrir horarios)\b/.test(q)||
     /\b(criar|configurar|gerenciar|montar|organizar|abrir|divulgar|publicar|cadastrar)\b.*\bagenda\b/.test(q))
    return [manage,book];
   if(/^(agenda|agendar|agendamento|agendamentos|horarios?)$/.test(q))return [book,manage];
-  if(/^(minhas reservas|meus agendamentos|ver minhas reservas|consultar meus horarios)$/.test(q))return [book];
   const ads=find('/#sponsors'),shop=find('/#merchants');
   if(/\b(anunciar|divulgar|promover|publicidade|anuncio|propaganda)\b.*\b(marca|loja|empresa|negocio|comercio|revenda|produtos?)\b/.test(q)||
     /^(tamao ads|publicidade( local| no tamao)?|patrocinio|minhas campanhas|(como |quanto custa )?anunciar no tamao)$/.test(q))
