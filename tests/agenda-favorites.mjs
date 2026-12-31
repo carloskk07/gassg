@@ -75,6 +75,7 @@ runtime.user={id:owner};
 runtime.client={rpc:async()=>{runtime.user={id:other};return {data:profile};}};
 out.innerHTML='';await exposed.load(button);assert.equal(out.innerHTML,'');
 assert.equal(button.disabled,false);
-assert.match(source,/favorite\+agendaDesignPublicView/);
+assert.match(source,/agenda-slot-picker[^\n]+\n\s*agendaFavoriteProfileBar\(p\)\+/);
+assert.match(source,/if\(typeof agendaDesignPublicView==='function'\)return agendaDesignPublicView\(p,form\)/);
 assert.match(source,/agendaFavoritePanel\(\)\+\s*'<div class="agenda-directory-search"/);
 console.log('Agenda favoritos: armazenamento por conta, limite, consulta pública, identidade e respostas tardias: OK');

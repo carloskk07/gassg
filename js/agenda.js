@@ -1575,6 +1575,7 @@ function agendaPublicView(){
       '<button type="submit" class="secondary"'+(s.busy?' disabled':'')+'>Entrar na lista de espera</button></form>':
      agendaLoginForm())+'</div>':'';
  const form='<section class="agenda-panel agenda-slot-picker" aria-label="Escolha seu horário">'+
+  agendaFavoriteProfileBar(p)+
   (typeof agendaDesignPublicView==='function'?'':'<h2>Escolha seu horário</h2>')+
   (s.queueHint?'<p role="status" class="agenda-queue-hint"><strong>'+esc(p.title)+'</strong>'+esc(s.queueHint)+'</p>':'')+
   '<label>Serviço<select data-agenda-focus="service"'+(isReschedule?' disabled':'')+' onchange="agendaChooseService(this.value)">'+choices+'</select></label>'+
@@ -1616,9 +1617,8 @@ function agendaPublicView(){
      '<button type="submit" class="primary"'+(s.busy?' disabled':'')+'>Confirmar horário gratuitamente</button></form>'):
     '<div class="agenda-login-prompt"><p><strong>'+esc(agendaDateTime(s.selectedStart))+'</strong><br>Entre pelo seu e-mail para confirmar este horário.</p>'+agendaLoginForm()+'</div>'):'')+
   queueForm+'</section>';
- const favorite=agendaFavoriteProfileBar(p);
- if(typeof agendaDesignPublicView==='function')return favorite+agendaDesignPublicView(p,form);
- return favorite+'<div class="agenda-public-grid"><section class="agenda-panel agenda-showcase">'+
+ if(typeof agendaDesignPublicView==='function')return agendaDesignPublicView(p,form);
+ return '<div class="agenda-public-grid"><section class="agenda-panel agenda-showcase">'+
   '<span class="section-kicker">PROFISSIONAL NO TAMÃO</span><h1>'+esc(p.title)+'</h1>'+
   '<p>'+esc(p.about||'Agende seu atendimento pelo TAMÃO.')+'</p>'+
   '<p>📍 '+esc([p.public_area,p.city].filter(Boolean).join(' • '))+'</p>'+
