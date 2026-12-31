@@ -1166,6 +1166,15 @@ function agendaQueuePanel(){
   (q?.open||q?.error?' open':'')+'>'+agendaQueueBody()+'</details>';
 }
 // Consulta explícita, sem somar horários sobrepostos de serviços diferentes.
+function agendaCommercialCapacity(slots,duration,price){
+ if(!Number.isSafeInteger(duration)||duration<=0||!Number.isSafeInteger(price)||price<0)return null;
+ const starts=[...new Set(slots.map(x=>Date.parse(x.starts_at)))].sort((a,b)=>a-b);
+ if(starts.some(x=>!Number.isFinite(x)))return null;
+ let count=0,end=-Infinity;
+ for(const start of starts){if(start>=end){count++;end=start+duration*60000;}}
+ const gross=count*price;
+ return Number.isSafeInteger(gross)?{count,gross}:null;
+}
 function agendaCommercialPanel(){
  const s=agendaRuntime;
  const services=s.services.filter(x=>x.active);
@@ -1192,7 +1201,10 @@ async function agendaCommercialQuery(ev){
   const result=await agendaReadSlotDay(client,service,day,'',false,true);
   if(!current())return;
   const labels=[...new Set(result.slots.map(x=>x.label))].sort();
+  const selected=s.services.find(x=>x.id===service&&x.active);
+  const estimate=selected?agendaCommercialCapacity(result.slots,Number(selected.duration_min),Number(selected.price_cents)):null;
   out.textContent=result.closed?'Sem atendimento nesta data.':labels.length?labels.length+' opções de início disponíveis: '+labels.join(', ')+'. São alternativas de início, não capacidade acumulada nem receita garantida.':'Nenhum horário disponível nesta data.';
+  if(!result.closed&&estimate&&estimate.count>0)out.textContent+=' Cenário sem sobreposição (um atendimento por vez): '+estimate.count+' atendimentos, até '+agendaMoney(estimate.gross)+' brutos ao preço atual, se todos forem vendidos. Não é a capacidade total da equipe.';
  }catch{if(current())out.textContent='Não foi possível consultar. Tente novamente.';}
  finally{if(form.isConnected)controls.forEach(x=>x.disabled=false);}
 }
