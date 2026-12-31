@@ -114,6 +114,8 @@
 .agenda-entry-info .section-kicker{color:#ffe09c}
 .agenda-entry-info h1{font-size:clamp(26px,3.2vw,38px);line-height:1.1;letter-spacing:-.04em;color:#fff;margin:12px 0}
 .agenda-entry-info p{margin:0;color:#e4f3e9;line-height:1.5}
+.agenda-entry-info p+p{margin-top:10px}
+.agenda-entry-form>.secondary+.agenda-text-action{display:block;margin-top:8px}
 .agenda-entry-info a{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:12px;font-weight:750;font-size:14px;text-underline-offset:4px}
 .agenda-entry-form h2{margin-bottom:9px;font-size:clamp(20px,2vw,24px);letter-spacing:-.025em;line-height:1.2}
 .agenda-entry-form p{margin:0 0 15px;font-size:14px}

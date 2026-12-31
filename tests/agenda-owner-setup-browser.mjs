@@ -177,11 +177,14 @@ async function exercise(){
  };
  await start('/agenda/');await wait('.agenda-intro button.primary');
  const w=frame.contentWindow,before=w.location.href,historyLength=w.history.length;
- node('.agenda-top-links a[href="/agenda/"]').click();
+ node('.agenda-top-links a[href="/agenda/#minha-agenda"]').click();
  await wait('.agenda-fast-entry input');
- ok(w.location.href===before&&w.history.length===historyLength,'owner shortcut changed address or history length');
+ ok(w.location.href===before&&w.history.length===historyLength&&w.history.state?.agendaAccount&&!w.history.state?.agendaCreating,
+  'existing account shortcut added history or started creation');
+ ok(node('.agenda-fast-entry h1').textContent.includes('Minhas reservas')&&!node('#agenda-quick-form'),'customer access');
+ inspect('existing account');
  node('.agenda-entry-form .agenda-text-action').click();await wait('.agenda-intro button.primary');
- ok(!w.history.state?.agendaCreating&&w.location.href===before,'back to directory');
+ ok(!w.history.state?.agendaCreating&&!w.history.state?.agendaAccount&&w.location.href===before,'back to directory');
  node('.agenda-intro button.primary').click();await wait('.agenda-fast-entry input');
  ok(w.location.href===before&&w.history.length===historyLength&&w.history.state?.agendaCreating,'owner intent in this history entry');
  inspect('access');
@@ -414,6 +417,8 @@ async function exercise(){
  ok(url.origin===location.origin&&url.searchParams.get('profissional')===mine.slug&&options.get('dia')===mine.day&&
   options.get('vaga')===mine.service_id&&options.get('equipe')===mine.staff_id&&
   !url.href.includes(mine.customer_id)&&!url.href.includes(mine.id),'public options only');
+ node('.agenda-top-links a[href="/agenda/#minha-agenda"]').click();await wait('#agenda-my-waiting h1');
+ ok(cards().length===2&&!node('#agenda-quick-form'),'signed-in shortcut stays with customer');
  inspect('same day requests');
  db().failPersonal=true;await reloadMine();
  ok(cards().length===2&&node('#agenda-my-waiting .agenda-error')&&!node('.agenda-waiting-card a')&&
@@ -436,6 +441,24 @@ async function exercise(){
   !cards()[0].textContent.includes('Ateliê da Praça')&&cards()[0].textContent.includes('Agenda indisponível')&&
   !db().messages.length&&db().writes.length===1,'withdraw remains available for a hidden page');
  inspect('unpublished page');
+ // Direct account link opened in a fresh document, as from a professional page.
+ sessionStorage.removeItem('signed');
+ await start('/agenda/?ref=LOCALCHECK#minha-agenda');await wait('.agenda-fast-entry input');
+ fill('email','cliente@example.invalid');node('.agenda-login').requestSubmit();
+ await wait('.agenda-entry-form .agenda-note');
+ ok(db().messages.length===1&&db().messages[0].options.shouldCreateUser===false&&
+  db().messages[0].options.emailRedirectTo===location.origin+'/?agenda=1','access only, no signup or owner intent');
+ inspect('existing account sent');
+ ok(node('.agenda-entry-form .agenda-text-action').getBoundingClientRect().top>=
+  node('.agenda-entry-form .secondary').getBoundingClientRect().bottom+6,'separate email review and back targets');
+ node('.agenda-entry-form .secondary').click();
+ ok(node('.agenda-login input').value==='cliente@example.invalid','review customer access email');
+ db().signIn();await wait('#agenda-my-waiting');
+ ok(!node('#agenda-quick-form')&&!db().writes.length&&node('.agenda-hero h1').textContent.includes('reservas'),
+  'customer login returns to bookings, not setup');
+ await start('/agenda/?agenda=1');await wait('#agenda-my-waiting');
+ ok(!node('#agenda-quick-form')&&!db().writes.length&&node('.agenda-hero h1').textContent.includes('reservas'),
+  'email return in a new document');
  return layouts.size;
 }
 const assets=new Set(['/js/agenda.js','/js/agenda-boot.js','/js/agenda-design.js','/css/agenda.css','/css/agenda-design.css']);
@@ -465,8 +488,8 @@ try{
   '--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
   '--user-data-dir='+tmp,'--window-size=1700,950','--virtual-time-budget=15000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],
   {timeout:45000,maxBuffer:1024*1024});
- assert.match(stdout,/<body>AGENDA_OK 294<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
- console.log('AGENDA_OWNER_SETUP_OK: 294 layouts (21 stages x 14 widths), simulated login, scoped reload, explicit schedules, no write on review, single publication and private-to-public setup with failure recovery, exact appointment totals, paging, stale records, return to list, filtered waitlist, slot checks, contact consent, identified customer requests, offline recovery, withdrawal and hidden pages.');
+ assert.match(stdout,/<body>AGENDA_OK 322<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
+ console.log('AGENDA_OWNER_SETUP_OK: 322 layouts (23 stages x 14 widths), separate customer and owner sign-in, scoped reload, explicit schedules, no write on review, single publication and private-to-public setup with failure recovery, exact appointment totals, paging, stale records, return to list, filtered waitlist, slot checks, contact consent, identified customer requests, offline recovery, withdrawal and hidden pages.');
 }finally{
  server.closeAllConnections();
  await new Promise(ok=>server.close(ok));

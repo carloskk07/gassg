@@ -1,7 +1,7 @@
 /* TAMÃO Agenda: optional professional booking module; no payment processing. */
 const agendaRuntime={
  phase:'idle',client:null,user:null,page:null,services:[],staff:[],depositSettings:[],hours:[],bookings:[],visits:null,mine:[],waiting:[],myWaiting:[],blocks:[],closedDays:[],dayClosed:false,
- slug:'',publicProfile:null,directory:[],directoryQuery:'',directoryTotal:0,directoryMode:'idle',directoryLoading:false,directoryLoadingMore:false,directoryError:'',directoryRequest:0,directoryTimer:null,ownerMode:false,serviceId:'',staffId:'',rescheduleId:'',day:'',slots:[],paymentQuote:null,selectedStart:'',
+ slug:'',publicProfile:null,directory:[],directoryQuery:'',directoryTotal:0,directoryMode:'idle',directoryLoading:false,directoryLoadingMore:false,directoryError:'',directoryRequest:0,directoryTimer:null,ownerMode:false,accountMode:false,serviceId:'',staffId:'',rescheduleId:'',day:'',slots:[],paymentQuote:null,selectedStart:'',
  notice:'',error:'',busy:false,slotBusy:false,slotError:'',slotRequest:0,requestKey:'',epoch:0,authReady:false,qrOpen:false,qrBusy:false,advancedOpen:false,hoursOpen:false
 };
 const agendaUuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -402,24 +402,27 @@ function agendaQuickStartView(){
     '<button type="button" class="primary agenda-confirm-action" onclick="agendaConfirmSetup(this.form)">Criar e publicar minha agenda</button></div>'+
    '</dialog></form></section>';
 }
-function agendaOwnerEntry(){
+function agendaOwnerEntry(account=false){
  const s=agendaRuntime;
  return '<section class="agenda-panel agenda-fast-entry">'+
   '<div class="agenda-entry-info"><span class="section-kicker">TAMÃO AGENDA</span>'+
+   (account?'<h1>Minhas reservas e listas de espera</h1>'+
+    '<p>Use o e-mail da reserva ou do pedido de vaga.</p>'+
+    '<p>Atende clientes? Use o e-mail da sua agenda para abrir o painel profissional.</p></div>':
    '<h1>Receba reservas pelo seu link</h1>'+
    '<p>Crie sua agenda grátis e compartilhe o link ou o QR Code. Cada cliente escolhe um horário livre pelo celular.</p>'+
-   '<a href="/agenda/exemplo/" target="_blank" rel="noopener noreferrer">Ver página de exemplo <span aria-hidden="true">↗</span></a></div>'+
+   '<a href="/agenda/exemplo/" target="_blank" rel="noopener noreferrer">Ver página de exemplo <span aria-hidden="true">↗</span></a></div>')+
   '<div class="agenda-entry-form">'+
   (s.ownerLinkSent?'<h2>Confira seu e-mail</h2>'+agendaNote()+
    '<p class="agenda-entry-help">Se o link não chegar, confira a pasta de spam e o endereço usado.</p>'+
    '<button type="button" class="secondary" onclick="agendaEditOwnerEmail()">Revisar e-mail</button>':
-   '<h2>Primeiro, confirme seu e-mail</h2><p>Se já tem uma agenda, use o mesmo e-mail para abrir seu painel.</p>'+
+   (account?'<h2>Entrar na minha conta</h2>':'<h2>Primeiro, confirme seu e-mail</h2><p>Se já tem uma agenda, use o mesmo e-mail para abrir seu painel.</p>')+
    agendaLoginForm(true))+
   '<button type="button" class="agenda-text-action" onclick="agendaStopOwner()">Voltar às agendas</button></div></section>';
 }
 function agendaEditOwnerEmail(){
  const s=agendaRuntime;
- if(s.user||s.busy||!s.ownerMode)return;
+ if(s.user||s.busy||(!s.ownerMode&&!s.accountMode))return;
  s.ownerLinkSent=false;s.error='';s.notice='';render();
  globalThis.document?.querySelector?.('.agenda-fast-entry input')?.focus();
 }
@@ -1826,7 +1829,7 @@ function agendaPage(){
   if(s.searchOrigin)s.directoryQuery=[s.searchOrigin.name,s.searchOrigin.city].filter(Boolean).join(' ');
  }
  const hasBookings=!slug&&!!s.user&&(s.mine.length>0||s.myWaiting.length>0||agendaReadAttempts(s.user.id).length>0);
- const customerWithBookings=hasBookings&&!s.page&&!s.ownerMode;
+ const customerWithBookings=(hasBookings||(!slug&&!!s.user&&s.accountMode))&&!s.page&&!s.ownerMode;
  const finding=!slug&&!s.page&&!s.ownerMode&&(!!s.searchOrigin||s.directory.length>0);
  const directoryFirst=finding&&!customerWithBookings;
  const focused=directoryFirst&&!!s.searchOrigin;
@@ -1852,6 +1855,7 @@ function agendaPage(){
  // A customized professional page is a standalone storefront, not a subpanel of the TAMÃO landing.
  if(slug&&s.publicProfile?.id&&typeof agendaDesignPublicView==='function')
   return shell('<section class="section agenda agenda-standalone-profile">'+agendaReturnLink()+agendaNote()+agendaPublicView()+agendaMyBookingsView()+agendaMyWaitingView()+'</section>');
+ if(!slug&&!s.user&&s.accountMode)return shell('<section class="section agenda">'+agendaOwnerEntry(true)+'</section>');
  const ownerInvite='<div class="agenda-intro"><div class="agenda-example-invite">'+
   '<div class="agenda-example-copy"><span class="section-kicker">SUA MARCA PODE TER UMA PÁGINA ASSIM</span>'+
    '<h2>Atende clientes com hora marcada?</h2>'+
@@ -1895,9 +1899,10 @@ async function agendaInit(){
   s.user=user.data?.user||null;
   s.authReady=true;
   s.client.auth.onAuthStateChange((type,session)=>{
-   if(type==='SIGNED_OUT'){agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';render();return;}
+   if(type==='SIGNED_OUT'){agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=null;s.ownerMode=false;s.accountMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';render();return;}
    if(type==='SIGNED_IN'&&session?.user?.id!==s.user?.id){
     const creating=!s.user&&s.ownerMode&&!agendaSlug();
+    s.accountMode=!s.user&&s.accountMode&&!agendaSlug();
     if(s.user){agendaOwnerIntent(false);agendaClearSetup();}
     s.ownerEmail='';s.ownerLinkSent=false;s.quickDraft=null;s.busy=false;s.selectedStart='';s.requestKey='';s.notice='';s.error='';s.user=session.user;s.ownerMode=creating;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
     const owner=session.user.id;
@@ -1906,13 +1911,20 @@ async function agendaInit(){
     });
    }
   });
-  if(!agendaSlug()&&(location.hash==='#criar'||globalThis.history?.state?.agendaCreating===true))s.ownerMode=true;
+  if(!agendaSlug()){
+   const state=globalThis.history?.state;
+   if(location.hash==='#minha-agenda'||state?.agendaAccount===true)s.accountMode=true;
+   if(location.hash==='#criar'||state?.agendaCreating===true){s.ownerMode=true;s.accountMode=false;}
+  }
   if(s.user)await agendaRefreshOwner();
   s.phase='ready';
   if(!s.user||s.page)agendaClearSetup();
   if(new URLSearchParams(location.search).get('agenda')==='1'){
    const url=new URL(location.href);const returnSlug=agendaSlug();
-   if(url.searchParams.get('criar')==='1'&&!returnSlug)s.ownerMode=true;
+   if(!returnSlug){
+    if(url.searchParams.get('criar')==='1'){s.ownerMode=true;s.accountMode=false;}
+    else if(!s.ownerMode&&s.user)s.accountMode=true;
+   }
    url.searchParams.delete('agenda');url.searchParams.delete('profissional');url.searchParams.delete('criar');
    if(returnSlug&&/^\/agenda(?:\/|$)/.test(location.pathname)){
     // Preserve the verified magic-link session, but restore the clean link.
@@ -2162,8 +2174,9 @@ async function agendaLogin(ev){
  ev.preventDefault();const s=agendaRuntime;
  const email=String(new FormData(ev.target).get('email')||'').trim();
  if(s.busy||!s.client)return false;
- const owner=s.ownerMode&&!s.user&&!agendaSlug();
- if(owner){s.ownerEmail=email;s.ownerLinkSent=false;}
+ const entry=(s.ownerMode||s.accountMode)&&!s.user&&!agendaSlug();
+ const existing=entry&&s.accountMode;
+ if(entry){s.ownerEmail=email;s.ownerLinkSent=false;}
  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
   s.notice='';s.error='Informe um e-mail válido para receber o link de acesso.';render();return false;
  }
@@ -2175,16 +2188,18 @@ async function agendaLogin(ev){
  try{
   const url=location.origin+'/?agenda=1'+
    (slug?'&profissional='+encodeURIComponent(slug):(s.ownerMode?'&criar=1':''));
-  const {error}=await s.client.auth.signInWithOtp({email,options:{emailRedirectTo:url}});
+  const options={emailRedirectTo:url};
+  if(existing)options.shouldCreateUser=false;
+  const {error}=await s.client.auth.signInWithOtp({email,options});
   if(error)throw error;
   if(samePage()){
-   if(owner)s.ownerLinkSent=true;
+   if(entry)s.ownerLinkSent=true;
    s.notice='Enviamos um link de acesso para seu e-mail. Abra o link para continuar.';
   }
  }catch(e){if(samePage())s.error='Não foi possível enviar o link. Confira o e-mail e tente novamente.';}
  if(epoch===s.epoch&&!s.user){
   s.busy=false;render();
-  if(samePage()&&s.error&&s.ownerMode){
+  if(samePage()&&s.error&&entry){
    const input=globalThis.document?.querySelector?.('.agenda-fast-entry input[name="email"]');
    if(input){input.value=email;input.focus();}
   }
@@ -3271,24 +3286,36 @@ function agendaGoMyPage(){
 
 // Remember an in-page choice on this history entry, never in a shared URL.
 // The explicit #criar link remains valid for the return from email.
-function agendaOwnerIntent(creating){
+function agendaOwnerIntent(creating,account=false){
  if(!/^\/agenda\/?$/.test(location.pathname))return;
  try{
   const state={...history.state};
-  if(creating){
-   state.agendaCreating=true;history.replaceState(state,'');
-  }else if(state.agendaCreating||location.hash==='#criar'){
-   delete state.agendaCreating;
-   if(location.hash==='#criar')history.replaceState(state,'',location.pathname+location.search+'#buscar');
-   else history.replaceState(state,'');
-  }
+  if(!creating&&!account&&!state.agendaCreating&&!state.agendaAccount&&!['#criar','#minha-agenda'].includes(location.hash))return;
+  delete state.agendaCreating;delete state.agendaAccount;
+  if(creating)state.agendaCreating=true;
+  if(account)state.agendaAccount=true;
+  if((!creating&&location.hash==='#criar')||(!account&&location.hash==='#minha-agenda'))
+   history.replaceState(state,'',location.pathname+location.search+'#buscar');
+  else history.replaceState(state,'');
  }catch{/* Keep the current view usable if the browser restricts history. */}
+}
+function agendaOpenAccount(){
+ const s=agendaRuntime;
+ if(s.busy||agendaSlug())return;
+ if(s.page){agendaStartOwner();return;}
+ if(!s.accountMode||s.ownerMode){
+  s.accountMode=true;s.ownerMode=false;s.error='';s.notice='';s.ownerEmail='';s.ownerLinkSent=false;
+  agendaOwnerIntent(false,true);
+  render();
+ }
+ const panel=globalThis.document?.querySelector?.('.agenda-fast-entry,.section.agenda');
+ panel?.scrollIntoView?.({block:'start'});
 }
 function agendaStartOwner(){
  const s=agendaRuntime;
  if(s.busy)return;
  if(!s.ownerMode&&!s.page){
-  s.ownerMode=true;s.error='';s.notice='';
+  s.ownerMode=true;s.accountMode=false;s.error='';s.notice='';s.ownerEmail='';s.ownerLinkSent=false;
   agendaOwnerIntent(true);
   render();
  }
@@ -3298,7 +3325,7 @@ function agendaStartOwner(){
 function agendaStopOwner(){
  const s=agendaRuntime;
  if(s.busy)return;
- s.ownerMode=false;s.error='';s.notice='';s.ownerEmail='';s.ownerLinkSent=false;
+ s.ownerMode=false;s.accountMode=false;s.error='';s.notice='';s.ownerEmail='';s.ownerLinkSent=false;
  agendaOwnerIntent(false);
  render();
 }
@@ -3308,7 +3335,7 @@ async function agendaLogout(){
  try{
   const {error}=await s.client.auth.signOut();
   if(error)throw error;
-  agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.user=null;s.ownerMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
+  agendaOwnerIntent(false);agendaClearSetup();s.ownerEmail='';s.ownerLinkSent=false;s.user=null;s.ownerMode=false;s.accountMode=false;s.advancedOpen=false;s.hoursOpen=false;s.qrOpen=false;s.page=null;s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.mine=[];s.waiting=[];s.myWaiting=[];s.waitlistVerified=false;s.waitlistReadSeq=Number(s.waitlistReadSeq||0)+1;s.waitlistRefreshToken=null;s.blocks=[];s.closedDays=[];s.rescheduleId='';
   s.notice='Você saiu da conta.';
  }catch(_){s.error='Não foi possível sair. Tente novamente.';}
  s.busy=false;render();
