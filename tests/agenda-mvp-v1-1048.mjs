@@ -533,6 +533,8 @@ prepareWait();waitRt.myWaiting=[{id:waitId}];waitRow={...closedRow,status:'conta
 assert.match(waitRt.notice,/já foi encerrada com contato/);
 prepareWait();waitRt.myWaiting=[{id:waitId}];waitRow={...closedRow,customer_id:waitOwner};await waitCtx.close(waitId,false);
 assert.equal(waitRt.notice,'');assert.equal(waitRt.myWaiting.length,1);
+prepareWait();waitRt.myWaiting=[waitEvidence];waitRow={...closedRow,customer_id:waitOwner,owner_id:waitUser};await waitCtx.close(waitId,false);
+assert.equal(waitRt.notice,'');assert.equal(waitRt.myWaiting.length,1);
 prepareWait();waitRt.myWaiting=[{id:waitId}];waitRow=closedRow;waitReadError=true;await waitCtx.close(waitId,false);
 assert.equal(waitRt.notice,'');assert.equal(waitRt.myWaiting.length,1);
 for(const [reason,feedback] of [['AGENDA_WAITLIST_FULL',/lista desta data está cheia/],['AGENDA_WAITLIST_LIMIT',/cinco pedidos/]]){
@@ -911,3 +913,40 @@ queueResponse={data:[],error:null};await queueCtx.refresh();assert.equal(queueRt
 queueResponse={data:[queueRow],error:null};queueSwitch=true;await queueCtx.refresh();assert.equal(queueRt.myWaiting.length,0);assert.equal(queueRt.notice,'');assert.equal(queueRt.busy,false);
 assert.equal(queueReads,5);
 console.log('PASS: independent waitlist refresh, exact account scope, preserved data on failure, confirmed empty and session change.');
+
+// The signed-in summary does not require a prior visit to a given profile.
+queueSwitch=false;
+const namedWait={...queueRow,page_title:'Ateliê da Praça',city:'São Gabriel',slug:'atelie-da-praca',
+ service_title:'Corte e barba',staff_title:'Clara',can_book:true};
+let summaryReply={data:[namedWait],error:null};
+queueClient.rpc=async(...args)=>{assert.deepEqual(args,['agenda_my_waitlist']);return summaryReply};
+Object.assign(queueRt,{user:{id:queueUser},publicProfile:null,myWaiting:[]});
+await queueCtx.refresh();
+assert.ok(queueRt.waitlistVerified);
+assert.match(queueCtx.view(true),/Ateliê da Praça[\s\S]+Corte e barba · Clara/);
+assert.match(queueCtx.view(),/Consultar horários/);
+const confirmedWait={...evidence,starts_at:queueRow.day+'T15:00:00Z'};
+for(const other of [{service_id:evidence.request_id},{staff_id:null},{page_id:evidence.request_id},
+ {status:'cancelled'},{starts_at:queueCtx.today(2)+'T15:00:00Z'}]){
+ queueRt.mine=[{...confirmedWait,...other}];
+ assert.doesNotMatch(queueCtx.view(),/Sair da lista mantém a reserva/);
+}
+queueRt.mine=[confirmedWait];
+assert.match(queueCtx.view(),/12:00\. Sair da lista mantém a reserva/);
+queueRt.mine=[];
+for(const bad of [null,{error:{code:'42501'}},{data:[namedWait,namedWait]},
+ {data:[{...namedWait,customer_id:evidence.id}]},{data:[{...namedWait,slug:'other/slug'}]},
+ {data:[{...namedWait,staff_title:null}]},{data:[{...namedWait,status:'withdrawn'}]}]){
+ summaryReply=bad;await queueCtx.refresh();
+ assert.equal(queueRt.waitlistVerified,false);assert.equal(queueReads,5);
+ assert.match(queueCtx.view(),/Ateliê da Praça/);assert.doesNotMatch(queueCtx.view(),/Consultar horários/);
+ assert.match(queueCtx.view(),/ disabled>Sair da lista/);
+}
+queueRt.publicProfile={id:queueRow.page_id,title:'Cached title',slug:'old-profile',services:[{id:queueRow.service_id,title:'Old service'}]};
+summaryReply={data:[{...queueRow,page_title:null,service_title:null,staff_title:null,slug:null,city:null,can_book:false}]};
+await queueCtx.refresh();
+assert.ok(queueRt.waitlistVerified);assert.match(queueCtx.view(),/Agenda indisponível · Pedido 222222/);
+assert.doesNotMatch(queueCtx.view(),/Cached title|Old service|Consultar horários| disabled>Sair da lista/);
+summaryReply={error:{code:'PGRST202'}};queueResponse={data:[queueRow]};await queueCtx.refresh();
+assert.equal(queueReads,6);assert.ok(queueRt.waitlistVerified);
+console.log('PASS: named customer waitlist, matching bookings, hidden pages, scoped fallback and stale state.');
