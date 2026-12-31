@@ -114,6 +114,8 @@
 .agenda-entry-info .section-kicker{color:#ffe09c}
 .agenda-entry-info h1{font-size:clamp(26px,3.2vw,38px);line-height:1.1;letter-spacing:-.04em;color:#fff;margin:12px 0}
 .agenda-entry-info p{margin:0;color:#e4f3e9;line-height:1.5}
+.agenda-entry-info p+p{margin-top:10px}
+.agenda-entry-form>.secondary+.agenda-text-action{display:block;margin-top:8px}
 .agenda-entry-info a{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:12px;font-weight:750;font-size:14px;text-underline-offset:4px}
 .agenda-entry-form h2{margin-bottom:9px;font-size:clamp(20px,2vw,24px);letter-spacing:-.025em;line-height:1.2}
 .agenda-entry-form p{margin:0 0 15px;font-size:14px}
@@ -514,4 +516,33 @@
  #agenda-queue summary{padding:12px}
  .agenda-queue-end{grid-template-columns:1fr}
  .agenda-queue-top{display:grid;gap:8px}
+}
+
+/* Pedidos de espera do cliente */
+#agenda-my-waiting{min-width:0;overflow-wrap:anywhere;scroll-margin-top:90px}
+#agenda-my-waiting>p{margin:7px 0 12px;font-size:15px}
+#agenda-my-waiting .agenda-waiting-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.agenda-waiting-tools strong{color:#19543d;font-size:14px}
+#agenda-my-waiting :is(a,button){min-height:44px;white-space:normal;font-size:14px;line-height:1.3;text-align:center;justify-content:center}
+#agenda-my-waiting a:focus-visible{outline:3px solid #228361;outline-offset:2px}
+.agenda-waiting-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-top:14px;gap:12px}
+.agenda-waiting-card{min-width:0;display:flex;flex-direction:column;padding:16px;border:1px solid #c4dfce;border-radius:16px;background:#f9fcfa;gap:6px}
+.agenda-waiting-when{display:flex;flex-wrap:wrap;gap:5px 10px;align-items:center;justify-content:space-between;color:#31634a;font-size:14px}
+.agenda-waiting-when strong{display:block;font-weight:750;background:#e3f3ea;padding:6px 10px;border-radius:9px}
+#agenda-my-waiting h3{font-size:19px;line-height:1.25;color:#123e2c;margin:6px 0 0}
+#agenda-my-waiting .agenda-waiting-card p{color:#314d40;font-size:15px;line-height:1.4;margin:0}
+.agenda-waiting-card small{font-size:13px;color:#50695e}
+#agenda-my-waiting .agenda-waiting-match,#agenda-my-waiting .agenda-waiting-hold{background:#eaf5ef;padding:10px;border-radius:10px;font-size:14px}
+#agenda-my-waiting .agenda-waiting-hold{background:#fff4df;color:#6c491f}
+.agenda-waiting-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:9px}
+.agenda-waiting-actions>*{flex:1 1 auto}
+#agenda-my-waiting .agenda-waiting-actions a{display:flex;align-items:center;border-radius:11px;text-decoration:none;padding:8px 13px;background:#146442;border:1px solid #146442;color:#fff;font-weight:750}
+#agenda-my-waiting .agenda-waiting-actions button{color:#704031;background:white;border-color:#decbc4}
+.agenda-waiting-find{display:flex;align-items:center;text-decoration:underline;margin-top:8px;font-weight:700;color:#17553f}
+@media(max-width:470px){
+ #agenda-my-waiting{padding:16px 13px}
+ #agenda-my-waiting h1{font-size:24px;margin-bottom:8px}
+ .agenda-waiting-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+ .agenda-waiting-card{padding:13px}
+ .agenda-waiting-tools button{flex:1 1 auto}
 }

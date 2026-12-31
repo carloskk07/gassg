@@ -1,6 +1,12 @@
 \set ON_ERROR_STOP on
 -- Disposable Supabase only. Full rollback; no external accounts or PSP.
 begin;
+-- Hosted install script, exercised here only on the disposable DB. A later
+-- canonical baseline can already contain the installed function.
+select to_regprocedure('public.agenda_my_waitlist()') is null as install_wait_summary \gset
+\if :install_wait_summary
+\ir ../../scripts/agenda-my-waitlist-v1.sql
+\endif
 do $test$
 declare
  v_owner uuid:=gen_random_uuid();
@@ -19,6 +25,7 @@ declare
  v_pause_id uuid;v_wait_id uuid;v_wait_again uuid;v_history_id uuid;
  v_quote jsonb;v_saved_policy jsonb;
  v_pause_start timestamptz;v_pause_end timestamptz;
+ v_wait_extra uuid;v_wait_summary jsonb;
 begin
  if has_table_privilege('anon','public.agenda_pages','select')
     or has_table_privilege('anon','public.agenda_appointments','select')
@@ -282,6 +289,42 @@ begin
  if not exists(select 1 from public.agenda_waitlist w
   where w.id=v_wait_id and w.customer_id=v_buyer and w.status='waiting')
  then raise exception 'AGENDA_WAITLIST_NOT_STORED';end if;
+ if has_function_privilege('anon','public.agenda_my_waitlist()','execute')
+    or has_function_privilege('anon','tamao_internal.agenda_my_waitlist_v1()','execute')
+    or not has_function_privilege('authenticated','public.agenda_my_waitlist()','execute')
+    or (select prosecdef from pg_proc where oid='public.agenda_my_waitlist()'::regprocedure)
+ then raise exception 'AGENDA_WAIT_SUMMARY_RIGHTS';end if;
+ v_wait_extra:=public.agenda_join_waitlist(v_service,v_staff2,v_day+9,'Cliente Primeiro','+5555999999999',true);
+ -- Call as the same role as PostgREST, including the internal execution path.
+ set local role authenticated;
+ if (select count(*) from public.agenda_my_waitlist())<>2
+    or not exists (select 1 from public.agenda_my_waitlist() w where w.id=v_wait_extra
+     and w.staff_title='Bruno' and w.can_book)
+ then raise exception 'AGENDA_WAIT_SAME_DAY_TEAM';end if;
+ select to_jsonb(w) into v_wait_summary from public.agenda_my_waitlist() w where w.id=v_wait_id;
+ if v_wait_summary is null or not (v_wait_summary @> jsonb_build_object(
+    'page_title','Barbearia verificada CI','city','São Gabriel','service_title','Corte simples',
+    'staff_title','Ana','slug','barbearia-integracao-ci','customer_id',v_buyer,
+    'day',v_day+9,'can_book',true,'status','waiting'))
+    or v_wait_summary ?| array['customer_phone','customer_name','owner_id','consented_at']
+ then raise exception 'AGENDA_WAIT_SUMMARY_FIELDS';end if;
+ reset role;
+ perform set_config('request.jwt.claim.sub',v_second::text,true);
+ if exists(select 1 from public.agenda_my_waitlist())
+ then raise exception 'AGENDA_WAIT_SUMMARY_CROSS_ACCOUNT';end if;
+ perform set_config('request.jwt.claim.sub',v_owner::text,true);
+ update public.agenda_pages set published=false where id=v_page;
+ perform set_config('request.jwt.claim.sub',v_buyer::text,true);
+ if not exists(select 1 from public.agenda_my_waitlist() w where w.id=v_wait_id
+  and not w.can_book and w.slug is null and w.page_title is null and w.service_title is null and w.staff_title is null)
+ then raise exception 'AGENDA_WAIT_UNPUBLISHED_FIELDS';end if;
+ perform set_config('request.jwt.claim.sub',v_owner::text,true);
+ update public.agenda_pages set published=true where id=v_page;
+ perform set_config('request.jwt.claim.sub',v_buyer::text,true);
+ if not public.agenda_close_waitlist(v_wait_extra,false) then raise exception 'AGENDA_WAIT_WITHDRAW_FAILED';end if;
+ if (select count(*) from public.agenda_my_waitlist())<>1 or
+  not exists(select 1 from public.agenda_my_waitlist() w where w.id=v_wait_id)
+ then raise exception 'AGENDA_WAIT_WITHDRAW_EXACT';end if;
  if (select count(*) from public.agenda_appointments a where a.page_id=v_page and
     (a.starts_at at time zone 'America/Sao_Paulo')::date=v_day+9)>0
  then raise exception 'AGENDA_WAITLIST_FABRICATED_BOOKING';end if;
@@ -311,6 +354,10 @@ begin
  then raise exception 'AGENDA_WAITLIST_CONTACT_STATUS';end if;
  if exists(select 1 from public.agenda_waitlist where id=v_wait_id and (customer_name is not null or customer_phone is not null))
  then raise exception 'AGENDA_CONTACT_NOT_SCRUBBED';end if;
+ perform set_config('request.jwt.claim.sub',v_buyer::text,true);
+ if exists(select 1 from public.agenda_my_waitlist()) then raise exception 'AGENDA_WAIT_REMOVED_VISIBLE';end if;
+ perform set_config('request.jwt.claim.sub',v_owner::text,true);
+ raise notice 'AGENDA_MY_WAITLIST_OK account scope, private fields, team, withdrawal and closure';
 
  -- Attendance can be finalized only after the appointment and only by owner.
  -- A synthetic *past* booking is inserted directly in disposable PostgreSQL.

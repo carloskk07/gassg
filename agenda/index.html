@@ -57,7 +57,7 @@
    <a href="/">Produtos</a>
    <a href="/#professionals">Profissionais</a>
    <a href="/agenda/exemplo/">Ver página exemplo</a>
-   <a href="/agenda/" onclick="if(location.pathname.replace(/\/+$/,'')==='/agenda'&amp;&amp;typeof agendaStartOwner==='function'){event.preventDefault();agendaStartOwner()}">Minha agenda</a>
+   <a href="/agenda/#minha-agenda" onclick="if(!event.ctrlKey&amp;&amp;!event.metaKey&amp;&amp;!event.shiftKey&amp;&amp;!event.altKey&amp;&amp;location.pathname.replace(/\/+$/,'')==='/agenda'&amp;&amp;typeof agendaOpenAccount==='function'){event.preventDefault();agendaOpenAccount()}">Minha agenda</a>
   </nav>
  </header>
  <div id="app"><main id="tamao-main" class="agenda">

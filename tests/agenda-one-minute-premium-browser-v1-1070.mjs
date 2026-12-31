@@ -118,16 +118,29 @@ try{
   const style=getComputedStyle(section),layout={display:style.display,gap:parseFloat(style.rowGap)};
   section.remove();
   const link=[...document.querySelectorAll('.agenda-top-links a')].find(a=>a.textContent.trim()==='Minha agenda');
-  const previousRender=window.render,previousMode=agendaRuntime.ownerMode,previousError=agendaRuntime.error;
-  const before=location.href;let renders=0;
-  window.render=()=>{renders++};
-  agendaRuntime.ownerMode=false;
-  try{link?.click();return {...layout,found:!!link,ownerMode:agendaRuntime.ownerMode,sameUrl:location.href===before,renders}}
-  finally{window.render=previousRender;agendaRuntime.ownerMode=previousMode;agendaRuntime.error=previousError}
+  const previousRender=window.render,previous={...agendaRuntime},state=history.state;
+  const before=location.href,probe=document.createElement('div');let renders=0;
+  // Render actual entry markup synchronously, isolated from backend startup.
+  window.render=()=>{renders++;probe.innerHTML=agendaPage()};
+  Object.assign(agendaRuntime,{phase:'ready',user:null,page:null,busy:false,ownerMode:false,accountMode:false});
+  try{
+   link?.click();
+   const account=agendaRuntime.accountMode&&!agendaRuntime.ownerMode&&renders===1&&location.href===before&&
+    history.state?.agendaAccount&&!history.state?.agendaCreating&&!!probe.querySelector('.agenda-login input')&&
+    probe.querySelector('.agenda-fast-entry h1')?.textContent.includes('listas de espera');
+   probe.querySelector('.agenda-entry-form .agenda-text-action')?.click();
+   const create=probe.querySelector('.agenda-intro button.primary');
+   create?.click();
+   const owner=agendaRuntime.ownerMode&&!agendaRuntime.accountMode&&renders===3&&location.href===before&&
+    history.state?.agendaCreating&&!history.state?.agendaAccount&&!!probe.querySelector('.agenda-login input')&&
+    probe.querySelector('.agenda-fast-entry h1')?.textContent.includes('Receba reservas');
+   return {...layout,found:!!link,account,owner};
+  }finally{window.render=previousRender;Object.assign(agendaRuntime,previous);history.replaceState(state,'',before)}
  })()`);
  assert.equal(landing.display,'grid','Standalone Agenda must preserve the shared layout grid');
  assert.ok(landing.gap>=12,'Agenda sections need breathing space');
- assert.ok(landing.found&&landing.ownerMode&&landing.sameUrl&&landing.renders===1,'My Agenda should open the owner flow directly without reloading');
+ assert.ok(landing.found&&landing.account,'My Agenda must open existing account access without reloading');
+ assert.ok(landing.owner,'Create my agenda must open professional setup without reloading');
 
  for(const width of [320,360,390,768,1280]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:900,screenWidth:width,screenHeight:900,deviceScaleFactor:1,mobile:width<768});
