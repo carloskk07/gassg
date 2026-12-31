@@ -3087,20 +3087,25 @@ function agendaRestoreCustomerBooking(){
  if(!r||s.profileLoading||s.slug!==agendaSlug()||s.busy||typeof document==='undefined')return;
  if(!s.user||r.user!==s.user.id){s.moveReturn=null;return;}
  if(!r.returning&&(!r.pushed||agendaSlug()!==r.source))return;
+ if(s.rescheduleId||agendaSlug()!==r.source)return;
+ const panel=document.getElementById('agenda-my-bookings');
+ if(!panel)return;
+ const target=panel.querySelector('[data-reservation="'+r.id+'"]')||panel.querySelector('button');
+ if(!target)return;
  s.moveReturn=null;
+ const group=panel.closest('details');if(group)group.open=true;
+ if(r.message){
+  const note=document.createElement('p');note.className='agenda-note';note.setAttribute('role','status');
+  note.textContent=r.message;
+  if(target.matches('article'))target.prepend(note);else panel.querySelector('.agenda-reservation-tools')?.after(note);
+ }
+ // The list is already rendered. Focus it even if animation frames are suspended.
+ target.focus({preventScroll:true});target.scrollIntoView({block:'center'});
+ // Back navigation may restore the old scroll offset after popstate.
  requestAnimationFrame(()=>{
-  if(s.user?.id!==r.user||s.moveReturn||s.rescheduleId||agendaSlug()!==r.source)return;
-  const panel=document.getElementById('agenda-my-bookings');
-  if(!panel)return;
-  const group=panel.closest('details');if(group)group.open=true;
-  const target=panel.querySelector('[data-reservation="'+r.id+'"]')||panel.querySelector('button');
-  if(!target)return;
-  if(r.message){
-   const note=document.createElement('p');note.className='agenda-note';note.setAttribute('role','status');
-   note.textContent=r.message;
-   if(target.matches('article'))target.prepend(note);else panel.querySelector('.agenda-reservation-tools')?.after(note);
-  }
-  target.focus({preventScroll:true});target.scrollIntoView({block:'center'});
+  if(document.activeElement!==target||!target.isConnected)return;
+  const box=target.getBoundingClientRect();
+  if(box.bottom<0||box.top>innerHeight)target.scrollIntoView({block:'center'});
  });
 }
 function agendaBeginReschedule(id){
