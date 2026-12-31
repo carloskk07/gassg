@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const source=fs.readFileSync(new URL('../js/agenda.js',import.meta.url),'utf8');
+const start=source.indexOf('async function agendaReadSlotDay(');
+const end=source.indexOf('async function agendaLoadSlots(',start);
+assert.ok(start>=0&&end>start);
+const read=vm.runInNewContext(source.slice(start,end)+'\nagendaReadSlotDay',{agendaRuntime:{},agendaCanMoveTime:()=>false});
+const slots=Array.from({length:48},(_,i)=>({starts_at:new Date(Date.UTC(2027,0,1,0,i*30)).toISOString(),label:String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00')}));
+const client=(closed=false,rows=slots,error=null)=>({rpc:async name=>name==='agenda_day_is_closed'?{data:closed}:{data:rows,error}});
+assert.equal((await read(client(),'service','2027-01-01','',false)).slots.length,36);
+assert.equal((await read(client(),'service','2027-01-01','',false,true)).slots.length,48);
+assert.equal((await read(client(true),'service','2027-01-01','',false,true)).slots.length,0);
+assert.equal((await read(client(),'service','2027-01-01','',true,true)).slots.length,0);
+await assert.rejects(()=>read(client(false,[{label:'invalid'}]),'service','2027-01-01','',false,true));
+await assert.rejects(()=>read(client(false,[],new Error('offline')),'service','2027-01-01','',false,true));
+console.log('Disponibilidade comercial: OK');
