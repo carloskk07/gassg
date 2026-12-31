@@ -490,7 +490,8 @@ console.log('PASS: rescheduling reconciles exact authorized persisted booking, p
 
 // Waitlist confirmation is scoped to the exact customer, service, staff and day.
 // Closing an already closed entry must report the actual persisted outcome.
-const waitCtx=vm.createContext({URL,URLSearchParams,location:{pathname:'/agenda/barbearia-sg',hash:'',search:''},
+const prompts=[];let acceptQueue=true;
+const waitCtx=vm.createContext({URL,URLSearchParams,confirm:t=>{prompts.push(t);return acceptQueue;},location:{pathname:'/agenda/barbearia-sg',hash:'',search:''},
  route:()=> 'agenda',render(){},FormData:class{constructor(t){this.t=t}get(k){return this.t[k]}}});
 vm.runInContext(source+';this.rt=agendaRuntime;this.join=agendaJoinWaitlist;this.close=agendaCloseWaitlist;',waitCtx);
 const waitRt=waitCtx.rt,waitId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -516,6 +517,13 @@ prepareWait();waitRow=waitEvidence;waitReadError=true;await joinWait();assert.eq
 waitReadError=false;prepareWait();await joinWait();assert.match(waitRt.notice,/Pedido de contato registrado/);
 assert.equal(waitRt.myWaiting[0].id,waitId);
 const beforeWait=waitCalls;prepareWait();waitRt.slotError='Falha';await joinWait();assert.equal(waitCalls,beforeWait);
+prepareWait();waitRt.myWaiting=[waitEvidence];acceptQueue=false;
+await waitCtx.close(waitId,false);assert.match(prompts.at(-1),/Sair desta lista.*[\s\S]*01\/12\/2026/);
+assert.equal(waitCalls,beforeWait);assert.equal(waitRt.myWaiting.length,1);acceptQueue=true;
+for(const phone of ['--------','99999999','0000-0000']){
+ prepareWait();await waitCtx.join({preventDefault(){},target:{name:'Pessoa Teste',phone,consent:'on'}});
+ assert.match(waitRt.error,/DDD/);assert.equal(waitCalls,beforeWait);
+}
 const closedRow={...waitEvidence,status:'withdrawn',closed_at:'2026-11-25T13:00:00Z'};
 prepareWait();waitRt.myWaiting=[{id:waitId}];waitRow=closedRow;await waitCtx.close(waitId,false);
 assert.match(waitRt.notice,/Participação retirada/);assert.equal(waitRt.myWaiting.length,0);
@@ -527,7 +535,13 @@ prepareWait();waitRt.myWaiting=[{id:waitId}];waitRow={...closedRow,customer_id:w
 assert.equal(waitRt.notice,'');assert.equal(waitRt.myWaiting.length,1);
 prepareWait();waitRt.myWaiting=[{id:waitId}];waitRow=closedRow;waitReadError=true;await waitCtx.close(waitId,false);
 assert.equal(waitRt.notice,'');assert.equal(waitRt.myWaiting.length,1);
-console.log('PASS: Agenda waitlist verifies exact persisted participation and actual closing status.');
+for(const [reason,feedback] of [['AGENDA_WAITLIST_FULL',/lista desta data está cheia/],['AGENDA_WAITLIST_LIMIT',/cinco pedidos/]]){
+ prepareWait();waitReadError=false;waitRow=null;
+ waitRt.client={...waitClient,rpc:async()=>({error:{message:reason}})};
+ await joinWait();assert.match(waitRt.error,feedback);assert.equal(waitRt.notice,'');
+ waitRow=waitEvidence;await joinWait();assert.match(waitRt.notice,/Pedido de contato registrado/);
+}
+console.log('PASS: Agenda waitlist verifies exact persisted participation, direct consent, limits and actual closing status.');
 
 
 // QR generation is optional: a failed script must not block sharing forever.
