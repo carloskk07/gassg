@@ -135,6 +135,8 @@ jobs:
         run: node tests/agenda-commercial-slots.mjs
       - name: Agenda operational summary
         run: node tests/agenda-operational-summary.mjs
+      - name: Agenda customer favorites and public profile verification
+        run: node tests/agenda-favorites.mjs
       - name: V1.1063 real-first Agenda directory, safe owner onboarding and keyboard cards
         run: node tests/agenda-journeys-v1-1063.mjs
       - name: V1.1066 public Agenda searchable directory with accent and safety checks
