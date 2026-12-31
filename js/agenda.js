@@ -1422,6 +1422,128 @@ function agendaRetryProfile(){
  render();
  pending.then(()=>render());
 }
+// Favorites keep only public identifiers in the current account's browser.
+const agendaFavoriteLimit=12;
+function agendaFavoriteValid(row){
+ return !!row&&agendaUuid.test(String(row.id||''))&&typeof row.slug==='string'&&row.slug.length<=60&&agendaSlugPattern.test(row.slug);
+}
+function agendaFavoriteKey(owner){
+ return agendaUuid.test(String(owner||''))?'tamao-agenda-favorites-v1:'+owner:'';
+}
+function agendaFavoriteRead(owner,storage){
+ const key=agendaFavoriteKey(owner);if(!key)return null;
+ try{
+  const raw=(storage||globalThis.localStorage).getItem(key),rows=raw===null?[]:JSON.parse(raw);
+  if(!Array.isArray(rows))return null;
+  const unique=new Map();
+  for(const row of rows){
+   if(agendaFavoriteValid(row)&&!unique.has(row.id))unique.set(row.id,{id:row.id,slug:row.slug});
+   if(unique.size===agendaFavoriteLimit)break;
+  }
+  return [...unique.values()];
+ }catch{return null;}
+}
+function agendaFavoriteChange(owner,item,wanted,storage){
+ const rows=agendaFavoriteRead(owner,storage);
+ if(!rows||!agendaFavoriteValid(item))return {ok:false,message:'Não foi possível acessar os favoritos deste aparelho.'};
+ const old=rows.find(x=>x.id===item.id);
+ if(wanted&&!old&&rows.length>=agendaFavoriteLimit)return {ok:false,message:'Você pode salvar até '+agendaFavoriteLimit+' agendas neste aparelho.'};
+ const remaining=rows.filter(x=>x.id!==item.id);
+ const next=wanted?[{id:item.id,slug:item.slug},...remaining]:remaining;
+ try{
+  const disk=storage||globalThis.localStorage,key=agendaFavoriteKey(owner);
+  if(next.length)disk.setItem(key,JSON.stringify(next));else disk.removeItem(key);
+  const saved=agendaFavoriteRead(owner,storage);
+  if(!saved||saved.length!==next.length||saved.some((x,i)=>x.id!==next[i].id||x.slug!==next[i].slug))throw Error('favorite not persisted');
+  return {ok:true,saved:wanted,count:saved.length,message:wanted?'Agenda salva neste aparelho.':'Agenda removida dos favoritos.'};
+ }catch{return {ok:false,message:'Não foi possível salvar a alteração neste aparelho.'};}
+}
+function agendaFavoriteProfileBar(profile){
+ const s=agendaRuntime,owner=s.user?.id;
+ if(s.rescheduleId||!agendaFavoriteValid(profile)||!agendaFavoriteKey(owner))return '';
+ const rows=agendaFavoriteRead(owner);if(!rows)return '';
+ const saved=rows.some(row=>row.id===profile.id);
+ return '<div class="agenda-favorite-profile"><button type="button" class="secondary" aria-pressed="'+saved+
+  '" data-owner="'+esc(owner)+'" data-id="'+esc(profile.id)+'" onclick="agendaFavoriteToggle(this)">'+
+  (saved?'Remover dos favoritos':'Salvar nos favoritos')+'</button>'+
+  '<span data-favorite-feedback role="status">Favoritos deste aparelho</span></div>';
+}
+function agendaFavoriteToggle(button){
+ const s=agendaRuntime,profile=s.publicProfile,owner=s.user?.id;
+ if(!button.isConnected||s.rescheduleId||button.dataset.owner!==owner||button.dataset.id!==profile?.id||
+  !agendaFavoriteValid(profile)||agendaSlug()!==profile.slug)return;
+ const result=agendaFavoriteChange(owner,profile,button.getAttribute('aria-pressed')!=='true');
+ if(result.ok){
+  button.setAttribute('aria-pressed',String(result.saved));
+  button.textContent=result.saved?'Remover dos favoritos':'Salvar nos favoritos';
+ }
+ const feedback=button.parentElement.querySelector('[data-favorite-feedback]');
+ if(feedback)feedback.textContent=result.message;
+}
+async function agendaFavoriteVerify(client,entries,current){
+ const rows=[];
+ for(const entry of entries){
+  if(!current())return null;
+  try{
+   const {data,error}=await client.rpc('agenda_public_page',{p_slug:entry.slug});
+   if(!current())return null;
+   if(error)throw error;
+   const valid=data&&agendaFavoriteValid(data)&&data.id===entry.id&&data.slug===entry.slug&&typeof data.title==='string'&&data.title.trim();
+   rows.push(valid?{entry,state:'available',title:data.title.trim().slice(0,100),city:typeof data.city==='string'?data.city.trim().slice(0,100):''}:{entry,state:'unavailable'});
+  }catch{
+   if(!current())return null;
+   rows.push({entry,state:'error'});
+  }
+ }
+ return rows;
+}
+function agendaFavoriteRows(rows){
+ return rows.map(row=>'<article class="agenda-favorite-row" data-favorite-row><div>'+
+  (row.state==='available'?'<strong>'+esc(row.title)+'</strong>'+(row.city?'<small>'+esc(row.city)+'</small>':''):
+   '<strong>'+(row.state==='error'?'Não foi possível consultar':'Agenda não disponível')+'</strong>')+'</div>'+
+  '<div class="agenda-favorite-actions">'+(row.state==='available'?'<a href="'+esc(agendaShareLink(row.entry.slug))+'" class="agenda-action-link">Ver horários</a>':'')+
+  '<button type="button" class="secondary" data-id="'+esc(row.entry.id)+'" data-slug="'+esc(row.entry.slug)+'" onclick="agendaFavoriteRemove(this)">Remover</button></div></article>').join('');
+}
+function agendaFavoritePanel(){
+ const owner=agendaRuntime.user?.id,rows=agendaFavoriteRead(owner);
+ if(!rows?.length)return '';
+ return '<section class="agenda-favorite-panel" data-agenda-favorites data-owner="'+esc(owner)+'" aria-label="Agendas favoritas">'+
+  '<div class="agenda-favorite-heading"><div><h3>Minhas agendas favoritas <span data-favorite-count>('+rows.length+')</span></h3>'+
+  '<p>Salvas neste aparelho. Consulte as páginas atuais para voltar a reservar.</p></div>'+
+  '<button type="button" class="secondary" onclick="agendaFavoriteLoad(this)">Consultar favoritas</button></div>'+
+  '<p data-favorite-status role="status"></p><div data-favorite-rows></div></section>';
+}
+async function agendaFavoriteLoad(button){
+ const panel=button.closest('[data-agenda-favorites]'),s=agendaRuntime,owner=s.user?.id,client=s.client;
+ if(!panel||!client||button.disabled||panel.dataset.owner!==owner)return;
+ const rows=agendaFavoriteRead(owner),out=panel.querySelector('[data-favorite-rows]'),status=panel.querySelector('[data-favorite-status]');
+ if(!rows||!out||!status)return;
+ const current=()=>panel.isConnected&&button.isConnected&&s.user?.id===owner&&s.client===client;
+ button.disabled=true;out.textContent='';status.textContent='Consultando agendas salvas…';
+ try{
+  const verified=await agendaFavoriteVerify(client,rows,current);
+  if(!verified||!current())return;
+  const latest=agendaFavoriteRead(owner);
+  if(!latest||rows.length!==latest.length||rows.some((x,i)=>x.id!==latest[i].id||x.slug!==latest[i].slug)){
+   status.textContent='Os favoritos mudaram. Consulte novamente.';return;
+  }
+  out.innerHTML=agendaFavoriteRows(verified);
+  status.textContent=verified.length?verified.filter(x=>x.state==='available').length+' agendas disponíveis nesta consulta.':'Nenhuma agenda salva.';
+  const count=panel.querySelector('[data-favorite-count]');if(count)count.textContent='('+latest.length+')';
+ }catch{if(current())status.textContent='Não foi possível consultar. Tente novamente.';}
+ finally{if(button.isConnected)button.disabled=false;}
+}
+function agendaFavoriteRemove(button){
+ const panel=button.closest('[data-agenda-favorites]'),owner=agendaRuntime.user?.id;
+ if(!panel||!button.isConnected||panel.dataset.owner!==owner)return;
+ const result=agendaFavoriteChange(owner,{id:button.dataset.id,slug:button.dataset.slug},false);
+ const status=panel.querySelector('[data-favorite-status]');if(status)status.textContent=result.message;
+ if(result.ok){
+  const count=panel.querySelector('[data-favorite-count]');if(count)count.textContent='('+result.count+')';
+  button.closest('[data-favorite-row]')?.remove();
+  panel.querySelector('.agenda-favorite-heading button')?.focus();
+ }
+}
 function agendaPublicView(){
  const s=agendaRuntime,p=s.publicProfile;
  if(s.rescheduleId&&s.moveUnavailable)return '<section class="agenda-panel agenda-move-unavailable"><h2>Remarcação indisponível</h2>'+
@@ -1494,8 +1616,9 @@ function agendaPublicView(){
      '<button type="submit" class="primary"'+(s.busy?' disabled':'')+'>Confirmar horário gratuitamente</button></form>'):
     '<div class="agenda-login-prompt"><p><strong>'+esc(agendaDateTime(s.selectedStart))+'</strong><br>Entre pelo seu e-mail para confirmar este horário.</p>'+agendaLoginForm()+'</div>'):'')+
   queueForm+'</section>';
- if(typeof agendaDesignPublicView==='function')return agendaDesignPublicView(p,form);
- return '<div class="agenda-public-grid"><section class="agenda-panel agenda-showcase">'+
+ const favorite=agendaFavoriteProfileBar(p);
+ if(typeof agendaDesignPublicView==='function')return favorite+agendaDesignPublicView(p,form);
+ return favorite+'<div class="agenda-public-grid"><section class="agenda-panel agenda-showcase">'+
   '<span class="section-kicker">PROFISSIONAL NO TAMÃO</span><h1>'+esc(p.title)+'</h1>'+
   '<p>'+esc(p.about||'Agende seu atendimento pelo TAMÃO.')+'</p>'+
   '<p>📍 '+esc([p.public_area,p.city].filter(Boolean).join(' • '))+'</p>'+
@@ -1664,6 +1787,7 @@ function agendaDirectoryView(focused=false){
  const empty=agendaDirectoryEmptyMarkup();
  return '<section id="agenda-directory" class="agenda-panel agenda-directory">'+
   (focused?'':'<h2>Encontre um horário</h2><p class="agenda-directory-intro">Busque pelo nome, cidade ou especialidade descrita pelo profissional. Consulte os horários na página dele.</p>')+
+  agendaFavoritePanel()+
   '<div class="agenda-directory-search" role="search">'+
    '<label for="agenda-directory-search">Nome, especialidade ou cidade</label>'+
    '<div class="agenda-directory-search-row"><input id="agenda-directory-search" type="search" maxlength="80" autocomplete="off"'+
