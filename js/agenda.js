@@ -1187,10 +1187,10 @@ async function agendaCommercialQuery(ev){
  const button=form.querySelector('button');button.disabled=true;out.textContent='Consultando…';
  const current=()=>form.isConnected&&s.client===client&&s.page?.id===page&&s.epoch===epoch;
  try{
-  const result=await agendaReadSlotDay(client,service,day,'',false);
+  const result=await agendaReadSlotDay(client,service,day,'',false,true);
   if(!current())return;
-  const labels=[...new Set(result.slots.map(x=>x.label))];
-  out.textContent=result.closed?'Sem atendimento nesta data.':labels.length?'Horários disponíveis: '+labels.join(', ')+'. São alternativas de início, não capacidade acumulada nem receita garantida.':'Nenhum horário disponível nesta data.';
+  const labels=[...new Set(result.slots.map(x=>x.label))].sort();
+  out.textContent=result.closed?'Sem atendimento nesta data.':labels.length?labels.length+' opções de início disponíveis: '+labels.join(', ')+'. São alternativas de início, não capacidade acumulada nem receita garantida.':'Nenhum horário disponível nesta data.';
  }catch{if(current())out.textContent='Não foi possível consultar. Tente novamente.';}
  finally{if(form.isConnected)button.disabled=false;}
 }
@@ -2198,7 +2198,7 @@ async function agendaRefreshPublic(){
   if(current())s.profileLoading=false;
  }
 }
-async function agendaReadSlotDay(client,service,day,staffId,moving=!!agendaRuntime.rescheduleId){
+async function agendaReadSlotDay(client,service,day,staffId,moving=!!agendaRuntime.rescheduleId,complete=false){
  const [slots,closed]=await Promise.all([
   client.rpc('agenda_available_staff_slots',{p_service_id:service,p_day:day,p_staff_id:staffId||null}),
   client.rpc('agenda_day_is_closed',{p_service_id:service,p_day:day})
@@ -2209,7 +2209,7 @@ async function agendaReadSlotDay(client,service,day,staffId,moving=!!agendaRunti
  if(available.some(x=>typeof x?.starts_at!=='string'||!Number.isFinite(Date.parse(x.starts_at))||
    !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x.label)))throw Error('invalid time slot');
  const eligible=moving?available.filter(x=>agendaCanMoveTime(x.starts_at)):available;
- return {day,closed:closed.data,slots:eligible.slice(0,36)};
+ return {day,closed:closed.data,slots:complete?eligible:eligible.slice(0,36)};
 }
 async function agendaLoadSlots(ahead=false){
  const s=agendaRuntime,service=s.serviceId,day=s.day,staffId=s.staffId;
