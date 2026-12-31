@@ -15,3 +15,19 @@ assert.equal((await read(client(),'service','2027-01-01','',true,true)).slots.le
 await assert.rejects(()=>read(client(false,[{label:'invalid'}]),'service','2027-01-01','',false,true));
 await assert.rejects(()=>read(client(false,[],new Error('offline')),'service','2027-01-01','',false,true));
 console.log('Disponibilidade comercial: OK');
+
+const capacityStart=source.indexOf('function agendaCommercialCapacity(');
+const capacityEnd=source.indexOf('function agendaCommercialPanel(',capacityStart);
+assert.ok(capacityStart>=0&&capacityEnd>capacityStart);
+const capacity=vm.runInNewContext(source.slice(capacityStart,capacityEnd)+'\nagendaCommercialCapacity');
+const at=m=>({starts_at:new Date(Date.UTC(2027,0,1,9,m)).toISOString()});
+const options=[at(60),at(0),at(15),at(30),at(0),at(90)];
+assert.equal(capacity(options,60,5000).count,2);
+assert.equal(capacity(options,60,5000).gross,10000);
+assert.equal(capacity(options,30,5000).count,4);
+assert.equal(capacity([],30,5000).gross,0);
+assert.equal(capacity(options,0,5000),null);
+assert.equal(capacity(options,30,-1),null);
+assert.equal(capacity([{starts_at:'invalid'}],30,5000),null);
+assert.equal(capacity(options,30,Number.MAX_SAFE_INTEGER),null);
+console.log('Capacidade comercial sem sobreposição: OK');

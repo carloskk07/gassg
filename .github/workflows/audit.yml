@@ -131,6 +131,10 @@ jobs:
         run: node tests/public-benefit-story-v1-1047.mjs
       - name: V1.1048 Agenda pages, schedule and payment-free security contract
         run: node tests/agenda-mvp-v1-1048.mjs
+      - name: Agenda commercial availability and non-overlapping revenue
+        run: node tests/agenda-commercial-slots.mjs
+      - name: Agenda operational summary
+        run: node tests/agenda-operational-summary.mjs
       - name: V1.1063 real-first Agenda directory, safe owner onboarding and keyboard cards
         run: node tests/agenda-journeys-v1-1063.mjs
       - name: V1.1066 public Agenda searchable directory with accent and safety checks
