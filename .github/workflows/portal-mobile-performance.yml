@@ -9,6 +9,7 @@ on:
       - 'css/**'
       - 'scripts/build-live-portals.mjs'
       - 'scripts/portal-mobile-performance.mjs'
+      - 'tests/portal-mobile-performance-targets.mjs'
       - 'scripts/portal-critical-css-comparison.mjs'
       - 'scripts/portal-perf-gzip-server.py'
       - 'scripts/portal-transport-comparison.mjs'
@@ -41,6 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           node --check scripts/portal-mobile-performance.mjs
+          node tests/portal-mobile-performance-targets.mjs
           unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
           export NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
           CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
