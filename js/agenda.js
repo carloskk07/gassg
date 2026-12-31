@@ -1200,7 +1200,71 @@ async function agendaCommercialScan(client,service,staff,days,current,progress){
  }
  return results;
 }
-function agendaCommercialResults(results,selected){
+// An invitation contains only public page/service/staff identifiers and a date.
+const agendaCommercialScopes=new WeakMap();
+function agendaCommercialCampaignEligible(s,service,staff){
+ return !!s.user?.id&&!!s.page?.published&&agendaSlugPattern.test(String(s.page.slug||''))&&
+  String(s.page.slug).length<=60&&agendaUuid.test(service)&&s.services.some(x=>x.active&&x.id===service)&&
+  (staff?agendaUuid.test(staff)&&s.staff.some(x=>x.active&&x.id===staff):!s.staff.some(x=>x.active));
+}
+function agendaCommercialCampaignMessage(page,service,staff,day){
+ const clean=value=>String(value||'').replace(/\s+/g,' ').trim();
+ const link=agendaQueueInvitation({service_id:service.id,staff_id:staff?.id||'',day},page.slug);
+ const text='Agende '+clean(service.title)+' em '+clean(page.title)+(staff?' com '+clean(staff.name):'')+
+  ' para '+agendaDateOnly(day)+'. Confira os horários atualizados e reserve pelo TAMÃO: '+link;
+ return {text,link};
+}
+function agendaCommercialCampaignCurrent(out,scope){
+ const s=agendaRuntime;
+ return out.isConnected&&agendaCommercialScopes.get(out)===scope&&s.client===scope.client&&
+  s.user?.id===scope.owner&&s.page?.id===scope.page&&s.page?.slug===scope.slug&&s.epoch===scope.epoch&&
+  agendaCommercialCampaignEligible(s,scope.service,scope.staff);
+}
+async function agendaCommercialPrepare(button){
+ const out=button.closest('[data-commercial-result]'),row=button.closest('.agenda-commercial-day');
+ const scope=out&&agendaCommercialScopes.get(out),target=row?.querySelector('[data-commercial-campaign]');
+ const day=button.dataset.day;
+ if(!scope||!target||scope.busy||button.disabled||!scope.days.has(day)||!agendaQueueDate(day)||
+  !agendaCommercialCampaignCurrent(out,scope))return;
+ const buttons=[...out.querySelectorAll('[data-commercial-prepare]')];
+ scope.busy=true;buttons.forEach(x=>x.disabled=true);
+ target.textContent='Conferindo os horários desta data…';
+ const current=()=>button.isConnected&&agendaCommercialCampaignCurrent(out,scope)&&agendaQueueDate(day);
+ try{
+  const result=await agendaReadSlotDay(scope.client,scope.service,day,scope.staff,false,true);
+  if(!current())return;
+  if(result.closed||!result.slots.length){
+   target.textContent='Não há horários livres agora. Atualize a comparação antes de divulgar.';return;
+  }
+  const s=agendaRuntime,service=s.services.find(x=>x.active&&x.id===scope.service),
+   staff=scope.staff?s.staff.find(x=>x.active&&x.id===scope.staff):null;
+  const message=agendaCommercialCampaignMessage(s.page,service,staff,day);
+  target.innerHTML='<label>Mensagem para divulgar<textarea readonly rows="3">'+esc(message.text)+'</textarea></label>'+
+   '<div class="agenda-commercial-actions"><button type="button" class="secondary" onclick="agendaCommercialCopy(this)">Copiar mensagem</button>'+
+   '<a class="agenda-action-link" target="_blank" rel="noopener noreferrer" href="'+esc('https://wa.me/?text='+encodeURIComponent(message.text))+'">Abrir WhatsApp</a>'+
+   '<a class="agenda-action-link" target="_blank" rel="noopener noreferrer" href="'+esc(message.link)+'">Conferir link</a></div>'+
+   '<p class="tiny muted">Envio manual. A pessoa consulta as vagas atuais e escolhe o horário.</p><p role="status" data-commercial-copy-status></p>';
+ }catch{if(current())target.textContent='Não foi possível confirmar as vagas. Tente novamente.';}
+ finally{
+  scope.busy=false;
+  if(out.isConnected&&agendaCommercialScopes.get(out)===scope)buttons.forEach(x=>x.disabled=false);
+  if(button.isConnected&&!current())target.textContent='';
+ }
+}
+async function agendaCommercialCopy(button){
+ const target=button.closest('[data-commercial-campaign]'),out=button.closest('[data-commercial-result]');
+ const scope=out&&agendaCommercialScopes.get(out),field=target?.querySelector('textarea'),status=target?.querySelector('[data-commercial-copy-status]');
+ if(!field||!status||!scope||!agendaCommercialCampaignCurrent(out,scope))return;
+ try{
+  await navigator.clipboard.writeText(field.value);
+  if(button.isConnected&&agendaCommercialCampaignCurrent(out,scope))status.textContent='Mensagem copiada.';
+ }catch{
+  if(button.isConnected&&agendaCommercialCampaignCurrent(out,scope)){
+   field.focus();field.select();status.textContent='Mensagem selecionada. Copie pelo menu do seu aparelho.';
+  }
+ }
+}
+function agendaCommercialResults(results,selected,campaign=false,requiresStaff=false){
  const rows=results.map(result=>{
   const labels=[...new Set(result.slots.map(x=>x.label))].sort();
   const estimate=agendaCommercialCapacity(result.slots,Number(selected.duration_min),Number(selected.price_cents));
@@ -1212,11 +1276,13 @@ function agendaCommercialResults(results,selected){
    (!result.closed&&labels.length?'<p class="agenda-commercial-times">'+esc(labels.join(' · '))+'</p>':'')+
    (!result.closed&&estimate?.count>0?'<div class="agenda-commercial-estimate"><span>'+
     estimate.count+' '+(estimate.count===1?'atendimento possível':'atendimentos possíveis')+'</span>'+
-    '<strong>Até '+agendaMoney(estimate.gross)+' brutos</strong></div>':'')+'</li>';
+    '<strong>Até '+agendaMoney(estimate.gross)+' brutos</strong></div>':'')+
+   (campaign&&!result.closed&&labels.length?'<button type="button" class="secondary agenda-commercial-prepare" data-commercial-prepare data-day="'+esc(result.day)+'" onclick="agendaCommercialPrepare(this)">Preparar divulgação</button><div class="agenda-commercial-campaign" data-commercial-campaign></div>':'')+'</li>';
  }).join('');
  return '<div class="agenda-commercial-summary"><strong>'+results.filter(x=>!x.closed&&x.slots.length).length+
   ' de '+results.length+' '+(results.length===1?'dia consultado':'dias consultados')+' com horários livres</strong>'+
-  '<span>Disponibilidade no momento da consulta. Atualize antes de divulgar.</span></div>'+
+  '<span>Disponibilidade no momento da consulta. Atualize antes de divulgar.</span>'+
+  (requiresStaff?'<span>Para gerar um link de divulgação específico, selecione um profissional.</span>':'')+'</div>'+
   '<ul class="agenda-commercial-days">'+rows+'</ul>'+
   '<p class="tiny muted">Cenário por dia, para um atendimento por vez, sem sobreposição, se todos forem vendidos. Não representa faturamento recebido, receita garantida ou capacidade total da equipe.</p>';
 }
@@ -1233,7 +1299,7 @@ function agendaCommercialPanel(){
  '<div class="agenda-commercial-filters"><label>Data inicial<input type="date" name="day" required min="'+agendaToday()+'" max="'+agendaToday(30)+'" value="'+agendaToday()+'"></label>'+
  '<label>Período<select name="period"><option value="1">1 dia</option><option value="3">3 dias</option><option value="7">7 dias</option></select></label></div>'+
  '<button type="submit" class="secondary">Consultar horários livres</button></form>'+
- '<div data-commercial-result role="status" aria-live="polite" aria-atomic="true"></div></section>';
+ '<div data-commercial-result aria-live="polite"></div></section>';
 }
 async function agendaCommercialQuery(ev){
  ev.preventDefault();
@@ -1249,6 +1315,7 @@ async function agendaCommercialQuery(ev){
  }
  const duration=selected.duration_min,price=selected.price_cents;
  controls.forEach(x=>x.disabled=true);
+ agendaCommercialScopes.delete(out);
  out.textContent='Consultando…';
  const current=()=>form.isConnected&&s.client===client&&s.user?.id===owner&&s.page?.id===page&&s.page.published&&s.epoch===epoch&&
   s.services.some(x=>x.active&&x.id===service&&x.duration_min===duration&&x.price_cents===price)&&
@@ -1256,7 +1323,10 @@ async function agendaCommercialQuery(ev){
  try{
   const results=await agendaCommercialScan(client,service,staff,days,current,(n,total)=>{out.textContent='Consultando dia '+n+' de '+total+'…';});
   if(!results||!current())return;
-  out.innerHTML=agendaCommercialResults(results,selected);
+  const campaign=agendaCommercialCampaignEligible(s,service,staff);
+  if(campaign)agendaCommercialScopes.set(out,{client,owner,page,epoch,slug:s.page.slug,service,staff,busy:false,
+   days:new Set(results.filter(x=>!x.closed&&x.slots.length).map(x=>x.day))});
+  out.innerHTML=agendaCommercialResults(results,selected,campaign,!staff&&s.staff.some(x=>x.active));
  }catch{if(current())out.textContent='Não foi possível concluir a consulta. Nenhum resultado parcial foi exibido. Tente novamente.';}
  finally{if(form.isConnected){
   controls.forEach(x=>x.disabled=false);
