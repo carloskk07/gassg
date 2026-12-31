@@ -38,9 +38,16 @@ const runtime={
  services:[{id:'service',active:true,duration_min:60,price_cents:5000}],
  staff:[{id:'staff',active:true}]
 };
+const campaignLinkStart=source.indexOf('function agendaQueueInvitation(');
+const campaignLinkEnd=source.indexOf('function agendaQueueChoice(',campaignLinkStart);
+const campaignLink=vm.runInNewContext(source.slice(campaignLinkStart,campaignLinkEnd)+'\nagendaQueueInvitation',{URL,URLSearchParams});
+let copied=[],clipboardMode='success',clipboardFinish;
+const navigatorMock={clipboard:{writeText:async value=>{copied.push(value);if(clipboardMode==='blocked')throw Error('clipboard unavailable');if(clipboardMode==='pending')await new Promise(resolve=>clipboardFinish=resolve);}}};
 const functions=vm.runInNewContext(source.slice(capacityStart,commercialEnd)+
- '\n({days:agendaCommercialDays,scan:agendaCommercialScan,results:agendaCommercialResults,query:agendaCommercialQuery,panel:agendaCommercialPanel})',{
- agendaReadSlotDay:read,agendaRuntime:runtime,
+ '\n({days:agendaCommercialDays,scan:agendaCommercialScan,results:agendaCommercialResults,query:agendaCommercialQuery,panel:agendaCommercialPanel,eligible:agendaCommercialCampaignEligible,message:agendaCommercialCampaignMessage,prepare:agendaCommercialPrepare,copy:agendaCommercialCopy})',{
+ agendaReadSlotDay:read,agendaRuntime:runtime,navigator:navigatorMock,
+ agendaSlugPattern:/^[a-z0-9]+(?:-[a-z0-9]+)*$/,agendaUuid:/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i,
+ agendaQueueInvitation:campaignLink,agendaQueueDate:day=>day>='2026-12-31'&&day<='2027-01-30',agendaDateOnly:day=>day.split('-').reverse().join('/'),
  agendaToday:offset=>offset?'2027-01-30':'2026-12-31',
  agendaVisitHeading:x=>x,agendaMoney:x=>'R$ '+(x/100).toFixed(2),
  esc:x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'),
@@ -137,3 +144,98 @@ assert.equal(stale.output.innerHTML,'');
 assert.equal(stale.output.textContent,'');
 assert.ok(stale.controls.every(x=>!x.disabled));
 console.log('Comparação comercial de 1, 3 e 7 dias, equipe, falhas e troca de conta: OK');
+
+const serviceId='11111111-1111-1111-1111-111111111111',staffId='22222222-2222-2222-2222-222222222222';
+runtime.user={id:'owner'};
+runtime.page={id:'page',slug:'barbearia-do-teste',title:'Barbearia de teste',published:true};
+runtime.services=[{id:serviceId,active:true,title:'Corte & barba',duration_min:60,price_cents:5000}];
+runtime.staff=[{id:staffId,active:true,name:'Profissional teste'}];
+assert.ok(functions.eligible(runtime,serviceId,staffId));
+assert.equal(functions.eligible(runtime,serviceId,''),false);
+assert.equal(functions.eligible(runtime,'other',staffId),false);
+runtime.staff[0].active=false;
+assert.ok(functions.eligible(runtime,serviceId,''));
+assert.equal(functions.eligible(runtime,serviceId,staffId),false);
+runtime.staff[0].active=true;
+const invite=functions.message(runtime.page,runtime.services[0],runtime.staff[0],'2027-01-01');
+const url=new URL(invite.link),params=new URLSearchParams(url.hash.slice(1));
+assert.equal(url.origin,'https://tamao.com.br');
+assert.equal(url.searchParams.get('profissional'),runtime.page.slug);
+assert.equal(params.get('vaga'),serviceId);
+assert.equal(params.get('equipe'),staffId);
+assert.equal(params.get('dia'),'2027-01-01');
+assert.match(invite.text,/01\/01\/2027/);
+assert.match(invite.text,/Confira os horários atualizados/);
+assert.doesNotMatch(invite.text,/R\$|09:00|owner/);
+assert.match(functions.results(results,runtime.services[0],true),/data-commercial-prepare/);
+assert.doesNotMatch(functions.results([results[1]],runtime.services[0],true),/data-commercial-prepare/);
+assert.doesNotMatch(functions.results(results,runtime.services[0],false,true),/data-commercial-prepare/);
+assert.match(functions.results(results,runtime.services[0],false,true),/selecione um profissional/);
+const campaignTarget={textContent:'',innerHTML:''};
+runtime.client=reader;
+const marketing=event({service:serviceId,staff:staffId,day:'2027-01-01',period:'3'});
+marketing.output.isConnected=true;
+await functions.query(marketing.ev);
+assert.match(marketing.output.innerHTML,/Preparar divulgação/);
+const button={dataset:{day:'2027-01-01'},isConnected:true,disabled:false,closest:selector=>
+ selector==='[data-commercial-result]'?marketing.output:{querySelector:()=>campaignTarget}};
+marketing.output.querySelectorAll=()=>[button];
+const previousCalls=calls.length;
+const prepare=functions.prepare(button);
+assert.equal(button.disabled,true);
+await functions.prepare(button);
+await prepare;
+assert.equal(calls.length-previousCalls,2);
+assert.equal(button.disabled,false);
+assert.match(campaignTarget.innerHTML,/Copiar mensagem/);
+assert.match(campaignTarget.innerHTML,/https:\/\/wa\.me\/\?text=/);
+assert.match(campaignTarget.innerHTML,/Corte &amp; barba/);
+assert.doesNotMatch(campaignTarget.innerHTML,/09:00|R\$ 100/);
+const copyState={textContent:''};
+let focused=0,selectedText=0;
+const field={value:invite.text,focus(){focused++;},select(){selectedText++;}};
+const copyTarget={querySelector:selector=>selector==='textarea'?field:copyState};
+const copyButton={isConnected:true,closest:selector=>selector==='[data-commercial-result]'?marketing.output:copyTarget};
+await functions.copy(copyButton);
+assert.equal(copied[0],invite.text);
+assert.equal(copyState.textContent,'Mensagem copiada.');
+clipboardMode='blocked';
+await functions.copy(copyButton);
+assert.equal(focused,1);
+assert.equal(selectedText,1);
+assert.match(copyState.textContent,/Copie pelo menu/);
+clipboardMode='pending';
+copyState.textContent='';
+const copying=functions.copy(copyButton);
+runtime.user={id:'another'};
+clipboardFinish();
+await copying;
+assert.equal(copyState.textContent,''); // no success message from the prior account
+const beforeCopy=copied.length;
+await functions.copy(copyButton);
+assert.equal(copied.length,beforeCopy);
+runtime.user={id:'owner'};
+clipboardMode='success';
+
+button.dataset.day='2027-01-02';
+await functions.prepare(button);
+assert.equal(calls.length-previousCalls,2); // closed day never receives a campaign action
+button.dataset.day='2027-01-01';
+let availability=false;
+runtime.client={rpc:async(name)=>name==='agenda_day_is_closed'?{data:false}:{data:availability?[{...at(0),label:'09:00'}]:[]}};
+availability=true;
+const changes=event({service:serviceId,staff:staffId,day:'2027-01-01',period:'1'});
+changes.output.isConnected=true;
+await functions.query(changes.ev);
+const changedTarget={textContent:'',innerHTML:''};
+const changedButton={dataset:{day:'2027-01-01'},disabled:false,isConnected:true,closest:selector=>
+ selector==='[data-commercial-result]'?changes.output:{querySelector:()=>changedTarget}};
+changes.output.querySelectorAll=()=>[changedButton];
+availability=false;
+await functions.prepare(changedButton);
+assert.match(changedTarget.textContent,/Não há horários livres agora/);
+assert.equal(changedTarget.innerHTML,'');
+runtime.user={id:'another'};
+await functions.prepare(changedButton);
+assert.equal(changedTarget.innerHTML,'');
+console.log('Divulgação manual: links restritos, vaga reconferida e troca de conta: OK');
