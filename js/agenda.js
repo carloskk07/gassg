@@ -807,6 +807,21 @@ function agendaVisitLine(b,v){
    (when==='due'?action('completed','Marcar como concluído')+action('no_show','Não compareceu',true):'')+
   '</div></div></details>';
 }
+// Use exact server counts, never the eight visible rows of a paginated list.
+function agendaVisitOperationalSummary(v){
+ if(!v?.asOf||v.error||v.loading)return '';
+ const totals=['next','now','due','history'].map(key=>v.sections?.[key]?.total);
+ if(totals.some(n=>!Number.isSafeInteger(n)||n<0))return '';
+ const [next,now,due,history]=totals;
+ return '<section class="agenda-panel" aria-label="Resumo operacional">'+
+  '<h3>Resumo operacional</h3><div class="agenda-overview-stats">'+
+  '<span><strong>'+next+'</strong> reservas futuras</span>'+
+  '<span><strong>'+now+'</strong> em andamento</span>'+
+  '<span><strong>'+due+'</strong> a finalizar (90 dias)</span>'+
+  '<span><strong>'+history+'</strong> concluídos ou ausências (30 dias)</span></div>'+
+  (due?'<p>Registre a conclusão ou ausência dos atendimentos pendentes para manter o histórico correto.</p>':'<p>Nenhum atendimento pendente de finalização nos últimos 90 dias.</p>')+
+  '<small>Contagens da última consulta. Não representam faturamento recebido.</small></section>';
+}
 function agendaVisitBody(){
  const s=agendaRuntime,v=agendaVisitScope();
  const base='<div class="agenda-visit-top"><div><h2 tabindex="-1">Atendimentos e histórico</h2>'+
@@ -835,7 +850,7 @@ function agendaVisitBody(){
   '<span>'+(page.start+1)+'–'+(page.start+page.rows.length)+' de '+page.total+'</span>'+
   '<button type="button" class="secondary" onclick="agendaVisitLoad(1)"'+(page.start+page.rows.length>=page.total||v.error?' disabled':disabled)+'>Próxima</button></div>':'';
  const empty={next:'Nenhuma reserva futura confirmada.',now:'Nenhum atendimento em andamento.',due:'Tudo em dia. Nenhum atendimento para finalizar.',history:'Nenhum resultado neste período.'};
- return base+alert+tabs+(range?'<p class="agenda-visit-range">'+range+'</p>':'')+
+ return base+alert+agendaVisitOperationalSummary(v)+tabs+(range?'<p class="agenda-visit-range">'+range+'</p>':'')+
   (list||(!v.error?'<p class="agenda-visit-empty">'+empty[v.tab]+'</p>':''))+pager;
 }
 function agendaVisitPanel(){
