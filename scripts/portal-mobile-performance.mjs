@@ -8,45 +8,72 @@ for(const url of [BASE,DEBUG])assert.ok(url.protocol==='http:'&&url.hostname==='
 const transport=process.env.TAMAO_PERF_TRANSPORT||'identity';
 assert.ok(['identity','gzip'].includes(transport),'Unknown local transport');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const target=await (async()=>{
- for(let i=0;i<40;i++){
-  try{const pages=await fetch(new URL('/json/list',DEBUG)).then(r=>r.json());
-   const page=pages.find(x=>x.type==='page');if(page)return page;
-  }catch{}
-  await sleep(250);
- }
- throw new Error('Local Chrome unavailable');
-})();
-const ws=new WebSocket(target.webSocketDebuggerUrl);
-await new Promise((resolve,reject)=>{
- const t=setTimeout(()=>reject(new Error('CDP connection timeout')),5000);
- ws.addEventListener('open',()=>{clearTimeout(t);resolve()},{once:true});
- ws.addEventListener('error',reject,{once:true});
-});
-let seq=0,blockedExternal=0;
+// Every measurement uses a new page target. Reusing a throttled renderer
+// across portal origins/roles can leave a paused navigation from the previous
+// document (especially on the second gzip run).
+let ws=null,target=null,seq=0,blockedExternal=0;
 const pending=new Map();
 function send(method,params={}){
- const id=++seq;
+ const socket=ws,id=++seq;
+ if(!socket||socket.readyState!==WebSocket.OPEN)return Promise.reject(new Error('CDP connection unavailable'));
  return new Promise((resolve,reject)=>{
   const t=setTimeout(()=>{pending.delete(id);reject(new Error('CDP timeout '+method));},method==='Page.navigate'?30000:12000);
   pending.set(id,{resolve,reject,t});
-  ws.send(JSON.stringify({id,method,params}));
+  try{socket.send(JSON.stringify({id,method,params}));}
+  catch(error){clearTimeout(t);pending.delete(id);reject(error);}
  });
 }
-ws.addEventListener('message',ev=>{
- const m=JSON.parse(String(ev.data));
- if(m.id&&pending.has(m.id)){
-  const p=pending.get(m.id);pending.delete(m.id);clearTimeout(p.t);
-  if(m.error)p.reject(new Error(JSON.stringify(m.error)));else p.resolve(m.result);
- }
- if(m.method==='Fetch.requestPaused'){
-  const u=new URL(m.params.request.url);
-  const allowed=u.origin===BASE.origin&&['GET','HEAD'].includes(m.params.request.method);
-  if(!allowed)blockedExternal++;
-  send(allowed?'Fetch.continueRequest':'Fetch.failRequest',
+function rejectPending(){
+ for(const p of pending.values()){clearTimeout(p.t);p.reject(new Error('CDP target closed'));}
+ pending.clear();
+}
+async function openSampleTarget(){
+ const response=await fetch(new URL('/json/new?about:blank',DEBUG),{method:'PUT'});
+ assert.ok(response.ok,'Could not create a fresh local Chrome page');
+ target=await response.json();
+ assert.match(target.id,/^[A-Za-z0-9-]+$/,'Invalid local target ID');
+ const endpoint=new URL(target.webSocketDebuggerUrl);
+ assert.equal(endpoint.protocol,'ws:');
+ assert.equal(endpoint.hostname,DEBUG.hostname);
+ assert.equal(endpoint.port,DEBUG.port);
+ const socket=ws=new WebSocket(endpoint);
+ await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(new Error('CDP connection timeout')),5000);
+  socket.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});
+  socket.addEventListener('error',error=>{clearTimeout(timer);reject(error);},{once:true});
+ });
+ socket.addEventListener('message',ev=>{
+  if(ws!==socket)return;
+  const m=JSON.parse(String(ev.data));
+  if(m.id&&pending.has(m.id)){
+   const p=pending.get(m.id);pending.delete(m.id);clearTimeout(p.t);
+   if(m.error)p.reject(new Error(JSON.stringify(m.error)));else p.resolve(m.result);
+  }
+  if(m.method==='Fetch.requestPaused'){
+   let allowed=false;
+   try{
+    const u=new URL(m.params.request.url);
+    allowed=u.origin===BASE.origin&&['GET','HEAD'].includes(m.params.request.method);
+   }catch{}
+   if(!allowed)blockedExternal++;
+   send(allowed?'Fetch.continueRequest':'Fetch.failRequest',
     allowed?{requestId:m.params.requestId}:{requestId:m.params.requestId,errorReason:'BlockedByClient'}).catch(()=>{});
+  }
+ });
+ socket.addEventListener('close',()=>{if(ws===socket)rejectPending();});
+}
+async function closeSampleTarget(observerId){
+ if(ws){
+  if(observerId)await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:observerId}).catch(()=>{});
+  await send('Fetch.disable').catch(()=>{});
+  const socket=ws;ws=null;rejectPending();socket.close();
  }
-});
+ if(target){
+  const id=target.id;target=null;
+  const response=await fetch(new URL('/json/close/'+id,DEBUG));
+  assert.ok(response.ok,'Could not close the isolated sample target');
+ }
+}
 async function evaluate(expression){
  const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
  if(r.exceptionDetails)throw new Error(r.exceptionDetails.text);
@@ -136,22 +163,24 @@ for(const type of ['largest-contentful-paint','layout-shift','longtask']){
 `;
 let observerId=null;
 try{
- await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
- // No external requests and no mutating requests: this is a local test bundle,
- // not an authenticated session, analytics collector or production load test.
- await send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
- await send('Network.setCacheDisabled',{cacheDisabled:true});
- await send('Network.setBypassServiceWorker',{bypass:true});
- await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true,screenWidth:390,screenHeight:844});
- await send('Emulation.setCPUThrottlingRate',{rate:4});
- await send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:200000,uploadThroughput:93750,connectionType:'cellular4g'});
- observerId=(await send('Page.addScriptToEvaluateOnNewDocument',{source:observerSource})).identifier;
  const results=[];
  const routes=process.env.TAMAO_PERF_CUSTOMER_ONLY==='1'?[['customer','home']]:[['customer','home'],['merchant','merchant'],['admin','admin']];
  for(const [role,route] of routes){
   console.log('TAMAO_PERF_SAMPLE '+transport+' '+role);
-  console.log('TAMAO_PERF_NAVIGATION '+transport+' '+role+' reset');
-  await send('Page.navigate',{url:'about:blank'});
+  console.log('TAMAO_PERF_NAVIGATION '+transport+' '+role+' fresh target');
+  await openSampleTarget();
+  await send('Page.enable');await send('Page.bringToFront');await send('Runtime.enable');await send('Network.enable');
+  // No external requests and no mutating requests: this is a local test bundle,
+  // not an authenticated session, analytics collector or production load test.
+  await send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
+  await send('Network.setCacheDisabled',{cacheDisabled:true});
+  await send('Network.setBypassServiceWorker',{bypass:true});
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true,screenWidth:390,screenHeight:844});
+  await send('Emulation.setCPUThrottlingRate',{rate:4});
+  await send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:200000,uploadThroughput:93750,connectionType:'cellular4g'});
+  observerId=(await send('Page.addScriptToEvaluateOnNewDocument',{source:observerSource})).identifier;
+
+  await waitFor('location.href==="about:blank" && document.readyState==="complete"',12000);
   await send('Storage.clearDataForOrigin',{origin:BASE.origin,storageTypes:'all'});
   await send('Network.clearBrowserCache');
   const url=new URL(role+'/#'+route,BASE).href;
@@ -205,6 +234,7 @@ try{
   if(transport==='gzip')assert.ok(sample.compressedResources>0&&sample.localEncodedBytes<sample.localDecodedBytes,'Expected actual compressed resource bodies');
   else assert.equal(sample.compressedResources,0,'Identity reference must not use compressed responses');
   results.push({...sample,blockedExternalRequests:blockedExternal-before});
+  await closeSampleTarget(observerId);observerId=null;
  }
  const report={schemaVersion:4,kind:'synthetic-local-cold-start',transport,serviceWorkerRegistrationExcluded:true,viewport:{width:390,height:844},cpuSlowdown:4,
    network:{latencyMs:150,downloadBytesPerSecond:200000,uploadBytesPerSecond:93750},
@@ -213,7 +243,5 @@ try{
  fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,JSON.stringify(report,null,2)+'\n');
  console.log(JSON.stringify(report,null,2));
 }finally{
- if(observerId)await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:observerId}).catch(()=>{});
- await send('Fetch.disable').catch(()=>{});
- ws.close();
+ await closeSampleTarget(observerId);
 }
