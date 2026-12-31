@@ -813,7 +813,7 @@ function agendaVisitOperationalSummary(v){
  const totals=['next','now','due','history'].map(key=>v.sections?.[key]?.total);
  if(totals.some(n=>!Number.isSafeInteger(n)||n<0))return '';
  const [next,now,due,history]=totals;
- return '<section class="agenda-panel" aria-label="Resumo operacional">'+
+ return '<section class="agenda-operational-summary" aria-label="Resumo operacional">'+
   '<h3>Resumo operacional</h3><div class="agenda-overview-stats">'+
   '<span><strong>'+next+'</strong> reservas futuras</span>'+
   '<span><strong>'+now+'</strong> em andamento</span>'+
