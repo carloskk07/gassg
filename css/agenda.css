@@ -593,6 +593,30 @@
 @media(max-width:800px){#agenda-visits .agenda-operational-summary .agenda-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){#agenda-visits .agenda-operational-summary{padding:12px;margin-block:12px}#agenda-visits .agenda-operational-summary .agenda-overview-stats{gap:7px}#agenda-visits .agenda-operational-summary .agenda-overview-stats span{padding:10px 8px}}
 
+/* Commercial availability: comparable days without a wide table. */
+.agenda-commercial-filters{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
+.agenda-commercial-summary{margin-top:16px;padding:13px 14px;border:1px solid #cbded3;border-radius:13px;background:#f4faf6;display:grid;gap:5px;min-width:0}
+.agenda-commercial-summary strong{font-size:16px;color:#174732}
+.agenda-commercial-summary span{font-size:13px;line-height:1.4;color:#51675b}
+.agenda-commercial-days{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px;min-width:0}
+.agenda-commercial-day{border:1px solid #d7e5dc;border-radius:13px;padding:12px 14px;min-width:0}
+.agenda-commercial-day.has-slots{border-color:#b7d8c3}
+.agenda-commercial-day-head{display:grid;gap:4px;color:#365543;font-size:13px}
+.agenda-commercial-day-head strong{font-size:15px;color:#173f2c}
+.agenda-commercial-panel .agenda-commercial-times{font-size:13px;line-height:1.55;overflow-wrap:anywhere;margin:8px 0}
+.agenda-commercial-estimate{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:5px 12px;border-top:1px solid #e0ebe5;padding-top:9px;margin-top:9px;color:#365543;font-size:13px}
+.agenda-commercial-estimate strong{color:#174732;font-variant-numeric:tabular-nums}
+.agenda-commercial-panel [data-commercial-result]:not(:empty){margin-top:12px;min-width:0;overflow-wrap:anywhere}
+@media(max-width:450px){.agenda-commercial-filters{grid-template-columns:minmax(0,1fr)}}
+
+.agenda-commercial-prepare{margin-top:11px;width:100%}
+.agenda-commercial-campaign:not(:empty){display:grid;gap:9px;margin-top:10px;padding:12px;border:1px solid #d7e5dc;border-radius:12px;background:#f7faf8;min-width:0;overflow-wrap:anywhere;font-size:14px}
+.agenda-commercial-campaign textarea{resize:vertical;min-width:0}
+.agenda-commercial-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.agenda-commercial-actions>*{flex:1 1 130px;text-align:center;min-width:0;white-space:normal}
+.agenda-commercial-campaign p{margin:0}
+.agenda-commercial-campaign [data-commercial-copy-status]:empty{display:none}
+
 /* Saved public profiles, local to the authenticated customer's device. */
 .agenda-favorite-profile{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 0}
 .agenda-favorite-profile button{min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid #c8decf;background:#f0f7f2;color:#166044;font-weight:750}
