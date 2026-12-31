@@ -169,7 +169,7 @@ async function exercise(){
    const doc=frame.contentDocument;
    const root=doc.documentElement;
    ok(root.scrollWidth<=root.clientWidth+1,label+' overflow '+width+' '+root.scrollWidth);
-   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice,.agenda-day,.agenda-day select,.agenda-service-row input,.agenda-service-row select,.agenda-service-row button,.agenda-edit-message,.agenda-saved-week,.agenda-review-link,#agenda-visits button,.agenda-visit summary,.agenda-visit a,#agenda-queue button,#agenda-queue input,#agenda-queue select,#agenda-queue summary,#agenda-queue a,#agenda-my-waiting a,#agenda-my-waiting button,.agenda-waiting-card,.agenda-reservation,#agenda-my-bookings a,#agenda-my-bookings button,.agenda-reschedule-hint button')){
+   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice,.agenda-day,.agenda-day select,.agenda-service-row input,.agenda-service-row select,.agenda-service-row button,.agenda-edit-message,.agenda-operational-summary,.agenda-operational-summary .agenda-overview-stats span,.agenda-saved-week,.agenda-review-link,#agenda-visits button,.agenda-visit summary,.agenda-visit a,#agenda-queue button,#agenda-queue input,#agenda-queue select,#agenda-queue summary,#agenda-queue a,#agenda-my-waiting a,#agenda-my-waiting button,.agenda-waiting-card,.agenda-reservation,#agenda-my-bookings a,#agenda-my-bookings button,.agenda-reschedule-hint button')){
     const b=el.getBoundingClientRect();
     if(!b.width||!b.height)continue;
     ok(b.left>=-1&&b.right<=root.clientWidth+1,label+' clipped '+width+' '+el.className);
@@ -303,15 +303,17 @@ async function exercise(){
  const tab=k=>node('[data-view="'+k+'"]').click();
  const action=k=>node('.agenda-visit[open] [data-visit-action="'+k+'"]');
  const refresh=async()=>{node('#agenda-visits [data-refresh]').click();await wait('[data-refresh]:enabled');};
+ const summary=()=>node('#agenda-visits .agenda-operational-summary');
  const written=db().writes.length;
  ok(count('next')==='0'&&!node('.agenda-visit'),'new page starts empty');
  db().seed();
  edit(service+' [name=title]','Penteado');
  await refresh();
  ok(count('next')==='113'&&count('now')==='1'&&count('due')==='1'&&count('history')==='120','independent appointment totals');
+ ok([...summary().querySelectorAll('strong')].map(x=>x.textContent).join(',')==='113,1,1,120','operational summary exact counts');
  ok(visits().length===8&&node('#agenda-upcoming-count').textContent.includes('113'),'bounded page with exact total');
- ok(node('.agenda-visit').textContent.includes('Próxima cliente')&&node('#agenda-visits h3').textContent.includes('Hoje')&&
-    node('#agenda-visits').textContent.includes('Amanhã')&&visits()[1].textContent.includes('00:00'),'Brasília midnight');
+ ok(node('.agenda-visit').textContent.includes('Próxima cliente')&&visits()[0].previousElementSibling?.textContent.includes('Hoje')&&
+    visits()[1].previousElementSibling?.textContent.includes('Amanhã')&&visits()[1].textContent.includes('00:00'),'Brasília midnight');
  node('.agenda-visit summary').click();
  ok(!action('move')&&action('cancel')&&action('calendar')&&node('.agenda-visit[open] .agenda-wa').href.startsWith('https://wa.me/5555999990000?'),'only valid actions before appointment');
  const prompts=[];
@@ -335,6 +337,7 @@ async function exercise(){
  ok(node('.agenda-visit-pager span').textContent==='9–16 de 113','retain page when switching lists');
  db().failVisits=true;await refresh();
  ok(node('#agenda-visits [role=alert]')&&visits().length===8&&!node('.agenda-visit button:enabled,.agenda-visit .agenda-wa'),'keep previous page, block stale actions');
+ ok(!summary(),'hide operational summary after failed refresh');
  inspect('offline');
  db().failVisits=false;await refresh();
  ok(!node('#agenda-visits [role=alert]')&&node(service+' [name=title]').value==='Penteado','refresh recovered without losing service draft');
