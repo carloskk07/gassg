@@ -581,3 +581,14 @@
  .agenda-booking.agenda-reservation{padding:12px 12px 7px}
  .agenda-reservation-tools button{flex:1 1 auto}
 }
+
+/* Agenda: operational summary is a section within the visit panel, not a nested card. */
+#agenda-visits .agenda-operational-summary{margin:16px 0 12px;padding:16px;border:1px solid #cbded3;border-radius:16px;background:#f5faf7;min-width:0}
+#agenda-visits .agenda-operational-summary h3{margin:0 0 10px;font-size:16px;color:#173f2c}
+#agenda-visits .agenda-operational-summary .agenda-overview-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:0}
+#agenda-visits .agenda-operational-summary .agenda-overview-stats span{min-width:0;display:flex;flex-direction:column;gap:5px;padding:12px;font-size:13px;line-height:1.4}
+#agenda-visits .agenda-operational-summary .agenda-overview-stats strong{font-size:clamp(21px,2.3vw,30px);line-height:1;font-variant-numeric:tabular-nums}
+#agenda-visits .agenda-operational-summary p{margin:13px 0 6px;font-size:14px;line-height:1.45}
+#agenda-visits .agenda-operational-summary>small{display:block;color:#51675b;font-size:12px;line-height:1.5}
+@media(max-width:800px){#agenda-visits .agenda-operational-summary .agenda-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){#agenda-visits .agenda-operational-summary{padding:12px;margin-block:12px}#agenda-visits .agenda-operational-summary .agenda-overview-stats{gap:7px}#agenda-visits .agenda-operational-summary .agenda-overview-stats span{padding:10px 8px}}
