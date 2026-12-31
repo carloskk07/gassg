@@ -10,6 +10,8 @@ const v={asOf:Date.now(),sections:{next:{total:123,rows:[]},now:{total:2},due:{t
 const html=render(v);
 for(const n of [123,2,15,240])assert.ok(html.includes('<strong>'+n+'</strong>'));
 assert.match(html,/90 dias/);
+assert.match(html,/class="agenda-operational-summary"/);
+assert.doesNotMatch(html,/class="agenda-panel"/);
 assert.match(html,/30 dias/);
 assert.match(html,/Não representam faturamento recebido/);
 assert.equal(render({...v,error:'falha'}),'');
