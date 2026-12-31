@@ -1172,7 +1172,7 @@ function agendaCommercialPanel(){
  if(!s.page?.published||!services.length)return '';
  return '<section class="agenda-panel" aria-label="Oportunidades comerciais"><h2>Oportunidades comerciais</h2>'+
  '<p>Consulte os horários livres de um serviço para divulgar sua agenda.</p>'+
- '<form onsubmit="agendaCommercialQuery(event);return false;"><label>Serviço<select name="service">'+
+ '<form onchange="this.parentElement.querySelector(\'[data-commercial-result]\').textContent=\'\';" onsubmit="agendaCommercialQuery(event);return false;"><label>Serviço<select name="service">'+
  services.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title)+'</option>').join('')+
  '</select></label><label>Data<input type="date" name="day" required min="'+agendaToday()+'" max="'+agendaToday(30)+'" value="'+agendaToday()+'"></label>'+
  '<button type="submit" class="secondary">Consultar horários livres</button></form>'+
@@ -1184,7 +1184,9 @@ async function agendaCommercialQuery(ev){
  const out=form.parentElement.querySelector('[data-commercial-result]');
  const data=new FormData(form),service=String(data.get('service')),day=String(data.get('day'));
  if(!client||!s.page?.published||!s.services.some(x=>x.active&&x.id===service)||day<agendaToday()||day>agendaToday(30)||!/^\d{4}-\d{2}-\d{2}$/.test(day))return;
- const button=form.querySelector('button');button.disabled=true;out.textContent='Consultando…';
+ const controls=[...form.querySelectorAll('button,select,input')];
+ if(controls.some(x=>x.disabled))return;
+ controls.forEach(x=>x.disabled=true);out.textContent='Consultando…';
  const current=()=>form.isConnected&&s.client===client&&s.page?.id===page&&s.epoch===epoch;
  try{
   const result=await agendaReadSlotDay(client,service,day,'',false,true);
@@ -1192,7 +1194,7 @@ async function agendaCommercialQuery(ev){
   const labels=[...new Set(result.slots.map(x=>x.label))].sort();
   out.textContent=result.closed?'Sem atendimento nesta data.':labels.length?labels.length+' opções de início disponíveis: '+labels.join(', ')+'. São alternativas de início, não capacidade acumulada nem receita garantida.':'Nenhum horário disponível nesta data.';
  }catch{if(current())out.textContent='Não foi possível consultar. Tente novamente.';}
- finally{if(form.isConnected)button.disabled=false;}
+ finally{if(form.isConnected)controls.forEach(x=>x.disabled=false);}
 }
 function agendaOwnerEditor(){
  const s=agendaRuntime,p=s.page||{},link=p.published&&p.slug?agendaShareLink(p.slug):'';
