@@ -41,9 +41,11 @@ const runtime={
 const campaignLinkStart=source.indexOf('function agendaQueueInvitation(');
 const campaignLinkEnd=source.indexOf('function agendaQueueChoice(',campaignLinkStart);
 const campaignLink=vm.runInNewContext(source.slice(campaignLinkStart,campaignLinkEnd)+'\nagendaQueueInvitation',{URL,URLSearchParams});
+let copied=[],clipboardMode='success',clipboardFinish;
+const navigatorMock={clipboard:{writeText:async value=>{copied.push(value);if(clipboardMode==='blocked')throw Error('clipboard unavailable');if(clipboardMode==='pending')await new Promise(resolve=>clipboardFinish=resolve);}}};
 const functions=vm.runInNewContext(source.slice(capacityStart,commercialEnd)+
  '\n({days:agendaCommercialDays,scan:agendaCommercialScan,results:agendaCommercialResults,query:agendaCommercialQuery,panel:agendaCommercialPanel,eligible:agendaCommercialCampaignEligible,message:agendaCommercialCampaignMessage,prepare:agendaCommercialPrepare,copy:agendaCommercialCopy})',{
- agendaReadSlotDay:read,agendaRuntime:runtime,
+ agendaReadSlotDay:read,agendaRuntime:runtime,navigator:navigatorMock,
  agendaSlugPattern:/^[a-z0-9]+(?:-[a-z0-9]+)*$/,agendaUuid:/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i,
  agendaQueueInvitation:campaignLink,agendaQueueDate:day=>day>='2026-12-31'&&day<='2027-01-30',agendaDateOnly:day=>day.split('-').reverse().join('/'),
  agendaToday:offset=>offset?'2027-01-30':'2026-12-31',
@@ -189,6 +191,32 @@ assert.match(campaignTarget.innerHTML,/Copiar mensagem/);
 assert.match(campaignTarget.innerHTML,/https:\/\/wa\.me\/\?text=/);
 assert.match(campaignTarget.innerHTML,/Corte &amp; barba/);
 assert.doesNotMatch(campaignTarget.innerHTML,/09:00|R\$ 100/);
+const copyState={textContent:''};
+let focused=0,selectedText=0;
+const field={value:invite.text,focus(){focused++;},select(){selectedText++;}};
+const copyTarget={querySelector:selector=>selector==='textarea'?field:copyState};
+const copyButton={isConnected:true,closest:selector=>selector==='[data-commercial-result]'?marketing.output:copyTarget};
+await functions.copy(copyButton);
+assert.equal(copied[0],invite.text);
+assert.equal(copyState.textContent,'Mensagem copiada.');
+clipboardMode='blocked';
+await functions.copy(copyButton);
+assert.equal(focused,1);
+assert.equal(selectedText,1);
+assert.match(copyState.textContent,/Copie pelo menu/);
+clipboardMode='pending';
+copyState.textContent='';
+const copying=functions.copy(copyButton);
+runtime.user={id:'another'};
+clipboardFinish();
+await copying;
+assert.equal(copyState.textContent,''); // no success message from the prior account
+const beforeCopy=copied.length;
+await functions.copy(copyButton);
+assert.equal(copied.length,beforeCopy);
+runtime.user={id:'owner'};
+clipboardMode='success';
+
 button.dataset.day='2027-01-02';
 await functions.prepare(button);
 assert.equal(calls.length-previousCalls,2); // closed day never receives a campaign action
