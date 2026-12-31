@@ -1165,6 +1165,35 @@ function agendaQueuePanel(){
  return '<details id="agenda-queue" class="agenda-panel" ontoggle="agendaQueueToggle(this)"'+
   (q?.open||q?.error?' open':'')+'>'+agendaQueueBody()+'</details>';
 }
+// Consulta explícita, sem somar horários sobrepostos de serviços diferentes.
+function agendaCommercialPanel(){
+ const s=agendaRuntime;
+ const services=s.services.filter(x=>x.active);
+ if(!s.page?.published||!services.length)return '';
+ return '<section class="agenda-panel" aria-label="Oportunidades comerciais"><h2>Oportunidades comerciais</h2>'+
+ '<p>Consulte os horários livres de um serviço para divulgar sua agenda.</p>'+
+ '<form onsubmit="agendaCommercialQuery(event);return false;"><label>Serviço<select name="service">'+
+ services.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title)+'</option>').join('')+
+ '</select></label><label>Data<input type="date" name="day" required min="'+agendaToday()+'" max="'+agendaToday(30)+'" value="'+agendaToday()+'"></label>'+
+ '<button type="submit" class="secondary">Consultar horários livres</button></form>'+
+ '<div data-commercial-result role="status" aria-live="polite"></div></section>';
+}
+async function agendaCommercialQuery(ev){
+ ev.preventDefault();
+ const form=ev.currentTarget,s=agendaRuntime,client=s.client,page=s.page?.id,epoch=s.epoch;
+ const out=form.parentElement.querySelector('[data-commercial-result]');
+ const data=new FormData(form),service=String(data.get('service')),day=String(data.get('day'));
+ if(!client||!s.page?.published||!s.services.some(x=>x.active&&x.id===service)||day<agendaToday()||day>agendaToday(30)||!/^\d{4}-\d{2}-\d{2}$/.test(day))return;
+ const button=form.querySelector('button');button.disabled=true;out.textContent='Consultando…';
+ const current=()=>form.isConnected&&s.client===client&&s.page?.id===page&&s.epoch===epoch;
+ try{
+  const result=await agendaReadSlotDay(client,service,day,'',false);
+  if(!current())return;
+  const labels=[...new Set(result.slots.map(x=>x.label))];
+  out.textContent=result.closed?'Sem atendimento nesta data.':labels.length?'Horários disponíveis: '+labels.join(', ')+'. São alternativas de início, não capacidade acumulada nem receita garantida.':'Nenhum horário disponível nesta data.';
+ }catch{if(current())out.textContent='Não foi possível consultar. Tente novamente.';}
+ finally{if(form.isConnected)button.disabled=false;}
+}
 function agendaOwnerEditor(){
  const s=agendaRuntime,p=s.page||{},link=p.published&&p.slug?agendaShareLink(p.slug):'';
  if(!p.id)return agendaQuickStartView();
@@ -1228,6 +1257,7 @@ function agendaOwnerEditor(){
     p.published?'<p class="tiny muted">Confira se o expediente comporta pelo menos um serviço ativo.</p>':agendaOwnerGuide())+
   '</section>'+
   (showVisits?agendaVisitPanel():'')+
+  agendaCommercialPanel()+
   (showQueue?agendaQueuePanel():'')+
   (p.published?appearance:'')+
   '<section id="agenda-service-setup" class="agenda-panel"><h2>Serviços e preços</h2>'+
