@@ -467,3 +467,51 @@
  .agenda-visit-pager{font-size:13px;gap:5px}
  .agenda-visit-pager button{flex:none;min-width:75px}
 }
+
+/* Lista de espera no painel do profissional */
+#agenda-queue-link{min-height:44px;background:#fff;color:#174e39;display:flex;align-items:center;
+ justify-content:space-between;gap:16px;max-width:100%;margin:10px 0;border-radius:12px}
+#agenda-queue-link:after{content:"↓";font-size:18px}
+#agenda-queue{grid-column:1/-1;min-width:0;padding:0;color:#17462f;overflow-wrap:anywhere;scroll-margin-top:90px}
+#agenda-queue summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;
+ list-style:none;min-height:48px;line-height:1.3;padding:12px 15px}
+#agenda-queue summary::-webkit-details-marker{display:none}
+#agenda-queue summary:after{content:"";width:8px;height:8px;flex:none;border:solid #32634c;
+ border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px}
+#agenda-queue[open]>summary:after,#agenda-queue .agenda-queue-row[open]>summary:after{transform:rotate(225deg)}
+#agenda-queue>summary{font-weight:800;font-size:clamp(18px,2vw,23px);padding:18px clamp(14px,2.7vw,30px)}
+#agenda-queue :is(summary,a):focus-visible{outline:3px solid #228361;outline-offset:2px}
+.agenda-queue-content{padding:0 clamp(14px,2.7vw,30px) 20px}
+.agenda-queue-top{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.agenda-queue-top p{font-size:14px;margin:0}
+.agenda-queue-top button{flex:none}
+.agenda-queue-hint strong{display:block;margin-bottom:4px;color:#104831;font-size:16px}
+.agenda-slot-picker:has(.agenda-queue-hint){scroll-margin-top:18px}
+.agenda-slot-picker:has(.agenda-queue-hint):focus{outline:2px solid #8ab69c;outline-offset:4px;border-radius:12px}
+.agenda-queue-filterbox{background:#f1f7f3;margin:12px 0;border-radius:13px;color:#174e39}
+.agenda-queue-filterbox>summary{font-size:14px;font-weight:750}
+#agenda-queue-filters{grid-template-columns:repeat(auto-fit,minmax(min(100%,172px),1fr));
+ align-items:end;border-radius:13px;gap:10px;padding:0 14px 14px;margin:0}
+#agenda-queue :is(input,select){font-size:16px;min-height:46px;min-width:0;max-width:100%;box-sizing:border-box}
+#agenda-queue button,#agenda-queue a{min-height:46px;font-size:14px;line-height:1.3;text-align:center;white-space:normal}
+.agenda-queue-results{margin-top:14px;color:#42614f;font-size:14px;scroll-margin-top:85px}
+.agenda-queue-content h3{color:#1e5039;margin:18px 0 8px;font-size:16px}
+.agenda-queue-row{border:1px solid #d4e3db;border-radius:14px;margin-top:7px}
+.agenda-queue-row[open]{background:#f8fcfa;border-color:#85b29d}
+.agenda-queue-row summary>span,.agenda-queue-tools,.agenda-queue-answer{display:grid;min-width:0;gap:5px}
+.agenda-queue-row small{font-size:14px;color:#445f50}
+.agenda-queue-tools{padding:0 14px 14px;gap:10px}
+.agenda-queue-end{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#agenda-queue .agenda-queue-remove{color:#8c281a;border-color:#e7cac1;background:#fffafa}
+.agenda-queue-answer,.agenda-queue-hint{padding:12px;line-height:1.5;font-size:14px;color:#134534;background:#e5f4eb;
+ border-radius:12px;scroll-margin-top:85px;overflow-wrap:anywhere}
+#agenda-queue .agenda-wa{font-weight:750;background:#15583e;color:white;padding:8px}
+@media(max-width:600px){
+ #agenda-queue-link{width:100%;margin:8px 0}
+ #agenda-queue-filters{padding:10px;grid-template-columns:1fr 1fr}
+ #agenda-queue-filters label,#agenda-queue-filters button:last-child.primary{grid-column:1/-1}
+ #agenda-queue .agenda-visit-pager button{padding:7px 6px;font-size:13px}
+ #agenda-queue summary{padding:12px}
+ .agenda-queue-end{grid-template-columns:1fr}
+ .agenda-queue-top{display:grid;gap:8px}
+}

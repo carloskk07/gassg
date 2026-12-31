@@ -435,6 +435,66 @@ console.log('Agenda PASS — editor draft scope, boundaries and compatible servi
  console.log('Agenda PASS — isolated owner pages, failed refresh, Brasília boundaries and reschedule lead time.');
 }
 
+// A vacancy link is only a shortcut to a public choice. It cannot identify the
+// requesting customer, preselect an instant or confirm an appointment.
+{
+ const ids=i=>'45000000-0000-4000-8000-'+String(i).padStart(12,'0');
+ const row={owner_id:ids(1),page_id:ids(2),service_id:ids(3),staff_id:ids(4),id:ids(5),
+  day:ctx.agendaToday(1),customer_name:'Pessoa Teste',customer_phone:'55999995555',status:'waiting',
+  created_at:'2026-12-01T08:00:00Z'};
+ const profile={id:row.page_id,slug:'atelie-sg',services:[{id:ids(6)},{id:row.service_id}],staff:[{id:ids(7)},{id:row.staff_id}]};
+ const link=new URL(ctx.agendaQueueInvitation(row,profile.slug));
+ assert.equal(link.origin,'https://tamao.com.br');assert.equal(link.searchParams.get('profissional'),profile.slug);
+ for(const privateValue of [row.id,row.owner_id,row.page_id,row.customer_name,row.customer_phone])assert.ok(!link.href.includes(privateValue));
+ ctx.location.hash=link.hash;
+ const selection=ctx.agendaQueueChoice(profile);
+ assert.equal(selection.day,row.day);assert.equal(selection.staffId,row.staff_id);assert.equal(selection.serviceId,row.service_id);
+ assert.equal(selection.instant,undefined);
+ for(const modified of [link.hash.replace(row.staff_id,ids(8)),link.hash.replace(row.service_id,ids(9)),
+  link.hash.replace(row.day,ctx.agendaToday(31)),link.hash.replace(row.day,'2026-02-31')]){
+  ctx.location.hash=modified;
+  assert.equal(ctx.agendaQueueChoice(profile).expired,true);
+ }
+ ctx.location.hash='';
+ assert.equal(ctx.agendaQueueChoice(profile),null);
+ let payload,delay,release,requested=[];
+ const client={from(name){
+  assert.equal(name,'agenda_waitlist');
+  const filters={},order=[];
+  const query={select(fields,options){assert.equal(options.count,'exact');assert.ok(!fields.includes('customer_phone'));return query;},
+   eq(k,v){filters[k]=v;return query;},gte(k,v){filters[k]=v;return query;},order(k){order.push(k);return query;},
+   async range(from,to){
+    requested.push([from,to]);
+    assert.equal(filters.owner_id,row.owner_id);assert.equal(filters.page_id,row.page_id);
+    assert.equal(filters.status,'waiting');assert.equal(order.join(),'day,created_at,id');assert.equal(to-from,7);
+    if(delay)await new Promise(resolve=>{release=resolve;});
+    if(from===8)return {error:{code:'PGRST103'}};
+    return payload;
+   }};
+  return query;
+ }};
+ Object.assign(state,{user:{id:row.owner_id},client,page:profile,waiting:[]});
+ const scope=ctx.agendaVisitState();
+ payload={data:[row],count:1};
+ assert.equal(await ctx.agendaReadQueue(scope,{},8),true);
+ assert.equal(ctx.agendaQueueState().offset,0);
+ assert.deepEqual(requested,[[8,15],[0,7]]);
+ for(const mismatch of [{owner_id:ids(8)},{page_id:ids(8)},{status:'withdrawn'},{day:ctx.agendaToday(-1)}]){
+  payload={data:[{...row,...mismatch}],count:1};
+  assert.equal(await ctx.agendaReadQueue(scope),false);
+  assert.equal(state.waiting[0],row);
+ }
+ payload={data:[row,row],count:2};
+ assert.equal(await ctx.agendaReadQueue(scope),false);
+ payload={data:[row],count:1};delay=true;
+ const late=ctx.agendaReadQueue(scope);
+ state.user={id:ids(9)};state.page={id:ids(10)};
+ ctx.agendaVisitState();release();
+ assert.equal(await late,false);assert.equal(state.waiting.length,0);
+ assert.equal(ctx.agendaQueueState().total,null);
+ console.log('Agenda PASS — filtered waiting page, account switch, last page removal and public vacancy links.');
+}
+
 // The Linux audit runner provides Chrome. Developers can run the browser
 // suite directly with CHROME_PATH on a computer with Chromium installed.
 if(process.env.GITHUB_ACTIONS==='true'&&process.platform==='linux')await import('./agenda-owner-setup-browser.mjs');

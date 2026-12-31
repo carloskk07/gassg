@@ -30,11 +30,28 @@ function fakeBackend(){
    ...Array.from({length:111},(_,i)=>appointment(125+i,'Visita '+i,180+i*35))
   ];
  };
- function appointments(){
+ db.queue=[];db.queueCalls=[];
+ db.seedQueue=()=>{
+  db.queue=Array.from({length:123},(_,i)=>({
+   id:'31000000-0000-4000-8000-'+String(i).padStart(12,'0'),owner_id:id,page_id:pageId,
+   customer_id:'32000000-0000-4000-8000-'+String(i).padStart(12,'0'),
+   day:'2027-01-0'+(1+Math.floor(i/50)),customer_name:'Pessoa '+(i+1),customer_phone:'(55) 99999-0000',
+   service_id:db.services[0].id,staff_id:null,status:'waiting',
+   created_at:new Date(Date.now()-(123-i)*60000).toISOString()
+  })).reverse();
+ };
+ function collection(queue){
+  const records=queue?db.queue:db.records;
   const filters=[],orders=[];
   let size=1000,start=0,exact=false;
   const query={
-   select(fields,options){exact=options?.count==='exact';return query;},
+   select(fields,options){
+    exact=options?.count==='exact';
+    if(queue&&fields.includes('customer_phone')){
+     if(exact)db.bulkContact=true;else db.contactReads=(db.contactReads||0)+1;
+    }
+    return query;
+   },
    order(key,{ascending=true}={}){orders.push([key,ascending?1:-1]);return query;},
    eq(k,v){filters.push(x=>x[k]===v);return query;},
    in(k,v){filters.push(x=>v.includes(x[k]));return query;},
@@ -42,10 +59,10 @@ function fakeBackend(){
    gt(k,v){filters.push(x=>x[k]>v);return query;},
    lte(k,v){filters.push(x=>x[k]<=v);return query;},
    range(a,b){start=a;size=b-a+1;return query;},
-   async maybeSingle(){return {data:db.records.find(row=>filters.every(f=>f(row)))||null,error:null};},
+   async maybeSingle(){return {data:records.find(row=>filters.every(f=>f(row)))||null,error:null};},
    then(done){
-    if(db.failVisits)return done({error:{message:'offline'}});
-    const rows=db.records.filter(row=>filters.every(f=>f(row))).sort((a,b)=>{
+    if(queue?db.failQueue:db.failVisits)return done({error:{message:'offline'}});
+    const rows=records.filter(row=>filters.every(f=>f(row))).sort((a,b)=>{
      for(const [key,dir] of orders)if(a[key]!==b[key])return a[key]<b[key]?-dir:dir;
      return 0;
     });
@@ -66,7 +83,7 @@ function fakeBackend(){
    async signInWithOtp(args){db.messages.push(args);return {error:null};}
   },
   from(name){
-   if(name==='agenda_appointments')return appointments();
+   if(name==='agenda_appointments'||name==='agenda_waitlist')return collection(name==='agenda_waitlist');
    const rows=()=>({agenda_services:db.services,agenda_hours:db.hours}[name]||[]);
    const q={select(){return q;},eq(){return q;},in(){return q;},gte(){return q;},order(){return q;},limit(){return q;},
     then(done){done({data:[...rows()],error:null});},
@@ -90,9 +107,19 @@ function fakeBackend(){
   async rpc(name,args){
    if(name==='agenda_search_directory'||name==='agenda_my_bookings')return {data:[],error:null};
    if(name==='agenda_public_page')return {data:{...db.page,services:db.services,staff:[]},error:null};
-   if(name==='agenda_available_staff_slots')return {data:[],error:null};
-   if(name==='agenda_day_is_closed')return {data:false,error:null};
+   if(name==='agenda_available_staff_slots'){
+    db.queueCalls.push(args);
+    if(db.slotFailure)return {error:{message:'offline'}};
+    return {data:db.offer?[{label:'10:30',starts_at:args.p_day+'T13:30:00Z'}]:[],error:null};
+   }
+   if(name==='agenda_day_is_closed')return {data:!!db.dayClosed,error:null};
    db.writes.push([name,args]);
+   if(name==='agenda_close_waitlist'){
+    const item=db.queue.find(x=>x.id===args.p_wait_id);
+    if(item?.status==='waiting')Object.assign(item,{customer_name:null,customer_phone:null,
+     status:args.p_contacted?'contacted':'withdrawn',closed_at:new Date(Date.now()).toISOString()});
+    throw Error('response lost');
+   }
    if(name==='agenda_replace_hours'){
     if(db.rejectHours)throw Error('disconnected');
     db.hours=args.p_hours.map(t=>({...t,page_id:pageId,owner_id:id}));return {error:null};
@@ -132,7 +159,7 @@ async function exercise(){
    const doc=frame.contentDocument;
    const root=doc.documentElement;
    ok(root.scrollWidth<=root.clientWidth+1,label+' overflow '+width+' '+root.scrollWidth);
-   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice,.agenda-day,.agenda-day select,.agenda-service-row input,.agenda-service-row select,.agenda-service-row button,.agenda-edit-message,.agenda-saved-week,.agenda-review-link,#agenda-visits button,.agenda-visit summary,.agenda-visit a')){
+   for(const el of doc.querySelectorAll('.agenda-fast-entry,.agenda-quick-start,.agenda-setup-review,.agenda-setup-sample,.agenda-guide-step,.agenda-review-actions button,.agenda-quick-fields input,.agenda-review-trigger,.agenda-schedule-choice,.agenda-day,.agenda-day select,.agenda-service-row input,.agenda-service-row select,.agenda-service-row button,.agenda-edit-message,.agenda-saved-week,.agenda-review-link,#agenda-visits button,.agenda-visit summary,.agenda-visit a,#agenda-queue button,#agenda-queue input,#agenda-queue select,#agenda-queue summary,#agenda-queue a')){
     const b=el.getBoundingClientRect();
     if(!b.width||!b.height)continue;
     ok(b.left>=-1&&b.right<=root.clientWidth+1,label+' clipped '+width+' '+el.className);
@@ -310,6 +337,58 @@ async function exercise(){
  action('cancel').click();await wait('#agenda-visits .agenda-error');
  ok(!node('.agenda-visit button:enabled,.agenda-visit .agenda-wa'),'changed record should require fresh data');
  ok(db().writes.length===written,'declined confirmations, navigation or stale booking caused a write');
+ // Two full days cannot hide the next day's requests. Only an explicit
+ // availability check may fetch the contact for the current waiting row.
+ db().seedQueue();
+ node('#agenda-queue-link').click();await wait('#agenda-queue[open]');
+ const sync=async()=>{node('[data-queue-refresh]').click();await wait('[data-queue-refresh]:enabled');};
+ const queueText=()=>node('#agenda-queue .agenda-queue-results').textContent;
+ const first=()=>node('.agenda-queue-row');
+ const checkQueue=async()=>{
+  if(!first().open)first().querySelector('summary').click();
+  first().querySelector('[data-check]').click();
+  await wait('[data-queue-refresh]:enabled');
+ };
+ await sync();
+ ok(queueText().includes('1–8 de 123')&&first().textContent.includes('Pessoa 1'),'total and ordering by requested day then arrival');
+ ok(!db().bulkContact&&!node('#agenda-queue a')&&!db().contactReads,'no bulk contacts');
+ inspect('queue list');
+ node('#agenda-queue .agenda-visit-pager button:last-child').click();
+ await wait('#agenda-queue .agenda-visit-pager button:first-child:enabled');
+ ok(queueText().includes('9–16 de 123')&&first().textContent.includes('Pessoa 9'),'queue paging');
+ node('.agenda-queue-filterbox summary').click();
+ edit('#agenda-queue-filters [name=day]','2027-01-03');inspect('queue filters');
+ submit('#agenda-queue-filters');await wait('[data-queue-refresh]:enabled');
+ ok(queueText().includes('1–8 de 23')&&first().textContent.includes('Pessoa 101'),'third day available');
+ const hasContact=()=>!!node('#agenda-queue .agenda-wa');
+ await checkQueue();ok(!hasContact()&&node('[data-queue-feedback]').textContent.includes('Sem horários'),'no invented slot');
+ db().offer=true;db().dayClosed=true;await checkQueue();ok(!hasContact(),'no link on closed day');
+ db().dayClosed=false;db().slotFailure=true;await checkQueue();ok(!hasContact()&&!db().contactReads,'failure reads no contact');
+ db().slotFailure=false;await checkQueue();
+ ok(hasContact()&&db().contactReads===1&&node('[data-queue-feedback]').textContent.includes('10:30'),'verified slot and current consent');
+ const target=new URL(node('#agenda-queue .agenda-wa').href);
+ const invitation=new URL(target.searchParams.get('text').split(' ').at(-1));
+ ok(target.pathname==='/5555999990000'&&invitation.origin==='https://tamao.com.br'&&invitation.hash.includes('dia=2027-01-03')&&
+  !/Pessoa|99999|31000000|32000000/.test(invitation.href),'country code and public schedule only');
+ inspect('available request');
+ win.confirm=text=>{prompts.push(text);return false;};
+ first().querySelector('.agenda-queue-end .secondary').click();first().querySelector('.agenda-queue-remove').click();
+ ok(prompts.slice(-2).every(t=>t.includes('Pessoa 101')&&t.includes('03/01/2027'))&&db().writes.length===written,'declined queue changes');
+ db().failQueue=true;await sync();
+ ok(node('#agenda-queue .agenda-error')&&!hasContact()&&!node('#agenda-queue [data-check]:enabled')&&first(),'preserve list, never stale links');
+ inspect('queue unavailable');
+ db().failQueue=false;await sync();
+ ok(node(service+' [name=title]').value==='Penteado'&&queueText().includes('de 23'),'service draft and filter retained');
+ const pending=db().queue.find(x=>x.customer_name==='Pessoa 101');
+ pending.status='withdrawn';await checkQueue();
+ ok(!hasContact()&&node('#agenda-queue .agenda-error')&&db().writes.length===written,'withdrawal before contact');
+ await sync();ok(first().textContent.includes('Pessoa 102'),'fresh page after withdrawal');
+ win.confirm=()=>true;
+ first().querySelector('summary').click();first().querySelector('.agenda-queue-end button').click();
+ await wait('#agenda-queue .agenda-note');
+ ok(db().writes.length===written+1&&db().writes.at(-1)[0]==='agenda_close_waitlist'&&
+  db().writes.at(-1)[1].p_contacted===true&&queueText().includes('de 21')&&first().textContent.includes('Pessoa 103'),
+  'read back closed request after response loss, keep same filter');
  return layouts.size;
 }
 const assets=new Set(['/js/agenda.js','/js/agenda-boot.js','/js/agenda-design.js','/css/agenda.css','/css/agenda-design.css']);
@@ -339,8 +418,8 @@ try{
   '--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
   '--user-data-dir='+tmp,'--window-size=1700,950','--virtual-time-budget=15000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],
   {timeout:45000,maxBuffer:1024*1024});
- assert.match(stdout,/<body>AGENDA_OK 182<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
- console.log('AGENDA_OWNER_SETUP_OK: 182 layouts (13 stages x 14 widths), simulated login, scoped reload, explicit schedules, no write on review, single publication and private-to-public setup with failure recovery, exact appointment totals, paging, stale records and return to list.');
+ assert.match(stdout,/<body>AGENDA_OK 238<\/body>/,stdout.match(/<body>([^<]+)/)?.[1]||'Agenda browser did not complete');
+ console.log('AGENDA_OWNER_SETUP_OK: 238 layouts (17 stages x 14 widths), simulated login, scoped reload, explicit schedules, no write on review, single publication and private-to-public setup with failure recovery, exact appointment totals, paging, stale records, return to list, filtered waitlist, slot checks and contact consent.');
 }finally{
  server.closeAllConnections();
  await new Promise(ok=>server.close(ok));

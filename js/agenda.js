@@ -654,7 +654,7 @@ function agendaVisitState(){
  if(!agendaVisitScope()){
   s.visits={owner:s.user.id,page:s.page.id,client:s.client,epoch:s.epoch,tab:'next',
    sections:{},seq:0,asOf:0,error:'',loading:false,focus:''};
-  s.bookings=[];
+  s.bookings=[];s.waiting=[];
  }
  return s.visits;
 }
@@ -898,6 +898,255 @@ function agendaRestoreVisit(){
   target.focus({preventScroll:true});target.scrollIntoView({block:'center'});
  });
 }
+// Keep the queue in the same authenticated page scope as the appointment lists.
+// Only the selected request needs a phone number, read again at the time of contact.
+const agendaQueueSize=8;
+function agendaQueueState(){
+ const v=agendaVisitScope();
+ if(!v)return null;
+ if(!v.queue)v.queue={filters:{},total:null,offset:0,seq:0,open:false,busy:false,error:'',notice:'',pick:null};
+ return v.queue;
+}
+function agendaQueueDate(day){
+ return /^\d{4}-\d{2}-\d{2}$/.test(day)&&day>=agendaToday()&&day<=agendaToday(30)&&
+  Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day;
+}
+async function agendaQueuePage(v,filters,offset){
+ const today=agendaToday();
+ const query=v.client.from('agenda_waitlist')
+  .select('id,page_id,owner_id,service_id,staff_id,day,customer_name,created_at,status',{count:'exact'})
+  .eq('owner_id',v.owner).eq('page_id',v.page).eq('status','waiting').gte('day',today);
+ if(filters.day)query.eq('day',filters.day);
+ if(filters.service)query.eq('service_id',filters.service);
+ if(filters.staff)query.eq('staff_id',filters.staff);
+ const {data,error,count}=await query.order('day').order('created_at').order('id').range(offset,offset+agendaQueueSize-1);
+ if(offset&&(error?.code==='PGRST103'||(!error&&Number.isSafeInteger(count)&&offset>=count)))
+  return agendaQueuePage(v,filters,0);
+ if(error||!Array.isArray(data)||!Number.isSafeInteger(count)||count<0||
+  data.length!==Math.min(agendaQueueSize,count-offset)||new Set(data.map(x=>x?.id)).size!==data.length||
+  data.some(x=>!agendaUuid.test(x?.id||'')||x.page_id!==v.page||x.owner_id!==v.owner||x.status!=='waiting'||
+   !agendaQueueDate(x.day)||!agendaUuid.test(x.service_id||'')||x.staff_id!=null&&!agendaUuid.test(x.staff_id)||
+   !Number.isFinite(Date.parse(x.created_at))||filters.day&&filters.day!==x.day||
+   filters.service&&filters.service!==x.service_id||filters.staff&&filters.staff!==x.staff_id))
+  throw error||Error('Invalid list of waiting customers');
+ return {data,count,offset};
+}
+async function agendaReadQueue(v,filters,offset){
+ const q=agendaQueueState();
+ if(!q||v!==agendaVisitScope())return false;
+ const seq=++q.seq,current=()=>v===agendaVisitScope()&&seq===q.seq;
+ q.busy=true;q.pick=null;q.notice='';
+ try{
+  const requested={...(filters||q.filters)};
+  if(requested.day&&!agendaQueueDate(requested.day)){requested.day='';offset=0;}
+  const page=await agendaQueuePage(v,requested,offset??q.offset);
+  if(!current())return false;
+  agendaRuntime.waiting=page.data;
+  q.total=page.count;q.offset=page.offset;q.filters=requested;q.error='';
+  return true;
+ }catch(_){
+  if(current())q.error=q.total===null?'Não foi possível consultar a lista de espera. Tente atualizar.':
+   'Não foi possível atualizar. A lista anterior está visível. Atualize antes de entrar em contato ou encerrar pedidos.';
+  return false;
+ }finally{if(current())q.busy=false;}
+}
+function agendaQueueRefresh(focus){
+ const box=document.getElementById('agenda-queue');
+ if(!box||!agendaQueueState())return;
+ box.innerHTML=agendaQueueBody();
+ const shortcut=document.getElementById('agenda-queue-link');
+ if(shortcut)shortcut.textContent=agendaQueueLabel();
+ if(focus){
+  const target=box.querySelector(focus)||box.querySelector('summary');
+  target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});
+ }
+}
+function agendaQueueShow(){
+ const box=document.getElementById('agenda-queue');
+ if(!box)return;
+ box.open=true;
+ box.querySelector('summary').focus({preventScroll:true});
+ box.scrollIntoView({block:'start'});
+}
+function agendaQueueToggle(box){
+ const q=agendaQueueState();
+ if(!q||!box.isConnected)return;
+ q.open=box.open;
+ if(!box.open&&q.pick){q.pick=null;agendaQueueRefresh();}
+}
+async function agendaQueueLoad(mode){
+ const v=agendaVisitScope(),q=agendaQueueState();
+ if(!q||q.busy||agendaRuntime.busy)return;
+ let filters=q.filters,offset=q.offset;
+ if(mode==='filter'){
+  const form=document.getElementById('agenda-queue-filters');
+  const {day,service,staff}=form.elements;
+  if(day.value&&!agendaQueueDate(day.value)){day.min=agendaToday();day.max=agendaToday(30);day.reportValidity();return;}
+  filters={day:day.value,service:service.value,staff:staff?.value||''};offset=0;
+ }else if(mode==='reset'){filters={};offset=0;}
+ else if(mode===1||mode===-1){
+  offset+=mode*agendaQueueSize;
+  if(q.error||offset<0||offset>=q.total)return;
+ }
+ const task=agendaReadQueue(v,filters,offset);
+ agendaQueueRefresh();
+ await task;
+ if(q===agendaQueueState())agendaQueueRefresh(q.error?'[data-queue-refresh]':'.agenda-queue-results');
+}
+function agendaQueueInvitation(row,slug){
+ const link=new URL('https://tamao.com.br/agenda/');
+ link.searchParams.set('profissional',slug);
+ const options=new URLSearchParams({vaga:row.service_id,dia:row.day});
+ if(row.staff_id)options.set('equipe',row.staff_id);
+ link.hash=options.toString();
+ return link.href;
+}
+function agendaQueueChoice(profile){
+ const hash=String(location.hash||'');
+ if(!hash.startsWith('#vaga='))return null;
+ const params=new URLSearchParams(hash.slice(1));
+ const serviceId=params.get('vaga'),staffId=params.get('equipe')||'',day=params.get('dia');
+ const team=profile.staff||[];
+ if(!agendaQueueDate(day)||!agendaUuid.test(serviceId||'')||
+  !(profile.services||[]).some(x=>x.id===serviceId)||
+  (staffId?!team.some(x=>x.id===staffId):team.length>0))return {expired:true};
+ return {serviceId,staffId,day};
+}
+function agendaQueueInfo(row){
+ const s=agendaRuntime;
+ return [s.services.find(x=>x.id===row.service_id)?.title||'Atendimento',
+  s.staff.find(x=>x.id===row.staff_id)?.name].filter(Boolean).join(' · ');
+}
+async function agendaQueueCheck(id){
+ const s=agendaRuntime,v=agendaVisitScope(),q=agendaQueueState();
+ if(!v||!q||s.busy||q.busy||q.error||!agendaUuid.test(id))return;
+ const row=s.waiting.find(x=>x.id===id&&x.owner_id===v.owner&&x.page_id===v.page);
+ if(!row)return;
+ const pick=q.pick={id},seq=++q.seq;
+ const current=()=>v===agendaVisitScope()&&q.seq===seq&&q.pick===pick;
+ q.busy=true;q.notice='';
+ agendaQueueRefresh();
+ try{
+  if(!s.page?.published||!agendaSlugPattern.test(s.page.slug)||!agendaQueueDate(row.day)||
+     !s.services.some(x=>x.id===row.service_id&&x.active)||
+     (row.staff_id?!s.staff.some(x=>x.id===row.staff_id&&x.active):s.staff.some(x=>x.active))){
+   pick.info='A data, o serviço ou a equipe já não estão disponíveis nesta agenda.';return;
+  }
+  const day=await agendaReadSlotDay(v.client,row.service_id,row.day,row.staff_id,false);
+  if(!current())return;
+  const slots=day.slots.filter(x=>agendaCanMoveTime(x.starts_at)&&agendaVisitDay(x.starts_at)===row.day&&
+   agendaVisitTime(x.starts_at)===x.label);
+  if(!slots.length){
+   pick.info=day.closed?'Agenda fechada nesta data.':'Sem horários livres para este pedido. A pessoa continua na fila.';return;
+  }
+  // The requester may have withdrawn consent while we checked availability.
+  const {data:r,error}=await v.client.from('agenda_waitlist')
+   .select('id,page_id,owner_id,status,service_id,staff_id,day,customer_phone,customer_name')
+   .eq('id',id).eq('owner_id',v.owner).eq('page_id',v.page).eq('status','waiting').maybeSingle();
+  if(!current())return;
+  if(error)throw error;
+  if(r?.id!==id||r.owner_id!==v.owner||r.page_id!==v.page||r.status!=='waiting'||r.day!==row.day||
+   r.service_id!==row.service_id||r.staff_id!==row.staff_id||r.customer_name!==row.customer_name){
+   q.error='Este pedido mudou ou saiu da fila. Atualize a lista para continuar.';q.pick=null;return;
+  }
+  const digits=agendaVisitPhone(r.customer_phone);
+  if(!digits){pick.info='O contato informado não tem um número de WhatsApp válido com DDD.';return;}
+  const link=agendaQueueInvitation(row,s.page.slug);
+  const message='Olá, '+String(row.customer_name).replace(/\s+/g,' ').trim()+'! Aqui é '+s.page.title+
+   '. Na última consulta havia horário livre para '+agendaQueueInfo(row)+' em '+agendaDateOnly(row.day)+
+   '. Confira as vagas e confirme o horário que preferir. A mensagem não reserva a vaga. '+link;
+  pick.url='https://wa.me/'+digits+'?text='+encodeURIComponent(message);
+  pick.times=slots.slice(0,4).map(x=>x.label).join(' · ')+(slots.length>4?' e mais '+(slots.length-4):'');
+  pick.until=Math.min(Date.now()+60000,...slots.map(x=>Date.parse(x.starts_at)-3600000));
+  // Retire the link without disrupting a filter or another open request.
+  setTimeout(()=>{
+   if(!current())return;
+   q.pick={id,info:'A consulta venceu. Confira as vagas novamente.'};
+   const answer=document.querySelector('#agenda-queue [data-request="'+id+'"] [data-queue-feedback]');
+   if(answer)answer.textContent=q.pick.info;
+  },Math.max(0,pick.until-Date.now()));
+ }catch(_){
+  if(current())pick.info='Não foi possível conferir as vagas e o contato. Tente novamente.';
+ }finally{
+  if(v===agendaVisitScope()&&seq===q.seq){
+   q.busy=false;
+   agendaQueueRefresh(q.error?'[data-queue-refresh]':q.pick?'[data-queue-feedback]':'');
+  }
+ }
+}
+function agendaQueueContact(link){
+ const q=agendaQueueState();
+ if(!q||q.busy||q.error||agendaRuntime.busy||!q.pick||q.pick.url!==link.href)return false;
+ if(q.pick.until>Date.now()&&link.closest('[data-request]')?.dataset.request===q.pick.id)return true;
+ q.pick={id:q.pick.id,info:'A consulta venceu. Confira as vagas novamente antes de abrir o WhatsApp.'};
+ agendaQueueRefresh('[data-queue-feedback]');return false;
+}
+function agendaQueueLabel(){
+ const q=agendaQueueState();
+ const filtered=q&&Object.values(q.filters).some(Boolean);
+ return 'Lista de espera'+(q?.total!=null?' · '+q.total+(filtered?' no filtro':''):'');
+}
+function agendaQueueRow(w,q){
+ const lock=!q||q.error||q.busy||agendaRuntime.busy?' disabled':'';
+ const pick=q?.pick?.id===w.id?q.pick:null;
+ const id=esc(w.id);
+ const summary='<span><strong>'+esc(w.customer_name||'Cliente')+'</strong><small>'+esc(agendaQueueInfo(w))+
+  '</small></span>';
+ const show=pick&&!q.busy?'<div class="agenda-queue-answer" tabindex="-1" role="status" data-queue-feedback>'+
+  (pick.info?esc(pick.info):'<strong>Horários disponíveis</strong><span>'+esc(pick.times)+'</span>'+
+   '<span>A disponibilidade pode mudar. Abrir a conversa não envia a mensagem nem encerra o pedido.</span>'+
+   '<a class="agenda-wa" href="'+esc(pick.url)+'" onclick="return agendaQueueContact(this)" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>')+
+  '</div>':'';
+ return '<details class="agenda-queue-row" data-request="'+id+'"'+(pick?' open':'')+'>'+
+  '<summary>'+summary+'</summary><div class="agenda-queue-tools">'+
+  '<small>Pedido de '+esc(agendaDateTime(w.created_at))+'</small>'+
+  '<button type="button" class="primary" data-check="'+id+'" onclick="agendaQueueCheck(this.dataset.check)"'+lock+'>'+
+   (pick&&q.busy?'Conferindo…':pick?'Conferir novamente':'Conferir vagas')+'</button>'+show+
+  '<div class="agenda-queue-end">'+
+   '<button type="button" class="secondary" data-id="'+id+'" onclick="agendaCloseWaitlist(this.dataset.id,true)"'+lock+'>Marcar como contatado</button>'+
+   '<button type="button" class="secondary agenda-queue-remove" data-id="'+id+'" onclick="agendaCloseWaitlist(this.dataset.id,false)"'+lock+'>Remover da fila</button>'+
+  '</div></div></details>';
+}
+function agendaQueueBody(){
+ const s=agendaRuntime,q=agendaQueueState(),f=q?.filters||{};
+ const disabled=q?.busy||s.busy?' disabled':'';
+ const filtered=Object.values(f).some(Boolean);
+ const choices=(items,key,title,all)=>'<option value="">'+all+'</option>'+items.map(x=>
+  '<option value="'+esc(x.id)+'"'+(f[key]===x.id?' selected':'')+'>'+esc(x[title])+'</option>').join('');
+ const filters='<details class="agenda-queue-filterbox"'+(filtered?' open':'')+'>'+
+  '<summary>'+(filtered?'Filtros aplicados':'Filtrar por data, serviço ou profissional')+'</summary>'+
+  '<form id="agenda-queue-filters" onsubmit="event.preventDefault();agendaQueueLoad(\'filter\')">'+
+  '<label>Data desejada<input name="day" type="date" min="'+agendaToday()+'" max="'+agendaToday(30)+'" value="'+esc(f.day||'')+'"'+disabled+'></label>'+
+  '<label>Serviço<select name="service"'+disabled+'>'+choices(s.services,'service','title','Todos os serviços')+'</select></label>'+
+  (s.staff.length?'<label>Profissional<select name="staff"'+disabled+'>'+choices(s.staff,'staff','name','Toda a equipe')+'</select></label>':'')+
+  '<button type="submit" class="primary"'+disabled+'>Filtrar</button>'+
+  (filtered?'<button type="button" class="secondary" onclick="agendaQueueLoad(\'reset\')"'+disabled+'>Limpar filtros</button>':'')+'</form></details>';
+ let day='';
+ const rows=s.waiting.map(w=>{
+  const head=day===w.day?'':'<h3>'+esc(agendaVisitHeading(w.day))+'</h3>';
+  day=w.day;return head+agendaQueueRow(w,q);
+ }).join('');
+ const range=q?.total&&s.waiting.length?((q.offset+1)+'–'+(q.offset+s.waiting.length)+' de '+q.total):'';
+ const pager=q?.total>agendaQueueSize?'<div class="agenda-visit-pager">'+
+  '<button class="secondary" type="button" onclick="agendaQueueLoad(-1)"'+(!q.offset||q.error?' disabled':disabled)+'>Anterior</button>'+
+  '<span>'+range+'</span><button class="secondary" type="button" onclick="agendaQueueLoad(1)"'+
+  (q.offset+agendaQueueSize>=q.total||q.error?' disabled':disabled)+'>Próxima</button></div>':'';
+ return '<summary>'+esc(agendaQueueLabel())+'</summary><div class="agenda-queue-content">'+
+  '<div class="agenda-queue-top"><p>Confira as vagas antes de chamar pelo WhatsApp. O contato é manual, sem disparos automáticos.</p>'+
+  '<button type="button" class="secondary" data-queue-refresh onclick="agendaQueueLoad()"'+disabled+'>Atualizar</button></div>'+
+  (q?.total||filtered?filters:'')+
+  (q?.notice?'<p class="agenda-note" tabindex="-1" role="status">'+esc(q.notice)+'</p>':'')+
+  (q?.error?'<p class="agenda-error" tabindex="-1" role="alert">'+esc(q.error)+'</p>':'')+
+  '<div class="agenda-queue-results" tabindex="-1" role="status">'+
+  (q?.busy?'Consultando…':q?.error?'':range?'Em ordem de data e chegada · '+range:
+   q?.total===0?(filtered?'Nenhum pedido com esses filtros.':'Nenhum pedido em espera para hoje ou os próximos dias.'):'')+'</div>'+
+  rows+pager+'</div>';
+}
+function agendaQueuePanel(){
+ const q=agendaQueueState();
+ return '<details id="agenda-queue" class="agenda-panel" ontoggle="agendaQueueToggle(this)"'+
+  (q?.open||q?.error?' open':'')+'>'+agendaQueueBody()+'</details>';
+}
 function agendaOwnerEditor(){
  const s=agendaRuntime,p=s.page||{},link=p.published&&p.slug?agendaShareLink(p.slug):'';
  if(!p.id)return agendaQuickStartView();
@@ -937,6 +1186,7 @@ function agendaOwnerEditor(){
  const appearance=(typeof agendaDesignOwnerEditor==='function'?agendaDesignOwnerEditor():'')+agendaNativePageOwnerPanel(p.id);
  const stat=(n,singular,plural)=>'<span><strong>'+n+'</strong> '+(n===1?singular:plural)+'</span>';
  const showVisits=!!(p.published||s.bookings.length||agendaVisitScope()?.error);
+ const showQueue=!!(p.published||s.waiting.length||agendaQueueState()?.error||agendaQueueState()?.open);
  return '<div class="agenda-owner-grid'+(p.published?'':' agenda-private-editor')+'" oninput="agendaEditOwnerField(event)" onchange="agendaEditOwnerField(event)">'+
   '<section class="agenda-panel agenda-owner-overview">'+
    '<span class="section-kicker">MINHA AGENDA</span>'+
@@ -948,6 +1198,7 @@ function agendaOwnerEditor(){
     stat(active,'serviço ativo','serviços ativos')+
     stat(s.hours.length,'dia por semana','dias por semana')+
    '</div>':'')+
+   (showQueue?'<button type="button" class="secondary" id="agenda-queue-link" onclick="agendaQueueShow()" aria-controls="agenda-queue">'+esc(agendaQueueLabel())+'</button>':'')+
    (link&&ready?(s.bookings.length?'<details class="agenda-visit-share"><summary>Compartilhar agenda e QR Code</summary>':'')+'<p class="agenda-link">Seu link <a href="'+esc(link)+'">'+esc(link)+'</a></p>'+
     '<div class="agenda-overview-actions">'+
      '<button type="button" class="primary" onclick="agendaSharePublicLink()">Compartilhar agenda</button>'+
@@ -959,6 +1210,7 @@ function agendaOwnerEditor(){
     p.published?'<p class="tiny muted">Confira se o expediente comporta pelo menos um serviço ativo.</p>':agendaOwnerGuide())+
   '</section>'+
   (showVisits?agendaVisitPanel():'')+
+  (showQueue?agendaQueuePanel():'')+
   (p.published?appearance:'')+
   '<section id="agenda-service-setup" class="agenda-panel"><h2>Serviços e preços</h2>'+
    (p.id?'<form class="agenda-service-row" data-edit="service-new" onsubmit="return agendaSaveService(event)">'+
@@ -981,21 +1233,7 @@ function agendaOwnerEditor(){
    (appearance?'<details class="agenda-other-pages agenda-owner-look"'+(s.appearanceOpen?' open':'')+' ontoggle="agendaRememberPanel(\'appearance\',this.open)"><summary>Personalizar visual e divulgação</summary>'+appearance+'</details>':''):'')+
   (!p.published&&!s.bookings.length&&!s.waiting.length?'<details class="agenda-other-pages"><summary>Histórico e lista de espera</summary>':'')+
   (showVisits?'':agendaVisitPanel())+
-  '<section class="agenda-panel"><h2>Lista de espera</h2>'+
-   '<p>Quando não encontrarem horário, os clientes podem deixar contato voluntariamente. Você entra em contato pelo WhatsApp, sem disparos automáticos.</p>'+
-   (s.waiting.length?'<div class="agenda-waiting-list">'+s.waiting.map(w=>{
-    const service=s.services.find(x=>x.id===w.service_id);
-    const member=s.staff.find(x=>x.id===w.staff_id);
-    const digits=String(w.customer_phone||'').replace(/\D/g,'');
-    const message='Olá, '+w.customer_name+'! Surgiu uma possibilidade para '+(service?.title||'seu atendimento')+' em '+agendaDateOnly(w.day)+'. Veja os horários disponíveis na agenda: '+(link||'');
-    return '<article class="agenda-booking"><strong>'+esc(w.customer_name)+'</strong>'+
-     '<span>'+esc([service?.title,member?.name,agendaDateOnly(w.day)].filter(Boolean).join(' • '))+'</span>'+
-     (digits.length>=8?'<a class="agenda-wa" target="_blank" rel="noopener noreferrer" href="https://wa.me/'+esc(digits)+'?text='+encodeURIComponent(message)+'">Falar pelo WhatsApp</a>':'')+
-     '<button type="button" class="secondary" data-id="'+esc(w.id)+
-     '" onclick="agendaCloseWaitlist(this.dataset.id,true)">Marcar como contatado</button>'+
-     '<button type="button" class="secondary" data-id="'+esc(w.id)+
-     '" onclick="agendaCloseWaitlist(this.dataset.id,false)">Remover da fila</button></article>';
-   }).join('')+'</div>':'<p>Nenhuma pessoa na fila de espera neste momento.</p>')+'</section>'+
+  (showQueue?'':agendaQueuePanel())+
   (!p.published&&!s.bookings.length&&!s.waiting.length?'</details>':'')+
   '<details class="agenda-more"'+(s.advancedOpen||p.published&&!ready?' open':'')+
    ' ontoggle="agendaRememberPanel(\'advanced\',this.open)"><summary>'+(p.published?'Personalizar página, equipe e ajustes opcionais':'Equipe, folgas e ajustes opcionais')+'</summary>'+ 
@@ -1148,6 +1386,7 @@ function agendaPublicView(){
      agendaLoginForm())+'</div>':'';
  const form='<section class="agenda-panel agenda-slot-picker" aria-label="Escolha seu horário">'+
   (typeof agendaDesignPublicView==='function'?'':'<h2>Escolha seu horário</h2>')+
+  (s.queueHint?'<p role="status" class="agenda-queue-hint"><strong>'+esc(p.title)+'</strong>'+esc(s.queueHint)+'</p>':'')+
   '<label>Serviço<select data-agenda-focus="service"'+(isReschedule?' disabled':'')+' onchange="agendaChooseService(this.value)">'+choices+'</select></label>'+
   (p.staff?.length?'<label>Profissional<select data-agenda-focus="staff"'+(isReschedule?' disabled':'')+' onchange="agendaChooseStaff(this.value)">'+
    p.staff.map(t=>'<option value="'+esc(t.id)+'"'+(s.staffId===t.id?' selected':'')+'>'+esc(t.name)+'</option>').join('')+
@@ -1380,8 +1619,9 @@ function agendaMyWaitingView(){
   s.myWaiting.map(w=>{
    const profile=s.publicProfile?.id===w.page_id?s.publicProfile:null;
    const member=profile?.staff?.find(t=>t.id===w.staff_id);
+   const service=profile?.services?.find(t=>t.id===w.service_id);
    return '<article class="agenda-booking"><strong>'+esc(agendaDateOnly(w.day))+'</strong>'+
-    '<span>'+esc([member?.name,'Aguardando contato do profissional'].filter(Boolean).join(' • '))+'</span>'+
+    '<span>'+esc([profile?.title,service?.title,member?.name,w.created_at&&'Pedido de '+agendaDateTime(w.created_at),'Aguardando contato do profissional'].filter(Boolean).join(' • '))+'</span>'+
     '<button type="button" class="secondary" data-id="'+esc(w.id)+
     '" onclick="agendaCloseWaitlist(this.dataset.id,false)">Sair da lista</button></article>';
   }).join('')+'</section>';
@@ -1630,6 +1870,14 @@ function agendaAfterRender(){
  agendaRestoreEditor();
  agendaRestoreVisit();
  const s=agendaRuntime,slug=agendaSlug();
+ if(s.queueFocus&&slug&&!s.slotBusy&&s.phase==='ready'&&globalThis.requestAnimationFrame){
+  s.queueFocus=false;
+  requestAnimationFrame(()=>{
+   if(agendaSlug()!==slug||!s.queueHint)return;
+   const picker=document.querySelector('.agenda-slot-picker');
+   if(picker){picker.tabIndex=-1;picker.focus({preventScroll:true});picker.scrollIntoView({block:'start'});}
+  });
+ }
  if(s.phase==='idle')agendaInit();
  else if(s.phase==='ready'&&slug!==s.slug)agendaRefreshPublic().then(()=>render());
 }
@@ -1642,20 +1890,20 @@ async function agendaRefreshOwner(){
  s.page=p;
  if(p){
   const visits=agendaVisitState();
-  const [services,staff,depositSettings,hours,closedDays,blocks,waiting]=await Promise.all([
+  const [services,staff,depositSettings,hours,closedDays,blocks]=await Promise.all([
    s.client.from('agenda_services').select('*').eq('page_id',p.id).order('created_at'),
    s.client.from('agenda_staff').select('*').eq('page_id',p.id).order('created_at'),
    s.client.from('agenda_service_deposit_settings').select('service_id,percent,policy_text,policy_version').eq('owner_id',u.id).eq('page_id',p.id),
    s.client.from('agenda_hours').select('*').eq('page_id',p.id).order('weekday'),
    s.client.from('agenda_closed_days').select('day').eq('owner_id',u.id).gte('day',agendaToday()).order('day').limit(180),
    s.client.from('agenda_staff_blocks').select('id,staff_id,starts_at,ends_at').eq('owner_id',u.id).gte('ends_at',new Date().toISOString()).order('starts_at').limit(100),
-   s.client.from('agenda_waitlist').select('id,service_id,staff_id,day,customer_name,customer_phone,created_at').eq('owner_id',u.id).eq('status','waiting').gte('day',agendaToday()).order('created_at').limit(100),
+   agendaReadQueue(visits),
    agendaReadVisits(visits)
   ]);
   if(epoch!==s.epoch||s.user?.id!==u.id)return;
   if(visits!==agendaVisitScope())return;
-  if(services.error||staff.error||depositSettings.error||hours.error||closedDays.error||blocks.error||waiting.error)throw services.error||staff.error||depositSettings.error||hours.error||closedDays.error||blocks.error||waiting.error;
-  s.services=services.data||[];if(s.services.length)s.serviceDraft=null;s.staff=staff.data||[];s.depositSettings=depositSettings.data||[];s.hours=hours.data||[];s.closedDays=closedDays.data||[];s.blocks=blocks.data||[];s.waiting=waiting.data||[];
+  if(services.error||staff.error||depositSettings.error||hours.error||closedDays.error||blocks.error)throw services.error||staff.error||depositSettings.error||hours.error||closedDays.error||blocks.error;
+  s.services=services.data||[];if(s.services.length)s.serviceDraft=null;s.staff=staff.data||[];s.depositSettings=depositSettings.data||[];s.hours=hours.data||[];s.closedDays=closedDays.data||[];s.blocks=blocks.data||[];
  }else{s.services=[];s.staff=[];s.depositSettings=[];s.hours=[];s.bookings=[];s.visits=null;s.closedDays=[];s.blocks=[];s.waiting=[];}
  if(typeof agendaDesignLoadOwner==='function')await agendaDesignLoadOwner();
  try{await agendaReadCustomerReservations();}catch(_){}
@@ -1723,6 +1971,7 @@ async function agendaRefreshPublic(){
  const s=agendaRuntime,slug=agendaSlug(),client=s.client;
  const request=s.profileRequest=(s.profileRequest||0)+1;
  const current=()=>request===s.profileRequest&&s.client===client&&agendaRoute()&&agendaSlug()===slug;
+ s.queueHint='';s.queueFocus=false;
  s.slug=slug;s.publicProfile=null;s.profileFailed=false;s.profileLoading=!!(slug&&client);s.slotSearchNote='';s.findingDay=false;
  agendaPageIdentity(null);
  s.slotRequest++;s.slotBusy=false;s.slotError='';s.serviceId='';s.staffId='';s.selectedStart='';s.slots=[];s.day=agendaToday();s.requestKey='';
@@ -1738,13 +1987,22 @@ async function agendaRefreshPublic(){
   s.profileLoading=false;
   agendaPageIdentity(s.publicProfile);
   const editing=s.rescheduleId?[...s.mine,...s.bookings].find(x=>x.id===s.rescheduleId&&x.page_id===data.id):null;
-  const pending=!editing&&s.user?agendaReadPendingChoice(slug):null;
+  const invitation=editing?null:agendaQueueChoice(data);
+  const pending=!invitation&&!editing&&s.user?agendaReadPendingChoice(slug):null;
   if(s.rescheduleId&&!editing)s.rescheduleId='';
   s.serviceId=editing?.service_id||
    ((data.services||[]).some(x=>x.id===pending?.serviceId)?pending.serviceId:(data.services||[])[0]?.id)||'';
   s.staffId=editing?(editing.staff_id||''):
    ((data.staff||[]).some(x=>x.id===pending?.staffId)?pending.staffId:(data.staff||[])[0]?.id)||'';
   if(pending)s.day=pending.day;
+  if(invitation){
+   if(!invitation.expired){
+    s.serviceId=invitation.serviceId;s.staffId=invitation.staffId;s.day=invitation.day;
+   }
+   s.queueHint=invitation.expired?'Este convite não está mais disponível. Escolha outra data ou serviço.':
+    'Confira os horários atualizados. A reserva só acontece depois da sua confirmação.';
+   s.queueFocus=true;
+  }
   if(s.serviceId)await agendaLoadSlots();
   if(!current())return;
   // A previous choice is never a booking; always verify it is still available.
@@ -1759,7 +2017,7 @@ async function agendaRefreshPublic(){
   if(current())s.profileLoading=false;
  }
 }
-async function agendaReadSlotDay(client,service,day,staffId){
+async function agendaReadSlotDay(client,service,day,staffId,moving=!!agendaRuntime.rescheduleId){
  const [slots,closed]=await Promise.all([
   client.rpc('agenda_available_staff_slots',{p_service_id:service,p_day:day,p_staff_id:staffId||null}),
   client.rpc('agenda_day_is_closed',{p_service_id:service,p_day:day})
@@ -1769,7 +2027,7 @@ async function agendaReadSlotDay(client,service,day,staffId){
  const available=closed.data?[]:slots.data;
  if(available.some(x=>typeof x?.starts_at!=='string'||!Number.isFinite(Date.parse(x.starts_at))||
    !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x.label)))throw Error('invalid time slot');
- const eligible=agendaRuntime.rescheduleId?available.filter(x=>agendaCanMoveTime(x.starts_at)):available;
+ const eligible=moving?available.filter(x=>agendaCanMoveTime(x.starts_at)):available;
  return {day,closed:closed.data,slots:eligible.slice(0,36)};
 }
 async function agendaLoadSlots(ahead=false){
@@ -2338,8 +2596,8 @@ async function agendaJoinWaitlist(ev){
   s.slotBusy||s.slotError||s.dayClosed||s.slots.length)return false;
  const f=new FormData(ev.target),name=String(f.get('name')||'').trim(),phone=String(f.get('phone')||'').trim();
  if(f.get('consent')!=='on'||name.length<2||name.length>90||
-   !/^\+?[0-9 ()-]{8,25}$/.test(phone)){
-  s.error='Confira seu nome, WhatsApp e autorização de contato.';render();return false;
+   phone.length>25||!agendaVisitPhone(phone)){
+  s.error='Confira seu nome, WhatsApp com DDD e autorização de contato.';render();return false;
  }
  const service=s.serviceId,staff=s.staffId||null,day=s.day,page=s.publicProfile.id;
  const client=s.client,userId=s.user.id,epoch=s.epoch;
@@ -2348,9 +2606,13 @@ async function agendaJoinWaitlist(ev){
  s.busy=true;s.error='';s.notice='';render();
  let confirmed=false;
  try{
-  try{await client.rpc('agenda_join_waitlist',{
-   p_service_id:service,p_staff_id:staff,p_day:day,p_name:name,p_phone:phone,p_consent:true
-  });}catch(_){}
+  let reason='';
+  try{
+   const result=await client.rpc('agenda_join_waitlist',{
+    p_service_id:service,p_staff_id:staff,p_day:day,p_name:name,p_phone:phone,p_consent:true
+   });
+   reason=result?.error?.message||'';
+  }catch(e){reason=e?.message||'';}
   if(!current())return false;
   let q=client.from('agenda_waitlist').select('id,page_id,service_id,staff_id,day,customer_id,status,created_at')
    .eq('customer_id',userId).eq('service_id',service).eq('day',day).eq('status','waiting');
@@ -2361,7 +2623,13 @@ async function agendaJoinWaitlist(ev){
   confirmed=!check.error&&agendaUuid.test(String(row?.id||''))&&row.status==='waiting'&&
    row.customer_id===userId&&row.page_id===page&&row.service_id===service&&
    (row.staff_id||null)===staff&&row.day===day;
-  if(!confirmed){s.error='Não foi possível confirmar sua entrada na fila. Consulte suas listas antes de repetir.';return false;}
+  if(!confirmed){
+   const code=!check.error&&!row?String(reason):'';
+   s.error=code.includes('AGENDA_WAITLIST_LIMIT')?'Você já tem cinco pedidos em espera. Consulte suas listas antes de entrar em outra.':
+    code.includes('AGENDA_WAITLIST_FULL')?'A lista desta data está cheia. Procure outro dia.':
+    'Não foi possível confirmar sua entrada na fila. Consulte suas listas antes de repetir.';
+   return false;
+  }
   const remember=()=>{
    if(!s.myWaiting.some(x=>x.id===row.id))s.myWaiting.push({
     id:row.id,page_id:page,service_id:service,staff_id:staff,day,created_at:row.created_at
@@ -2381,6 +2649,20 @@ async function agendaCloseWaitlist(id,contacted){
  const s=agendaRuntime;
  if(s.busy||!s.user||!s.client||!agendaUuid.test(id)||typeof contacted!=='boolean'||
   !(s.waiting.some(x=>x.id===id)||(!contacted&&s.myWaiting.some(x=>x.id===id))))return;
+ const ownerRow=s.waiting.find(x=>x.id===id);
+ const entry=ownerRow||s.myWaiting.find(x=>x.id===id);
+ const queue=ownerRow?agendaQueueState():null;
+ if(queue&&(queue.busy||queue.error||ownerRow.owner_id!==s.user.id||ownerRow.page_id!==s.page?.id))return;
+ const profile=s.publicProfile?.id===entry.page_id?s.publicProfile:null;
+ const question=contacted?'Confirmar que você já entrou em contato e encerrar este pedido?':
+  ownerRow?'Remover este pedido da lista de espera?':'Sair desta lista de espera?';
+ const description=ownerRow?[entry.customer_name,agendaQueueInfo(entry)]:
+  [profile?.title,profile?.services?.find(item=>item.id===entry.service_id)?.title,
+   profile?.staff?.find(item=>item.id===entry.staff_id)?.name];
+ const details=[...description,agendaDateOnly(entry.day),entry.created_at&&'Pedido de '+agendaDateTime(entry.created_at)].filter(Boolean);
+ if(!confirm([question,...details.map(t=>String(t).replace(/\s+/g,' ').trim()),
+  'A participação será encerrada. Nenhuma mensagem será enviada e nenhuma reserva será alterada.'].join('\n')))return;
+ if(queue){queue.open=true;queue.pick=null;queue.notice='';}
  const client=s.client,userId=s.user.id,epoch=s.epoch;
  const current=()=>s.client===client&&s.user?.id===userId&&s.epoch===epoch;
  s.busy=true;s.error='';s.notice='';render();
@@ -2396,16 +2678,31 @@ async function agendaCloseWaitlist(id,contacted){
    !['contacted','withdrawn'].includes(row.status)||!Number.isFinite(Date.parse(row.closed_at))){
    s.error='Não foi possível confirmar a alteração da lista. Confira antes de tentar novamente.';return;
   }
-  const remove=()=>{s.waiting=s.waiting.filter(x=>x.id!==id);s.myWaiting=s.myWaiting.filter(x=>x.id!==id);};
-  remove();
+  s.waiting=s.waiting.filter(x=>x.id!==id);
+  s.myWaiting=s.myWaiting.filter(x=>x.id!==id);
+  if(queue&&queue.total>0)queue.total--;
   s.notice=row.status===expected?(contacted?'Contato registrado na lista.':'Participação retirada da lista.'):
    (row.status==='contacted'?'Esta participação já foi encerrada com contato registrado.':
     'Esta participação já foi retirada da lista.');
-  try{await agendaRefreshOwner();}catch(_){}
+  if(queue)await agendaReadQueue(agendaVisitScope());
+  else try{await agendaReadCustomerWaitlist();}catch(_){if(current())s.waitlistVerified=false;}
  }catch(_){
   if(current())s.error='Não foi possível confirmar a alteração da lista. Confira antes de tentar novamente.';
  }finally{
-  s.busy=false;if(agendaRoute())render();
+  if(!current())return;
+  s.busy=false;
+  if(queue&&queue===agendaQueueState()){
+   if(s.error)queue.error=s.error;
+   if(s.notice)queue.notice=s.notice;
+   s.notice='';s.error='';
+  }
+  if(agendaRoute()){
+   render();
+   if(queue&&typeof document!=='undefined'){
+    const note=document.querySelector('#agenda-queue .agenda-note,#agenda-queue .agenda-error');
+    if(note){note.focus({preventScroll:true});note.scrollIntoView({block:'nearest'});}
+   }
+  }
  }
 }
 async function agendaMarkAttendance(id,result){
