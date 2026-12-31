@@ -97,9 +97,10 @@ setup({directoryQuery:'',user:{id:'returning-customer'},page:null,ownerMode:fals
    starts_at:'2026-12-04T14:00:00-03:00',reschedule_count:0}],
  myWaiting:[]});
 const returning=vm.runInContext('agendaPage()',ctx);
-assert.match(returning,/Suas reservas e novos horários/);
-assert.equal((returning.match(/<h2>Minhas reservas<\/h2>/g)||[]).length,1);
-assert.ok(returning.indexOf('<h2>Minhas reservas</h2>')<returning.indexOf('id="agenda-directory"'));
+assert.match(returning,/Buscar outros profissionais/);
+assert.doesNotMatch(returning,/agenda-hero/);
+assert.equal((returning.match(/<h1>Minhas reservas<\/h1>/g)||[]).length,1);
+assert.ok(returning.indexOf('<h1>Minhas reservas</h1>')<returning.indexOf('id="agenda-directory"'));
 assert.ok(returning.indexOf('id="agenda-directory"')<returning.indexOf('class="agenda-intro"'));
 assert.match(returning,/Corte masculino/);
 assert.match(returning,/href="https:\/\/tamao.com.br\/agenda\/barbearia-da-praca"/);

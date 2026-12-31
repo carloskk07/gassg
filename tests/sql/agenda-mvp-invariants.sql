@@ -7,6 +7,10 @@ select to_regprocedure('public.agenda_my_waitlist()') is null as install_wait_su
 \if :install_wait_summary
 \ir ../../scripts/agenda-my-waitlist-v1.sql
 \endif
+select to_regprocedure('public.agenda_cancel_matching_booking(uuid,timestamptz,timestamptz,integer)') is null as install_matching_cancel \gset
+\if :install_matching_cancel
+\ir ../../scripts/agenda-cancel-matching-v1.sql
+\endif
 do $test$
 declare
  v_owner uuid:=gen_random_uuid();
@@ -80,6 +84,34 @@ begin
  if (select count(*) from public.agenda_appointments where page_id=v_page)<>1
  then raise exception 'AGENDA_DUPLICATE_ORPHAN';end if;
  perform set_config('request.jwt.claim.sub',v_buyer::text,true);
+ if has_function_privilege('anon','public.agenda_cancel_matching_booking(uuid,timestamptz,timestamptz,integer)','execute')
+    or has_function_privilege('anon','tamao_internal.agenda_cancel_matching_booking_v1(uuid,timestamptz,timestamptz,integer)','execute')
+    or (select prosecdef from pg_proc where oid='public.agenda_cancel_matching_booking(uuid,timestamptz,timestamptz,integer)'::regprocedure)
+ then raise exception 'AGENDA_MATCHING_CANCEL_RIGHTS';end if;
+ perform set_config('request.jwt.claim.sub',v_second::text,true);
+ set local role authenticated;
+ begin
+  perform public.agenda_cancel_matching_booking((v_first->>'id')::uuid,v_at,v_at+interval '45 minutes',0);
+  raise exception 'AGENDA_CANCEL_FOREIGN';
+ exception when insufficient_privilege then
+  if sqlerrm<>'AGENDA_NOT_ALLOWED' then raise;end if;
+ end;
+ perform set_config('request.jwt.claim.sub',v_buyer::text,true);
+ begin
+  perform public.agenda_cancel_matching_booking((v_first->>'id')::uuid,v_at,v_at+interval '30 minutes',0);
+  raise exception 'AGENDA_CANCEL_WRONG_END';
+ exception when invalid_parameter_value then
+  if sqlerrm<>'AGENDA_BOOKING_CHANGED' then raise;end if;
+ end;
+ begin
+  perform public.agenda_cancel_matching_booking((v_first->>'id')::uuid,v_at,v_at+interval '45 minutes',null);
+  raise exception 'AGENDA_CANCEL_NULL_REVISION';
+ exception when invalid_parameter_value then
+  if sqlerrm<>'AGENDA_BOOKING_CHANGED' then raise;end if;
+ end;
+ if public.agenda_cancel_matching_booking((v_first->>'id')::uuid,v_at,v_at+interval '45 minutes',0) is not true
+ then raise exception 'AGENDA_MATCHED_CANCEL_FAILED';end if;
+ reset role;
  if not public.agenda_cancel_booking((v_first->>'id')::uuid)
  then raise exception 'AGENDA_CANCEL_FAILED';end if;
  perform set_config('request.jwt.claim.sub',v_second::text,true);
@@ -194,6 +226,27 @@ begin
  if (select reschedule_count from public.agenda_appointments
    where id=(v_booking->>'id')::uuid)<>1
  then raise exception 'AGENDA_RESCHEDULE_COUNTER_WRONG';end if;
+ -- A stale screen cannot cancel an appointment that moved on another device.
+ set local role authenticated;
+ begin
+  perform public.agenda_cancel_matching_booking((v_booking->>'id')::uuid,v_team_start,v_team_start+interval '45 minutes',0);
+  raise exception 'AGENDA_STALE_CANCEL_ACCEPTED';
+ exception when invalid_parameter_value then
+  if sqlerrm<>'AGENDA_BOOKING_CHANGED' then raise;end if;
+ end;
+ perform set_config('request.jwt.claim.sub',v_owner::text,true);
+ begin
+  perform public.agenda_cancel_matching_booking((v_booking->>'id')::uuid,v_team_new,v_team_new+interval '45 minutes',0);
+  raise exception 'AGENDA_OWNER_OLD_REVISION_ACCEPTED';
+ exception when invalid_parameter_value then
+  if sqlerrm<>'AGENDA_BOOKING_CHANGED' then raise;end if;
+ end;
+ reset role;
+ perform set_config('request.jwt.claim.sub',v_buyer::text,true);
+ if not exists(select 1 from public.agenda_my_bookings() b where b.id=(v_booking->>'id')::uuid
+    and b.status='confirmed' and b.starts_at=v_team_new and b.reschedule_count=1)
+ then raise exception 'AGENDA_MOVED_SLOT_LOST';end if;
+ raise notice 'AGENDA_MATCHING_CANCEL_OK authority, exact time, revision, replay and stale cancellation';
  if not exists(select 1 from public.agenda_available_staff_slots(v_service,v_day+3,v_staff)
    where starts_at=v_team_start)
  then raise exception 'AGENDA_OLD_SLOT_NOT_FREED';end if;

@@ -403,15 +403,17 @@ const cancelCtx=vm.createContext({URL,URLSearchParams,location:{pathname:'/agend
 vm.runInContext(source+';this.rt=agendaRuntime;this.cancel=agendaCancel;',cancelCtx);
 const cancelRt=cancelCtx.rt,cancelId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
  cancelActor='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',otherActor='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-const cancelBooking={id:cancelId,status:'confirmed'};
-let cancelRow={id:cancelId,status:'cancelled',customer_id:cancelActor,owner_id:otherActor};
+const cancelBooking={id:cancelId,status:'confirmed',starts_at:'2027-01-08T12:00:00Z',ends_at:'2027-01-08T12:45:00Z',reschedule_count:1};
+let cancelRow={...cancelBooking,status:'cancelled',customer_id:cancelActor,owner_id:otherActor};
 let cancelWrites=0,cancelReads=0,cancelReadError=false,cancelWriteError=true;
-const cancelClient={rpc:async(name,args)=>{assert.equal(name,'agenda_cancel_booking');assert.equal(args.p_appointment_id,cancelId);
+const cancelClient={rpc:async(name,args)=>{assert.equal(name,'agenda_cancel_matching_booking');assert.equal(args.p_appointment_id,cancelId);
+ assert.equal(args.p_expected_starts_at,cancelBooking.starts_at);assert.equal(args.p_expected_ends_at,cancelBooking.ends_at);
+ assert.equal(args.p_expected_reschedule_count,cancelBooking.reschedule_count);
  cancelWrites++;if(cancelWriteError)throw Error('network');return {data:true};},
  from(table){assert.equal(table,'agenda_appointments');const q={select(fields){assert.match(fields,/customer_id,owner_id/);return q},
  eq(k,v){assert.equal(k,'id');assert.equal(v,cancelId);return q},async maybeSingle(){cancelReads++;return {data:cancelRow,error:cancelReadError?Error('network'):null}}};return q;}};
 cancelCtx.agendaRefreshOwner=async()=>{throw Error('list unavailable')};
-const prepareCancel=()=>Object.assign(cancelRt,{client:cancelClient,user:{id:cancelActor},busy:false,mine:[{...cancelBooking}],
+const prepareCancel=()=>Object.assign(cancelRt,{client:cancelClient,user:{id:cancelActor},busy:false,reservationsStale:false,mine:[{...cancelBooking}],
  bookings:[],serviceId:'',notice:'',error:'',rescheduleId:cancelId});
 prepareCancel();await cancelCtx.cancel(cancelId);
 assert.equal(cancelRt.notice,'Horário cancelado.');assert.equal(cancelRt.mine.length,0);assert.equal(cancelRt.rescheduleId,'');
@@ -423,7 +425,13 @@ for(const row of [{id:cancelId,status:'confirmed',customer_id:cancelActor},
  prepareCancel();cancelRow=row;await cancelCtx.cancel(cancelId);
  assert.equal(cancelRt.notice,'');assert.equal(cancelRt.mine.length,1);assert.match(cancelRt.error,/Não foi possível confirmar/);
 }
-prepareCancel();cancelRow={id:cancelId,status:'cancelled',owner_id:cancelActor,customer_id:otherActor};
+for(const mismatch of [{reschedule_count:2},{starts_at:'2027-01-08T12:15:00Z'},{ends_at:'2027-01-08T13:00:00Z'}]){
+ prepareCancel();cancelRow={...cancelBooking,...mismatch,status:'confirmed',customer_id:cancelActor};
+ await cancelCtx.cancel(cancelId);assert.equal(cancelRt.notice,'');assert.match(cancelRt.error,/horário mudou/);
+ assert.ok(cancelRt.reservationsStale);const writes=cancelWrites;
+ await cancelCtx.cancel(cancelId);assert.equal(cancelWrites,writes);
+}
+prepareCancel();cancelRow={...cancelBooking,status:'cancelled',owner_id:cancelActor,customer_id:otherActor};
 cancelReadError=true;await cancelCtx.cancel(cancelId);assert.equal(cancelRt.mine.length,1);assert.equal(cancelRt.notice,'');
 cancelReadError=false;prepareCancel();cancelRt.bookings=cancelRt.mine;cancelRt.mine=[];
 await cancelCtx.cancel(cancelId);assert.equal(cancelRt.notice,'Horário cancelado.');assert.equal(cancelRt.bookings.length,0);
