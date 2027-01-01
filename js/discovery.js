@@ -893,6 +893,13 @@ function discoveryProfessionalsNearby(){
 function discoveryProfessionalsEmpty(s){
  const where=s.city?[s.city,s.state].filter(Boolean).join(' / '):s.state;
  const job=s.occupation?' de '+s.occupation.toLowerCase():'';
+ if(!s.sharedId&&['moto','carro'].includes(s.service)){
+  const label=s.service==='moto'?'mototaxista':'motorista de carro';
+  return '<div class="discovery-empty pros-empty" role="status"><strong>'+esc('Nenhum '+label+' anunciado'+(where?' em '+where:'')+' por enquanto.')+'</strong>'+
+   '<p>Não há um profissional nesta busca para receber seu pedido. Nenhuma corrida foi solicitada.</p>'+
+   '<button type="button" onclick="discoveryFetch()">Conferir novamente</button>'+
+   '<a class="pros-advertise" href="'+discoveryOwnerSignupLink(s.service)+'">Sou '+label+' e quero anunciar</a></div>';
+ }
  const title=s.sharedId?'Este anúncio não está disponível.':'Nenhum anúncio'+job+(where?' em '+where:'')+' por enquanto.';
  const expand=s.city&&s.state?'Buscar em todo o estado ('+s.state+')':'Buscar em todo o Brasil';
  const action=where?'<button type="button" onclick="discoveryProfessionalsNearby()">'+esc(expand)+'</button>':
@@ -1296,6 +1303,9 @@ function discoveryPage(){
     (pros?'<div class="pros-finder">'+discoveryProfessionalsHero(s,shortcut)+
       (s.sharedId?'':discoveryProfessionalsForm(s)+discoveryProfessionalsCategories(s.service,s.occupation))+'</div>':
       discoveryRidesHero()+'<div class="rides-search-panel" id="rides-search">'+discoveryRidesSearch(s)+'</div>'+discoveryRidesResultsHeading(s))+
+    (pros&&!s.sharedId&&s.status==='ready'&&['moto','carro'].includes(s.service)&&
+     displayItems.some(x=>discoveryProfessionalTransportKind(x.occupation)===s.service)?
+      '<div class="pros-tools"><a class="pros-advertise" href="/?pedir='+s.service+'#mobility">Consultar quem está online ↗</a></div>':'')+
     '<div class="'+(pros?'pros':'rides')+'-tools">'+count+
     (tools?'<details id="'+(pros?'pros':'rides')+'-tools-menu"><summary>Ordenar e ver salvos</summary>':'')+
     (tools?'<div class="discovery-tools" aria-label="Ferramentas para anúncios publicados">'+

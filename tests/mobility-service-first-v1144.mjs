@@ -108,7 +108,37 @@ try{
    'Discovery card clipped or too small at '+width+'px');
   const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true});
   fs.writeFileSync(path.join(out,'mobility-premium-1144-'+width+'.png'),Buffer.from(shot.data,'base64'));
-  snapshots.push({width,...value});
+  // Render the actual signed-in controls in a temporary DOM, with no account,
+  // server writes, browser permissions, paid actions, or provider calls.
+  const dispatch=await evaluate(`(async()=>{
+   const old=mobilityDesk;
+   const root=document.createElement('div');
+   root.className='mobility-page';
+   root.style.cssText='width:100%;padding:12px;box-sizing:border-box';
+   document.body.append(root);
+   try{
+    const id='11111111-1111-4111-8111-111111111111';
+    mobilityDesk=mobilityNewDispatch();
+    Object.assign(mobilityDesk,{phase:'ready',onlineOpen:true,info:{
+     cities:[{city:'sao-gabriel',uf:'RS',name:'São Gabriel'}],
+     listings:[{id,title:'Motorista de teste com um nome muito comprido para celular',mode:'carro',city:'São Gabriel',uf:'RS'}],push:false,trip:{id}},
+     rider:{mode:'carro',city:'RS/sao-gabriel',origin:'Centro',destination:'Rodoviária',distance:'3,50'},
+     offer:{title:'Profissional <privado>',until:new Date(Date.now()+50000).toISOString(),base:300,km:150,speed:25,
+      journey:{km:3.5,line:false},args:{mode:'carro',origin:'Centro',destination:'Rodoviária'}}});
+    root.innerHTML=mobilityDispatchPanel(false,null)+mobilityTripExtras({id,status:'completed',role:'rider'});
+    const form=root.querySelector('[data-dispatch="rider"]'),result=root.querySelector('.mobility-dispatch-choice');
+    const before={mode:new FormData(form).get('mode'),quote:result.textContent.includes('8,25'),
+     escaped:!result.querySelector('privado'),rating:!!root.querySelector('.mobility-rating select'),
+     offline:root.textContent.includes('desligados'),
+     fits:root.scrollWidth<=root.clientWidth+2,
+     targets:[...root.querySelectorAll('button,select')].every(el=>el.getBoundingClientRect().height>=43)};
+    form.querySelector('[value="moto"]').click();
+    return {...before,choice:new FormData(form).get('mode'),invalidated:!root.querySelector('.mobility-dispatch-choice')};
+   }finally{root.remove();mobilityDesk=old;}
+  })()`);
+  assert.deepEqual(dispatch,{mode:'carro',quote:true,escaped:true,rating:true,offline:true,fits:true,targets:true,choice:'moto',invalidated:true},
+   'Passenger, driver and rating controls at '+width+'px: '+JSON.stringify(dispatch));
+  snapshots.push({width,...value,dispatch});
  }
 }finally{ws.close()}
 fs.writeFileSync(path.join(out,'mobility-premium-1144.json'),JSON.stringify(snapshots,null,2));
