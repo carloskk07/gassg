@@ -717,7 +717,8 @@
 .mobility-dispatch-choice,.mobility-dispatch-note,.mobility-dispatch-warning{
  border:1px solid #acd4bd;background:#eff9f1;border-radius:14px;padding:15px;line-height:1.5;font-size:15px;color:#184935;overflow-wrap:anywhere}
 .mobility-dispatch-warning{background:#fff7e4;border-color:#ead39d;color:#6b4606}
-.mobility-dispatch [data-dispatch-offer]:empty{display:none}
+.mobility-dispatch [data-dispatch-offer]:empty,.mobility-dispatch [data-dispatch-watch]:empty{display:none}
+.mobility-dispatch [data-dispatch-watch]:not(:empty){background:#e7f6ed;border-left:4px solid #128552;border-radius:10px;color:#154934;padding:12px 14px;font-weight:700;line-height:1.5}
 .mobility-shift h2.is-online:before{content:"";display:inline-block;margin-right:9px;width:11px;height:11px;border-radius:50%;background:#07955e}
 @media(max-width:540px){.mobility-dispatch-pair{grid-template-columns:minmax(0,1fr)}.mobility-mode input:checked+span:before{left:7px;font-size:12px}}
 .mobility-dispatch [hidden]{display:none!important}

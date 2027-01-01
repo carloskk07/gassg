@@ -175,6 +175,8 @@ jobs:
           test "$ACTUAL" = "$EXPECTED"
       - name: Edge Functions type and secret audit
         run: bash scripts/audit-edge-functions.sh
+      - name: Offline ride notification with actual provider library and ephemeral keys
+        run: deno run --cached-only --deny-net --no-prompt tests/mobility-web-push-offline.ts
       - name: Woovi webhook cryptographic contract
         run: node tests/woovi-webhook-crypto.mjs
       - name: Buyer checkout ambiguous-response regression
