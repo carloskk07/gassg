@@ -28,7 +28,9 @@ insert into public.discovery_professional_details(listing_id,occupation,service_
 
 do $acl$
 begin
- if has_function_privilege('anon','public.mobility_dispatch_v1(text,jsonb)','EXECUTE')
+ if has_function_privilege('authenticated','mobility_dispatch.run(text,jsonb)','EXECUTE')
+    or has_function_privilege('anon','mobility_dispatch.presence(text,jsonb)','EXECUTE')
+    or has_function_privilege('anon','public.mobility_dispatch_v1(text,jsonb)','EXECUTE')
     or has_function_privilege('anon','mobility_dispatch.run(text,jsonb)','EXECUTE')
     or has_function_privilege('authenticated','mobility_dispatch.score(uuid,text)','EXECUTE')
     or has_table_privilege('authenticated','mobility_dispatch.shifts','SELECT')
@@ -70,7 +72,15 @@ begin
   args:=opts||jsonb_build_object('listing',chosen,'mode',kind);
   perform public.mobility_dispatch_v1('online',args);
   if public.mobility_dispatch_v1('state')->'shift'->>'listing' is distinct from chosen then raise exception 'wrong shift';end if;
+  receipt:=public.mobility_dispatch_v1('state')->'shift';
+  if (receipt->>'seenUntil')::timestamptz>clock_timestamp()+interval '90 seconds'
+    or (receipt->>'until')::timestamptz<clock_timestamp()+interval '14 minutes'
+    or public.mobility_dispatch_v1('pulse',jsonb_build_object('listing',chosen))->>'seenUntil' is null
+   then raise exception 'presence window';end if;
   perform set_config('request.jwt.claim.sub',rider,true);
+  if public.mobility_dispatch_v1('pulse',jsonb_build_object('listing',chosen))->>'seenUntil' is not null
+    or not ((public.mobility_dispatch_v1('state')->'available') @> jsonb_build_array(filter-'lat'-'lon'))
+   then raise exception 'invalid availability or foreign pulse';end if;
   if public.mobility_dispatch_v1('preview',filter||'{"city":"outra"}'::jsonb)->>'available'<>'false' then raise exception 'wrong city';end if;
   offer:=public.mobility_dispatch_v1('preview',filter);
   if offer->>'listing' is distinct from chosen or offer->>'near'<>'true' or offer ?| array['driver_id','lat','lon','distance','phone']
@@ -119,7 +129,24 @@ begin
  end loop;
 end $checks$;
 reset role;
-update mobility_dispatch.shifts set started_at=now()-interval '22 minutes',until_at=now()-interval '7 minutes';
+update mobility_dispatch.shifts set started_at=now()-interval '14 minutes 55 seconds',until_at=now()+interval '5 seconds';
+set local role authenticated;
+set local request.jwt.claim.sub='aaaaaaaa-1000-4000-8000-000000000901';
+do $cap$
+declare until_next timestamptz;
+begin
+ until_next:=(public.mobility_dispatch_v1('pulse','{"listing":"dddddddd-1000-4000-8000-000000000902"}')->>'seenUntil')::timestamptz;
+ if until_next is null or until_next>now()+interval '5 seconds' then raise exception 'pulse prolonged shift';end if;
+end $cap$;
+reset role;
+update mobility_dispatch.shifts set started_at=now()-interval '3 minutes',until_at=now()-interval '1 minute';
+set local role authenticated;
+do $silent$
+begin
+ if public.mobility_dispatch_v1('pulse','{"listing":"dddddddd-1000-4000-8000-000000000902"}')->>'seenUntil' is not null
+ then raise exception 'stale tab resurrected after loss of connectivity';end if;
+end $silent$;
+reset role;
 set local role authenticated;
 set local request.jwt.claim.sub='aaaaaaaa-1000-4000-8000-000000000902';
 do $expired$
