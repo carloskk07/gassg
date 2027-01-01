@@ -43,7 +43,8 @@ const campaignLinkEnd=source.indexOf('function agendaQueueChoice(',campaignLinkS
 const campaignLink=vm.runInNewContext(source.slice(campaignLinkStart,campaignLinkEnd)+'\nagendaQueueInvitation',{URL,URLSearchParams});
 let copied=[],clipboardMode='success',clipboardFinish;
 const navigatorMock={clipboard:{writeText:async value=>{copied.push(value);if(clipboardMode==='blocked')throw Error('clipboard unavailable');if(clipboardMode==='pending')await new Promise(resolve=>clipboardFinish=resolve);}}};
-const functions=vm.runInNewContext(source.slice(capacityStart,commercialEnd)+
+const visitDates=source.slice(source.indexOf('function agendaVisitTime('),source.indexOf('function agendaVisitHeading('));
+const functions=vm.runInNewContext(visitDates+source.slice(capacityStart,commercialEnd)+
  '\n({days:agendaCommercialDays,scan:agendaCommercialScan,results:agendaCommercialResults,query:agendaCommercialQuery,panel:agendaCommercialPanel,eligible:agendaCommercialCampaignEligible,message:agendaCommercialCampaignMessage,prepare:agendaCommercialPrepare,copy:agendaCommercialCopy})',{
  agendaReadSlotDay:read,agendaRuntime:runtime,navigator:navigatorMock,
  agendaSlugPattern:/^[a-z0-9]+(?:-[a-z0-9]+)*$/,agendaUuid:/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i,
@@ -239,3 +240,102 @@ runtime.user={id:'another'};
 await functions.prepare(changedButton);
 assert.equal(changedTarget.innerHTML,'');
 console.log('Divulgação manual: links restritos, vaga reconferida e troca de conta: OK');
+
+// agenda_available_staff_slots returns no rows for null when a page has active staff.
+runtime.user={id:'owner'};
+const colleague='33333333-3333-3333-3333-333333333333';
+const team=[{id:staffId,name:'Ana <teste>',active:true},{id:'inactive',active:false},
+ {id:colleague,name:'Bruno',active:true}];
+runtime.staff=team;
+const range={service:serviceId,staff:'',day:'2027-01-01',period:'3'};
+const teamCalls=[];
+const teamClient={rpc:async(name,args)=>{
+ assert.equal(args.p_service_id,serviceId);
+ teamCalls.push([name,args.p_day,args.p_staff_id]);
+ if(name==='agenda_day_is_closed')return {data:args.p_day==='2027-01-02'};
+ assert.equal(name,'agenda_available_staff_slots');
+ const date=args.p_day+'T';
+ if(!args.p_staff_id&&runtime.staff.some(x=>x.active))return {data:[]};
+ return {data:args.p_staff_id===colleague?[
+  {starts_at:date+'10:00:00-03:00',label:'10:00'},
+  {starts_at:date+'12:00:00Z',label:'09:00'}
+ ]:[
+  {starts_at:date+'09:30:00-03:00',label:'09:30'},
+  {starts_at:date+'09:00:00-03:00',label:'09:00'}
+ ]};
+}};
+runtime.client=teamClient;
+const whole=event(range);
+assert.match(functions.panel(),/Toda a equipe/);
+await functions.query(whole.ev);
+assert.match(whole.output.innerHTML,/2 de 3 dias consultados com horários livres/);
+assert.deepEqual(teamCalls.filter(x=>x[0]==='agenda_day_is_closed').map(x=>x[1]),queried);
+assert.deepEqual(teamCalls.filter(x=>x[0]==='agenda_available_staff_slots').map(x=>x.slice(1)),
+ [queried[0],queried[2]].flatMap(day=>[[day,staffId],[day,colleague]]));
+assert.match(whole.output.innerHTML,/3 opções de início disponíveis/);
+assert.match(whole.output.innerHTML,/09:00 · 09:30 · 10:00/);
+assert.match(whole.output.innerHTML,/2 atendimentos possíveis/);
+assert.match(whole.output.innerHTML,/Até R\$ 100\.00 brutos/);
+assert.match(whole.output.innerHTML,/Sem atendimento nesta data/);
+assert.match(whole.output.innerHTML,/Horários por profissional/);
+assert.match(whole.output.innerHTML,/Ana &lt;teste&gt;<\/strong>[^<]*09:00 · 09:30/);
+assert.match(whole.output.innerHTML,/Bruno<\/strong>[^<]*09:00 · 10:00/);
+assert.doesNotMatch(whole.output.innerHTML,/Ana <teste>|inactive|data-commercial-prepare/);
+assert.match(whole.output.innerHTML,/selecione um profissional/);
+
+for(const [members,choice,expected] of [[team,colleague,colleague],[team.slice(0,2),'',staffId],[[team[1]],'',null]]){
+ runtime.staff=members;
+ teamCalls.length=0;
+ if(members!==team)assert.doesNotMatch(functions.panel(),/Toda a equipe/);
+ const single=event({...range,staff:choice,period:'1'});
+ await functions.query(single.ev);
+ assert.deepEqual(teamCalls.filter(x=>x[0]==='agenda_available_staff_slots').map(x=>x[2]),[expected]);
+ assert.match(single.output.innerHTML,/data-commercial-prepare/);
+ assert.doesNotMatch(single.output.innerHTML,/Horários por profissional/);
+}
+console.log('Disponibilidade de toda a equipe, profissional único e página sem equipe: OK');
+
+runtime.staff=team;
+for(const invalid of [{error:Error('offline')},{data:[{label:'09:00',starts_at:'2027-01-02T12:00:00Z'}]},
+ {data:[{label:'09:00',starts_at:'2027-01-01T13:00:00Z'}]}]){
+ runtime.client={rpc:(name,args)=>args.p_staff_id===colleague?invalid:teamClient.rpc(name,args)};
+ const incomplete=event(range);
+ await functions.query(incomplete.ev);
+ assert.match(incomplete.output.textContent,/Nenhum resultado parcial/);
+ assert.equal(incomplete.output.innerHTML,'');
+ assert.ok(incomplete.controls.every(x=>!x.disabled));
+}
+const largeTeam=Array.from({length:12},(_,i)=>({id:'staff-'+i,active:true,name:'Profissional '+i}));
+teamCalls.length=0;
+runtime.client={rpc:(name,args)=>args.p_day===queried[1]?{data:null}:teamClient.rpc(name,args)};
+const badClosure=event(range);
+await functions.query(badClosure.ev);
+assert.match(badClosure.output.textContent,/Nenhum resultado parcial/);
+assert.equal(badClosure.output.innerHTML,'');
+assert.ok(teamCalls.every(x=>x[1]===queried[0]));
+runtime.staff=largeTeam;
+let pending=0,peak=0,requests=0,changeTeam=false;
+runtime.client={rpc:async(name,args)=>{
+ if(name==='agenda_day_is_closed')return {data:false};
+ assert.ok(args.p_staff_id);
+ requests++;
+ peak=Math.max(peak,++pending);
+ await Promise.resolve();
+ pending--;
+ if(changeTeam)runtime.staff=team;
+ return {data:[]};
+}};
+const week=event({...range,period:'7'});
+await functions.query(week.ev);
+assert.equal(requests,7*12);
+assert.ok(peak<=3);
+assert.match(week.output.innerHTML,/0 de 7 dias/);
+changeTeam=true;
+requests=0;
+const outdated=event(range);
+await functions.query(outdated.ev);
+assert.ok(requests>0&&requests<=3);
+assert.equal(outdated.output.innerHTML,'');
+assert.equal(outdated.output.textContent,'');
+assert.ok(outdated.controls.every(x=>!x.disabled));
+console.log('Consulta em lotes, cancelamento por mudança de equipe e rejeição de dados inválidos: OK');

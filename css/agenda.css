@@ -604,6 +604,9 @@
 .agenda-commercial-day-head{display:grid;gap:4px;color:#365543;font-size:13px}
 .agenda-commercial-day-head strong{font-size:15px;color:#173f2c}
 .agenda-commercial-panel .agenda-commercial-times{font-size:13px;line-height:1.55;overflow-wrap:anywhere;margin:8px 0}
+.agenda-commercial-team>summary{cursor:pointer;min-height:44px;padding:12px 0;color:#185639;font-size:14px;font-weight:700}
+.agenda-commercial-team>summary:focus-visible{outline:3px solid #bc8922;outline-offset:2px}
+.agenda-commercial-team strong{display:block;color:#173f2c}
 .agenda-commercial-estimate{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:5px 12px;border-top:1px solid #e0ebe5;padding-top:9px;margin-top:9px;color:#365543;font-size:13px}
 .agenda-commercial-estimate strong{color:#174732;font-variant-numeric:tabular-nums}
 .agenda-commercial-panel [data-commercial-result]:not(:empty){margin-top:12px;min-width:0;overflow-wrap:anywhere}
