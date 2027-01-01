@@ -1,0 +1,33 @@
+name: Mobilidade · malha viária de São Gabriel
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/mobility-roads.py'
+      - '.github/workflows/mobility-roads.yml'
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Extract a public city map for offline routing (no customer locations)
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends -y osmium-tool
+          curl -fLsS --proto '=https' --proto-redir '=https' --retry 2 --max-time 480 -o "$RUNNER_TEMP/sul.pbf" https://download.geofabrik.de/south-america/brazil/sul-latest.osm.pbf
+          timestamp="$(osmium fileinfo -g header.option.osmosis_replication_timestamp "$RUNNER_TEMP/sul.pbf")"
+          osmium extract --bbox=-54.416,-30.416,-54.246,-30.264 -s complete_ways -o "$RUNNER_TEMP/sg.osm" "$RUNNER_TEMP/sul.pbf"
+          if [[ -z "$timestamp" ]]; then timestamp="$(osmium fileinfo -e -g data.timestamp.last "$RUNNER_TEMP/sg.osm")"; fi
+          python3 scripts/mobility-roads.py "$RUNNER_TEMP/sg.osm" "$timestamp" test-results/roads/rs-sao-gabriel-v1.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rs-sao-gabriel-roads
+          path: test-results/roads/rs-sao-gabriel-v1.json
+          retention-days: 7
+          if-no-files-found: error
