@@ -46,8 +46,9 @@ begin
  then raise exception 'challenge mode or replay';end if;
  reset role;
  insert into net._http_response(id,status_code,content) values(-1740,200,'{"ok":true,"check":true}');
- if not mobility_dispatch.switch_push(true) or mobility_dispatch.wake_push(false)
-  or exists(select from cron.job where jobname='tamao-mobility-push-retry')
+ if not mobility_dispatch.switch_push(true) then raise exception 'activation';end if;
+ if mobility_dispatch.wake_push(false) then raise exception 'idle wake';end if;
+ if exists(select from cron.job where jobname='tamao-mobility-push-retry')
  then raise exception 'no idle network or cron';end if;
 end $gate$;
 INSERT INTO auth.users(id,instance_id,aud,role,is_sso_user,is_anonymous,email_confirmed_at)
@@ -114,16 +115,21 @@ begin
   end if;
   reset role;
   set local role authenticated;
-  perform public.mobility_transition(ride,'cancel');
+  if public.mobility_transition(ride,'cancel') is distinct from 'cancelled' then raise exception 'cancel %',kind;end if;
   reset role;
-  if public.mobility_push_direct_allowed(delivery.delivery_id,delivery.lease_token) or mobility_dispatch.wake_push(false)
-    or exists(select from cron.job where jobname='tamao-mobility-push-retry')
-   then raise exception 'cancelled request or idle job %',kind;end if;
+  if public.mobility_push_direct_allowed(delivery.delivery_id,delivery.lease_token)
+    then raise exception 'send allowed after cancel %',kind;end if;
+  if mobility_dispatch.push_work(false) then raise exception 'pending after cancel %',kind;end if;
+  -- Each follow-up read needs a new statement snapshot after writing cron.job.
+  if mobility_dispatch.wake_push(false) then raise exception 'network after cancel %',kind;end if;
+  if exists(select from cron.job where jobname='tamao-mobility-push-retry')
+   then raise exception 'idle retry still scheduled %',kind;end if;
  end loop;
  if not mobility_dispatch.wake_push(true) then raise exception 'health check';end if;
  update public.mobility_push_rollout set wake_until=clock_timestamp()-interval '1 minute';
- if public.mobility_push_consume_wake(current_setting('tamao.local_challenge'))<>'{}'::jsonb or
-  mobility_dispatch.switch_push(false) or exists(select from public.mobility_push_rollout where enabled or direct_enabled)
+ if public.mobility_push_consume_wake(current_setting('tamao.local_challenge'))<>'{}'::jsonb then raise exception 'expired challenge';end if;
+ if mobility_dispatch.switch_push(false) then raise exception 'failed to close';end if;
+ if exists(select from public.mobility_push_rollout where enabled or direct_enabled)
   or exists(select from public.merchant_push_keyring where sender_enabled)
   or exists(select from public.merchant_push_cron_config where enabled)
   then raise exception 'expiry or isolation';end if;
