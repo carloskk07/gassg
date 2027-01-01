@@ -85,8 +85,23 @@ try{
  await poll(()=>evaluate("location.href==='about:blank'&&document.readyState==='complete'"),'window close');
  await sleep(500);
  await send('ServiceWorker.deliverPushMessage',{origin,registrationId,data:JSON.stringify({kind:'mobility_probe',proof})});
+ // A ride notification must be distinct from the self-test, with no
+ // private data or caller-controlled navigation in the closed-window case.
+ for(let i=0;i<2;i++){
+  await send('ServiceWorker.deliverPushMessage',{origin,registrationId,data:JSON.stringify({
+   kind:'mobility_request',request_id:proof,body:'PRIVATE',url:'https://invalid.example/',origin:'PRIVATE'
+  })});
+ }
  await sleep(1500);
  await open();
+ const rides=await evaluate(`(async()=>{
+  const reg=await navigator.serviceWorker.ready;
+  const notices=await reg.getNotifications({tag:'tamao-mobility-pending'});
+  const out=notices.map(n=>({title:n.title,body:n.body,data:n.data}));
+  for(const n of notices)n.close();
+  return out;
+ })()`);
+ assert.deepEqual(rides,[{title:'Nova solicitação no TAMÃO',body:'Abra seus atendimentos para consultar uma nova chamada.',data:{url:'./?mobility=1#mobility'}}]);
  const saved=await evaluate(read);
  assert.equal(saved?.receipt?.context,'no_window','Chrome must observe no open TAMÃO page');
  assert.equal(saved.receipt.proof,proof);
@@ -101,7 +116,7 @@ try{
  })()`);
  assert.deepEqual(details,[{title:'TAMÃO · Teste de mobilidade',url:'./?mobility=1#mobility',private:false}]);
  assert.deepEqual(await evaluate(read),{ready:true,receipt:null});
- console.log('Chrome: closed-window synthetic push, real worker notification, receipt after reopening, cleanup and 4 layouts passed.');
+ console.log('Chrome: closed-window synthetic push, deduplicated ride and independent probe notifications, receipt after reopening, cleanup and 4 layouts passed.');
 }finally{
  await send('Browser.resetPermissions').catch(()=>{});
  ws.close();await fetch(debug+'/json/close/'+tab.id).catch(()=>{});
