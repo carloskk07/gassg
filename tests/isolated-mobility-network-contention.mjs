@@ -27,6 +27,30 @@ values('${listing}','${driver}','professionals','published','Mototáxi concorrê
 insert into public.discovery_professional_details(listing_id,occupation,service_area) values('${listing}','Mototáxi','Centro');
 commit;`);
 const auth=(id,statement)=>`begin;set local role authenticated;set local "request.jwt.claim.sub"='${id}';${statement};commit;`;
+// A confirmed online choice is a single-driver offer. Eight independent riders
+// may preview the same shift but must not send eight automatic requests.
+const dispatch=(id,action,parameters)=>auth(id,"select public.mobility_dispatch_v1('"+action+"','"+JSON.stringify(parameters)+"'::jsonb)");
+const selected={mode:'moto',uf:'RS',city:'sao-gabriel'};
+const opened=JSON.parse(sql(dispatch(driver,'online',{mode:'moto',listing,speed:25})));
+assert.ok(opened.online&&opened.seenUntil);
+const preview=JSON.parse(sql(dispatch(riders[0],'preview',selected)));
+assert.equal(preview.listing,listing);
+assert.ok(preview.available);
+const calls=riders.map(id=>dispatch(id,'call',{...selected,listing,revision:preview.revision,ticket:randomUUID(),origin:'Centro',destination:'Sul'}));
+const dispatched=await Promise.all(calls.map(async q=>JSON.parse((await asyncSql(q)).stdout)));
+const winner=dispatched.findIndex(x=>x.id);
+assert.ok(winner>=0);
+assert.equal(dispatched.filter(x=>x.available===false).length,7);
+const rideId=dispatched[winner].id;
+assert.match(rideId,/^[0-9a-f-]{36}$/);
+const repeated=await Promise.all(Array.from({length:4},async()=>JSON.parse((await asyncSql(calls[winner])).stdout)));
+assert.ok(repeated.every(x=>x.repeat&&x.id===rideId));
+assert.equal(sql("select count(*) from public.mobility_push_outbox where request_id='"+rideId+"'"),'1');
+assert.equal(sql(auth(driver,"select public.mobility_transition('"+rideId+"','reject')")),'rejected');
+assert.equal(JSON.parse(sql(dispatch(driver,'offline',{}))).online,false);
+assert.equal(JSON.parse(sql(dispatch(riders[0],'preview',selected))).available,false);
+console.log('MOBILITY_DISPATCH_OK — 8 riders, 1 matching request, 1 queued notification, 4 safe retries and driver withdrawal.');
+
 const create=id=>auth(id,`select public.mobility_create_request('${listing}','moto','Centro','Vila Sul')`);
 const repeat=await Promise.allSettled(Array.from({length:8},()=>asyncSql(create(riders[0]))));
 const one=repeat.filter(x=>x.status==='fulfilled');
