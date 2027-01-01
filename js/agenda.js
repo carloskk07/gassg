@@ -1188,13 +1188,44 @@ function agendaCommercialDays(day,period,today,limit){
  }
  return days;
 }
-async function agendaCommercialScan(client,service,staff,days,current,progress){
+// A página com equipe ativa exige um profissional por consulta. O fechamento é da página inteira.
+async function agendaCommercialTeamDay(client,service,day,team,current){
+ const closure=await client.rpc('agenda_day_is_closed',{p_service_id:service,p_day:day});
+ if(!current())return null;
+ if(closure.error||typeof closure.data!=='boolean')throw Error('invalid day closure');
+ if(closure.data)return {day,closed:true,slots:[]};
+ const starts=new Map(),members=[];
+ for(let i=0;i<team.length;i+=3){
+  const group=team.slice(i,i+3);
+  const rows=await Promise.all(group.map(member=>
+   agendaReadSlotDay(client,service,day,member.id,false,true,closure)));
+  if(!current())return null;
+  rows.forEach(({slots},index)=>{
+   const labels=new Set();
+   for(const slot of slots){
+    const instant=Date.parse(slot.starts_at);
+    const previous=starts.get(instant);
+    if(previous){
+     if(previous.label!==slot.label)throw Error('conflicting staff slot');
+    }else{
+     if(agendaVisitDay(instant)!==day||agendaVisitTime(instant)!==slot.label)throw Error('inconsistent staff slot');
+     starts.set(instant,slot);
+    }
+    labels.add(slot.label);
+   }
+   if(labels.size)members.push({name:group[index].name,labels:[...labels].sort()});
+  });
+ }
+ return {day,closed:false,slots:[...starts.values()],members};
+}
+async function agendaCommercialScan(client,service,staff,days,current,progress,team=[]){
  const results=[];
  for(const day of days){
   if(!current())return null;
   progress(results.length+1,days.length);
-  const result=await agendaReadSlotDay(client,service,day,staff,false,true);
-  if(!current())return null;
+  const result=team.length?await agendaCommercialTeamDay(client,service,day,team,current):
+   await agendaReadSlotDay(client,service,day,staff,false,true);
+  if(!result||!current())return null;
   if(result.day!==day)throw Error('invalid commercial day');
   results.push(result);
  }
@@ -1274,6 +1305,9 @@ function agendaCommercialResults(results,selected,campaign=false,requiresStaff=f
    '<div class="agenda-commercial-day-head"><strong>'+esc(agendaVisitHeading(result.day))+'</strong>'+
    '<span>'+esc(detail)+'</span></div>'+
    (!result.closed&&labels.length?'<p class="agenda-commercial-times">'+esc(labels.join(' · '))+'</p>':'')+
+   (result.members?.length?'<details class="agenda-commercial-team"><summary>Horários por profissional</summary>'+
+    result.members.map(member=>'<p class="agenda-commercial-times"><strong>'+esc(member.name)+'</strong> '+
+     esc(member.labels.join(' · '))+'</p>').join('')+'</details>':'')+
    (!result.closed&&estimate?.count>0?'<div class="agenda-commercial-estimate"><span>'+
     estimate.count+' '+(estimate.count===1?'atendimento possível':'atendimentos possíveis')+'</span>'+
     '<strong>Até '+agendaMoney(estimate.gross)+' brutos</strong></div>':'')+
@@ -1294,7 +1328,8 @@ function agendaCommercialPanel(){
  '<p>Compare os próximos dias de um serviço e descubra quando divulgar sua agenda.</p>'+
  '<form onchange="this.parentElement.querySelector(\'[data-commercial-result]\').textContent=\'\';" onsubmit="agendaCommercialQuery(event);return false;"><label>Serviço<select name="service">'+
  services.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title)+'</option>').join('')+'</select></label>'+
- (staff.length?'<label>Profissional<select name="staff"><option value="">Toda a equipe (uma opção por horário)</option>'+
+ (staff.length?'<label>Profissional<select name="staff">'+
+ (staff.length>1?'<option value="">Toda a equipe (uma opção por horário)</option>':'')+
  staff.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('')+'</select></label>':'')+
  '<div class="agenda-commercial-filters"><label>Data inicial<input type="date" name="day" required min="'+agendaToday()+'" max="'+agendaToday(30)+'" value="'+agendaToday()+'"></label>'+
  '<label>Período<select name="period"><option value="1">1 dia</option><option value="3">3 dias</option><option value="7">7 dias</option></select></label></div>'+
@@ -1307,10 +1342,11 @@ async function agendaCommercialQuery(ev){
  const out=form.parentElement.querySelector('[data-commercial-result]');
  const controls=[...form.querySelectorAll('button,select,input')];
  if(controls.some(x=>x.disabled))return;
- const data=new FormData(form),service=String(data.get('service')),staff=String(data.get('staff')||''),
+ const active=s.staff.filter(x=>x.active).map(({id,name})=>({id,name}));
+ const data=new FormData(form),service=String(data.get('service')),staff=String(data.get('staff')||(active.length===1?active[0].id:'')),
   day=String(data.get('day')),period=Number(data.get('period'));
  const selected=s.services.find(x=>x.active&&x.id===service),days=agendaCommercialDays(day,period,agendaToday(),agendaToday(30));
- if(!client||!owner||!s.page?.published||!selected||!days.length||(staff&&!s.staff.some(x=>x.active&&x.id===staff))){
+ if(!client||!owner||!s.page?.published||!selected||!days.length||active.some(x=>!x.id)||(staff&&!active.some(x=>x.id===staff))){
   out.textContent='Confira o serviço, profissional e período antes de consultar.';return;
  }
  const duration=selected.duration_min,price=selected.price_cents;
@@ -1319,9 +1355,13 @@ async function agendaCommercialQuery(ev){
  out.textContent='Consultando…';
  const current=()=>form.isConnected&&s.client===client&&s.user?.id===owner&&s.page?.id===page&&s.page.published&&s.epoch===epoch&&
   s.services.some(x=>x.active&&x.id===service&&x.duration_min===duration&&x.price_cents===price)&&
-  (!staff||s.staff.some(x=>x.active&&x.id===staff));
+  (staff?s.staff.some(x=>x.active&&x.id===staff):
+   s.staff.filter(x=>x.active).length===active.length&&active.every(member=>
+    s.staff.some(x=>x.active&&x.id===member.id&&x.name===member.name)));
  try{
-  const results=await agendaCommercialScan(client,service,staff,days,current,(n,total)=>{out.textContent='Consultando dia '+n+' de '+total+'…';});
+  const results=await agendaCommercialScan(client,service,staff,days,current,(n,total)=>{
+   out.textContent='Consultando dia '+n+' de '+total+'…';
+  },staff?[]:active);
   if(!results||!current())return;
   const campaign=agendaCommercialCampaignEligible(s,service,staff);
   if(campaign)agendaCommercialScopes.set(out,{client,owner,page,epoch,slug:s.page.slug,service,staff,busy:false,
@@ -2461,10 +2501,10 @@ async function agendaRefreshPublic(){
   if(current())s.profileLoading=false;
  }
 }
-async function agendaReadSlotDay(client,service,day,staffId,moving=!!agendaRuntime.rescheduleId,complete=false){
+async function agendaReadSlotDay(client,service,day,staffId,moving=!!agendaRuntime.rescheduleId,complete=false,knownClosure=null){
  const [slots,closed]=await Promise.all([
   client.rpc('agenda_available_staff_slots',{p_service_id:service,p_day:day,p_staff_id:staffId||null}),
-  client.rpc('agenda_day_is_closed',{p_service_id:service,p_day:day})
+  knownClosure??client.rpc('agenda_day_is_closed',{p_service_id:service,p_day:day})
  ]);
  if(slots.error||closed.error||!Array.isArray(slots.data)||typeof closed.data!=='boolean')
   throw slots.error||closed.error||Error('invalid availability response');
