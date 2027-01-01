@@ -28,7 +28,10 @@ insert into public.discovery_professional_details(listing_id,occupation,service_
 
 do $acl$
 begin
- if has_function_privilege('authenticated','mobility_dispatch.run(text,jsonb)','EXECUTE')
+ if has_function_privilege('anon','mobility_dispatch.find_call(jsonb)','EXECUTE')
+    or has_function_privilege('service_role','mobility_dispatch.find_call(jsonb)','EXECUTE')
+    or not has_function_privilege('authenticated','mobility_dispatch.find_call(jsonb)','EXECUTE')
+    or has_function_privilege('authenticated','mobility_dispatch.run(text,jsonb)','EXECUTE')
     or has_function_privilege('anon','mobility_dispatch.presence(text,jsonb)','EXECUTE')
     or has_function_privilege('anon','public.mobility_dispatch_v1(text,jsonb)','EXECUTE')
     or has_function_privilege('anon','mobility_dispatch.run(text,jsonb)','EXECUTE')
@@ -49,7 +52,7 @@ declare
  far_id text:='dddddddd-1000-4000-8000-000000000903';
  filter jsonb:='{"mode":"moto","city":"sao-gabriel","uf":"RS","lat":-30.33,"lon":-54.32}';
  opts jsonb:='{"base":300,"km":150,"speed":25,"lat":-30.33123,"lon":-54.32028}';
- args jsonb; offer jsonb; receipt jsonb; ride uuid; kind text; chosen text;
+ args jsonb; lookup_args jsonb; offer jsonb; receipt jsonb; ride uuid; kind text; chosen text;
 begin
  perform set_config('request.jwt.claim.sub',rider,true);
  if public.mobility_dispatch_v1('preview',filter)->>'available'<>'false' then raise exception 'empty';end if;
@@ -96,9 +99,28 @@ begin
    offer:=public.mobility_dispatch_v1('preview',filter);
   end if;
   args:=filter||offer||jsonb_build_object('ticket',gen_random_uuid(),'origin','Centro','destination','Vila Sul');
+  lookup_args:=jsonb_build_object('ticket',args->>'ticket','mode',kind,'listing',chosen);
+  if public.mobility_dispatch_v1('lookup',lookup_args) is distinct from '{"found":false}'::jsonb
+   then raise exception 'unknown ticket';end if;
+  begin
+   perform public.mobility_dispatch_v1('lookup',lookup_args||jsonb_build_object('rider',rider));
+   raise exception 'caller-supplied rider accepted';
+  exception when invalid_parameter_value then null;end;
   receipt:=public.mobility_dispatch_v1('call',args);
   ride:=(receipt->>'id')::uuid;
   if ride is null or public.mobility_snapshot(ride)->>'service' is distinct from kind then raise exception 'unconfirmed';end if;
+  if public.mobility_dispatch_v1('lookup',lookup_args) is distinct from jsonb_build_object('found',true,'id',ride)
+   then raise exception 'exact rider receipt';end if;
+  if public.mobility_dispatch_v1('lookup',lookup_args||jsonb_build_object('listing',far_id)) is distinct from '{"found":false}'::jsonb
+   or public.mobility_dispatch_v1('lookup',lookup_args||jsonb_build_object('mode',case when kind='moto' then 'carro' else 'moto' end)) is distinct from '{"found":false}'::jsonb
+   then raise exception 'wrong listing or vehicle type';end if;
+  perform set_config('request.jwt.claim.sub',drv,true);
+  if public.mobility_dispatch_v1('lookup',lookup_args) is distinct from '{"found":false}'::jsonb
+   then raise exception 'driver saw rider receipt';end if;
+  perform set_config('request.jwt.claim.sub',other_id,true);
+  if public.mobility_dispatch_v1('lookup',lookup_args) is distinct from '{"found":false}'::jsonb
+   then raise exception 'foreign receipt';end if;
+  perform set_config('request.jwt.claim.sub',rider,true);
   if public.mobility_dispatch_v1('call',args)->>'id' is distinct from ride::text then raise exception 'replay';end if;
   if public.mobility_dispatch_v1('preview',filter)->>'available'<>'false' then raise exception 'busy offered';end if;
   begin
@@ -118,6 +140,8 @@ begin
   perform set_config('request.jwt.claim.sub',rider,true);
   perform public.mobility_dispatch_v1('rate',jsonb_build_object('request',ride,'stars',5));
   if public.mobility_dispatch_v1('rate',jsonb_build_object('request',ride,'stars',1))->>'given' is distinct from '5' then raise exception 'rating overwritten';end if;
+  if public.mobility_dispatch_v1('lookup',lookup_args) is distinct from jsonb_build_object('found',true,'id',ride)
+   then raise exception 'receipt missing after finish';end if;
   receipt:=public.mobility_dispatch_v1('state',jsonb_build_object('request',ride))->'trip';
   if receipt->>'given' is distinct from '5' or receipt->>'other' is not null then raise exception 'rating threshold';end if;
   perform set_config('request.jwt.claim.sub',other_id,true);

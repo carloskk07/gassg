@@ -36,13 +36,21 @@ assert.ok(opened.online&&opened.seenUntil);
 const preview=JSON.parse(sql(dispatch(riders[0],'preview',selected)));
 assert.equal(preview.listing,listing);
 assert.ok(preview.available);
-const calls=riders.map(id=>dispatch(id,'call',{...selected,listing,revision:preview.revision,ticket:randomUUID(),origin:'Centro',destination:'Sul'}));
+const tickets=riders.map(()=>randomUUID());
+const calls=riders.map((id,i)=>dispatch(id,'call',{...selected,listing,revision:preview.revision,ticket:tickets[i],origin:'Centro',destination:'Sul'}));
 const dispatched=await Promise.all(calls.map(async q=>JSON.parse((await asyncSql(q)).stdout)));
 const winner=dispatched.findIndex(x=>x.id);
 assert.ok(winner>=0);
 assert.equal(dispatched.filter(x=>x.available===false).length,7);
 const rideId=dispatched[winner].id;
 assert.match(rideId,/^[0-9a-f-]{36}$/);
+// Recover the same committed call from simultaneous lost acknowledgements.
+// Even knowing the ticket, the seven other accounts must see no receipt.
+const find=(id)=>dispatch(id,'lookup',{mode:'moto',listing,ticket:tickets[winner]});
+const results=await Promise.all(riders.map(async id=>JSON.parse((await asyncSql(find(id))).stdout)));
+for(const [i,result] of results.entries())assert.deepEqual(result,i===winner?{found:true,id:rideId}:{found:false});
+assert.equal(sql("select count(*) from mobility_dispatch.matches where request_id='"+rideId+"'"),'1');
+console.log('RIDE_LOOKUP_OK — 8 independent sessions, 1 private receipt, no extra calls.');
 const repeated=await Promise.all(Array.from({length:4},async()=>JSON.parse((await asyncSql(calls[winner])).stdout)));
 assert.ok(repeated.every(x=>x.repeat&&x.id===rideId));
 assert.equal(sql("select count(*) from public.mobility_push_outbox where request_id='"+rideId+"'"),'1');
