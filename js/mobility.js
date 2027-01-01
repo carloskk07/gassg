@@ -11,7 +11,7 @@ const mobilityRuntime={phase:'idle',syncUnavailable:false,client:null,user:null,
  pix:null,pixBusy:false,pixSeq:0,pixCopyBusy:false,pixCheckRequired:false,pixVisibleUntil:0,pixTimer:null,
  welcomeClaimedUser:'',welcomeClaimInFlight:'',
  id:'',busy:false,notice:'',error:'',watch:null,poll:null,lastPublish:0,
- pushEnabled:false,pushBusy:false,
+ pushEnabled:false,pushBusy:false,probe:null,probeMessage:'',
  mapConsent:false,mapKey:'',mapFrameAt:0,noticeOptIn:false,pendingDriverIds:null,gpsPending:false,gpsRequestId:'',gpsEpoch:0,reportId:'',refreshSeq:0,sessionEpoch:0,
  intentStreetCity:false,intentPortraitId:'',intentPortraitMode:'',intentPortraitKey:'',intentPortraitLoading:false,
  selectedPortraitId:'',selectedPortraitKey:'',selectedPortraitCheckedAt:0};
@@ -323,9 +323,9 @@ async function mobilityRestoreRemoteAlerts(){
   if(!valid()||!registration?.active||!registration.pushManager)return false;
   const subscription=await registration.pushManager.getSubscription();
   if(!valid()||!subscription?.endpoint)return false;
-  const status=await mobilityPushApi('status',{endpoint:subscription.endpoint},epoch,userId);
+  const status=await mobilityDeviceStatus(registration,subscription,epoch,userId);
   if(!valid())return false;
-  s.pushEnabled=status.active===true;
+  s.pushEnabled=status.active===true;s.probeMessage='';
   return s.pushEnabled;
  }catch(_){return false}
  finally{
@@ -335,6 +335,9 @@ async function mobilityRestoreRemoteAlerts(){
 async function mobilityEnableRemoteAlerts(){
  const s=mobilityRuntime;
  if(!mobilityRoute()||!s.user||s.pushBusy)return false;
+ if(mobilityDesk.info?.listings?.length===0){
+  s.error='Publique um anúncio de moto ou carro antes de cadastrar o aparelho.';render();return false;
+ }
  const epoch=s.sessionEpoch,userId=s.user.id;
  const valid=()=>s.sessionEpoch===epoch&&s.user?.id===userId;
  s.pushBusy=true;s.error='';mobilityDesk.alertStatus='';
@@ -365,7 +368,8 @@ async function mobilityEnableRemoteAlerts(){
    const result=await mobilityPushApi('subscribe',{
     endpoint:subscription.endpoint,keys:subscription.toJSON().keys},epoch,userId);
    if(!valid())return false;
-   s.pushEnabled=true;
+   if(result.active!==true||result.ok!==true)throw Error('REGISTRATION_FAILED');
+   s.pushEnabled=true;s.probe=null;s.probeMessage='';
    s.noticeOptIn=true;
    s.pendingDriverIds=mobilityDriverPending(s.items).map(x=>x.id);
    s.notice=config.senderEnabled===true && result.testMode===false?
@@ -405,7 +409,7 @@ async function mobilityDisableRemoteAlerts(){
    if(!valid())return false;
    await subscription.unsubscribe();
   }
-  s.pushEnabled=false;s.error='';mobilityDesk.alertStatus='';s.notice='Avisos remotos desativados neste aparelho.';
+  s.pushEnabled=false;s.probe=null;s.probeMessage='';s.error='';mobilityDesk.alertStatus='';s.notice='Avisos remotos desativados neste aparelho.';
   return true;
  }catch(_){
   if(valid())s.error='Não foi possível desativar os avisos remotos. Confira a conexão.';
@@ -822,8 +826,8 @@ function mobilityPage(){
   '<section class="mobility-driver-inbox" aria-label="Avisos de solicitações recebidas">'+
   '<strong>Pedidos para motoristas: '+mobilityDriverPending(s.items).length+' aguardando resposta</strong>'+
   '<p class="tiny muted">Chamadas com aplicativo fechado dependem de inscrição do motorista, envio ativo e teste real no aparelho. Até lá, acompanhe aqui.</p>'+
-  (mobilityDesk.info?.push===false?'<p role="status">O envio remoto está desligado. Acompanhe os pedidos nesta tela.</p>':'')+
-  (s.pushEnabled?'<button type="button" onclick="mobilityDisableRemoteAlerts()">Desativar avisos remotos</button>':
+  (mobilityDesk.info?.push===false?'<p role="status">O envio automático de chamadas está desligado. Acompanhe os pedidos nesta tela.</p>':'')+
+  (s.pushEnabled?'<button type="button" onclick="mobilityDisableRemoteAlerts()"'+(s.pushBusy?' disabled':'')+'>Desativar avisos remotos</button>':mobilityDesk.info?.listings?.length===0?'':
     '<button type="button" onclick="mobilityEnableRemoteAlerts()"'+(s.pushBusy?' disabled':'')+'>'+
     (mobilityDesk.info?.push===false?'Preparar este aparelho para avisos':'Ativar avisos com o aplicativo fechado')+'</button>')+
   mobilityAlertDiagnostic()+
@@ -1047,6 +1051,7 @@ async function mobilityInit(){
   });
   s.phase='ready';
   if(mobilityReturnPending()){
+   mobilityDesk.fromNotification=true;
    const url=new URL(location.href);
    url.searchParams.delete('mobility');url.hash='mobility';
    history.replaceState(null,'',url.pathname+url.search+url.hash);
@@ -1078,7 +1083,7 @@ function mobilityClearSession(){
  s.welcomeClaimedUser='';s.welcomeClaimInFlight='';
  s.mapConsent=false;s.mapKey='';s.mapFrameAt=0;
  s.noticeOptIn=false;s.pendingDriverIds=null;s.reportId='';s.syncUnavailable=false;
- s.pushEnabled=false;s.pushBusy=false;
+ s.pushEnabled=false;s.pushBusy=false;s.probe=null;s.probeMessage='';
  s.intentPortraitId='';s.intentPortraitMode='';s.intentPortraitKey='';s.intentPortraitLoading=false;s.intentStreetCity=false;
  s.selectedPortraitId='';s.selectedPortraitKey='';s.selectedPortraitCheckedAt=0;
  s.error='';s.notice='';s.busy=false;
@@ -1553,6 +1558,8 @@ document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState!=='hidden'){
   if(mobilityRoute()&&mobilityRuntime.user){
    mobilityDeskTick();mobilityRefresh(true).catch(()=>{});
+   if(mobilityRuntime.pushEnabled&&['waiting','sending','accepted'].includes(mobilityRuntime.probe?.state))
+    void mobilityRemoteProbe('status');
   }
   return;
  }
@@ -1673,6 +1680,16 @@ function mobilityDeskTick(){
  if(!mobilityRoute()||!mobilityRuntime.user||d.busy)return;
  if(d.phase==='idle'||d.phase==='ready'&&d.loaded!==mobilityDeskKey()){void mobilityLoadDispatch();return}
  mobilityRoadETA();
+ const s=mobilityRuntime,probe=s.probe;
+ if(d.fromNotification&&probe?.state==='received'&&d.info?.listings?.length&&!s.items.some(mobilityActiveRequest)){
+  const note=document.querySelector?.('[data-probe-state]');
+  if(note){d.fromNotification=false;note.focus?.();}
+ }
+ if(s.pushEnabled&&!s.pushBusy&&d.info?.listings?.length&&document.visibilityState!=='hidden'&&
+   ['waiting','sending'].includes(probe?.state)&&probe.requestedAt!==d.probePolledAt&&
+   Date.now()-Date.parse(probe.requestedAt)>30000){
+  d.probePolledAt=probe.requestedAt;void mobilityRemoteProbe('status');
+ }
  let refresh=false;
  if(d.offer&&!(Date.parse(d.offer.until)>Date.now())){
   d.offer=null;d.message='A consulta venceu. Verifique os motoristas online novamente.';refresh=true;
@@ -2235,7 +2252,7 @@ function mobilityRoadETA(){
 function mobilityAlertDiagnostic(){
  const d=mobilityDesk,s=mobilityRuntime;
  const available=s.pushEnabled&&d.info?.listings?.length;
- return (available?'<button type="button" onclick="mobilityTestDriverAlerts()"'+(s.pushBusy?' disabled':'')+'>Testar aviso neste aparelho</button>':'')+
+ return (available?mobilityRemoteProbePanel()+'<button type="button" onclick="mobilityTestDriverAlerts()"'+(s.pushBusy?' disabled':'')+'>Testar apenas o aviso local</button>':'')+
   (d.alertStatus?'<p role="status" data-alert-status>'+esc(d.alertStatus)+'</p>':'');
 }
 async function mobilityTestDriverAlerts(){
@@ -2256,7 +2273,7 @@ async function mobilityTestDriverAlerts(){
   const status=sub?.endpoint&&await mobilityPushApi('status',{endpoint:sub.endpoint},epoch,user);
   if(!active())return false;
   if(status?.active!==true){
-   s.pushEnabled=false;d.alertStatus='Este aparelho não tem cadastro ativo nesta sessão. Cadastre-o de novo para testar.';
+   s.pushEnabled=false;s.probe=null;s.probeMessage='';d.alertStatus='Este aparelho não tem cadastro ativo nesta sessão. Cadastre-o de novo para testar.';
    return false;
   }
   const config=await mobilityPushApi('config',{},epoch,user);
@@ -2282,3 +2299,122 @@ async function mobilityTestDriverAlerts(){
   }
  }
 }
+
+// A receipt is generated only by a real, requested Web Push test. The device
+// posts it to the signed-in registration endpoint. It grants no account access.
+function mobilityProbeExchange(reg,clear=''){
+ return new Promise(resolve=>{
+  if(typeof MessageChannel!=='function'||!reg?.active?.postMessage){resolve(null);return;}
+  const pipe=new MessageChannel();
+  const done=value=>{clearTimeout(timer);pipe.port1.close();resolve(value);};
+  const timer=setTimeout(()=>done(null),2400);
+  pipe.port1.onmessage=event=>done(event.data?.ready===true?event.data:null);
+  try{reg.active.postMessage(clear?{kind:'mobility_probe_clear',proof:clear}:{kind:'mobility_probe_read'},[pipe.port2]);}
+  catch{done(null);}
+ });
+}
+async function mobilityDeviceStatus(reg,sub,epoch,userId){
+ const s=mobilityRuntime,valid=()=>s.sessionEpoch===epoch&&s.user?.id===userId;
+ const evidence=(await mobilityProbeExchange(reg))?.receipt;
+ if(!valid())throw Error('SESSION_CHANGED');
+ const payload={endpoint:sub.endpoint};
+ if(mobilityId.test(String(evidence?.proof||''))&&['no_window','hidden','visible','unknown'].includes(evidence.context)){
+  payload.proof=evidence.proof;payload.context=evidence.context;
+ }
+ const status=await mobilityPushApi('status',payload,epoch,userId);
+ if(!valid())throw Error('SESSION_CHANGED');
+ s.probe=status.active===true?status.probe||null:null;
+ if(status.received===true&&payload.proof)void mobilityProbeExchange(reg,payload.proof);
+ return status;
+}
+function mobilityProbeText(probe){
+ const at=Date.parse(probe?.requestedAt);
+ const age=Number.isFinite(at)?Date.now()-at:0;
+ switch(probe?.state){
+  case 'waiting':return age<20000?'Teste solicitado. Feche todas as janelas do TAMÃO agora, sem sair da conta. Toque no aviso para voltar.':'O horário previsto já passou. Confira o resultado antes de repetir.';
+  case 'sending':return 'O provedor está processando o teste. Confira novamente em instantes.';
+  case 'accepted':return 'O provedor aceitou o teste. Ainda não há confirmação deste navegador.';
+  case 'cancelled':return 'Teste cancelado antes do envio.';
+  case 'failed':return 'Não foi possível confirmar o envio. Confira a permissão do navegador e a conexão.';
+  case 'expired':return 'O prazo terminou sem confirmação do navegador. Confira as permissões e tente novamente.';
+  case 'received':{
+   const context={no_window:'sem janela do TAMÃO aberta',hidden:'com o TAMÃO em segundo plano',visible:'com uma janela do TAMÃO visível'};
+   const when=Number.isFinite(at)?' de '+mobilityFormatDate(probe.requestedAt):'';
+   return 'O navegador recebeu o teste'+when+(Object.hasOwn(context,probe.context)?' '+context[probe.context]:'')+
+    '. A exibição na tela também depende das configurações do aparelho.';
+  }
+  default:return '';
+ }
+}
+async function mobilityRemoteProbe(action){
+ const s=mobilityRuntime,d=mobilityDesk,user=s.user?.id,epoch=s.sessionEpoch;
+ const same=()=>s.sessionEpoch===epoch&&s.user?.id===user;
+ const active=()=>same()&&d===mobilityDesk&&s.pushEnabled&&mobilityRoute()&&document.visibilityState!=='hidden';
+ if(!['schedule-test','cancel-test','status'].includes(action)||!user||s.busy||s.pushBusy||!active()||!d.info?.listings?.length)return false;
+ s.pushBusy=true;d.alertStatus='';s.probeMessage=action==='schedule-test'?'Preparando teste…':'Conferindo o teste…';render();
+ try{
+  if(action==='schedule-test'&&globalThis.Notification?.permission!=='granted')throw Error('PERMISSION');
+  const reg=await mobilityReadyPushWorker();
+  if(!active())return false;
+  const sub=await reg.pushManager?.getSubscription();
+  if(!active())return false;
+  if(!sub?.endpoint){
+   s.pushEnabled=false;s.probe=null;s.probeMessage='';
+   d.alertStatus='O navegador não tem mais a inscrição. Cadastre novamente este aparelho.';
+   return false;
+  }
+  if(action==='schedule-test'&&!(await mobilityProbeExchange(reg)))throw Error('WORKER');
+  if(!active())return false;
+  const result=action==='status'?await mobilityDeviceStatus(reg,sub,epoch,user):
+   await mobilityPushApi(action,{endpoint:sub.endpoint,...(action==='schedule-test'?{confirm:true}:{})},epoch,user);
+  if(!same())return false;
+  if(action==='status'&&result.active!==true){
+   s.pushEnabled=false;s.probe=null;s.probeMessage='';
+   d.alertStatus='Este cadastro expirou. Cadastre novamente o aparelho para testar.';
+   return false;
+  }
+  if(action!=='status'&&(!result.ok||!result.probe))throw Error('INVALID_TEST');
+  s.probe=result.probe||null;
+  s.probeMessage=s.probe?'':'Nenhum teste recente nesta sessão.';
+  return true;
+ }catch(e){
+  if(!same())return false;
+  const messages={
+   TEST_COOLDOWN:'Aguarde três minutos entre testes. Confira o resultado da última solicitação.',
+   DEVICE_NOT_ELIGIBLE:'Confira o anúncio aprovado e o cadastro deste aparelho na sessão atual.',
+   PERMISSION:'Libere as notificações deste site no navegador antes de pedir um teste.',
+   WORKER:'O recurso de confirmação ainda não está pronto. Reabra o TAMÃO e confira o armazenamento do navegador.'
+  };
+  s.probeMessage=messages[e?.message]||'Não foi possível confirmar a operação. Confira o resultado antes de tentar de novo.';
+  return false;
+ }finally{
+  if(same()){
+   s.pushBusy=false;
+   if(['Preparando teste…','Conferindo o teste…'].includes(s.probeMessage))s.probeMessage='';
+   if(mobilityRoute())render();
+  }
+ }
+}
+function mobilityRemoteProbePanel(){
+ const s=mobilityRuntime,disabled=s.pushBusy?' disabled':'',probe=s.probe;
+ const waiting=probe?.state==='waiting'&&Date.now()-Date.parse(probe.requestedAt)<20000;
+ const note=s.probeMessage||mobilityProbeText(probe);
+ return `<div class="mobility-probe" aria-label="Teste de aviso remoto">
+   <h3>Recebo avisos com o TAMÃO fechado?</h3>
+   <p>Solicite um aviso só para este aparelho. Depois, feche o TAMÃO sem sair da conta. Abra novamente em até 10 minutos para confirmar a entrega.</p>
+   <div class="mobility-probe-actions">
+    ${waiting?`<button type="button" class="secondary" onclick="mobilityRemoteProbe('cancel-test')"${disabled}>Cancelar teste</button>`:
+     `<button type="button" class="primary" onclick="mobilityRemoteProbe('schedule-test')"${disabled}>Receber teste em 20 segundos</button>`}
+    <button type="button" class="secondary" onclick="mobilityRemoteProbe('status')"${disabled}>Conferir resultado</button>
+   </div>
+   ${note?'<p role="status" tabindex="-1" data-probe-state>'+esc(note)+'</p>':''}
+   <small>Um teste a cada 3 minutos. Nenhuma corrida é criada. O teste não ativa o envio automático de chamadas.</small>
+  </div>`;
+}
+globalThis.navigator?.serviceWorker?.addEventListener?.('message',event=>{
+ if(event.data?.kind==='mobility_probe_ready'&&event.source===navigator.serviceWorker.controller&&
+    mobilityRuntime.user&&mobilityRuntime.pushEnabled&&mobilityRoute()&&document.visibilityState!=='hidden'){
+  void mobilityRemoteProbe('status');
+ }
+});
+

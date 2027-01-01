@@ -19,7 +19,10 @@ self.addEventListener('install',event=>{
 self.addEventListener('activate',event=>{
   event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
 });
-self.addEventListener('message',event=>{if(event.data==='SKIP_WAITING')self.skipWaiting()});
+self.addEventListener('message',event=>{
+ if(event.data==='SKIP_WAITING')self.skipWaiting();
+ else mobilityProbeMessage(event);
+});
 
 async function networkFirst(req,cacheKey=req){
   const cache=await caches.open(CACHE);
@@ -128,12 +131,74 @@ self.addEventListener('fetch',event=>{
   event.respondWith(networkFirst(req));
 });
 
+// A single, expiring, non-login receipt. No user, endpoint, URL or trip data.
+// Only a matching signed-in device can redeem it, and only once.
+const mobilityProbeNonce=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function mobilityProbeRecord(write=null,clearProof=''){
+ return new Promise((resolve,reject)=>{
+  const open=indexedDB.open('tamao-mobility-probe',1);
+  open.onupgradeneeded=()=>open.result.createObjectStore('latest');
+  open.onerror=open.onblocked=()=>reject(Error('STORAGE'));
+  open.onsuccess=()=>{
+   const db=open.result;
+   try{
+    const tx=db.transaction('latest','readwrite'),store=tx.objectStore('latest');
+    let value=null;
+    if(write)store.put(write,1);
+    else{
+     const read=store.get(1);
+     read.onsuccess=()=>{
+      const row=read.result;
+      if(!row)return;
+      const age=Date.now()-row.at;
+      if(!Number.isFinite(age)||age<0||age>=600000||!mobilityProbeNonce.test(row.proof)||clearProof===row.proof)store.delete(1);
+      else value=row;
+     };
+    }
+    tx.oncomplete=()=>{db.close();resolve(value);};
+    tx.onabort=()=>{db.close();reject(Error('STORAGE'));};
+   }catch(err){db.close();reject(err);}
+  };
+ });
+}
+function mobilityProbeMessage(event){
+ const kind=event.data?.kind,port=event.ports?.[0];
+ if(!port||event.source?.type!=='window'||event.origin!==self.location.origin||
+    !['mobility_probe_read','mobility_probe_clear'].includes(kind))return;
+ const proof=kind==='mobility_probe_clear'?event.data.proof:'';
+ if(kind==='mobility_probe_clear'&&!mobilityProbeNonce.test(proof))return;
+ event.waitUntil(mobilityProbeRecord(null,proof).then(receipt=>port.postMessage({ready:true,receipt}))
+  .catch(()=>port.postMessage({ready:false})));
+}
+async function mobilityProbeNotify(proof){
+ let context='unknown',windows=[];
+ try{
+  windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  context=!windows.length?'no_window':windows.some(c=>c.visibilityState==='visible')?'visible':
+   windows.every(c=>c.visibilityState==='hidden')?'hidden':'unknown';
+ }catch{/* The OS notification can still be requested without a visibility signal. */}
+ await self.registration.showNotification('TAMÃO · Teste de mobilidade',{
+  body:'Aviso solicitado neste aparelho. Toque para conferir o resultado. Nenhuma corrida foi criada.',
+  icon:'./icons/icon.svg',badge:'./icons/icon.svg',tag:'tamao-mobility-probe',
+  renotify:false,data:{url:'./?mobility=1#mobility'}
+ });
+ await mobilityProbeRecord({proof,context,at:Date.now()});
+ for(const client of windows){
+  try{client.postMessage({kind:'mobility_probe_ready'});}catch{}
+ }
+}
+
 // V1.286: accepts only generic merchant events. No address, phone, PIN,
 // customer name, order ID or financial amount is shown on a lock screen.
 self.addEventListener('push',event=>{
   let payload=null;
   try{payload=event.data?.json()??null}catch{}
   const kind=payload?.kind;
+  if(kind==='mobility_probe'){
+    if(typeof payload.proof==='string'&&mobilityProbeNonce.test(payload.proof))
+      event.waitUntil(mobilityProbeNotify(payload.proof));
+    return;
+  }
   if(!['new_offer','assigned_delivery','test','mobility_request'].includes(kind))return;
   const isDriver=kind==='assigned_delivery';
   const isTest=kind==='test';
