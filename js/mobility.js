@@ -13,7 +13,7 @@ const mobilityRuntime={phase:'idle',syncUnavailable:false,client:null,user:null,
  id:'',busy:false,notice:'',error:'',watch:null,poll:null,lastPublish:0,
  pushEnabled:false,pushBusy:false,
  mapConsent:false,mapKey:'',mapFrameAt:0,noticeOptIn:false,pendingDriverIds:null,gpsPending:false,gpsRequestId:'',gpsEpoch:0,reportId:'',refreshSeq:0,sessionEpoch:0,
- intentPortraitId:'',intentPortraitMode:'',intentPortraitKey:'',intentPortraitLoading:false,
+ intentStreetCity:false,intentPortraitId:'',intentPortraitMode:'',intentPortraitKey:'',intentPortraitLoading:false,
  selectedPortraitId:'',selectedPortraitKey:'',selectedPortraitCheckedAt:0};
 const mobilityId=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 // V1.912 — optional approximate points, chosen by the passenger, not GPS or dispatch.
@@ -28,7 +28,7 @@ function mobilityRouteQuickChoice(select,fieldName){
  if(!Object.prototype.hasOwnProperty.call(MOBILITY_ROUTE_QUICK_POINTS,key))return false;
  const next=MOBILITY_ROUTE_QUICK_POINTS[key];
  if(input.value&&input.value!==next&&!confirm('Substituir o local informado pela região selecionada?'))return false;
- input.value=next;return true;
+ input.value=next;mobilityDirectEdit(form);return true;
 }
 function mobilityRouteQuickChoices(field){
  return '<label>Região comum (opcional)<select aria-label="Escolher região aproximada de '+
@@ -76,7 +76,7 @@ function mobilityPortraitHtml(path){
   '<img src="'+esc(url)+'" alt="Foto de rosto enviada pelo motorista no anúncio" loading="lazy" decoding="async">'+
   '<figcaption>Foto enviada pelo anunciante. Confira se a pessoa que chegou corresponde à imagem. A foto não comprova identidade, habilitação ou licença.</figcaption></figure>';
 }
-function mobilityTransportPhotoRow(item,listingId,mode){
+function mobilityTransportListing(item,listingId,mode){
  if(!item||String(item.id)!==listingId||item.vertical!=='professionals')return '';
  const occupation=String(item.occupation||'');
  const isMotorcycle=/(motot[aá]xi|moto.?taxi)/i.test(occupation);
@@ -84,13 +84,16 @@ function mobilityTransportPhotoRow(item,listingId,mode){
  // because the word "mototáxi" contains the substring "táxi".
  const matches=mode==='moto'?isMotorcycle:
   mode==='carro'?!isMotorcycle&&/(motorista|t[aá]xi|taxista)/i.test(occupation):false;
- if(!matches||!Array.isArray(item.photo_urls))return '';
+ return matches;
+}
+function mobilityTransportPhotoRow(item,listingId,mode){
+ if(!mobilityTransportListing(item,listingId,mode)||!Array.isArray(item.photo_urls))return '';
  const key=item.photo_urls[0];
  return mobilityPortraitUrl(key)?key:'';
 }
 // Discovery only returns currently published, moderated and city-enabled
 // listings. Ignore remote image URLs, unverifiable occupations and raw IDs.
-async function mobilityPublicPortrait(listingId,mode){
+async function mobilityPublicPortrait(listingId,mode,onPublished){
  const s=mobilityRuntime;
  if(!mobilityId.test(String(listingId||''))||!['moto','carro'].includes(mode))return '';
  const {data,error}=await s.client.rpc('discovery_public_search',{
@@ -98,6 +101,7 @@ async function mobilityPublicPortrait(listingId,mode){
  });
  if(error)throw error;
  if(!Array.isArray(data)||data.length!==1)return '';
+ if(mobilityTransportListing(data[0],listingId,mode))onPublished?.(data[0]);
  return mobilityTransportPhotoRow(data[0],listingId,mode);
 }
 async function mobilityLoadIntentPortrait(intent){
@@ -105,12 +109,17 @@ async function mobilityLoadIntentPortrait(intent){
  if(!intent||!s.client||s.intentPortraitLoading)return;
  const epoch=s.sessionEpoch;
  s.intentPortraitId=intent.id;s.intentPortraitMode=intent.mode;
- s.intentPortraitKey='';s.intentPortraitLoading=true;
+ s.intentPortraitKey='';s.intentStreetCity=false;s.intentPortraitLoading=true;
  try{
-  const key=await mobilityPublicPortrait(intent.id,intent.mode);
+  let local=false;
+  const key=await mobilityPublicPortrait(intent.id,intent.mode,item=>{
+   const city=String(item.city_name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+   local=item.state_code==='RS'&&city==='sao gabriel';
+  });
   if(s.sessionEpoch===epoch&&mobilityIntent()?.id===intent.id&&
-     mobilityIntent()?.mode===intent.mode)
-   s.intentPortraitKey=key;
+     mobilityIntent()?.mode===intent.mode){
+   s.intentPortraitKey=key;s.intentStreetCity=local;
+  }
  }catch(_){/* The page shows an explicit unavailable-photo notice. */}
  finally{
   if(s.sessionEpoch===epoch&&s.intentPortraitId===intent.id&&
@@ -793,15 +802,17 @@ function mobilityPage(){
  const hasOngoingRider=s.items.some(x=>x.role==='rider'&&mobilityActiveRequest(x))||
   (s.detail?.role==='rider'&&['requested','accepted','en_route','arrived'].includes(s.detail.status))||
   (Boolean(s.id)&&!s.detail);
+ const draft=mobilityDirectDraft(intent);
  const form=intent&&hasOngoingRider?
   '<p class="mobility-gps-note" role="status">Você já tem uma solicitação em andamento. Acompanhe o status abaixo ou cancele antes de fazer outro pedido.</p>':
   intent?'<section class="mobility-start"><h2>Solicitar '+(intent.mode==='moto'?'uma moto':'um carro')+'</h2>'+
   '<p>O anúncio é verificado novamente no servidor. Não informe endereço residencial ou dados sensíveis nesta etapa.</p>'+
-  '<form class="mobility-form" onsubmit="return mobilityCreate(event)">'+
+  (mobilityDirectLocal(intent)?'<div class="mobility-dispatch">'+mobilityRoadPanel()+'</div>':'')+
+  '<form class="mobility-form" data-direct-ride oninput="mobilityDirectEdit(this)" onsubmit="return mobilityCreate(event)">'+
   mobilityRouteQuickChoices('origin')+
-  '<label>Origem aproximada<input name="origin" minlength="3" maxlength="120" required placeholder="Bairro ou região"></label>'+
+  '<label>Origem aproximada<input name="origin" minlength="3" maxlength="120" required value="'+esc(draft.origin||'')+'" placeholder="Bairro ou região"></label>'+
   mobilityRouteQuickChoices('destination')+
-  '<label>Destino aproximado<input name="destination" minlength="3" maxlength="120" required placeholder="Bairro ou região"></label>'+
+  '<label>Destino aproximado<input name="destination" minlength="3" maxlength="120" required value="'+esc(draft.destination||'')+'" placeholder="Bairro ou região"></label>'+
   '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Enviar solicitação ao anunciante</button></form></section>':'';
  return shell('<section class="section mobility-page">'+top+note+error+stale+
   '<p class="mobility-account">Conta: '+esc(String(s.user.email||'verificada').slice(0,254))+
@@ -1068,7 +1079,7 @@ function mobilityClearSession(){
  s.mapConsent=false;s.mapKey='';s.mapFrameAt=0;
  s.noticeOptIn=false;s.pendingDriverIds=null;s.reportId='';s.syncUnavailable=false;
  s.pushEnabled=false;s.pushBusy=false;
- s.intentPortraitId='';s.intentPortraitMode='';s.intentPortraitKey='';s.intentPortraitLoading=false;
+ s.intentPortraitId='';s.intentPortraitMode='';s.intentPortraitKey='';s.intentPortraitLoading=false;s.intentStreetCity=false;
  s.selectedPortraitId='';s.selectedPortraitKey='';s.selectedPortraitCheckedAt=0;
  s.error='';s.notice='';s.busy=false;
  if(mobilityRoute())render();
@@ -1355,8 +1366,8 @@ async function mobilityCreate(event){
  const s=mobilityRuntime,intent=mobilityIntent(),form=new FormData(event.target);
  const origin=String(form.get('origin')||'').trim(),destination=String(form.get('destination')||'').trim();
  if(!intent||!s.user||s.busy)return false;
- if(origin.length<3||origin.length>120||destination.length<3||destination.length>120){
-  s.error='Informe origem e destino aproximados.';render();return false;
+ if(origin.length<3||origin.length>120||destination.length<3||destination.length>120||origin.toLowerCase()===destination.toLowerCase()){
+  s.error='Informe duas referências diferentes para o embarque e o destino.';render();return false;
  }
  const epoch=s.sessionEpoch,userId=s.user.id,started=Date.now();
  const same=()=>s.sessionEpoch===epoch&&s.user?.id===userId;
@@ -1399,6 +1410,7 @@ async function mobilityCreate(event){
   }
  }
  if(!same())return false;
+ if(s.id&&s.detail?.id===s.id){mobilityDesk.direct=null;mobilityDesk.road=null;}
  s.busy=false;render();return false;
 }
 async function mobilityTransition(action){
@@ -1608,7 +1620,7 @@ function mobilityGuestEntry(){
 }
 function mobilityNewDispatch(){
  return {phase:'idle',busy:false,read:0,loaded:'',info:null,message:'',offer:null,pickup:null,arrival:null,
-  road:null,plan:null,rider:{mode:mobilityDispatchMode()},driver:{},onlineOpen:false};
+  direct:null,road:null,plan:null,alertStatus:'',rider:{mode:mobilityDispatchMode()},driver:{},onlineOpen:false};
 }
 let mobilityDesk=mobilityNewDispatch();
 function mobilityDeskKey(){
@@ -2039,6 +2051,20 @@ function mobilityRoadDiagram(journey){
   <path d="${route}" fill="none" stroke="#08754e" stroke-width="6" stroke-linejoin="round"/>
   ${markers}</svg>`;
 }
+function mobilityDirectLocal(intent){
+ const s=mobilityRuntime;
+ return !!(intent&&s.user&&s.intentStreetCity&&s.intentPortraitId===intent.id&&s.intentPortraitMode===intent.mode);
+}
+function mobilityDirectDraft(intent){
+ const d=mobilityDesk.direct;
+ return intent&&d&&d.id===intent.id&&d.mode===intent.mode?d:{};
+}
+function mobilityDirectEdit(form){
+ const intent=mobilityIntent();
+ if(!intent||!form?.elements?.origin||!form.elements.destination)return;
+ mobilityDesk.direct={...intent,origin:form.elements.origin.value,destination:form.elements.destination.value};
+}
+function mobilityRoadMode(){return mobilityIntent()?.mode||mobilityDesk.rider.mode;}
 function mobilityRoadRefresh(focus=''){
  const box=document.getElementById?.('mobility-streets');
  if(!box)return;
@@ -2052,7 +2078,7 @@ async function mobilityRoadToggle(){
   d.road.open=false;d.road.locating=false;d.road.near=null;
   mobilityRoadRefresh('[data-road-toggle]');return;
  }
- const road=d.road={...d.road,open:true,error:false};
+ const road=d.road={...d.road,listing:mobilityIntent()?.id||'',service:mobilityIntent()?.mode||'',open:true,error:false};
  mobilityRoadRefresh();
  try{await mobilityStreetLoad();}
  catch{road.error=true;}
@@ -2113,9 +2139,9 @@ function mobilityRoadPick(key,id){
 function mobilityRoadRecalculate(){
  const d=mobilityDesk,z=d.road;
  if(!z||!mobilityRoadGraph)return;
- z.journey=null;z.note='';
+ z.journey=null;z.note='';z.mode=mobilityRoadMode();
  if(!z.origin||!z.destination)return;
- z.journey=mobilityRoadGraph.route(z.origin,z.destination,d.rider.mode);
+ z.journey=mobilityRoadGraph.route(z.origin,z.destination,mobilityRoadMode());
  if(!z.journey)z.note=z.origin===z.destination?'Escolha dois pontos diferentes.':'Não encontramos um trajeto viário entre os pontos. Tente outra referência próxima.';
 }
 function mobilityRoadService(mode){
@@ -2128,10 +2154,16 @@ function mobilityRoadMatches(form){
 }
 function mobilityRoadApply(){
  const d=mobilityDesk,z=d.road,r=d.rider;
- const current=mobilityDeskScope();
- if(!d.info||d.busy||!current()||!z?.journey||r.city!==mobilityRoadCity||!mobilityCanFindDriver())return;
+ const current=mobilityDeskScope(),intent=mobilityIntent();
+ if(d.busy||mobilityRuntime.busy||!current()||!z?.journey||z.mode!==mobilityRoadMode()||!mobilityRoute())return;
  const origin=z.origin.label,destination=z.destination.label;
  if(!origin||!destination||origin===destination)return;
+ if(intent){
+  if(!mobilityDirectLocal(intent)||z.listing!==intent.id)return;
+  d.direct={...intent,origin,destination};z.open=false;
+  render();document.querySelector('[data-direct-ride] [name="origin"]')?.focus();return;
+ }
+ if(!d.info||r.city!==mobilityRoadCity||!mobilityCanFindDriver())return;
  d.rider={mode:r.mode,city:r.city,origin,destination,distance:'',pin:''};
  d.offer=null;d.message='';d.plan={...d.rider,journey:z.journey};z.open=false;
  render();
@@ -2139,7 +2171,7 @@ function mobilityRoadApply(){
 }
 function mobilityRoadContent(){
  const d=mobilityDesk,r=d.rider,z=d.road,guest=!mobilityRuntime.user;
- const open=!!z?.open,mode=r.mode==='carro'?'carro':'moto';
+ const intent=mobilityIntent(),open=!!z?.open,mode=mobilityRoadMode()==='carro'?'carro':'moto';
  const header=`<button type="button" data-road-toggle class="mobility-road-toggle" aria-expanded="${open}" onclick="mobilityRoadToggle()">
   <span>${!open?'Calcular trajeto pelas ruas':z.error?'Tentar carregar de novo':'Recolher trajeto'}</span>
   <small>São Gabriel / RS</small></button>`;
@@ -2155,14 +2187,14 @@ function mobilityRoadContent(){
     z[key+'Text']&&!z[key]?mobilityRoadChoices(key,mobilityRoadGraph.find(z[key+'Text'])):''}</div>
    ${z[key]?'<small data-road-selected>✓ '+esc(z[key].label)+'</small>':''}
   </div>`;
- const result=z.journey,canApply=!guest&&r.city===mobilityRoadCity&&mobilityCanFindDriver();
+ const result=z.journey,canApply=intent?mobilityDirectLocal(intent):!guest&&r.city===mobilityRoadCity&&mobilityCanFindDriver();
  const preview=result?`<div class="mobility-road-output">
   ${mobilityRoadDiagram(result)}
   <div><small>${mode==='moto'?'MOTO':'CARRO'} · PELAS RUAS</small>
    <strong>${result.km.toLocaleString('pt-BR',{maximumFractionDigits:2})} km</strong>
    <p>Cerca de ${Math.max(1,Math.round(result.km*60/25))} min a 25 km/h.</p>
    <small>Estimativa sem trânsito ao vivo. ${result.gap>5?'Os pontos podem estar a até '+result.gap+' m da via usada. ':''}Confirme o embarque com o motorista.</small>
-   ${canApply?'<button class="primary" type="button" onclick="mobilityRoadApply()">Usar este trajeto no pedido</button><small>Confira as referências antes de consultar o motorista e o preço.</small>':
+   ${canApply?'<button class="primary" type="button" onclick="mobilityRoadApply()">Usar este trajeto no pedido</button><small>Confira as referências. O envio exige sua confirmação.</small>':
     '<small>Esta consulta não solicita uma corrida nem confirma disponibilidade.</small>'}
   </div></div>`:'';
  return header+`<div class="mobility-road-body">
@@ -2173,7 +2205,9 @@ function mobilityRoadContent(){
   ${mobilityRoadCredit()}</div>`;
 }
 function mobilityRoadPanel(){
- const city=mobilityDesk.rider.city;
+ const intent=mobilityIntent(),city=intent?'':mobilityDesk.rider.city;
+ const z=mobilityDesk.road;
+ if(z&&(z.listing!==(intent?.id||'')||z.service!==(intent?.mode||'')))mobilityDesk.road=null;
  return `<div id="mobility-streets" data-road class="mobility-streets" ${city&&city!==mobilityRoadCity?'hidden':''}>${mobilityRoadContent()}</div>`;
 }
 function mobilityRoadETA(){

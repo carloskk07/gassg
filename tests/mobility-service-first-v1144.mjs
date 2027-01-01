@@ -137,13 +137,20 @@ try{
     moto:result.includes('MOTO')&&result.includes('km'),car:mode,credits,fits,
     targets:[...box.querySelectorAll('button')].every(x=>x.getBoundingClientRect().height>=43),
     guest:!box.querySelector('[onclick*="mobilityRoadApply"]')};
+   const rect=box.getBoundingClientRect();
+   return {metrics,clip:{x:rect.left+scrollX,y:rect.top+scrollY,width:rect.width,height:rect.height,scale:1}};
+  })()`);
+  const routeShot=await send('Page.captureScreenshot',{format:'png',clip:road.clip,captureBeyondViewport:true,fromSurface:true});
+  fs.writeFileSync(path.join(out,'mobility-streets-'+width+'.png'),Buffer.from(routeShot.data,'base64'));
+  road.metrics.cleared=await evaluate(`(async()=>{
+   const box=document.querySelector('#mobility-streets');
    const edit=box.querySelector('[data-road-field="destination"]');
    edit.value='outra rua';edit.dispatchEvent(new Event('input',{bubbles:true}));
-   metrics.cleared=!box.querySelector('.mobility-road-map');
+   const cleared=!box.querySelector('.mobility-road-map')&&!box.querySelector('[data-road-field="destination"]').closest('.mobility-road-end').querySelector('[data-road-selected]');
    await mobilityRoadToggle();
-   return metrics;
+   return cleared;
   })()`);
-  assert.ok(Object.values(road).every(Boolean),'Routing at '+width+'px '+JSON.stringify(road));
+  assert.ok(Object.values(road.metrics).every(Boolean),'Routing at '+width+'px '+JSON.stringify(road));
   // Render the actual signed-in controls in a temporary DOM, with no account,
   // server writes, browser permissions, paid actions, or provider calls.
   const dispatch=await evaluate(`(async()=>{

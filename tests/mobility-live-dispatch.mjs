@@ -193,6 +193,44 @@ assert.equal(ctx.mobilityArrivalText({...fresh,position:null}),'');
 assert.equal(urls.length,2);
 assert.equal(calls.filter(x=>x[0]==='call').length,1);
 
+// A direct listing may use only its verified city and vehicle. Applying the
+// path fills references for review and must not contact the driver.
+const priorRpc=client.rpc;
+state.id='';state.detail=null;
+const ad={id:listing,vertical:'professionals',occupation:'Motorista',state_code:'RS',city_name:'Outra cidade',photo_urls:[]};
+client.rpc=async name=>{
+ assert.equal(name,'discovery_public_search');
+ return {data:[ad]};
+};
+ctx.location.search='?corrida='+listing+'&modalidade=carro';
+await ctx.mobilityLoadIntentPortrait(ctx.mobilityIntent());
+assert.doesNotMatch(ctx.mobilityPage(),/Calcular trajeto pelas ruas/);
+ad.city_name='São Gabriel';
+await ctx.mobilityLoadIntentPortrait(ctx.mobilityIntent());
+assert.match(ctx.mobilityPage(),/Calcular trajeto pelas ruas/);
+await ctx.mobilityRoadToggle();
+ctx.mobilityRoadPick('origin',plaza.id);
+ctx.mobilityRoadPick('destination',station.id);
+assert.match(ctx.mobilityRoadContent(),/CARRO · PELAS RUAS/);
+ctx.mobilityRoadApply();
+assert.match(ctx.mobilityPage(),/value="Praça Fernando Abbott"/);
+assert.match(ctx.mobilityPage(),/value="Rodoviária de São Gabriel"/);
+ctx.location.search='?corrida='+listing+'&modalidade=moto';
+await ctx.mobilityLoadIntentPortrait(ctx.mobilityIntent());
+assert.doesNotMatch(ctx.mobilityPage(),/Calcular trajeto pelas ruas|value="Praça Fernando Abbott"/);
+ad.occupation='Mototáxi';
+await ctx.mobilityLoadIntentPortrait(ctx.mobilityIntent());
+assert.match(ctx.mobilityPage(),/Calcular trajeto pelas ruas/);
+await ctx.mobilityRoadToggle();
+ctx.mobilityRoadPick('origin',station.id);
+ctx.mobilityRoadPick('destination',plaza.id);
+assert.match(ctx.mobilityRoadContent(),/MOTO · PELAS RUAS/);
+ctx.mobilityRoadApply();
+assert.match(ctx.mobilityPage(),/value="Rodoviária de São Gabriel"/);
+ctx.location.search='?corrida='+revision+'&modalidade=moto';
+assert.doesNotMatch(ctx.mobilityPage(),/Calcular trajeto pelas ruas|value="Rodoviária de São Gabriel"/);
+ctx.location.search='?modalidade=carro';
+client.rpc=priorRpc;
 client.rpc=async()=>new Promise(done=>complete=()=>done({data:offer}));
 const pending=ctx.mobilityDispatchAction('preview',form);
 ctx.mobilityClearSession();complete();await pending;
