@@ -777,3 +777,9 @@
 .mobility-probe p[data-probe-state]{font-weight:700;line-height:1.5;background:white;padding:12px;
  border-left:4px solid #126449;border-radius:7px}
 @media(max-width:540px){.mobility-probe-actions button{width:100%}}
+
+/* Recovery controls stay usable when a ride loses its network acknowledgement. */
+.mobility-dispatch .mobility-check-call{display:grid;gap:10px;min-width:0}
+.mobility-dispatch .mobility-check-call strong{font-size:17px;line-height:1.3}
+.mobility-dispatch .mobility-check-call .secondary{justify-self:start;background:white;min-height:48px}
+.mobility-dispatch-choice .mobility-dispatch-warning{margin:0;font-weight:650;line-height:1.55}
