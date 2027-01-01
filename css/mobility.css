@@ -722,3 +722,33 @@
 @media(max-width:540px){.mobility-dispatch-pair{grid-template-columns:minmax(0,1fr)}.mobility-mode input:checked+span:before{left:7px;font-size:12px}}
 .mobility-dispatch [hidden]{display:none!important}
 .mobility-dispatch [data-dispatch-empty]{background:#f3f8f6;border-radius:14px;padding:14px;display:grid;gap:12px}
+/* Local route planner — opens only on request, including for guests. */
+.mobility-streets,.mobility-road-body,.mobility-road-end,.mobility-road-output,.mobility-road-output>div{
+ display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:12px;align-content:start}
+.mobility-streets{background:#f4f9f5;border:1px solid #bed9ca;border-radius:16px;overflow-wrap:anywhere}
+.mobility-streets .mobility-road-toggle{
+ background:transparent;display:flex;align-items:center;justify-content:space-between;gap:6px 18px;flex-wrap:wrap;
+ color:#0a4c36;text-align:left;padding:15px 17px;border:0;line-height:1.35;font-size:16px}
+.mobility-streets .mobility-road-toggle span:before{content:"+";padding-right:10px}
+.mobility-streets .mobility-road-toggle[aria-expanded=true] span:before{content:"−"}
+.mobility-streets .mobility-road-toggle small{font-weight:600}
+.mobility-streets .mobility-road-toggle:only-child{min-height:60px}
+.mobility-road-body,.mobility-streets>p{padding:0 16px 16px}
+.mobility-road-body .mobility-dispatch-pair{align-items:start}
+.mobility-road-end [data-road-list]{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+.mobility-road-end [data-road-list]:empty,.mobility-road-body [data-road-result]:empty,[data-dispatch-plan]:empty{display:none}
+.mobility-road-end [data-road-list] button{background:white;color:#0d4432;line-height:1.38;text-align:left;
+ font-size:14px;padding:10px;border:1px solid #a8c9ba;box-shadow:none}
+.mobility-road-end [data-road-list] button:is(:focus,:hover){background:#e2f2e9}
+.mobility-road-end [data-road-selected]{color:#095338;font-weight:750}
+.mobility-road-map{width:100%;max-width:100%;display:block;aspect-ratio:448/256;overflow:hidden;border-radius:12px;background:#edf4f0}
+.mobility-road-output{border-radius:14px;background:white;border:1px solid #d0e3d8;overflow:hidden;align-items:center}
+.mobility-road-output>div{padding:14px;gap:6px}
+.mobility-road-output strong{font-weight:850;letter-spacing:-.04em;font-size:clamp(24px,4vw,36px);line-height:1.1;color:#0b4733}
+.mobility-road-output button{margin-top:8px}
+.mobility-map-credit a{color:#215943;text-decoration:underline;text-underline-offset:2px}
+.mobility-dispatch small[data-dispatch-plan]{color:#145537;font-weight:700}
+.mobility-driver-inbox [data-alert-status]{overflow-wrap:anywhere;line-height:1.5}
+@media(min-width:820px){.mobility-road-output{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}}
+@media(max-width:400px){.mobility-road-body{padding:0 10px 12px}.mobility-road-output>div{padding:10px}.mobility-streets .mobility-road-toggle{padding:12px}}
+

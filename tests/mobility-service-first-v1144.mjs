@@ -108,6 +108,42 @@ try{
    'Discovery card clipped or too small at '+width+'px');
   const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true});
   fs.writeFileSync(path.join(out,'mobility-premium-1144-'+width+'.png'),Buffer.from(shot.data,'base64'));
+  // Open the actual public planner. No geolocation, real account or ride.
+  const road=await evaluate(`(async()=>{
+   const box=document.querySelector('#mobility-streets');
+   if(!box)throw Error('Missing public planner');
+   const before=performance.getEntriesByType('resource').filter(x=>x.name.includes('rs-sao-gabriel-v1.json')).length;
+   await mobilityRoadToggle();
+   const pick=(key,words)=>{
+    const input=box.querySelector('[data-road-field="'+key+'"]');
+    if(!input)throw Error('Street data unavailable: '+box.textContent.slice(0,170));
+    input.value=words;input.dispatchEvent(new Event('input',{bubbles:true}));
+    const button=box.querySelector('[data-road-list="'+key+'"] button');
+    if(!button)throw Error('Missing search results for '+words);
+    button.click();
+   };
+   pick('origin','praca fernando');
+   pick('destination','rodoviaria de sao');
+   const chart=box.querySelector('.mobility-road-map');
+   const result=box.querySelector('[data-road-result]').textContent;
+   const credits=!!box.querySelector('a[download]')&&box.textContent.includes('OpenStreetMap');
+   const car=box.querySelector('button[aria-pressed=false]');
+   car.click();
+   const fits=box.scrollWidth<=box.clientWidth+2&&document.documentElement.scrollWidth<=innerWidth+2;
+   const mode=box.querySelector('[data-road-result]').textContent.includes('CARRO');
+   const after=performance.getEntriesByType('resource').filter(x=>x.name.includes('rs-sao-gabriel-v1.json'));
+   const metrics={lazy:before===0,loaded:after.length===1,local:after.every(x=>new URL(x.name).origin===location.origin),
+    drawn:!!chart&&chart.querySelectorAll('path').length===3,
+    moto:result.includes('MOTO')&&result.includes('km'),car:mode,credits,fits,
+    targets:[...box.querySelectorAll('button')].every(x=>x.getBoundingClientRect().height>=43),
+    guest:!box.querySelector('[onclick*="mobilityRoadApply"]')};
+   const edit=box.querySelector('[data-road-field="destination"]');
+   edit.value='outra rua';edit.dispatchEvent(new Event('input',{bubbles:true}));
+   metrics.cleared=!box.querySelector('.mobility-road-map');
+   await mobilityRoadToggle();
+   return metrics;
+  })()`);
+  assert.ok(Object.values(road).every(Boolean),'Routing at '+width+'px '+JSON.stringify(road));
   // Render the actual signed-in controls in a temporary DOM, with no account,
   // server writes, browser permissions, paid actions, or provider calls.
   const dispatch=await evaluate(`(async()=>{
@@ -138,7 +174,7 @@ try{
   })()`);
   assert.deepEqual(dispatch,{mode:'carro',quote:true,escaped:true,rating:true,offline:true,fits:true,targets:true,empty:true,choice:'moto',invalidated:true},
    'Passenger, driver and rating controls at '+width+'px: '+JSON.stringify(dispatch));
-  snapshots.push({width,...value,dispatch});
+  snapshots.push({width,...value,dispatch,road});
  }
 }finally{ws.close()}
 fs.writeFileSync(path.join(out,'mobility-premium-1144.json'),JSON.stringify(snapshots,null,2));

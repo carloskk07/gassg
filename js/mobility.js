@@ -328,7 +328,7 @@ async function mobilityEnableRemoteAlerts(){
  if(!mobilityRoute()||!s.user||s.pushBusy)return false;
  const epoch=s.sessionEpoch,userId=s.user.id;
  const valid=()=>s.sessionEpoch===epoch&&s.user?.id===userId;
- s.pushBusy=true;s.error='';
+ s.pushBusy=true;s.error='';mobilityDesk.alertStatus='';
  try{
   if(!globalThis.isSecureContext||!globalThis.Notification||!navigator.serviceWorker||
     typeof globalThis.PushManager==='undefined')throw Error('PUSH_UNSUPPORTED');
@@ -396,7 +396,7 @@ async function mobilityDisableRemoteAlerts(){
    if(!valid())return false;
    await subscription.unsubscribe();
   }
-  s.pushEnabled=false;s.error='';s.notice='Avisos remotos desativados neste aparelho.';
+  s.pushEnabled=false;s.error='';mobilityDesk.alertStatus='';s.notice='Avisos remotos desativados neste aparelho.';
   return true;
  }catch(_){
   if(valid())s.error='Não foi possível desativar os avisos remotos. Confira a conexão.';
@@ -778,6 +778,7 @@ function mobilityPage(){
  if(!s.user)return shell('<section class="section mobility-page">'+top+
   (intent?mobilityPortraitHtml(s.intentPortraitId===intent.id&&s.intentPortraitMode===intent.mode?s.intentPortraitKey:''):'')+
   mobilityGuestEntry()+
+  (!intent?'<div class="mobility-dispatch">'+mobilityRoadPanel()+'</div>':'')+
   '<div class="mobility-access-layout">'+
   '<section class="mobility-access-panel" aria-label="Acesso ao atendimento"><div><span class="section-kicker">'+
   (intent?'CONTINUAR ATENDIMENTO':'JÁ TEM UMA SOLICITAÇÃO?')+'</span><h2>'+
@@ -814,6 +815,7 @@ function mobilityPage(){
   (s.pushEnabled?'<button type="button" onclick="mobilityDisableRemoteAlerts()">Desativar avisos remotos</button>':
     '<button type="button" onclick="mobilityEnableRemoteAlerts()"'+(s.pushBusy?' disabled':'')+'>'+
     (mobilityDesk.info?.push===false?'Preparar este aparelho para avisos':'Ativar avisos com o aplicativo fechado')+'</button>')+
+  mobilityAlertDiagnostic()+
   (!s.noticeOptIn?'<button type="button" onclick="mobilityEnableAlerts()">Ativar avisos do navegador nesta página</button>':
     '<p role="status">Avisos opcionais ativados nesta sessão.</p>')+'</section>'+
   (intent&&!hasOngoingRider?mobilityPortraitHtml(
@@ -1448,6 +1450,8 @@ function mobilityOpenMap(){
 function mobilityUpdateMap(row){
  const eta=document.getElementById?.('mobility-arrival-text');
  if(eta)eta.textContent=mobilityArrivalText(row);
+ const credit=document.getElementById?.('mobility-arrival-credit');
+ if(credit)credit.innerHTML=mobilityRoadCredit();
  const el=document.getElementById?.('mobility-position-text');
  const position=mobilityFreshPosition(row);
  if(!position){
@@ -1604,7 +1608,7 @@ function mobilityGuestEntry(){
 }
 function mobilityNewDispatch(){
  return {phase:'idle',busy:false,read:0,loaded:'',info:null,message:'',offer:null,pickup:null,arrival:null,
-  rider:{mode:mobilityDispatchMode()},driver:{},onlineOpen:false};
+  road:null,plan:null,rider:{mode:mobilityDispatchMode()},driver:{},onlineOpen:false};
 }
 let mobilityDesk=mobilityNewDispatch();
 function mobilityDeskKey(){
@@ -1656,6 +1660,7 @@ function mobilityDeskTick(){
  const d=mobilityDesk;
  if(!mobilityRoute()||!mobilityRuntime.user||d.busy)return;
  if(d.phase==='idle'||d.phase==='ready'&&d.loaded!==mobilityDeskKey()){void mobilityLoadDispatch();return}
+ mobilityRoadETA();
  let refresh=false;
  if(d.offer&&!(Date.parse(d.offer.until)>Date.now())){
   d.offer=null;d.message='A consulta venceu. Verifique os motoristas online novamente.';refresh=true;
@@ -1676,9 +1681,21 @@ function mobilityCanFindDriver(){
 function mobilityDeskEdit(form){
  const d=mobilityDesk,role=form.dataset.dispatch;
  if(d.busy||!['rider','driver'].includes(role))return;
- d[role]=Object.fromEntries(new FormData(form));
+ const values=Object.fromEntries(new FormData(form));
+ const oldMode=d.rider.mode,oldCity=d.rider.city;
+ d[role]=role==='rider'?{...d.rider,...values}:values;
  if(role==='rider'){
   d.offer=null;
+  if(d.plan&&!mobilityRoadMatches(d.rider)){
+   d.plan=null;
+   const hint=form.querySelector?.('[data-dispatch-plan]');
+   if(hint)hint.textContent='';
+  }
+  if(oldMode!==d.rider.mode||oldCity!==d.rider.city){
+   const box=form.querySelector?.('[data-road]');
+   if(box)box.hidden=!!d.rider.city&&d.rider.city!==mobilityRoadCity;
+   mobilityRoadRecalculate();mobilityRoadRefresh();
+  }
   const link=form.parentElement.querySelector('.mobility-dispatch-link');
   if(link)link.href='/?servico='+(d.rider.mode==='carro'?'carro':'moto')+'#professionals';
   const box=form.parentElement.querySelector('[data-dispatch-offer]');
@@ -1713,7 +1730,9 @@ async function mobilityUsePickup(tripId=''){
   d.message='';
   if(document.visibilityState==='hidden')return;
   if(!tripId)d.pickup=point;
-  else if(mobilityRuntime.detail?.id===tripId&&mobilityRuntime.detail?.status==='en_route')d.arrival={...point,id:tripId};
+  else if(mobilityRuntime.detail?.id===tripId&&mobilityRuntime.detail?.status==='en_route'){
+   d.arrival={...point,id:tripId};mobilityRoadETA();
+  }
  }catch{if(current())d.message='GPS indisponível ou impreciso. Você pode continuar sem localização.';}
  finally{if(current()){d.busy=false;if(mobilityRoute())render();}}
 }
@@ -1730,8 +1749,8 @@ function mobilityJourneyDistance(form,point){
  if(km)return /^\d{1,3}(\.\d{1,2})?$/.test(km)&&Number(km)>0&&Number(km)<=300?{km:Number(km),line:false}:null;
  const match=String(form.pin||'').trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
  if(!match||!point)return null;
- const distance=mobilityDistance(point,{lat:Number(match[1]),lon:Number(match[2])});
- return distance>0&&distance<=300?{km:distance,line:true}:null;
+ const end={lat:Number(match[1]),lon:Number(match[2])},distance=mobilityDistance(point,end);
+ return distance>0&&distance<=300?{km:distance,line:true,end}:null;
 }
 function mobilityReference(journey,offer){
  if(!journey)return 'Informe os quilômetros para estimar tempo e preço.';
@@ -1739,18 +1758,20 @@ function mobilityReference(journey,offer){
  const value=[offer.base,offer.km].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100000)?
   Math.round(offer.base+km*offer.km):null;
  const distance=km.toLocaleString('pt-BR',{maximumFractionDigits:2});
- return distance+' km '+(line?'em linha reta':'informados')+
+ return distance+' km '+(journey.road?'pelas ruas':line?'em linha reta':'informados')+
   (Number.isInteger(speed)&&speed>=5&&speed<=100?' · cerca de '+Math.max(1,Math.round(60*km/speed))+' min a '+speed+' km/h':'')+
   (value>0?' · '+BRL.format(value/100)+' estimados':' · preço a combinar');
 }
 function mobilityArrivalText(row){
  const d=mobilityDesk,p=mobilityFreshPosition(row),origin=d.arrival;
  if(!p||row.role!=='rider'||!origin||origin.id!==row.id)return '';
- const distance=mobilityDistance(p,origin),trip=d.info?.trip;
+ const street=mobilityRoadGraph?.route(p,origin,row.service);
+ const distance=street?.km??mobilityDistance(p,origin),trip=d.info?.trip;
  if(distance===null)return '';
  const speed=trip?.id===row.id&&Number.isInteger(trip.speed)&&trip.speed>=5&&trip.speed<=100?trip.speed:25;
- return 'Até o embarque em linha reta · '+distance.toLocaleString('pt-BR',{maximumFractionDigits:2})+
-  ' km · cerca de '+Math.max(1,Math.round(60*distance/speed))+' min a '+speed+' km/h. Sem trânsito ou rota pelas ruas.';
+ return (street?'Até o embarque pelas ruas · ':'Até o embarque em linha reta · ')+distance.toLocaleString('pt-BR',{maximumFractionDigits:2})+
+  ' km · cerca de '+Math.max(1,Math.round(60*distance/speed))+' min a '+speed+' km/h.'+
+  (street?' Estimativa sem trânsito ao vivo.':' Sem trânsito ou rota pelas ruas.');
 }
 function mobilityDispatchMoney(value){
  const text=String(value??'').trim().replace(',','.');
@@ -1800,7 +1821,13 @@ async function mobilityDispatchAction(action,form){
    const origin=String(r.origin||'').trim(),destination=String(r.destination||'').trim();
    if([origin,destination].some(x=>x.length<3||x.length>120)||origin.toLowerCase()===destination.toLowerCase())throw Error('ROUTE');
    const point=d.pickup&&Date.now()-d.pickup.time<300000?d.pickup:null;
-   const journey=mobilityJourneyDistance(r,point);
+   let journey=mobilityRoadMatches(r)||mobilityJourneyDistance(r,point);
+   if(journey?.line&&r.city===mobilityRoadCity){
+    try{journey=(await mobilityStreetLoad()).route(point,journey.end,r.mode)||journey;}
+    catch{/* Keep the explicitly labelled straight-line estimate if the map is unavailable. */}
+    if(!current()||!mobilityRoute()||document.visibilityState==='hidden')return;
+    if(Date.now()-point.time>=300000){d.pickup=null;throw Error('DISTANCE');}
+   }
    if((r.distance||r.pin)&&!journey)throw Error('DISTANCE');
    const query={mode:r.mode,city:city.city,uf:city.uf};
    const next=await mobilityDispatchRpc('preview',{...query,...(point?{lat:point.lat,lon:point.lon}:{})});
@@ -1824,7 +1851,7 @@ async function mobilityDispatchAction(action,form){
    if(!mobilityId.test(result.id))throw Error('STATE');
    s.id=result.id;s.detail=null;
    if(offer.point)d.arrival={...offer.point,id:result.id};
-   d.pickup=null;d.rider={mode,city:r.city};
+   d.pickup=null;d.plan=null;d.road=null;d.rider={mode,city:r.city};
    const ok=await mobilityRefresh();
    if(!current())return;
    if(!ok||!mobilityCreatedRequestVerified({id:listing,mode},origin,destination,result.id,epoch,owner))throw Error('STATE');
@@ -1878,7 +1905,8 @@ function mobilityTripExtras(row){
  if(row.role==='rider'&&row.status==='en_route'&&mobilityFreshPosition(row)){
   content+=`<div class="mobility-arrival"><p id="mobility-arrival-text" aria-live="polite">${esc(mobilityArrivalText(row))}</p>
     <button type="button" class="secondary" onclick="mobilityUsePickup('${row.id}')" ${d.busy?'disabled':''}>${d.arrival?.id===row.id?'Atualizar ponto de embarque':'Estimar chegada até meu GPS'}</button>
-    <small>O cálculo usa seu ponto neste aparelho e o GPS que o motorista autorizou.</small></div>`;
+    <small>O cálculo usa seu ponto neste aparelho e o GPS que o motorista autorizou.</small>
+    <div id="mobility-arrival-credit">${mobilityRoadCredit()}</div></div>`;
  }
  return content;
 }
@@ -1922,6 +1950,7 @@ function mobilityDispatchOffer(){
    <h3>${esc(o.title)}</h3>${score?'<span>'+esc(score)+'</span>':''}
    <p>${esc(o.args.origin)} → ${esc(o.args.destination)}</p>
    <strong>${esc(mobilityReference(o.journey,o))}</strong>
+   ${o.journey?.road?mobilityRoadCredit():''}
    ${Number.isInteger(o.base)&&Number.isInteger(o.km)?'<small>Saída de '+esc(BRL.format(o.base/100))+' + '+esc(BRL.format(o.km/100))+' por km.</small>':''}
    <small>Prévia sem trânsito. O motorista propõe o valor final e você confirma antes da saída. Nenhuma cobrança agora.</small>
    <button type="button" class="primary" onclick="mobilityDispatchAction('call')" ${d.busy?'disabled':''}>Enviar pedido de ${o.args.mode==='moto'?'moto':'carro'}</button>
@@ -1939,7 +1968,7 @@ function mobilityDispatchPanel(active,intent){
     <span class="section-kicker">CHAMADA LOCAL</span>
     <h2>Quem pode me buscar?</h2>
     <p>Confira quem pode atender. O pedido vai para uma pessoa por vez.</p>
-    ${info.cities.length?`<form data-dispatch="rider" autocomplete="off" oninput="mobilityDeskEdit(this)" onsubmit="mobilityDispatchAction('preview',this);return false">
+    ${info.cities.length?`<form data-dispatch="rider" autocomplete="off" oninput="if(!event.target.closest('[data-road]'))mobilityDeskEdit(this)" onsubmit="mobilityDispatchAction('preview',this);return false">
      <fieldset ${d.busy?'disabled':''}>
       <div class="mobility-mode">${['moto','carro'].map(key=>'<label><input type="radio" name="mode" value="'+key+'" '+(mode===key?'checked':'')+'><span>'+(key==='carro'?'Carro':'Moto')+'</span></label>').join('')}</div>
       <label>Cidade<select name="city" required><option value="">Escolha a cidade</option>${info.cities.map(c=>'<option value="'+esc(c.uf+'/'+c.city)+'"'+(r.city===c.uf+'/'+c.city?' selected':'')+'>'+esc(c.name+' / '+c.uf)+'</option>').join('')}</select></label>
@@ -1947,18 +1976,20 @@ function mobilityDispatchPanel(active,intent){
        <p>Ninguém online nessa modalidade e cidade na última consulta. Você pode ver os anúncios ou verificar outra vez.</p>
        <button type="button" class="secondary" onclick="mobilityDesk.message='';mobilityLoadDispatch()">Atualizar disponibilidade</button>
       </div>
+      ${mobilityRoadPanel()}
       <fieldset data-dispatch-route ${mobilityCanFindDriver()?'':'disabled hidden'}>
       <div class="mobility-dispatch-pair">
        <label>De onde você sai?<input name="origin" required minlength="3" maxlength="120" value="${esc(r.origin||'')}" placeholder="Bairro ou referência"></label>
        <label>Para onde vai?<input name="destination" required minlength="3" maxlength="120" value="${esc(r.destination||'')}" placeholder="Bairro ou referência"></label>
       </div>
+      <small data-dispatch-plan>${mobilityRoadMatches(r)?'Distância pelas ruas aplicada. Alterar os pontos, o veículo ou os km substitui a estimativa.':''}</small>
       <small>Use referências públicas. Combine o ponto exato após o aceite.</small>
       <button type="button" class="secondary" onclick="mobilityUsePickup()">${d.pickup?'Remover meu GPS da busca':'Priorizar por GPS aproximado'}</button>
       <small>${d.pickup?'GPS ativo por até 5 minutos.':'Opcional. Sem GPS, buscamos por tempo de espera.'} A busca usa apenas o ponto arredondado, sem mostrar a posição ao motorista.</small>
       <details ${r.distance||r.pin?'open':''}><summary>Estimar distância, tempo e preço</summary>
        <label>Distância pelas ruas (km)<input name="distance" inputmode="decimal" maxlength="6" value="${esc(r.distance||'')}" placeholder="Se souber, informe os km"></label>
        <label>Ou coordenadas do destino<input name="pin" maxlength="54" placeholder="Latitude, longitude" value="${esc(r.pin||'')}"></label>
-       <small>Com GPS e coordenadas, calculamos a linha reta neste aparelho. O caminho pelas ruas pode ser maior. A distância informada tem prioridade.</small>
+       <small>Com GPS e coordenadas, estimamos pelas ruas de São Gabriel quando houver cobertura. Fora dela, mostramos a linha reta. Os km informados têm prioridade.</small>
       </details>
       <button type="submit" class="primary">${d.busy?'Aguarde…':'Consultar motoristas online'}</button>
       </fieldset>
@@ -1968,4 +1999,242 @@ function mobilityDispatchPanel(active,intent){
    </section>`:''}
    ${mobilityShiftPanel()}
   </div>`;
+}
+
+// A shared, public ODbL map. Searches, GPS and route selection stay within the current desk.
+const mobilityRoadAsset='./assets/mobility/rs-sao-gabriel-v1.json',mobilityRoadCity='RS/sao-gabriel';
+let mobilityRoadGraph=null,mobilityRoadPending=null;
+async function mobilityStreetLoad(){
+ if(mobilityRoadGraph)return mobilityRoadGraph;
+ if(mobilityRoadPending)return mobilityRoadPending;
+ mobilityRoadPending=(async()=>{
+  const version=document.querySelector('script[src*="/js/mobility.js"]')?.src.match(/\?v=[A-Za-z0-9._-]+/)?.[0]||'';
+  if(!globalThis.tamaoStreetGraph)await new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='./js/mobility-roads.js'+version;
+   script.referrerPolicy='no-referrer';script.onload=resolve;script.onerror=reject;
+   tamaoAppendPublicRouteScript(script,()=>typeof globalThis.tamaoStreetGraph?.load==='function');
+  });
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+  try{
+   const res=await fetch(mobilityRoadAsset+version,{credentials:'omit',referrerPolicy:'no-referrer',
+    mode:'same-origin',redirect:'error',signal:controller.signal});
+   if(!res.ok)throw Error('MAP');
+   return globalThis.tamaoStreetGraph.load(await res.json());
+  }finally{clearTimeout(timer)}
+ })();
+ try{mobilityRoadGraph=await mobilityRoadPending;return mobilityRoadGraph;}
+ finally{mobilityRoadPending=null;}
+}
+function mobilityRoadCredit(){
+ if(!mobilityRoadGraph)return '';
+ return `<small class="mobility-map-credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a> · <a href="${mobilityRoadAsset}" download>Baixar base de ${esc(mobilityRoadGraph.asOf.split('-').reverse().join('/'))}</a></small>`;
+}
+function mobilityRoadDiagram(journey){
+ const {start,end,streets,route}=mobilityRoadGraph.drawing(journey.path);
+ const markers=[start,end].map(([x,y],i)=>`<g transform="translate(${x} ${y})"><circle r="15" fill="${i?'#824300':'#064c35'}" stroke="white" stroke-width="3"/><text y="6" fill="white" font-size="17" font-weight="800" text-anchor="middle">${i?'B':'A'}</text></g>`).join('');
+ return `<svg viewBox="0 0 448 256" role="img" aria-label="Trajeto aproximado do embarque A ao destino B" class="mobility-road-map">
+  <path d="${streets}" fill="none" stroke="#bbcfc6" stroke-width="2"/>
+  <path d="${route}" fill="none" stroke="white" stroke-width="10" stroke-linejoin="round"/>
+  <path d="${route}" fill="none" stroke="#08754e" stroke-width="6" stroke-linejoin="round"/>
+  ${markers}</svg>`;
+}
+function mobilityRoadRefresh(focus=''){
+ const box=document.getElementById?.('mobility-streets');
+ if(!box)return;
+ box.innerHTML=mobilityRoadContent();
+ if(focus)box.querySelector(focus)?.focus();
+}
+async function mobilityRoadToggle(){
+ const d=mobilityDesk;
+ if(d.busy)return;
+ if(d.road?.open&&!d.road.error){
+  d.road.open=false;d.road.locating=false;d.road.near=null;
+  mobilityRoadRefresh('[data-road-toggle]');return;
+ }
+ const road=d.road={...d.road,open:true,error:false};
+ mobilityRoadRefresh();
+ try{await mobilityStreetLoad();}
+ catch{road.error=true;}
+ if(d===mobilityDesk&&d.road===road&&road.open&&mobilityRoute())mobilityRoadRefresh('[data-road-field="origin"]');
+}
+function mobilityRoadChoices(key,items){
+ if(!items.length)return '<small>Nenhuma referência encontrada. Tente outra rua, esquina ou local.</small>';
+ return items.map(p=>`<button type="button" data-road-pick="${p.id}" onclick="mobilityRoadPick('${key}',${p.id})">${esc(p.label)}</button>`).join('');
+}
+function mobilityRoadInput(key,value){
+ const d=mobilityDesk,z=d.road;
+ if(!z?.open||d.busy||!mobilityRoadGraph)return;
+ z[key]=null;z[key+'Text']=value.slice(0,120);z.journey=null;z.note='';z.near=null;z.locating=false;
+ mobilityRoadInvalidate();
+ const box=document.getElementById?.('mobility-streets');
+ if(!box)return;
+ box.querySelector('[data-road-result]').textContent='';
+ for(const list of box.querySelectorAll('[data-road-list]'))list.textContent='';
+ box.querySelector('[data-road-field="'+key+'"]')?.closest('.mobility-road-end')?.querySelector('[data-road-selected]')?.remove();
+ const list=box.querySelector('[data-road-list="'+key+'"]');
+ if(value.trim())list.innerHTML=mobilityRoadChoices(key,mobilityRoadGraph.find(value));
+ const locate=box.querySelector('[data-road-near]');
+ if(locate){locate.disabled=false;locate.textContent='Ver referências perto de mim';}
+}
+function mobilityRoadInvalidate(){
+ const d=mobilityDesk;
+ if(!d.plan&&!d.offer)return;
+ d.plan=null;d.offer=null;
+ const offer=document.querySelector('[data-dispatch-offer]');
+ if(offer)offer.textContent='';
+ const hint=document.querySelector('[data-dispatch-plan]');
+ if(hint)hint.textContent='';
+}
+async function mobilityRoadNear(){
+ const d=mobilityDesk,z=d.road;
+ if(!z?.open||d.busy||z.locating||!mobilityRoadGraph)return;
+ const token={};z.locating=token;z.note='';z.near=null;
+ mobilityRoadRefresh();
+ const valid=()=>d===mobilityDesk&&d.road===z&&z.open&&z.locating===token&&mobilityRoute();
+ try{
+  const point=await mobilityGetPoint();
+  if(!valid()||document.visibilityState==='hidden')return;
+  const items=mobilityRoadGraph.locations.map(p=>({p,km:mobilityDistance(point,p)}))
+   .filter(x=>x.km!==null&&x.km<=0.7).sort((a,b)=>a.km-b.km).slice(0,5);
+  if(items.length)z.near=items.map(x=>x.p);
+  else z.note='Não encontramos referências próximas. Pesquise pelo nome de uma rua.';
+ }catch{if(valid())z.note='GPS indisponível. Pesquise uma referência ou cruzamento.';}
+ finally{if(valid()){z.locating=false;mobilityRoadRefresh('[data-road-near]');}}
+}
+function mobilityRoadPick(key,id){
+ const d=mobilityDesk,z=d.road,place=mobilityRoadGraph?.locations[id];
+ if(!z?.open||d.busy||!['origin','destination'].includes(key)||!place)return;
+ mobilityRoadInvalidate();
+ z[key]=place;z[key+'Text']=place.label;z.near=null;z.locating=false;
+ mobilityRoadRecalculate();
+ mobilityRoadRefresh(!z.origin?'[data-road-field="origin"]':!z.destination?'[data-road-field="destination"]':'[data-road-result]');
+}
+function mobilityRoadRecalculate(){
+ const d=mobilityDesk,z=d.road;
+ if(!z||!mobilityRoadGraph)return;
+ z.journey=null;z.note='';
+ if(!z.origin||!z.destination)return;
+ z.journey=mobilityRoadGraph.route(z.origin,z.destination,d.rider.mode);
+ if(!z.journey)z.note=z.origin===z.destination?'Escolha dois pontos diferentes.':'Não encontramos um trajeto viário entre os pontos. Tente outra referência próxima.';
+}
+function mobilityRoadService(mode){
+ if(mobilityRuntime.user||!['moto','carro'].includes(mode))return;
+ mobilityDesk.rider.mode=mode;mobilityRoadRecalculate();mobilityRoadRefresh('[aria-pressed="true"]');
+}
+function mobilityRoadMatches(form){
+ const p=mobilityDesk.plan;
+ return p&&['origin','destination','city','mode'].every(k=>p[k]===form[k])&&!form.pin&&!form.distance?p.journey:null;
+}
+function mobilityRoadApply(){
+ const d=mobilityDesk,z=d.road,r=d.rider;
+ const current=mobilityDeskScope();
+ if(!d.info||d.busy||!current()||!z?.journey||r.city!==mobilityRoadCity||!mobilityCanFindDriver())return;
+ const origin=z.origin.label,destination=z.destination.label;
+ if(!origin||!destination||origin===destination)return;
+ d.rider={mode:r.mode,city:r.city,origin,destination,distance:'',pin:''};
+ d.offer=null;d.message='';d.plan={...d.rider,journey:z.journey};z.open=false;
+ render();
+ document.querySelector('[data-dispatch="rider"] button[type="submit"]')?.focus();
+}
+function mobilityRoadContent(){
+ const d=mobilityDesk,r=d.rider,z=d.road,guest=!mobilityRuntime.user;
+ const open=!!z?.open,mode=r.mode==='carro'?'carro':'moto';
+ const header=`<button type="button" data-road-toggle class="mobility-road-toggle" aria-expanded="${open}" onclick="mobilityRoadToggle()">
+  <span>${!open?'Calcular trajeto pelas ruas':z.error?'Tentar carregar de novo':'Recolher trajeto'}</span>
+  <small>São Gabriel / RS</small></button>`;
+ if(!open)return header;
+ if(z.error)return header+'<p role="alert">Não foi possível abrir o mapa. Confira a conexão ou continue sem a estimativa.</p>';
+ if(!mobilityRoadGraph)return header+'<p role="status">Carregando o mapa de São Gabriel…</p>';
+ const field=(key,label)=>`<div class="mobility-road-end">
+   <label>${label}<input type="search" data-road-field="${key}" autocomplete="off" maxlength="120"
+     onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('.mobility-road-end').querySelector('[data-road-pick]')?.focus()}"
+     oninput="mobilityRoadInput('${key}',this.value)" placeholder="Rua, esquina ou local" value="${esc(z[key+'Text']||'')}"></label>
+   ${key==='origin'?`<button type="button" data-road-near class="secondary" ${z.locating?'disabled':''} onclick="mobilityRoadNear()">${z.locating?'Buscando referências…':'Ver referências perto de mim'}</button>`:''}
+   <div data-road-list="${key}" aria-live="polite">${key==='origin'&&z.near?'<small>Escolha uma referência de embarque.</small>'+mobilityRoadChoices(key,z.near):
+    z[key+'Text']&&!z[key]?mobilityRoadChoices(key,mobilityRoadGraph.find(z[key+'Text'])):''}</div>
+   ${z[key]?'<small data-road-selected>✓ '+esc(z[key].label)+'</small>':''}
+  </div>`;
+ const result=z.journey,canApply=!guest&&r.city===mobilityRoadCity&&mobilityCanFindDriver();
+ const preview=result?`<div class="mobility-road-output">
+  ${mobilityRoadDiagram(result)}
+  <div><small>${mode==='moto'?'MOTO':'CARRO'} · PELAS RUAS</small>
+   <strong>${result.km.toLocaleString('pt-BR',{maximumFractionDigits:2})} km</strong>
+   <p>Cerca de ${Math.max(1,Math.round(result.km*60/25))} min a 25 km/h.</p>
+   <small>Estimativa sem trânsito ao vivo. ${result.gap>5?'Os pontos podem estar a até '+result.gap+' m da via usada. ':''}Confirme o embarque com o motorista.</small>
+   ${canApply?'<button class="primary" type="button" onclick="mobilityRoadApply()">Usar este trajeto no pedido</button><small>Confira as referências antes de consultar o motorista e o preço.</small>':
+    '<small>Esta consulta não solicita uma corrida nem confirma disponibilidade.</small>'}
+  </div></div>`:'';
+ return header+`<div class="mobility-road-body">
+  ${guest?`<div class="mobility-dispatch-pair" role="group" aria-label="Veículo do trajeto">${['moto','carro'].map(m=>`<button type="button" class="${m===mode?'primary':'secondary'}" aria-pressed="${m===mode}" onclick="mobilityRoadService('${m}')">${m==='moto'?'Moto':'Carro'}</button>`).join('')}</div>`:''}
+  <small>Digite e selecione duas referências. Para uma esquina, busque pelas duas ruas. O GPS é opcional e só sugere pontos próximos neste aparelho.</small>
+  <div class="mobility-dispatch-pair">${field('origin','A · Embarque')}${field('destination','B · Destino')}</div>
+  <div data-road-result tabindex="-1" aria-live="polite">${z.note?'<p>'+esc(z.note)+'</p>':''}${preview}</div>
+  ${mobilityRoadCredit()}</div>`;
+}
+function mobilityRoadPanel(){
+ const city=mobilityDesk.rider.city;
+ return `<div id="mobility-streets" data-road class="mobility-streets" ${city&&city!==mobilityRoadCity?'hidden':''}>${mobilityRoadContent()}</div>`;
+}
+function mobilityRoadETA(){
+ const d=mobilityDesk,row=mobilityRuntime.detail;
+ if(!d.arrival||d.arrival.id!==row?.id||row.role!=='rider'||!mobilityFreshPosition(row)||mobilityRoadGraph||d.etaLoading||
+  document.visibilityState==='hidden'||!mobilityRoute()||Date.now()-(d.lastETA||0)<60000)return;
+ d.etaLoading=true;d.lastETA=Date.now();
+ mobilityStreetLoad().then(()=>{
+  if(d===mobilityDesk&&d.arrival?.id===row.id&&mobilityRuntime.detail?.id===row.id&&mobilityRoute()&&
+    document.visibilityState!=='hidden'&&mobilityFreshPosition(mobilityRuntime.detail))mobilityUpdateMap(mobilityRuntime.detail);
+ }).catch(()=>{}).finally(()=>{d.etaLoading=false;});
+}
+
+// User-initiated device check. It never subscribes, sends a push or creates a ride.
+function mobilityAlertDiagnostic(){
+ const d=mobilityDesk,s=mobilityRuntime;
+ const available=s.pushEnabled&&d.info?.listings?.length;
+ return (available?'<button type="button" onclick="mobilityTestDriverAlerts()"'+(s.pushBusy?' disabled':'')+'>Testar aviso neste aparelho</button>':'')+
+  (d.alertStatus?'<p role="status" data-alert-status>'+esc(d.alertStatus)+'</p>':'');
+}
+async function mobilityTestDriverAlerts(){
+ const d=mobilityDesk,s=mobilityRuntime,valid=mobilityDeskScope(),epoch=s.sessionEpoch,user=s.user?.id;
+ const active=()=>valid()&&mobilityRoute()&&document.visibilityState!=='hidden'&&s.pushEnabled&&!!d.info?.listings?.length;
+ if(!active()||s.pushBusy)return false;
+ s.pushBusy=true;d.alertStatus='Verificando a permissão e o cadastro deste aparelho…';render();
+ try{
+  if(!globalThis.isSecureContext||globalThis.Notification?.permission!=='granted'){
+   d.alertStatus='Libere as notificações deste site nas configurações do navegador para testar.';
+   return false;
+  }
+  const reg=await mobilityReadyPushWorker();
+  if(!active())return false;
+  if(!reg?.active||!reg.pushManager||typeof reg.showNotification!=='function')throw Error('WORKER');
+  const sub=await reg.pushManager.getSubscription();
+  if(!active())return false;
+  const status=sub?.endpoint&&await mobilityPushApi('status',{endpoint:sub.endpoint},epoch,user);
+  if(!active())return false;
+  if(status?.active!==true){
+   s.pushEnabled=false;d.alertStatus='Este aparelho não tem cadastro ativo nesta sessão. Cadastre-o de novo para testar.';
+   return false;
+  }
+  const config=await mobilityPushApi('config',{},epoch,user);
+  if(!active()||globalThis.Notification?.permission!=='granted')return false;
+  const ready=config.available===true&&config.senderEnabled===true&&config.testMode===false&&d.info.push===true;
+  await reg.showNotification('TAMÃO · Teste local',{
+   body:'Se você recebeu este aviso, seu navegador pode exibir notificações. Nenhuma corrida foi criada.',
+   tag:'tamao-mobility-local-check',data:{url:'./?mobility=1#mobility'}
+  });
+  if(!active())return false;
+  d.alertStatus='Teste local solicitado. Confira a área de notificações. '+
+   (ready?'O cadastro e o envio estão habilitados.':'O envio remoto para corridas ainda não está liberado.')+
+   ' O teste local não comprova a entrega com o aplicativo fechado.';
+  return true;
+ }catch{
+  if(valid())d.alertStatus='Não foi possível verificar os avisos. Confira a conexão e a permissão do navegador.';
+  return false;
+ }finally{
+  if(s.sessionEpoch===epoch&&s.user?.id===user)s.pushBusy=false;
+  if(valid()&&mobilityRoute()){
+   if(d.alertStatus.startsWith('Verificando'))d.alertStatus='Teste interrompido. Mantenha a tela aberta e tente novamente.';
+   render();
+  }
+ }
 }
