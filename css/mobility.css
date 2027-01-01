@@ -740,7 +740,12 @@
 .mobility-road-end [data-road-list] button{background:white;color:#0d4432;line-height:1.38;text-align:left;
  font-size:14px;padding:10px;border:1px solid #a8c9ba;box-shadow:none}
 .mobility-road-end [data-road-list] button:is(:focus,:hover){background:#e2f2e9}
-.mobility-road-end [data-road-selected]{color:#095338;font-weight:750}
+.mobility-road-picked{display:grid;min-width:0;gap:6px;font-size:14px;color:#244c40;font-weight:750}
+.mobility-road-picked [data-road-selected]{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;
+ color:#0c4933;line-height:1.4;background:#fff;border:1px solid #99bbad;font-size:15px;padding:10px 12px}
+.mobility-road-picked [data-road-selected] small{flex:none;text-decoration:underline;text-underline-offset:3px;color:#15583f}
+.mobility-road-body .mobility-road-modes{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.mobility-streets :is(input,button,[data-road-result]){scroll-margin-block:108px}
 .mobility-road-map{width:100%;max-width:100%;display:block;aspect-ratio:448/256;overflow:hidden;border-radius:12px;background:#edf4f0}
 .mobility-road-output{border-radius:14px;background:white;border:1px solid #d0e3d8;overflow:hidden;align-items:center}
 .mobility-road-output>div{padding:14px;gap:6px}

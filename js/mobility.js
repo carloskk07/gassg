@@ -28,7 +28,7 @@ function mobilityRouteQuickChoice(select,fieldName){
  if(!Object.prototype.hasOwnProperty.call(MOBILITY_ROUTE_QUICK_POINTS,key))return false;
  const next=MOBILITY_ROUTE_QUICK_POINTS[key];
  if(input.value&&input.value!==next&&!confirm('Substituir o local informado pela região selecionada?'))return false;
- input.value=next;mobilityDirectEdit(form);return true;
+ input.value=next;return true;
 }
 function mobilityRouteQuickChoices(field){
  return '<label>Região comum (opcional)<select aria-label="Escolher região aproximada de '+
@@ -808,7 +808,7 @@ function mobilityPage(){
   intent?'<section class="mobility-start"><h2>Solicitar '+(intent.mode==='moto'?'uma moto':'um carro')+'</h2>'+
   '<p>O anúncio é verificado novamente no servidor. Não informe endereço residencial ou dados sensíveis nesta etapa.</p>'+
   (mobilityDirectLocal(intent)?'<div class="mobility-dispatch">'+mobilityRoadPanel()+'</div>':'')+
-  '<form class="mobility-form" data-direct-ride oninput="mobilityDirectEdit(this)" onsubmit="return mobilityCreate(event)">'+
+  '<form class="mobility-form" data-direct-ride oninput="mobilityDirectEdit(this)" onchange="mobilityDirectEdit(this)" onsubmit="return mobilityCreate(event)">'+
   mobilityRouteQuickChoices('origin')+
   '<label>Origem aproximada<input name="origin" minlength="3" maxlength="120" required value="'+esc(draft.origin||'')+'" placeholder="Bairro ou região"></label>'+
   mobilityRouteQuickChoices('destination')+
@@ -2082,11 +2082,19 @@ async function mobilityRoadToggle(){
  mobilityRoadRefresh();
  try{await mobilityStreetLoad();}
  catch{road.error=true;}
- if(d===mobilityDesk&&d.road===road&&road.open&&mobilityRoute())mobilityRoadRefresh('[data-road-field="origin"]');
+ if(d===mobilityDesk&&d.road===road&&road.open&&mobilityRoute())mobilityRoadRefresh(road.origin?'[data-road-selected="origin"]':'[data-road-field="origin"]');
 }
 function mobilityRoadChoices(key,items){
  if(!items.length)return '<small>Nenhuma referência encontrada. Tente outra rua, esquina ou local.</small>';
  return items.map(p=>`<button type="button" data-road-pick="${p.id}" onclick="mobilityRoadPick('${key}',${p.id})">${esc(p.label)}</button>`).join('');
+}
+function mobilityRoadEdit(key){
+ const d=mobilityDesk,z=d.road;
+ if(!z?.open||d.busy||!['origin','destination'].includes(key)||!z[key])return;
+ mobilityRoadInput(key,z[key].label);
+ const field='[data-road-field="'+key+'"]';
+ mobilityRoadRefresh(field);
+ document.getElementById?.('mobility-streets')?.querySelector(field)?.select();
 }
 function mobilityRoadInput(key,value){
  const d=mobilityDesk,z=d.road;
@@ -2097,7 +2105,6 @@ function mobilityRoadInput(key,value){
  if(!box)return;
  box.querySelector('[data-road-result]').textContent='';
  for(const list of box.querySelectorAll('[data-road-list]'))list.textContent='';
- box.querySelector('[data-road-field="'+key+'"]')?.closest('.mobility-road-end')?.querySelector('[data-road-selected]')?.remove();
  const list=box.querySelector('[data-road-list="'+key+'"]');
  if(value.trim())list.innerHTML=mobilityRoadChoices(key,mobilityRoadGraph.find(value));
  const locate=box.querySelector('[data-road-near]');
@@ -2142,7 +2149,9 @@ function mobilityRoadRecalculate(){
  z.journey=null;z.note='';z.mode=mobilityRoadMode();
  if(!z.origin||!z.destination)return;
  z.journey=mobilityRoadGraph.route(z.origin,z.destination,mobilityRoadMode());
- if(!z.journey)z.note=z.origin===z.destination?'Escolha dois pontos diferentes.':'Não encontramos um trajeto viário entre os pontos. Tente outra referência próxima.';
+ if(!z.journey)z.note=z.origin===z.destination?'Escolha dois pontos diferentes.':
+  mobilityDistance(z.origin,z.destination)<0.04?'As referências ficam muito próximas para estimar o percurso. Confira o embarque e o destino.':
+  'Não encontramos um trajeto viário entre os pontos. Tente outra referência próxima.';
 }
 function mobilityRoadService(mode){
  if(mobilityRuntime.user||!['moto','carro'].includes(mode))return;
@@ -2179,13 +2188,14 @@ function mobilityRoadContent(){
  if(z.error)return header+'<p role="alert">Não foi possível abrir o mapa. Confira a conexão ou continue sem a estimativa.</p>';
  if(!mobilityRoadGraph)return header+'<p role="status">Carregando o mapa de São Gabriel…</p>';
  const field=(key,label)=>`<div class="mobility-road-end">
-   <label>${label}<input type="search" data-road-field="${key}" autocomplete="off" maxlength="120"
+   ${z[key]?`<div class="mobility-road-picked"><span>${label}</span>
+    <button type="button" data-road-selected="${key}" aria-label="Trocar ${label} · ${esc(z[key].label)}" onclick="mobilityRoadEdit('${key}')"><span>${esc(z[key].label)}</span><small>Trocar</small></button>
+   </div>`:`<label>${label}<input type="search" data-road-field="${key}" autocomplete="off" maxlength="120"
      onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('.mobility-road-end').querySelector('[data-road-pick]')?.focus()}"
-     oninput="mobilityRoadInput('${key}',this.value)" placeholder="Rua, esquina ou local" value="${esc(z[key+'Text']||'')}"></label>
-   ${key==='origin'?`<button type="button" data-road-near class="secondary" ${z.locating?'disabled':''} onclick="mobilityRoadNear()">${z.locating?'Buscando referências…':'Ver referências perto de mim'}</button>`:''}
+     oninput="mobilityRoadInput('${key}',this.value)" placeholder="Rua, esquina ou local" value="${esc(z[key+'Text']||'')}"></label>`}
+   ${key==='origin'&&!z[key]?`<button type="button" data-road-near class="secondary" ${z.locating?'disabled':''} onclick="mobilityRoadNear()">${z.locating?'Buscando referências…':'Ver referências perto de mim'}</button>`:''}
    <div data-road-list="${key}" aria-live="polite">${key==='origin'&&z.near?'<small>Escolha uma referência de embarque.</small>'+mobilityRoadChoices(key,z.near):
     z[key+'Text']&&!z[key]?mobilityRoadChoices(key,mobilityRoadGraph.find(z[key+'Text'])):''}</div>
-   ${z[key]?'<small data-road-selected>✓ '+esc(z[key].label)+'</small>':''}
   </div>`;
  const result=z.journey,canApply=intent?mobilityDirectLocal(intent):!guest&&r.city===mobilityRoadCity&&mobilityCanFindDriver();
  const preview=result?`<div class="mobility-road-output">
@@ -2198,8 +2208,8 @@ function mobilityRoadContent(){
     '<small>Esta consulta não solicita uma corrida nem confirma disponibilidade.</small>'}
   </div></div>`:'';
  return header+`<div class="mobility-road-body">
-  ${guest?`<div class="mobility-dispatch-pair" role="group" aria-label="Veículo do trajeto">${['moto','carro'].map(m=>`<button type="button" class="${m===mode?'primary':'secondary'}" aria-pressed="${m===mode}" onclick="mobilityRoadService('${m}')">${m==='moto'?'Moto':'Carro'}</button>`).join('')}</div>`:''}
-  <small>Digite e selecione duas referências. Para uma esquina, busque pelas duas ruas. O GPS é opcional e só sugere pontos próximos neste aparelho.</small>
+  ${guest?`<div class="mobility-dispatch-pair mobility-road-modes" role="group" aria-label="Veículo do trajeto">${['moto','carro'].map(m=>`<button type="button" class="${m===mode?'primary':'secondary'}" aria-pressed="${m===mode}" onclick="mobilityRoadService('${m}')">${m==='moto'?'Moto':'Carro'}</button>`).join('')}</div>`:''}
+  ${result?'':'<small>Selecione locais ou busque uma esquina pelas duas ruas. O GPS opcional só sugere referências neste aparelho.</small>'}
   <div class="mobility-dispatch-pair">${field('origin','A · Embarque')}${field('destination','B · Destino')}</div>
   <div data-road-result tabindex="-1" aria-live="polite">${z.note?'<p>'+esc(z.note)+'</p>':''}${preview}</div>
   ${mobilityRoadCredit()}</div>`;

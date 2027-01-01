@@ -137,13 +137,18 @@ try{
     moto:result.includes('MOTO')&&result.includes('km'),car:mode,credits,fits,
     targets:[...box.querySelectorAll('button')].every(x=>x.getBoundingClientRect().height>=43),
     guest:!box.querySelector('[onclick*="mobilityRoadApply"]')};
+   box.scrollIntoView({block:'start',behavior:'instant'});
+   scrollBy({top:-115,behavior:'instant'});
    const rect=box.getBoundingClientRect();
+   const chosen=[...box.querySelectorAll('[data-road-selected]')];
+   metrics.labels=chosen.length===2&&chosen.every(btn=>btn.scrollWidth<=btn.clientWidth+1)&&chosen[1].textContent.includes('Rodoviária de São Gabriel');
    return {metrics,clip:{x:rect.left+scrollX,y:rect.top+scrollY,width:rect.width,height:rect.height,scale:1}};
   })()`);
   const routeShot=await send('Page.captureScreenshot',{format:'png',clip:road.clip,captureBeyondViewport:true,fromSurface:true});
   fs.writeFileSync(path.join(out,'mobility-streets-'+width+'.png'),Buffer.from(routeShot.data,'base64'));
   road.metrics.cleared=await evaluate(`(async()=>{
    const box=document.querySelector('#mobility-streets');
+   box.querySelector('[data-road-selected="destination"]').click();
    const edit=box.querySelector('[data-road-field="destination"]');
    edit.value='outra rua';edit.dispatchEvent(new Event('input',{bubbles:true}));
    const cleared=!box.querySelector('.mobility-road-map')&&!box.querySelector('[data-road-field="destination"]').closest('.mobility-road-end').querySelector('[data-road-selected]');
