@@ -111,7 +111,7 @@ await ctx.mobilityDispatchAction('call');
 assert.equal(calls.filter(x=>x[0]==='call').length,0);
 await ctx.mobilityDispatchAction('preview',form);
 ctx.mobilityRefresh=async()=>{
- state.detail={id:request,role:'rider',service:mode,origin:'Centro',destination:'Rodoviária',status:'requested'};
+ state.detail={id:request,role:'rider',service:mode,origin:'Centro',destination:'Rodoviária',status:'requested',expires_at:new Date(Date.now()+600000).toISOString()};
  return true;
 };
 const sending=ctx.mobilityDispatchAction('call');

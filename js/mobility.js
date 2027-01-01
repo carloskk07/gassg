@@ -1372,7 +1372,7 @@ async function mobilityCreate(event){
  event.preventDefault();
  const s=mobilityRuntime,intent=mobilityIntent(),form=new FormData(event.target);
  const origin=String(form.get('origin')||'').trim(),destination=String(form.get('destination')||'').trim();
- if(!intent||!s.user||s.busy)return false;
+ if(!intent||!s.user||s.busy||mobilityDesk.pendingCall)return false;
  if(origin.length<3||origin.length>120||destination.length<3||destination.length>120||origin.toLowerCase()===destination.toLowerCase()){
   s.error='Informe duas referências diferentes para o embarque e o destino.';render();return false;
  }
@@ -1628,7 +1628,7 @@ function mobilityGuestEntry(){
   (status==='empty'?' <a class="mobility-dispatch-link" href="/?anunciar='+mode+'#advertise">Sou '+job+' e quero anunciar</a>':'')+'</div>';
 }
 function mobilityNewDispatch(){
- return {phase:'idle',busy:false,read:0,loaded:'',info:null,message:'',offer:null,pickup:null,arrival:null,
+ return {phase:'idle',busy:false,read:0,loaded:'',info:null,message:'',offer:null,pendingCall:null,pickup:null,arrival:null,
   direct:null,road:null,plan:null,alertStatus:'',rider:{mode:mobilityDispatchMode()},driver:{},onlineOpen:false};
 }
 let mobilityDesk=mobilityNewDispatch();
@@ -1680,6 +1680,7 @@ async function mobilityDeskPulse(){
 function mobilityDeskTick(){
  const d=mobilityDesk;
  if(!mobilityRoute()||!mobilityRuntime.user||d.busy)return;
+ if(d.pendingCall&&d.pendingCall.checks<3&&Date.now()>=d.pendingCall.next)void mobilityCheckCall();
  if(d.phase==='idle'||d.phase==='ready'&&d.loaded!==mobilityDeskKey()){void mobilityLoadDispatch();return}
  mobilityRoadETA();
  void mobilityWatchAvailability();
@@ -1716,7 +1717,7 @@ async function mobilityWatchAvailability(){
  const s=mobilityRuntime,d=mobilityDesk,scope=mobilityDeskScope();
  const {city,mode}=d.rider,seq=d.read;
  const waiting=()=>scope()&&mobilityRoute()&&!mobilityIntent()&&document.visibilityState!=='hidden'&&
-  d.phase==='ready'&&!s.busy&&!d.busy&&!d.offer&&seq===d.read&&!!city&&
+  d.phase==='ready'&&!s.busy&&!d.busy&&!d.offer&&!d.pendingCall&&seq===d.read&&!!city&&
   city===d.rider.city&&mode===d.rider.mode&&!mobilityCanFindDriver()&&
   !s.items.some(mobilityActiveRequest)&&!mobilityActiveRequest(s.detail);
  if(d.watching||Date.now()<(d.nextAvailability||0)||!waiting())return;
@@ -1731,6 +1732,7 @@ async function mobilityWatchAvailability(){
   const fields=form.querySelector('[data-dispatch-route]'),empty=form.querySelector('[data-dispatch-empty]');
   if(!fields||!empty)return;
   empty.hidden=true;
+  if(d.message===mobilityEmptyResult)d.message='';
   fields.hidden=fields.disabled=false;
   if(d.road?.journey)mobilityRoadRefresh();
   const status=form.querySelector('[data-dispatch-watch]');
@@ -1752,6 +1754,7 @@ function mobilityDeskEdit(form){
    if(hint)hint.textContent='';
   }
   if(oldMode!==d.rider.mode||oldCity!==d.rider.city){
+   if(d.message===mobilityEmptyResult)d.message='';
    const status=form.querySelector?.('[data-dispatch-watch]');
    if(status)status.textContent='';
    const box=form.querySelector?.('[data-road]');
@@ -1846,12 +1849,94 @@ function mobilityScoreText(score){
   '★ '+Number(score.average).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+
    ' de 5 · '+score.count+' avaliações':'';
 }
+// A replacement is just a fresh quote. Never pass the first driver's
+// confirmation on to a different driver or a changed price.
+const mobilityEmptyResult='Nenhum profissional online para essa modalidade agora. Você pode consultar os anúncios ou tentar mais tarde.';
+async function mobilitySuggestDriver(route,journey,point,replacement=false){
+ const d=mobilityDesk,s=mobilityRuntime,current=mobilityDeskScope();
+ const {mode,city,uf,origin,destination}=route;
+ const visible=()=>current()&&mobilityRoute()&&document.visibilityState!=='hidden'&&
+  !s.items.some(mobilityActiveRequest)&&!mobilityActiveRequest(s.detail)&&
+  d.rider.mode===mode&&d.rider.city===uf+'/'+city;
+ if(!visible())return;
+ if(point&&Date.now()-point.time>=300000){d.pickup=null;point=null;journey=null;}
+ const next=await mobilityDispatchRpc('preview',{mode,city,uf,...(point?{lat:point.lat,lon:point.lon}:{})});
+ if(!visible())return;
+ if(next.available===false){
+  d.message=mobilityEmptyResult;
+  if(Array.isArray(d.info?.available)){
+   d.info.available=d.info.available.filter(x=>x.mode!==mode||x.city!==city||x.uf!==uf);
+   d.nextAvailability=Date.now()+30000;
+  }
+  return;
+ }
+ if(next.available!==true||!mobilityId.test(next.listing)||!mobilityId.test(next.revision)||
+  !(Date.parse(next.until)>Date.now()))throw Error('STATE');
+ if(point&&Date.now()-point.time>=300000){
+  d.pickup=null;d.message='O GPS da busca venceu. Consulte novamente com ou sem localização.';return;
+ }
+ d.offer={...next,journey,point,replacement,args:{mode,city,uf,origin,destination,
+  listing:next.listing,revision:next.revision,ticket:crypto.randomUUID()}};
+ if(replacement)d.message='';
+}
+async function mobilityReadCall(args,id,point){
+ const d=mobilityDesk,s=mobilityRuntime,current=mobilityDeskScope(),epoch=s.sessionEpoch,owner=s.user?.id;
+ const {listing,mode,origin,destination}=args;
+ if(!current()||!mobilityId.test(String(id||'')))return false;
+ s.id=id;s.detail=null;
+ const fresh=await mobilityRefresh(true);
+ if(!current()||!fresh||!mobilityCreatedRequestVerified({id:listing,mode},origin,destination,id,epoch,owner))return false;
+ if(point&&Date.now()-point.time<300000&&mobilityActiveRequest(s.detail))d.arrival={...point,id};
+ d.pickup=null;d.plan=null;d.road=null;d.rider={mode,city:d.rider.city};
+ d.message=s.detail.status==='requested'?'Solicitação localizada. Confira o andamento e confirme o preço antes da saída.':
+  'Solicitação localizada. '+mobilityStatus(s.detail)+'.';
+ return true;
+}
+// Keep the original ticket only in this desk, never in a URL or persistent
+// storage. Lost acknowledgements use reads only, including manual checks.
+async function mobilityCheckCall(){
+ const d=mobilityDesk,s=mobilityRuntime,current=mobilityDeskScope(),pending=d.pendingCall;
+ if(!pending||pending.checking||!current()||!mobilityRoute()||s.busy||document.visibilityState==='hidden')return;
+ const valid=()=>current()&&d.pendingCall===pending;
+ const {ticket,listing,mode}=pending.args;
+ pending.checking=true;pending.checks++;
+ render();
+ try{
+  const receipt=await mobilityDispatchRpc('lookup',{ticket,listing,mode});
+  if(!valid())return;
+  if(receipt.found===true&&mobilityId.test(String(receipt.id||''))&&(!pending.id||pending.id===receipt.id)){
+   if(await mobilityReadCall(pending.args,receipt.id,d.pickup)&&valid())d.pendingCall=null;
+  }else if(receipt.found===false&&!receipt.id&&!pending.id){
+   const fresh=await mobilityRefresh(true);
+   if(!valid()||!fresh)return;
+   d.pendingCall=null;
+   d.message=s.items.some(mobilityActiveRequest)||mobilityActiveRequest(s.detail)?
+    'Você já tem um atendimento em andamento. Acompanhe a solicitação abaixo.':
+    'O pedido não apareceu na consulta. Confira seus atendimentos antes de fazer uma nova busca.';
+  }
+ }catch{/* No proof yet. Keep the check available without submitting another ride. */}
+ finally{
+  if(valid()){pending.checking=false;pending.next=Date.now()+10000;}
+  if(current()&&mobilityRoute())render();
+ }
+}
+function mobilityPendingPanel(pending){
+ const checking=pending.checking;
+ return '<section class="mobility-dispatch"><div class="mobility-dispatch-note mobility-check-call">'+
+  '<strong role="status">'+(checking?'Conferindo o pedido de ':'Aguardando confirmação do pedido de ')+
+  (pending.args.mode==='moto'?'moto':'carro')+'</strong>'+
+  '<span>O pedido pode ter chegado ao motorista. A consulta verifica o envio original sem pedir outra corrida.</span>'+
+  '<button type="button" class="secondary" onclick="mobilityCheckCall()"'+(checking?' disabled':'')+'>'+
+  (checking?'Conferindo…':'Conferir meu pedido')+'</button></div></section>';
+}
 async function mobilityDispatchAction(action,form){
  const s=mobilityRuntime,d=mobilityDesk,current=mobilityDeskScope();
  if(!current()||s.busy||d.busy||!mobilityRoute()||d.phase!=='ready')return;
+ if(d.pendingCall&&['preview','call'].includes(action))return;
  if(form?.dataset?.dispatch)mobilityDeskEdit(form);
  const r=d.rider,t=d.driver,offer=d.offer,trip=s.detail;
  const fields=form?Object.fromEntries(new FormData(form)):{};
+ let attempted=false,returnedId='';
  d.busy=true;d.message='';d.read++;
  if(action==='preview')d.offer=null;
  render();
@@ -1891,33 +1976,25 @@ async function mobilityDispatchAction(action,form){
     if(Date.now()-point.time>=300000){d.pickup=null;throw Error('DISTANCE');}
    }
    if((r.distance||r.pin)&&!journey)throw Error('DISTANCE');
-   const query={mode:r.mode,city:city.city,uf:city.uf};
-   const next=await mobilityDispatchRpc('preview',{...query,...(point?{lat:point.lat,lon:point.lon}:{})});
-   if(!current()||!mobilityRoute())return;
-   if(next.available===false){
-    d.message='Nenhum profissional online para essa modalidade agora. Você pode consultar os anúncios ou tentar mais tarde.';return;
-   }
-   if(next.available!==true||!mobilityId.test(next.listing)||!mobilityId.test(next.revision)||
-    !(Date.parse(next.until)>Date.now()))throw Error('STATE');
-   d.offer={...next,journey,point,args:{...query,origin,destination,listing:next.listing,revision:next.revision,ticket:crypto.randomUUID()}};
+   await mobilitySuggestDriver({mode:r.mode,city:city.city,uf:city.uf,origin,destination},journey,point);
   }else if(action==='call'){
-   if(!offer||!(Date.parse(offer.until)>Date.now())||s.items.some(x=>x.role==='rider'&&mobilityActiveRequest(x))){
+   if(!offer||!(Date.parse(offer.until)>Date.now())||s.items.some(mobilityActiveRequest)||mobilityActiveRequest(s.detail)){
     d.offer=null;d.message='Atualize a disponibilidade antes de chamar.';return;
    }
-   const {listing,mode,origin,destination}=offer.args;
-   const epoch=s.sessionEpoch,owner=s.user.id;
+   attempted=true;
    const result=await mobilityDispatchRpc('call',offer.args);
    if(!current())return;
    d.offer=null;
-   if(result.available===false){d.message='O profissional ficou indisponível. Consulte novamente para encontrar outro.';return;}
-   if(!mobilityId.test(result.id))throw Error('STATE');
-   s.id=result.id;s.detail=null;
-   if(offer.point)d.arrival={...offer.point,id:result.id};
-   d.pickup=null;d.plan=null;d.road=null;d.rider={mode,city:r.city};
-   const ok=await mobilityRefresh();
-   if(!current())return;
-   if(!ok||!mobilityCreatedRequestVerified({id:listing,mode},origin,destination,result.id,epoch,owner))throw Error('STATE');
-   d.message='Solicitação localizada. Confira o andamento e confirme o preço antes da saída.';
+   if(result.available===false&&!result.id){
+    attempted=false;
+    d.message='A opção anterior ficou indisponível. Nenhum pedido foi enviado. Consulte novamente.';
+    try{await mobilitySuggestDriver(offer.args,offer.journey,offer.point,true);}
+    catch{/* Failed preview is not a lost order. Keep the original form and message. */}
+    return;
+   }
+   if(!mobilityId.test(String(result.id||'')))throw Error('STATE');
+   returnedId=result.id;
+   if(!await mobilityReadCall(offer.args,returnedId,offer.point))throw Error('STATE');
   }else if(action==='rate'&&trip?.status==='completed'&&trip.id===fields.request){
    const result=await mobilityDispatchRpc('rate',{request:trip.id,stars:Number(fields.stars)});
    if(!current()||s.detail?.id!==trip.id)return;
@@ -1931,16 +2008,25 @@ async function mobilityDispatchAction(action,form){
    CITY:'Selecione uma cidade atendida.',ROUTE:'Informe uma origem e um destino diferentes, com pelo menos três caracteres.',
    DISTANCE:'Use uma distância de até 300 km ou ative seu GPS e confira as coordenadas do destino.',
    GPS:'Não foi possível obter o GPS. Desmarque a localização para entrar sem ela.'};
-  d.message=errors[e?.message]||(action==='call'?'Envio incerto. Confira seus atendimentos antes de tentar novamente.':
-   'Não foi possível confirmar a alteração. Atualize os dados e tente novamente.');
-  if(action==='call'){d.offer=null;await mobilityRefresh();}
+  if(attempted){
+   d.offer=null;
+   if(e?.message==='MOBILITY_RATE_LIMIT'){
+    d.message='Você atingiu o limite de cinco pedidos em uma hora. Aguarde antes de pedir de novo.';
+   }else if(e?.message==='MOBILITY_ACTIVE_REQUEST_EXISTS'){
+    d.message='Você já tem uma solicitação em andamento. Confira seus atendimentos.';
+    await mobilityRefresh(true);
+   }else{
+    d.pendingCall={args:offer.args,id:returnedId,checks:0,next:0,checking:false};
+    await mobilityCheckCall();
+   }
+  }else d.message=errors[e?.message]||'Não foi possível confirmar a alteração. Atualize os dados e tente novamente.';
   if(['online','offline','rate'].includes(action)&&!errors[e?.message])await mobilityLoadDispatch();
  }finally{
   if(current()){
    d.busy=false;
    if(mobilityRoute()){
     render();
-    const focus=action==='preview'&&d.offer?'.mobility-dispatch-choice':action==='call'&&s.id?'.mobility-active':'.mobility-dispatch-note';
+    const focus=d.offer?'.mobility-dispatch-choice':action==='call'&&s.id&&!d.pendingCall?'.mobility-active':'.mobility-dispatch-note';
     document.querySelector?.(focus)?.scrollIntoView?.({block:'nearest'});
    }
   }
@@ -2008,6 +2094,7 @@ function mobilityDispatchOffer(){
  if(!o||!(Date.parse(o.until)>Date.now()))return '';
  const score=mobilityScoreText(o.score);
  return `<section class="mobility-dispatch-choice" aria-label="Profissional sugerido">
+   ${o.replacement?'<p class="mobility-dispatch-warning" role="status">A opção anterior ficou indisponível. Nenhum pedido foi enviado. Confira o profissional e a estimativa atualizados antes de confirmar.</p>':''}
    <span class="section-kicker">${o.near?'POR PROXIMIDADE':'POR TEMPO DE ESPERA'}</span>
    <h3>${esc(o.title)}</h3>${score?'<span>'+esc(score)+'</span>':''}
    <p>${esc(o.args.origin)} → ${esc(o.args.destination)}</p>
@@ -2015,17 +2102,18 @@ function mobilityDispatchOffer(){
    ${o.journey?.road?mobilityRoadCredit():''}
    ${Number.isInteger(o.base)&&Number.isInteger(o.km)?'<small>Saída de '+esc(BRL.format(o.base/100))+' + '+esc(BRL.format(o.km/100))+' por km.</small>':''}
    <small>Prévia sem trânsito. O motorista propõe o valor final e você confirma antes da saída. Nenhuma cobrança agora.</small>
-   <button type="button" class="primary" onclick="mobilityDispatchAction('call')" ${d.busy?'disabled':''}>Enviar pedido de ${o.args.mode==='moto'?'moto':'carro'}</button>
+   <button type="button" class="primary" onclick="if(this.isConnected)mobilityDispatchAction('call')" ${d.busy?'disabled':''}>${o.replacement?'Confirmar novo pedido de':'Enviar pedido de'} ${o.args.mode==='moto'?'moto':'carro'}</button>
    <small>A disponibilidade será conferida novamente.</small>
   </section>`;
 }
 function mobilityDispatchPanel(active,intent){
  const d=mobilityDesk,r=d.rider,info=d.info;
+ if(d.pendingCall)return mobilityPendingPanel(d.pendingCall);
  if(d.phase==='error')return '<div class="mobility-dispatch"><p role="alert">Não foi possível atualizar os motoristas online. Os anúncios continuam disponíveis.</p><button type="button" class="secondary" onclick="mobilityLoadDispatch()">Atualizar disponibilidade</button></div>';
  if(!info)return '';
  const mode=r.mode==='carro'?'carro':'moto';
  return `<div class="mobility-dispatch">
-   ${d.message?'<p class="mobility-dispatch-note" role="status">'+esc(d.message)+'</p>':''}
+   ${d.message&&d.message!==mobilityEmptyResult?'<p class="mobility-dispatch-note" role="status">'+esc(d.message)+'</p>':''}
    ${!intent&&!active?`<section class="mobility-dispatch-search" aria-label="Chamada local">
     <span class="section-kicker">CHAMADA LOCAL</span>
     <h2>Quem pode me buscar?</h2>

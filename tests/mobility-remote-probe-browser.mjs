@@ -66,12 +66,16 @@ async function open(){
 const read='(async()=>mobilityProbeExchange(await navigator.serviceWorker.ready))()';
 // Drive the actual forms and click handlers from both Home entry URLs.
 // This client lives only in the loopback page. Its RPCs cannot reach Supabase.
-async function rideInChrome(mode){
+async function rideInChrome(mode,scenario){
  history.replaceState(null,'','/?modalidade='+mode+'#mobility');
  const root=document.querySelector('.mobility-driver-inbox');
  const s=mobilityRuntime,city={city:'sao-gabriel',name:'São Gabriel',uf:'RS'};
  const rider=crypto.randomUUID(),listing=crypto.randomUUID(),revision=crypto.randomUUID();
- const id=crypto.randomUUID(),events=[];
+ const id=crypto.randomUUID(),events=[],other=crypto.randomUUID(),otherRevision=crypto.randomUUID();
+ let tries=0,firstTicket='',secondTicket='',checks=0,replaced=false;
+ const untilSettled=async()=>{
+  for(let i=0;i<80&&(mobilityDesk.busy||mobilityDesk.pendingCall?.checking);i++)await new Promise(f=>setTimeout(f,15));
+ };
  let online=false,record=null;
  const expires=()=>new Date(Date.now()+60000).toISOString();
  const client={async rpc(name,args){
@@ -81,9 +85,22 @@ async function rideInChrome(mode){
   const action=args.p_action,a=args.p_args;
   events.push(action);
   if(action==='state')return {data:{cities:[city],listings:[],push:true,available:online?[{...city,mode}]:[]}};
-  if(action==='preview'&&a.mode===mode&&online)return {data:{listing,revision,available:true,title:'Condutor de teste',until:expires(),speed:25,base:300,km:150}};
-  if(action==='call'&&a.listing===listing&&a.revision===revision&&a.mode===mode&&a.ticket&&a.origin==='Centro'&&a.destination==='Vila Sul'){
+  if(action==='preview'&&a.mode===mode){
+   if(!online)return {data:{available:false}};
+   if(replaced)return {data:{listing:other,revision:otherRevision,available:true,title:'Outro profissional',until:expires(),speed:25,base:500,km:200}};
+   return {data:{listing,revision,available:true,title:'Condutor de teste',until:expires(),speed:25,base:300,km:150}};
+  }
+  if(action==='lookup'&&scenario==='lost'&&a.ticket===firstTicket&&a.listing===listing&&a.mode===mode&&
+     Object.keys(a).sort().join(',')==='listing,mode,ticket'){
+   if(++checks===1)throw Error('still offline');
+   return {data:{found:true,id}};
+  }
+  if(action==='call'&&a.listing===(replaced?other:listing)&&a.revision===(replaced?otherRevision:revision)&&a.mode===mode&&a.ticket&&a.origin==='Centro'&&a.destination==='Vila Sul'){
+   if(++tries===1)firstTicket=a.ticket;else secondTicket=a.ticket;
+   if(tries===1&&scenario==='replacement'){replaced=true;return {data:{available:false}};}
+   if(tries===1&&scenario==='empty'){online=false;return {data:{available:false}};}
    record={role:'rider',service:a.mode,id,origin:a.origin,destination:a.destination,status:'requested',expires_at:expires()};
+   if(scenario==='lost')throw Error('response lost after commit');
    return {data:{id}};
   }
   throw Error('invalid parameters');
@@ -107,14 +124,40 @@ async function rideInChrome(mode){
  form.elements.destination.value='Vila Sul';
  form.elements.distance.value='3,5';
  form.requestSubmit();
- for(let i=0;i<80&&d.busy;i++)await new Promise(f=>setTimeout(f,15));
+ await untilSettled();
  const choice=root.querySelector('.mobility-dispatch-choice');
  const preview=!record&&choice?.textContent.includes('8,25')&&choice.textContent.includes('Enviar pedido de '+mode);
  const submit=choice?.querySelector('button');
  submit?.click();submit?.click();
- for(let i=0;i<80&&d.busy;i++)await new Promise(f=>setTimeout(f,15));
+ await untilSettled();
+ let guarded=true;
+ if(scenario==='lost'){
+  const check=root.querySelector('.mobility-check-call button');
+  guarded=!!check&&!check.disabled&&!root.querySelector('[data-dispatch="rider"]')&&
+   !root.innerHTML.includes(firstTicket)&&!root.textContent.includes('Vila Sul')&&tries===1&&checks===1;
+  check?.click();check?.click();await untilSettled();
+  guarded=guarded&&checks===2&&tries===1&&!d.pendingCall;
+ }
+ if(scenario==='replacement'){
+  const next=root.querySelector('.mobility-dispatch-choice');
+  submit?.click();await untilSettled();
+  guarded=!!next&&!record&&tries===1&&next.textContent.includes('Outro profissional')&&
+   next.textContent.includes('12,00')&&next.textContent.includes('Nenhum pedido foi enviado')&&
+   next.textContent.includes('Centro')&&next.textContent.includes('Vila Sul');
+  next?.querySelector('button')?.click();await untilSettled();
+  guarded=guarded&&!!secondTicket&&firstTicket!==secondTicket&&tries===2;
+ }
+ if(scenario==='empty'){
+  const waiting=root.querySelector('[data-dispatch="rider"]');
+  guarded=!!waiting&&waiting.querySelector('[data-dispatch-route]').disabled&&
+   !waiting.querySelector('[data-dispatch-empty]').hidden&&!root.querySelector('.mobility-dispatch-choice');
+  online=true;d.nextAvailability=0;await mobilityWatchAvailability();
+  const preserved=waiting?.elements.origin.value==='Centro'&&waiting?.elements.destination.value==='Vila Sul'&&
+   !waiting?.querySelector('[data-dispatch-route]').disabled;
+  return {initial,throttled,ready,preview,guarded,confirmed:!record&&tries===1&&preserved,events};
+ }
  const confirmed=s.detail?.id===id&&s.detail.service===mode&&d.message.includes('Solicitação localizada');
- return {initial,throttled,ready,preview,confirmed,events};
+ return {initial,throttled,ready,preview,guarded,confirmed,events};
 }
 const proof=crypto.randomUUID();
 try{
@@ -169,10 +212,15 @@ try{
  assert.deepEqual(details,[{title:'TAMÃO · Teste de mobilidade',url:'./?mobility=1#mobility',private:false}]);
  assert.deepEqual(await evaluate(read),{ready:true,receipt:null});
  for(const mode of ['moto','carro']){
-  const journey=await evaluate('('+rideInChrome.toString()+')('+JSON.stringify(mode)+')');
-  assert.deepEqual(journey,{initial:true,throttled:true,ready:true,preview:true,confirmed:true,events:['state','state','preview','call']},mode+': '+JSON.stringify(journey));
+  for(const [scenario,extra] of Object.entries({
+   normal:[],lost:['lookup','lookup'],replacement:['preview','call'],empty:['preview','state']
+  })){
+   const journey=await evaluate('('+rideInChrome.toString()+')('+JSON.stringify(mode)+','+JSON.stringify(scenario)+')');
+   assert.deepEqual(journey,{initial:true,throttled:true,ready:true,preview:true,guarded:true,confirmed:true,
+    events:['state','state','preview','call',...extra]},mode+' '+scenario+' '+JSON.stringify(journey));
+  }
  }
- console.log('Chrome: moto and car form submissions from an empty city through preview and verified single call.');
+ console.log('Chrome: moto + car passed all 8 flows, single submit, lost response, explicit replacement and waiting with route preserved.');
  console.log('Chrome: closed-window synthetic push, deduplicated ride and independent probe notifications, receipt after reopening, cleanup and 4 layouts passed.');
 }finally{
  await send('Browser.resetPermissions').catch(()=>{});
