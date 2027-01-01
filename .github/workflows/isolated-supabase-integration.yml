@@ -40,6 +40,11 @@ jobs:
           # 2.84.2 used GHCR exclusively and isolated finance E2E could
           # not even boot Postgres on shared Actions egress.
           version: 2.122.0
+      - name: Prepare versioned mobility migration on the disposable CLI
+        run: |
+          supabase migration new --help >/dev/null
+          supabase migration new mobility_live_dispatch
+          find supabase/migrations -name '*_mobility_live_dispatch.sql' -empty -print -delete
       - name: Verify local owner demo launcher scripts
         run: |
           bash -n scripts/run-owner-local-demo.sh
