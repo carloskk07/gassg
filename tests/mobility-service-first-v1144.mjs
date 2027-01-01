@@ -120,7 +120,7 @@ try{
     const id='11111111-1111-4111-8111-111111111111';
     mobilityDesk=mobilityNewDispatch();
     Object.assign(mobilityDesk,{phase:'ready',onlineOpen:true,info:{
-     cities:[{city:'sao-gabriel',uf:'RS',name:'São Gabriel'}],
+     cities:[{city:'sao-gabriel',uf:'RS',name:'São Gabriel'}],available:[{city:'sao-gabriel',uf:'RS',mode:'carro'}],
      listings:[{id,title:'Motorista de teste com um nome muito comprido para celular',mode:'carro',city:'São Gabriel',uf:'RS'}],push:false,trip:{id}},
      rider:{mode:'carro',city:'RS/sao-gabriel',origin:'Centro',destination:'Rodoviária',distance:'3,50'},
      offer:{title:'Profissional <privado>',until:new Date(Date.now()+50000).toISOString(),base:300,km:150,speed:25,
@@ -131,12 +131,12 @@ try{
      escaped:!result.querySelector('privado'),rating:!!root.querySelector('.mobility-rating select'),
      offline:root.textContent.includes('desligados'),
      fits:root.scrollWidth<=root.clientWidth+2,
-     targets:[...root.querySelectorAll('button,select')].every(el=>el.getBoundingClientRect().height>=43)};
+     targets:[...root.querySelectorAll('button,select')].filter(el=>!el.closest('[hidden]')).every(el=>el.getBoundingClientRect().height>=43)};
     form.querySelector('[value="moto"]').click();
-    return {...before,choice:new FormData(form).get('mode'),invalidated:!root.querySelector('.mobility-dispatch-choice')};
+    return {...before,empty:!form.querySelector('[data-dispatch-empty]').hidden&&form.querySelector('[data-dispatch-route]').disabled,choice:new FormData(form).get('mode'),invalidated:!root.querySelector('.mobility-dispatch-choice')};
    }finally{root.remove();mobilityDesk=old;}
   })()`);
-  assert.deepEqual(dispatch,{mode:'carro',quote:true,escaped:true,rating:true,offline:true,fits:true,targets:true,choice:'moto',invalidated:true},
+  assert.deepEqual(dispatch,{mode:'carro',quote:true,escaped:true,rating:true,offline:true,fits:true,targets:true,empty:true,choice:'moto',invalidated:true},
    'Passenger, driver and rating controls at '+width+'px: '+JSON.stringify(dispatch));
   snapshots.push({width,...value,dispatch});
  }

@@ -1535,11 +1535,15 @@ async function mobilityStopTracking(){
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState!=='hidden'){
-  if(mobilityRoute()&&mobilityRuntime.user)mobilityRefresh(true).catch(()=>{});
+  if(mobilityRoute()&&mobilityRuntime.user){
+   mobilityDeskTick();mobilityRefresh(true).catch(()=>{});
+  }
   return;
  }
  mobilityFeePixHide();
  if(mobilityRuntime.watch!==null||mobilityRuntime.gpsPending)mobilityStopTracking();
+ const arrival=document.getElementById?.('mobility-arrival-text');
+ if(arrival)arrival.textContent='';
  // No retained coordinates in the third-party map on backgrounding.
  const frame=document.getElementById?.('mobility-map');
  if(frame){frame.removeAttribute?.('src');frame.remove?.()}
@@ -1633,6 +1637,21 @@ async function mobilityLoadDispatch(){
  }
  if(mobilityRoute())render();
 }
+async function mobilityDeskPulse(){
+ const d=mobilityDesk,current=mobilityDeskScope(),live=d.info?.shift;
+ if(!current()||!live||d.pulsing||d.busy||!mobilityRoute()||document.visibilityState==='hidden'||
+   Date.now()-(d.lastPulse||0)<30000)return;
+ d.pulsing=true;d.lastPulse=Date.now();
+ try{
+  const next=await mobilityDispatchRpc('pulse',{listing:live.listing});
+  if(!current()||live!==d.info?.shift||d.busy)return;
+  if(!(Date.parse(next.seenUntil)>Date.now())){
+   d.info.shift=null;d.message='A disponibilidade terminou. Entre online novamente para receber novas chamadas.';
+   if(mobilityRoute())render();
+  }else live.seenUntil=next.seenUntil;
+ }catch{/* Never extend the verified deadline on a failed or interrupted pulse. */}
+ finally{d.pulsing=false;}
+}
 function mobilityDeskTick(){
  const d=mobilityDesk;
  if(!mobilityRoute()||!mobilityRuntime.user||d.busy)return;
@@ -1642,10 +1661,17 @@ function mobilityDeskTick(){
   d.offer=null;d.message='A consulta venceu. Verifique os motoristas online novamente.';refresh=true;
  }
  if(d.pickup&&Date.now()-d.pickup.time>=300000){d.pickup=null;d.offer=null;refresh=true;}
- if(d.info?.shift&&!(Date.parse(d.info.shift.until)>Date.now())){
-  d.info.shift=null;refresh=true;
+ if(d.info?.shift){
+  const shift=d.info.shift;
+  if(!(Date.parse(shift.until)>Date.now())||!(Date.parse(shift.seenUntil)>Date.now())){
+   d.info.shift=null;d.message='O período online terminou. Verifique a conexão e entre de novo para receber chamadas.';refresh=true;
+  }else void mobilityDeskPulse();
  }
  if(refresh)render();
+}
+function mobilityCanFindDriver(){
+ const {rider:r,info}=mobilityDesk;
+ return !r.city||!Array.isArray(info?.available)||info.available.some(x=>x.mode===r.mode&&x.uf+'/'+x.city===r.city);
 }
 function mobilityDeskEdit(form){
  const d=mobilityDesk,role=form.dataset.dispatch;
@@ -1657,6 +1683,12 @@ function mobilityDeskEdit(form){
   if(link)link.href='/?servico='+(d.rider.mode==='carro'?'carro':'moto')+'#professionals';
   const box=form.parentElement.querySelector('[data-dispatch-offer]');
   if(box)box.textContent='';
+  const fields=form.querySelector?.('[data-dispatch-route]'),empty=form.querySelector?.('[data-dispatch-empty]');
+  if(fields&&empty){
+   const available=mobilityCanFindDriver();
+   fields.disabled=fields.hidden=!available;
+   empty.hidden=available;
+  }
  }
 }
 function mobilityGetPoint(){
@@ -1679,6 +1711,7 @@ async function mobilityUsePickup(tripId=''){
   const point=await mobilityGetPoint();
   if(!current()||!mobilityRoute())return;
   d.message='';
+  if(document.visibilityState==='hidden')return;
   if(!tripId)d.pickup=point;
   else if(mobilityRuntime.detail?.id===tripId&&mobilityRuntime.detail?.status==='en_route')d.arrival={...point,id:tripId};
  }catch{if(current())d.message='GPS indisponível ou impreciso. Você pode continuar sem localização.';}
@@ -1750,17 +1783,18 @@ async function mobilityDispatchAction(action,form){
     Object.assign(args,{listing:item.id,mode:item.mode,base,km,speed:Number(t.speed)});
     if(t.locate){
      const point=await mobilityGetPoint();
-     if(!current()||!mobilityRoute())return;
+     if(!current()||!mobilityRoute()||document.visibilityState==='hidden')return;
      args.lat=point.lat;args.lon=point.lon;
     }
    }
    const answer=await mobilityDispatchRpc(action,args);
    if(!current())return;
    if(answer.online!==(action==='online'))throw Error('STATE');
-   d.driver={};d.onlineOpen=false;d.offer=null;
+   d.driver={};d.onlineOpen=false;d.offer=null;d.lastPulse=Date.now();
    d.message=answer.online?'Você está online para novas chamadas.':'Você está offline para novas chamadas.';
    await mobilityLoadDispatch();
   }else if(action==='preview'){
+   if(!mobilityCanFindDriver()){d.message='Confira novamente quem está online antes de escolher o trajeto.';return;}
    const city=d.info.cities.find(x=>x.uf+'/'+x.city===r.city);
    if(!city||!['carro','moto'].includes(r.mode))throw Error('CITY');
    const origin=String(r.origin||'').trim(),destination=String(r.destination||'').trim();
@@ -1859,7 +1893,7 @@ function mobilityShiftPanel(){
    <span class="section-kicker">ÁREA DO MOTORISTA</span>
    <h2 class="${live?'is-online':''}">${esc(note)}</h2>
    ${live?'<button type="button" class="secondary" onclick="mobilityDispatchAction(\'offline\')" '+disabled+'>Ficar offline</button>':''}
-   ${!d.info.push?'<p class="mobility-dispatch-warning">Os avisos com a página fechada estão desligados. Mantenha esta tela aberta para receber pedidos.</p>':''}
+   <p class="mobility-dispatch-warning">${!d.info.push?'Os avisos com a página fechada estão desligados. ':''}Mantenha esta tela aberta. Após 90 segundos sem conexão com a página, você sai da busca automática.</p>
    <details ${d.onlineOpen?'open':''} ontoggle="mobilityDesk.onlineOpen=this.open">
     <summary>${live?'Renovar ou ajustar disponibilidade':'Ficar online por 15 minutos'}</summary>
     <form data-dispatch="driver" oninput="mobilityDeskEdit(this)" onsubmit="mobilityDispatchAction('online',this);return false">
@@ -1904,11 +1938,16 @@ function mobilityDispatchPanel(active,intent){
    ${!intent&&!active?`<section class="mobility-dispatch-search" aria-label="Chamada local">
     <span class="section-kicker">CHAMADA LOCAL</span>
     <h2>Quem pode me buscar?</h2>
-    <p>Veja uma sugestão antes de chamar. O pedido vai para uma pessoa por vez.</p>
+    <p>Confira quem pode atender. O pedido vai para uma pessoa por vez.</p>
     ${info.cities.length?`<form data-dispatch="rider" autocomplete="off" oninput="mobilityDeskEdit(this)" onsubmit="mobilityDispatchAction('preview',this);return false">
      <fieldset ${d.busy?'disabled':''}>
       <div class="mobility-mode">${['moto','carro'].map(key=>'<label><input type="radio" name="mode" value="'+key+'" '+(mode===key?'checked':'')+'><span>'+(key==='carro'?'Carro':'Moto')+'</span></label>').join('')}</div>
       <label>Cidade<select name="city" required><option value="">Escolha a cidade</option>${info.cities.map(c=>'<option value="'+esc(c.uf+'/'+c.city)+'"'+(r.city===c.uf+'/'+c.city?' selected':'')+'>'+esc(c.name+' / '+c.uf)+'</option>').join('')}</select></label>
+      <div data-dispatch-empty ${mobilityCanFindDriver()?'hidden':''} role="status">
+       <p>Ninguém online nessa modalidade e cidade na última consulta. Você pode ver os anúncios ou verificar outra vez.</p>
+       <button type="button" class="secondary" onclick="mobilityDesk.message='';mobilityLoadDispatch()">Atualizar disponibilidade</button>
+      </div>
+      <fieldset data-dispatch-route ${mobilityCanFindDriver()?'':'disabled hidden'}>
       <div class="mobility-dispatch-pair">
        <label>De onde você sai?<input name="origin" required minlength="3" maxlength="120" value="${esc(r.origin||'')}" placeholder="Bairro ou referência"></label>
        <label>Para onde vai?<input name="destination" required minlength="3" maxlength="120" value="${esc(r.destination||'')}" placeholder="Bairro ou referência"></label>
@@ -1922,6 +1961,7 @@ function mobilityDispatchPanel(active,intent){
        <small>Com GPS e coordenadas, calculamos a linha reta neste aparelho. O caminho pelas ruas pode ser maior. A distância informada tem prioridade.</small>
       </details>
       <button type="submit" class="primary">${d.busy?'Aguarde…':'Consultar motoristas online'}</button>
+      </fieldset>
      </fieldset>
     </form><div data-dispatch-offer aria-live="polite">${mobilityDispatchOffer()}</div>`:'<p>Nenhuma cidade com atendimento habilitado.</p>'}
     <a class="mobility-dispatch-link" href="/?servico=${mode}#professionals">Escolher um anúncio diretamente</a>
