@@ -40,11 +40,6 @@ jobs:
           # 2.84.2 used GHCR exclusively and isolated finance E2E could
           # not even boot Postgres on shared Actions egress.
           version: 2.122.0
-      - name: Prepare versioned mobility migration on the disposable CLI
-        run: |
-          supabase migration new --help >/dev/null
-          supabase migration new mobility_live_dispatch
-          find supabase/migrations -name '*_mobility_live_dispatch.sql' -empty -print -delete
       - name: Verify local owner demo launcher scripts
         run: |
           bash -n scripts/run-owner-local-demo.sh
@@ -289,6 +284,9 @@ jobs:
         run: node tests/isolated-mobility-push.mjs
       - name: Prove five real moto and car participant journeys with cancellation expiry and GPS cleanup
         run: node tests/isolated-mobility-full-lifecycle-v1-493.mjs
+      - name: Mobility shifts, nearest eligible driver, retry, privacy and two completed rides (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc --set=ON_ERROR_STOP=1 --file=tests/sql/mobility-dispatch.sql
       - name: V1.826 confirm fare with authenticated rider and driver on isolated Postgres
         run: node tests/isolated-mobility-fare-plans-v1-826.mjs
       - name: V1.832 prove driver consent, reduced Flex fee and frozen fare terms on isolated Postgres
