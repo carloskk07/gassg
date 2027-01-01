@@ -198,7 +198,7 @@ function mobilityListCard(item){
   '<p>'+esc(String(item.origin||'').slice(0,120))+' → '+esc(String(item.destination||'').slice(0,120))+'</p>'+
   '<button type="button" onclick="mobilityFocus(\''+item.id+'\')">Ver '+(open?'andamento':'detalhes')+'</button></article>';
 }
-// Foreground only: the server does not send closed-app push for mobility.
+// Share a notification tag with Web Push so the foreground fallback replaces a duplicate.
 // Chrome Android rejects new Notification(); use the active Service Worker.
 // Never place trip addresses, GPS, names or request IDs on the lock screen.
 function mobilityDriverAlertAllowed(epoch,userId,incoming){
@@ -372,9 +372,9 @@ async function mobilityEnableRemoteAlerts(){
    s.pushEnabled=true;s.probe=null;s.probeMessage='';
    s.noticeOptIn=true;
    s.pendingDriverIds=mobilityDriverPending(s.items).map(x=>x.id);
-   s.notice=config.senderEnabled===true && result.testMode===false?
-    'Aparelho cadastrado. Confirme o recebimento de uma chamada de teste antes de depender dos avisos remotos.':
-    'Aparelho cadastrado para testes. O emissor remoto continua desligado até a homologação.';
+   s.notice=config.senderEnabled===true&&result.senderEnabled===true&&result.testMode===false?
+    'Avisos de corrida ativados neste aparelho. Faça o teste de 20 segundos para verificar se o aviso chega com a tela fechada.':
+    'Aparelho cadastrado. O emissor remoto continua desligado. Acompanhe os pedidos nesta tela.';
   }catch(error){
    if(created)await subscription.unsubscribe().catch(()=>{});
    throw error;
@@ -825,7 +825,9 @@ function mobilityPage(){
   mobilityDispatchPanel(hasOngoingRider||s.items.some(x=>x.role==='driver'&&mobilityActiveRequest(x)),intent)+
   '<section class="mobility-driver-inbox" aria-label="Avisos de solicitações recebidas">'+
   '<strong>Pedidos para motoristas: '+mobilityDriverPending(s.items).length+' aguardando resposta</strong>'+
-  '<p class="tiny muted">Chamadas com aplicativo fechado dependem de inscrição do motorista, envio ativo e teste real no aparelho. Até lá, acompanhe aqui.</p>'+
+  '<p class="tiny muted">Chamadas com aplicativo fechado dependem de inscrição e permissão neste aparelho. Você pode testar sem pedir uma corrida.</p>'+
+  (mobilityDesk.info?.push===true&&mobilityDesk.info?.listings?.length?
+    '<p role="status">'+(s.pushEnabled?'Avisos de corrida ativos neste aparelho.':'O envio de chamadas está ativo. Autorize os avisos neste aparelho para recebê-los.')+'</p>':'')+
   (mobilityDesk.info?.push===false?'<p role="status">O envio automático de chamadas está desligado. Acompanhe os pedidos nesta tela.</p>':'')+
   (s.pushEnabled?'<button type="button" onclick="mobilityDisableRemoteAlerts()"'+(s.pushBusy?' disabled':'')+'>Desativar avisos remotos</button>':mobilityDesk.info?.listings?.length===0?'':
     '<button type="button" onclick="mobilityEnableRemoteAlerts()"'+(s.pushBusy?' disabled':'')+'>'+
@@ -1950,7 +1952,7 @@ function mobilityShiftPanel(){
    <span class="section-kicker">ÁREA DO MOTORISTA</span>
    <h2 class="${live?'is-online':''}">${esc(note)}</h2>
    ${live?'<button type="button" class="secondary" onclick="mobilityDispatchAction(\'offline\')" '+disabled+'>Ficar offline</button>':''}
-   <p class="mobility-dispatch-warning">${!d.info.push?'Os avisos com a página fechada estão desligados. ':''}Mantenha esta tela aberta. Após 90 segundos sem conexão com a página, você sai da busca automática.</p>
+   <p class="mobility-dispatch-warning">${!d.info.push?'Os avisos com a página fechada estão desligados. ':''}Mantenha esta tela visível para continuar na busca automática. Após 90 segundos sem conexão com a página, você sai da busca. Os avisos não prolongam esse prazo.</p>
    <details ${d.onlineOpen?'open':''} ontoggle="mobilityDesk.onlineOpen=this.open">
     <summary>${live?'Renovar ou ajustar disponibilidade':'Ficar online por 15 minutos'}</summary>
     <form data-dispatch="driver" oninput="mobilityDeskEdit(this)" onsubmit="mobilityDispatchAction('online',this);return false">
