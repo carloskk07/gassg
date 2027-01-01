@@ -282,6 +282,9 @@ jobs:
         run: node tests/isolated-merchant-benefits-contract-v1-842.mjs
       - name: Verify real driver push RLS, role gates and empty transactional outbox
         run: node tests/isolated-mobility-push.mjs
+      - name: Driver-only remote notification probe, consent, expiry and private receipts (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc --set=ON_ERROR_STOP=1 --file=tests/sql/mobility-push-probe.sql
       - name: Prove five real moto and car participant journeys with cancellation expiry and GPS cleanup
         run: node tests/isolated-mobility-full-lifecycle-v1-493.mjs
       - name: Mobility shifts, nearest eligible driver, retry, privacy and two completed rides (rollback)
