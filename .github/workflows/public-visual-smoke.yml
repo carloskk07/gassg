@@ -59,6 +59,8 @@ on:
       - 'tests/mobility-authentic-v1142.mjs'
       - 'tests/mobility-editorial-premium-v1143.mjs'
       - 'tests/mobility-service-first-v1144.mjs'
+      - 'tests/mobility-remote-probe-browser.mjs'
+      - 'sw.js'
       - 'js/mobility.js'
       - 'js/sponsors-premium.js'
       - 'js/ads-planner.js'
@@ -120,6 +122,8 @@ jobs:
           cat /tmp/tamao-visual-chrome.log
           exit 1
 
+      - name: Driver test notification after closing the only local tab (synthetic Chrome event)
+        run: node tests/mobility-remote-probe-browser.mjs
       - name: Studio QR — actual downloads and independent decoder in Chrome
         env:
           TAMAO_VISUAL_BASE: http://127.0.0.1:4179

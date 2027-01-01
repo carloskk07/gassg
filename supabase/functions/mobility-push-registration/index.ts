@@ -1,8 +1,9 @@
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
+import {sendPushNotification} from "npm:@mmmike/web-push@1.0.1/send";
 import {readJsonBody,enforceApiQuota,DomainError} from "../_shared/domain.js";
 
-// Device enrollment only. The commercial/merchant push tables are unrelated.
+// Device enrollment and driver-requested self-test. No order dispatch or scheduled worker.
 // All session and eligibility checks are server-side, using a real Auth user.
 const URL_BASE=Deno.env.get("SUPABASE_URL")??"";
 const pub=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")??"{}");
@@ -43,9 +44,9 @@ function endpointValid(value:unknown):value is string{
  if(typeof value!=="string"||value.length<40||value.length>2048)return false;
  try{
   const u=new URL(value);
-  if(u.protocol!=="https:"||u.username||u.password||u.hash)return false;
+  if(u.protocol!=="https:"||u.username||u.password||u.hash||u.port)return false;
   const host=u.hostname.toLowerCase();
-  return host==="fcm.googleapis.com"||
+  return (host==="fcm.googleapis.com"&&u.pathname.startsWith("/fcm/send/"))||
    host==="updates.push.services.mozilla.com"||
    host==="web.push.apple.com"||
    /^[-a-z0-9]+\.push\.apple\.com$/.test(host)||
@@ -59,6 +60,80 @@ async function hash(endpoint:string){
  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(endpoint));
  return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
 }
+// One test, initiated on this device. A provider acknowledgement is not a receipt.
+function adminClient(){
+ return createClient(URL_BASE,SERVICE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+}
+type Admin=ReturnType<typeof adminClient>;
+type Device={p_driver:string;p_session:string;p_endpoint_hash:string};
+type ProbeStatus={state?:string;context?:string;requestedAt?:string;receivedAt?:string};
+function publicProbe(row:ProbeStatus|null){
+ if(!row?.state||!["waiting","sending","cancelled","accepted","failed","expired","received"].includes(row.state))return null;
+ return {state:row.state,requestedAt:row.requestedAt??null,
+  receivedAt:row.receivedAt??null,context:row.context??null};
+}
+async function sendDeviceProbe(admin:Admin,device:Device,proof:string,digest:string){
+ const args={...device,p_proof_hash:digest};
+ let outcome="failed";
+ try{
+  // The driver can close the window, cancel the test, or sign out. Check the
+  // live device, eligibility and consent again immediately before sending.
+  await new Promise(resolve=>setTimeout(resolve,20200));
+  const {data:creds,error:unavailable}=await admin.rpc("merchant_push_test_credentials");
+  if(unavailable||!keyValid(creds?.publicKey,87,87)||!keyValid(creds?.privateKey,43,43)||
+    creds?.subject!=="https://tamao.com.br")return;
+  const {data:sub,error}=await admin.rpc("mobility_push_probe",{...args,p_action:"claim"});
+  if(error||!endpointValid(sub?.endpoint)||!keyValid(sub?.p256dh,75,120)||!keyValid(sub?.auth,15,70)||
+    await hash(sub.endpoint)!==device.p_endpoint_hash)return;
+  const notice={kind:"mobility_probe",proof,title:"TAMÃO · Teste de mobilidade",
+   body:"Teste de aviso solicitado neste aparelho.",tag:"tamao-mobility-probe",url:"/?mobility=1#mobility"};
+  const accepted=await sendPushNotification({
+   endpoint:sub.endpoint,keys:{p256dh:sub.p256dh,auth:sub.auth}
+  },notice,{publicKey:creds.publicKey,privateKey:creds.privateKey,subject:creds.subject},
+   {ttl:60,urgency:"normal",timeoutMs:8000});
+  if(accepted)outcome="accepted";
+ }catch{/* Never log a subscription or retry a single manual test. */}
+ finally{
+  try{await admin.rpc("mobility_push_probe",{...args,p_action:outcome});}
+  catch{/* Unknown results expire. A retry requires another explicit request. */}
+ }
+}
+async function probeAction(admin:Admin,device:Device,body:Record<string,unknown>,origin:string|null){
+ if(body.action==="schedule-test"){
+  if(body.confirm!==true||Object.keys(body).some(k=>!["action","endpoint","confirm"].includes(k)))
+   return fail("INVALID_REQUEST",400,origin);
+  if(typeof EdgeRuntime==="undefined"||typeof EdgeRuntime.waitUntil!=="function")return fail("TEST_UNAVAILABLE",503,origin);
+  const proof=crypto.randomUUID(),digest=await hash(proof);
+  const {data,error}=await admin.rpc("mobility_push_probe",{...device,p_action:"reserve",p_proof_hash:digest});
+  if(error)return fail("TEST_UNAVAILABLE",503,origin);
+  if(data?.rateLimited)return fail("TEST_COOLDOWN",429,origin);
+  if(data?.state!=="waiting")return fail("DEVICE_NOT_ELIGIBLE",409,origin);
+  EdgeRuntime.waitUntil(sendDeviceProbe(admin,device,proof,digest));
+  return respond({ok:true,probe:publicProbe(data)},202,origin);
+ }
+ if(body.action==="cancel-test"){
+  const {data,error}=await admin.rpc("mobility_push_probe",{...device,p_action:"cancel"});
+  if(error)return fail("TEST_UNAVAILABLE",503,origin);
+  if(!data?.state)return fail("DEVICE_NOT_ELIGIBLE",409,origin);
+  return respond({ok:true,probe:publicProbe(data)},200,origin);
+ }
+ const {data:active,error}=await admin.rpc("mobility_push_device_is_active",device);
+ if(error)return fail("UNAVAILABLE",503,origin);
+ if(!active)return respond({active:false},200,origin);
+ let received=false;
+ if(typeof body.proof==="string"&&UUID.test(body.proof)&&typeof body.context==="string"&&
+  ["no_window","hidden","visible","unknown"].includes(body.context)){
+  const result=await admin.rpc("mobility_push_probe",{...device,p_action:"receipt",
+   p_proof_hash:await hash(body.proof),p_context:body.context});
+  if(result.error)return fail("TEST_UNAVAILABLE",503,origin);
+  received=result.data?.state==="received";
+ }
+ const {data:probe,error:probeError}=await admin.rpc("mobility_push_probe",{...device,p_action:"result"});
+ if(probeError)return fail("TEST_UNAVAILABLE",503,origin);
+ return respond({active:true,received,probe:publicProbe(probe)},200,origin);
+}
+
+
 Deno.serve(async req=>{
  const origin=req.headers.get("Origin");
  if(!allowed(origin))return fail("ORIGIN_NOT_ALLOWED",403,null);
@@ -70,34 +145,33 @@ Deno.serve(async req=>{
  try{
   const body=await readJsonBody(req,{maxBytes:4600});
   if(!body||typeof body!=="object"||Array.isArray(body)||
-   !["config","subscribe","unsubscribe","status"].includes(body.action))return fail("INVALID_REQUEST",400,origin);
+   !["config","subscribe","unsubscribe","status","schedule-test","cancel-test"].includes(body.action))return fail("INVALID_REQUEST",400,origin);
   const auth=createClient(URL_BASE,PUBLIC_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:{user},error:userError}=await auth.auth.getUser(token.slice(7));
   if(userError||!user||user.is_anonymous)return fail("UNAUTHORIZED",401,origin);
   const sessionId=authenticatedSessionId(token.slice(7),user.id);
   if(!sessionId)return fail("SESSION_UNAVAILABLE",401,origin);
-  const admin=createClient(URL_BASE,SERVICE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+  const admin=adminClient();
+  if(!user.email_confirmed_at&&!user.phone_confirmed_at&&body.action!=="unsubscribe")return fail("UNAUTHORIZED",401,origin);
   await enforceApiQuota(admin,{userId:user.id,
    actionName:"mobility-push-register",limit:20,windowSeconds:60});
   if(body.action==="config"){
    const {data:cfg,error}=await admin.rpc("merchant_push_public_config");
    if(error||!cfg)return fail("UNAVAILABLE",503,origin);
-   const {data:sender,error:senderError}=await admin.rpc("merchant_push_sender_credentials");
+   const {data:sender,error:senderError}=await admin.from("merchant_push_keyring")
+    .select("sender_enabled").eq("id",true).maybeSingle();
    if(senderError)return fail("UNAVAILABLE",503,origin);
    const {data:rollout,error:rolloutError}=await admin.from("mobility_push_rollout")
     .select("enabled").eq("id",true).maybeSingle();
    const available=cfg.available===true&&keyValid(cfg.publicKey,87,87);
    return respond({available,publicKey:available?cfg.publicKey:null,
-    senderEnabled:!rolloutError&&rollout?.enabled===true&&sender?.enabled===true,
+    senderEnabled:!rolloutError&&rollout?.enabled===true&&sender?.sender_enabled===true,
     testMode:cfg.testMode!==false},200,origin);
   }
   if(!endpointValid(body.endpoint))return fail("INVALID_ENDPOINT",400,origin);
   const endpointHash=await hash(body.endpoint);
-  if(body.action==="status"){
-   const {data,error}=await admin.rpc("mobility_push_device_is_active",{
-    p_driver:user.id,p_session:sessionId,p_endpoint_hash:endpointHash
-   });
-   return error?fail("UNAVAILABLE",503,origin):respond({active:data===true},200,origin);
+  if(["status","schedule-test","cancel-test"].includes(body.action)){
+   return await probeAction(admin,{p_driver:user.id,p_session:sessionId,p_endpoint_hash:endpointHash},body,origin);
   }
   if(body.action==="unsubscribe"){
    const {error}=await admin.from("mobility_push_subscriptions")
@@ -110,11 +184,9 @@ Deno.serve(async req=>{
   if(!keys||typeof keys!=="object"||Array.isArray(keys)||
    !keyValid(keys.p256dh,75,120)||!keyValid(keys.auth,15,70))
     return fail("INVALID_KEYS",400,origin);
-  const {data:listings,error:eligibleError}=await admin.from("discovery_listings")
-   .select("id").eq("owner_id",user.id).eq("vertical","professionals")
-   .eq("status","published").limit(1);
+  const {data:eligible,error:eligibleError}=await admin.rpc("mobility_push_driver_eligible",{p_driver:user.id});
   if(eligibleError)return fail("UNAVAILABLE",503,origin);
-  if(!Array.isArray(listings)||listings.length===0)return fail("DRIVER_NOT_PUBLISHED",403,origin);
+  if(eligible!==true)return fail("DRIVER_NOT_PUBLISHED",403,origin);
   const {data:cfg,error:configError}=await admin.rpc("merchant_push_public_config");
   if(configError||cfg?.available!==true||!keyValid(cfg.publicKey,87,87))
    return fail("PUSH_NOT_READY",503,origin);

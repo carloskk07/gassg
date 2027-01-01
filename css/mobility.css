@@ -757,3 +757,22 @@
 @media(min-width:820px){.mobility-road-output{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}}
 @media(max-width:400px){.mobility-road-body{padding:0 10px 12px}.mobility-road-output>div{padding:10px}.mobility-streets .mobility-road-toggle{padding:12px}}
 
+/* Opt-in diagnostic. A successful local alert never changes the remote state. */
+.mobility-driver-inbox .mobility-probe{
+ display:grid;min-width:0;width:100%;box-sizing:border-box;gap:12px;text-align:left;
+ flex-basis:100%;background:#f5faf7;border:1px solid #b4d7c5;border-radius:16px;
+ padding:clamp(12px,3vw,21px);margin-block:10px;color:#153f31;overflow-wrap:anywhere}
+.mobility-probe h3,.mobility-probe p{margin:0;line-height:1.45}
+.mobility-probe h3{font-size:19px;letter-spacing:-.025em;color:#0a4833}
+.mobility-probe p{font-size:15px}
+.mobility-probe small{font-size:13px;line-height:1.55;color:#405f54}
+.mobility-probe-actions{display:flex;gap:10px;flex-wrap:wrap;min-width:0}
+.mobility-driver-inbox .mobility-probe button{min-height:48px;min-width:0;max-width:100%;white-space:normal;
+ padding:11px 15px;line-height:1.4;font-weight:750;font-size:15px;border:1px solid #8cb8a4;
+ border-radius:12px;color:#114632;background:white;cursor:pointer}
+.mobility-driver-inbox .mobility-probe button.primary{background:#0b6042;border-color:#0b6042;color:white}
+.mobility-probe button:focus-visible{outline:3px solid #b4770d;outline-offset:3px}
+.mobility-probe button:disabled{opacity:.7;cursor:wait}
+.mobility-probe p[data-probe-state]{font-weight:700;line-height:1.5;background:white;padding:12px;
+ border-left:4px solid #126449;border-radius:7px}
+@media(max-width:540px){.mobility-probe-actions button{width:100%}}

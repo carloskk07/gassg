@@ -26,8 +26,11 @@ assert.match(sql,/grant execute on function public.mobility_push_claim_due\(inte
 assert.match(sql,/grant execute on function public.mobility_push_resolve_delivery\(bigint,uuid,text,integer,text\)/);
 assert.match(edge,/auth\.getUser\(token.slice\(7\)\)/);
 assert.match(edge,/user.is_anonymous/);
-assert.match(edge,/eq\("owner_id",user.id\)/);
-assert.match(edge,/eq\("status","published"\)/);
+const probeSQL=read('supabase/migrations/20270101122614_mobility_driver_device_probe.sql');
+assert.match(edge,/admin\.rpc\("mobility_push_driver_eligible",\{p_driver:user.id\}\)/);
+assert.match(probeSQL,/l.owner_id=p_driver and l.vertical='professionals' and l.status='published'/);
+assert.match(probeSQL,/mobility_driver_category_current\(l.id,p_driver,'moto'\)/);
+assert.match(probeSQL,/mobility_driver_category_current\(l.id,p_driver,'carro'\)/);
 const guard=read('supabase/migrations/20261102020502_mobility_push_session_guard_v1_493.sql');
 assert.equal((guard.match(/join auth\.sessions sess/g)||[]).length,2);
 assert.match(guard,/where ob\.state='pending' and ob\.expires_at<=v_now/);
