@@ -616,3 +616,23 @@
 .agenda-commercial-actions>*{flex:1 1 130px;text-align:center;min-width:0;white-space:normal}
 .agenda-commercial-campaign p{margin:0}
 .agenda-commercial-campaign [data-commercial-copy-status]:empty{display:none}
+
+/* Saved public profiles, local to the authenticated customer's device. */
+.agenda-favorite-profile{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 0}
+.agenda-favorite-profile button{min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid #c8decf;background:#f0f7f2;color:#166044;font-weight:750}
+.agenda-favorite-profile button[aria-pressed="true"]{background:#e3f1e8;border-color:#a5c8b1}
+.agenda-favorite-profile span{font-size:12px;color:#51675b}
+.agenda-favorite-panel{border:1px solid #cbded3;border-radius:16px;background:#f6faf7;padding:14px;margin:0 0 18px;min-width:0}
+.agenda-favorite-heading{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}
+.agenda-favorite-heading>div{flex:1 1 200px;min-width:0}
+.agenda-favorite-heading h3{margin:0;font-size:16px;color:#174732}
+.agenda-favorite-heading h3 span,.agenda-favorite-row small{font-size:13px;color:#51675b}
+.agenda-favorite-heading p{margin:5px 0 0;font-size:13px;line-height:1.45}
+.agenda-favorite-panel [data-favorite-status]{margin:8px 0;font-size:13px}
+.agenda-favorite-panel [data-favorite-status]:empty{display:none}
+.agenda-favorite-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;background:#fff;border:1px solid #d7e5dc;border-radius:12px;margin-top:8px;padding:12px;min-width:0}
+.agenda-favorite-row strong,.agenda-favorite-row small{display:block;overflow-wrap:anywhere}
+.agenda-favorite-row small{margin-top:4px}
+.agenda-favorite-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.agenda-favorite-profile button:focus-visible{outline:3px solid #e5ae4f;outline-offset:2px}
+@media(max-width:540px){.agenda-favorite-profile{justify-content:flex-start}.agenda-favorite-row{grid-template-columns:minmax(0,1fr)}.agenda-favorite-actions>*{flex:1;text-align:center}.agenda-favorite-heading>button{width:100%}}
