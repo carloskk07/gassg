@@ -1,7 +1,7 @@
 """Build TAMÃO's public street graph from a *fixed* urban OSM extract.
 
 No user locations, house numbers, accounts or vehicle traces are inputs.
-Input: osmium XML for the São Gabriel area. Output: a reviewable ODbL database.
+Input: OSM XML for the São Gabriel area. Output: a reviewable ODbL database.
 """
 import sys
 import json
@@ -127,8 +127,15 @@ def generate(root):
                 ways=ways,turns=sorted(turns),places=sorted(poi.values()))
 
 if __name__=='__main__':
-    data=generate(ET.parse(sys.argv[1]).getroot())
-    data['asOf']=date.fromisoformat(sys.argv[2][:10]).isoformat()
+    root=ET.parse(sys.argv[1]).getroot()
+    if root.tag!='osm' or root.find('remark') is not None:
+        raise ValueError('OSM extract unavailable or incomplete')
+    data=generate(root)
+    stamp=sys.argv[2]
+    if stamp=='overpass':
+        stamp=root.find('meta').attrib['osm_base']
+        data['source']='https://overpass-api.de/'
+    data['asOf']=date.fromisoformat(stamp[:10]).isoformat()
     assert 250<len(data['nodes'])<150000 and len(data['names'])>50 and data['places']
     dest=Path(sys.argv[3])
     dest.parent.mkdir(parents=True,exist_ok=True)
