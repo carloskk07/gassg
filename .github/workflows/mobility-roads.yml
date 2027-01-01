@@ -1,0 +1,55 @@
+name: Mobilidade · malha viária de São Gabriel
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/mobility-roads.py'
+      - 'assets/mobility/rs-sao-gabriel-v1.json'
+      - 'js/mobility-roads.js'
+      - 'tests/mobility-roads.mjs'
+      - '.github/workflows/mobility-roads.yml'
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate the published graph and routing engine
+        run: |
+          python3 -m py_compile scripts/mobility-roads.py
+          node tests/mobility-roads.mjs
+      - name: Extract a public city map for offline routing (no customer locations)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/sg.ql" <<'QUERY'
+          [out:xml][timeout:90][bbox:-30.416,-54.416,-30.264,-54.246];
+          (
+            way[highway];
+            rel[type=restriction];
+            nw[name][amenity];
+            nw[name][leisure];
+            nw[name][place=square];
+            nw[name][tourism];
+            nw[name][shop~"^(supermarket|mall)$"];
+            nw[name][public_transport=station];
+          );
+          (._;>;);
+          out body qt;
+          QUERY
+          curl -fsS --compressed --max-time 135 --retry 1 --retry-delay 12 \
+            -A 'Tamao-Mobility-Map/1.0 (https://tamao.com.br)' \
+            --data-urlencode "data@$RUNNER_TEMP/sg.ql" \
+            -o "$RUNNER_TEMP/sg.osm" https://overpass-api.de/api/interpreter
+          python3 scripts/mobility-roads.py "$RUNNER_TEMP/sg.osm" overpass test-results/roads/rs-sao-gabriel-v1.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: rs-sao-gabriel-roads
+          path: test-results/roads/rs-sao-gabriel-v1.json
+          retention-days: 7
+          if-no-files-found: error
