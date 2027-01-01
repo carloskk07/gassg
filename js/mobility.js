@@ -198,7 +198,7 @@ function mobilityListCard(item){
   '<p>'+esc(String(item.origin||'').slice(0,120))+' → '+esc(String(item.destination||'').slice(0,120))+'</p>'+
   '<button type="button" onclick="mobilityFocus(\''+item.id+'\')">Ver '+(open?'andamento':'detalhes')+'</button></article>';
 }
-// Foreground only: the server does not send closed-app push for mobility.
+// Share a notification tag with Web Push so the foreground fallback replaces a duplicate.
 // Chrome Android rejects new Notification(); use the active Service Worker.
 // Never place trip addresses, GPS, names or request IDs on the lock screen.
 function mobilityDriverAlertAllowed(epoch,userId,incoming){
@@ -372,9 +372,9 @@ async function mobilityEnableRemoteAlerts(){
    s.pushEnabled=true;s.probe=null;s.probeMessage='';
    s.noticeOptIn=true;
    s.pendingDriverIds=mobilityDriverPending(s.items).map(x=>x.id);
-   s.notice=config.senderEnabled===true && result.testMode===false?
-    'Aparelho cadastrado. Confirme o recebimento de uma chamada de teste antes de depender dos avisos remotos.':
-    'Aparelho cadastrado para testes. O emissor remoto continua desligado até a homologação.';
+   s.notice=config.senderEnabled===true&&result.senderEnabled===true&&result.testMode===false?
+    'Avisos de corrida ativados neste aparelho. Faça o teste de 20 segundos para verificar se o aviso chega com a tela fechada.':
+    'Aparelho cadastrado. O emissor remoto continua desligado. Acompanhe os pedidos nesta tela.';
   }catch(error){
    if(created)await subscription.unsubscribe().catch(()=>{});
    throw error;
@@ -825,7 +825,9 @@ function mobilityPage(){
   mobilityDispatchPanel(hasOngoingRider||s.items.some(x=>x.role==='driver'&&mobilityActiveRequest(x)),intent)+
   '<section class="mobility-driver-inbox" aria-label="Avisos de solicitações recebidas">'+
   '<strong>Pedidos para motoristas: '+mobilityDriverPending(s.items).length+' aguardando resposta</strong>'+
-  '<p class="tiny muted">Chamadas com aplicativo fechado dependem de inscrição do motorista, envio ativo e teste real no aparelho. Até lá, acompanhe aqui.</p>'+
+  '<p class="tiny muted">Chamadas com aplicativo fechado dependem de inscrição e permissão neste aparelho. Você pode testar sem pedir uma corrida.</p>'+
+  (mobilityDesk.info?.push===true&&mobilityDesk.info?.listings?.length?
+    '<p role="status">'+(s.pushEnabled?'Avisos de corrida ativos neste aparelho.':'O envio de chamadas está ativo. Autorize os avisos neste aparelho para recebê-los.')+'</p>':'')+
   (mobilityDesk.info?.push===false?'<p role="status">O envio automático de chamadas está desligado. Acompanhe os pedidos nesta tela.</p>':'')+
   (s.pushEnabled?'<button type="button" onclick="mobilityDisableRemoteAlerts()"'+(s.pushBusy?' disabled':'')+'>Desativar avisos remotos</button>':mobilityDesk.info?.listings?.length===0?'':
     '<button type="button" onclick="mobilityEnableRemoteAlerts()"'+(s.pushBusy?' disabled':'')+'>'+
@@ -1651,7 +1653,7 @@ async function mobilityLoadDispatch(){
   const info=await mobilityDispatchRpc('state',{request:mobilityRuntime.detail?.id||null});
   if(!current()||seq!==d.read)return;
   if(!Array.isArray(info.listings)||!Array.isArray(info.cities))throw Error('dispatch state');
-  d.info=info;d.loaded=key;d.phase='ready';
+  d.info=info;d.loaded=key;d.phase='ready';d.nextAvailability=Date.now()+30000;
   if(!d.rider.city&&info.cities.length===1)d.rider.city=info.cities[0].uf+'/'+info.cities[0].city;
   if(d.arrival&&(!mobilityActiveRequest(mobilityRuntime.detail)||d.arrival.id!==mobilityRuntime.detail.id))d.arrival=null;
  }catch{
@@ -1680,6 +1682,7 @@ function mobilityDeskTick(){
  if(!mobilityRoute()||!mobilityRuntime.user||d.busy)return;
  if(d.phase==='idle'||d.phase==='ready'&&d.loaded!==mobilityDeskKey()){void mobilityLoadDispatch();return}
  mobilityRoadETA();
+ void mobilityWatchAvailability();
  const s=mobilityRuntime,probe=s.probe;
  if(d.fromNotification&&probe?.state==='received'&&d.info?.listings?.length&&!s.items.some(mobilityActiveRequest)){
   const note=document.querySelector?.('[data-probe-state]');
@@ -1707,6 +1710,34 @@ function mobilityCanFindDriver(){
  const {rider:r,info}=mobilityDesk;
  return !r.city||!Array.isArray(info?.available)||info.available.some(x=>x.mode===r.mode&&x.uf+'/'+x.city===r.city);
 }
+// Reuse the visible-page clock. A waiting passenger can see a driver come
+// online without losing a route or authorizing a request in the background.
+async function mobilityWatchAvailability(){
+ const s=mobilityRuntime,d=mobilityDesk,scope=mobilityDeskScope();
+ const {city,mode}=d.rider,seq=d.read;
+ const waiting=()=>scope()&&mobilityRoute()&&!mobilityIntent()&&document.visibilityState!=='hidden'&&
+  d.phase==='ready'&&!s.busy&&!d.busy&&!d.offer&&seq===d.read&&!!city&&
+  city===d.rider.city&&mode===d.rider.mode&&!mobilityCanFindDriver()&&
+  !s.items.some(mobilityActiveRequest)&&!mobilityActiveRequest(s.detail);
+ if(d.watching||Date.now()<(d.nextAvailability||0)||!waiting())return;
+ const form=document.querySelector?.('form[data-dispatch="rider"]');
+ if(!form)return;
+ d.watching=true;d.nextAvailability=Date.now()+30000;
+ try{
+  const info=await mobilityDispatchRpc('state',{});
+  if(!waiting()||!form.isConnected||!Array.isArray(info.available))return;
+  d.info.available=info.available;
+  if(!mobilityCanFindDriver())return;
+  const fields=form.querySelector('[data-dispatch-route]'),empty=form.querySelector('[data-dispatch-empty]');
+  if(!fields||!empty)return;
+  empty.hidden=true;
+  fields.hidden=fields.disabled=false;
+  if(d.road?.journey)mobilityRoadRefresh();
+  const status=form.querySelector('[data-dispatch-watch]');
+  if(status)status.textContent=mode==='moto'?'Há mototaxista online. Confira o trajeto antes de pedir.':'Há motorista de carro online. Confira o trajeto antes de pedir.';
+ }catch{/* Preserve the last confirmed state and the manual refresh option. */}
+ finally{d.watching=false;}
+}
 function mobilityDeskEdit(form){
  const d=mobilityDesk,role=form.dataset.dispatch;
  if(d.busy||!['rider','driver'].includes(role))return;
@@ -1721,6 +1752,8 @@ function mobilityDeskEdit(form){
    if(hint)hint.textContent='';
   }
   if(oldMode!==d.rider.mode||oldCity!==d.rider.city){
+   const status=form.querySelector?.('[data-dispatch-watch]');
+   if(status)status.textContent='';
    const box=form.querySelector?.('[data-road]');
    if(box)box.hidden=!!d.rider.city&&d.rider.city!==mobilityRoadCity;
    mobilityRoadRecalculate();mobilityRoadRefresh();
@@ -1950,7 +1983,7 @@ function mobilityShiftPanel(){
    <span class="section-kicker">ÁREA DO MOTORISTA</span>
    <h2 class="${live?'is-online':''}">${esc(note)}</h2>
    ${live?'<button type="button" class="secondary" onclick="mobilityDispatchAction(\'offline\')" '+disabled+'>Ficar offline</button>':''}
-   <p class="mobility-dispatch-warning">${!d.info.push?'Os avisos com a página fechada estão desligados. ':''}Mantenha esta tela aberta. Após 90 segundos sem conexão com a página, você sai da busca automática.</p>
+   <p class="mobility-dispatch-warning">${!d.info.push?'Os avisos com a página fechada estão desligados. ':''}Mantenha esta tela visível para continuar na busca automática. Após 90 segundos sem conexão com a página, você sai da busca. Os avisos não prolongam esse prazo.</p>
    <details ${d.onlineOpen?'open':''} ontoggle="mobilityDesk.onlineOpen=this.open">
     <summary>${live?'Renovar ou ajustar disponibilidade':'Ficar online por 15 minutos'}</summary>
     <form data-dispatch="driver" oninput="mobilityDeskEdit(this)" onsubmit="mobilityDispatchAction('online',this);return false">
@@ -2001,8 +2034,9 @@ function mobilityDispatchPanel(active,intent){
      <fieldset ${d.busy?'disabled':''}>
       <div class="mobility-mode">${['moto','carro'].map(key=>'<label><input type="radio" name="mode" value="'+key+'" '+(mode===key?'checked':'')+'><span>'+(key==='carro'?'Carro':'Moto')+'</span></label>').join('')}</div>
       <label>Cidade<select name="city" required><option value="">Escolha a cidade</option>${info.cities.map(c=>'<option value="'+esc(c.uf+'/'+c.city)+'"'+(r.city===c.uf+'/'+c.city?' selected':'')+'>'+esc(c.name+' / '+c.uf)+'</option>').join('')}</select></label>
+      <div data-dispatch-watch role="status"></div>
       <div data-dispatch-empty ${mobilityCanFindDriver()?'hidden':''} role="status">
-       <p>Ninguém online nessa modalidade e cidade na última consulta. Você pode ver os anúncios ou verificar outra vez.</p>
+       <p>Ninguém online nessa modalidade e cidade na última consulta. Com a página visível, verificamos novamente a cada 30 segundos. Nenhum pedido é enviado automaticamente.</p>
        <button type="button" class="secondary" onclick="mobilityDesk.message='';mobilityLoadDispatch()">Atualizar disponibilidade</button>
       </div>
       ${mobilityRoadPanel()}

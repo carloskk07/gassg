@@ -1,9 +1,9 @@
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.117.2";
-import {sendPushNotification} from "npm:@mmmike/web-push@1.0.1/send";
+import {sendPushNotification,WebPushError} from "npm:@mmmike/web-push@1.0.1/send";
 import {readJsonBody,enforceApiQuota,DomainError} from "../_shared/domain.js";
 
-// Device enrollment and driver-requested self-test. No order dispatch or scheduled worker.
+// Device enrollment, driver-requested self-test and one-time database wake-ups for rides only.
 // All session and eligibility checks are server-side, using a real Auth user.
 const URL_BASE=Deno.env.get("SUPABASE_URL")??"";
 const pub=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")??"{}");
@@ -137,12 +137,96 @@ async function probeAction(admin:Admin,device:Device,body:Record<string,unknown>
 }
 
 
+// This server-only wake-up cannot select a rider, destination, payload, or
+// operation. Postgres issued the challenge and decides its mode atomically.
+type RideKeys={publicKey:string;privateKey:string;subject:string};
+type RideClaim={delivery_id:number;lease_token:string;endpoint_url:string;
+ p256dh:string;auth_secret:string;expires_at:string};
+async function driverSenderEnabled(admin:Admin){
+ const {data:rollout,error}=await admin.rpc("mobility_push_channel");
+ return !error&&rollout?.enabled===true;
+}
+async function verifyRideKeys(keys:RideKeys){
+ // Check the actual VAPID pair entirely in memory, with no provider contact.
+ const raw=atob(keys.publicKey.replace(/-/g,"+").replace(/_/g,"/")+"=");
+ if(raw.length!==65||raw.charCodeAt(0)!==4)return false;
+ const b64=(s:string)=>btoa(s).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+ const point={kty:"EC",crv:"P-256",x:b64(raw.slice(1,33)),y:b64(raw.slice(33))};
+ const algo={name:"ECDSA",namedCurve:"P-256"},sign={name:"ECDSA",hash:"SHA-256"};
+ const pub=await crypto.subtle.importKey("jwk",point,algo,false,["verify"]);
+ const priv=await crypto.subtle.importKey("jwk",{...point,d:keys.privateKey},algo,false,["sign"]);
+ const sample=new TextEncoder().encode("tamao-mobility-readiness");
+ const proof=await crypto.subtle.sign(sign,priv,sample);
+ return crypto.subtle.verify(sign,pub,proof,sample);
+}
+async function sendRide(admin:Admin,row:RideClaim,keys:RideKeys){
+ const lease={p_delivery_id:row.delivery_id,p_lease_token:row.lease_token};
+ let outcome="retry",status:number|null=null,reason:string|null=null;
+ if(!endpointValid(row.endpoint_url)||!keyValid(row.p256dh,75,120)||!keyValid(row.auth_secret,15,70)){
+  outcome="failed";reason="INVALID_SUBSCRIPTION";
+ }else{
+  const {data:allowed,error}=await admin.rpc("mobility_push_direct_allowed",lease);
+  const seconds=Math.floor((Date.parse(row.expires_at)-Date.now())/1000);
+  if(error){reason="PRE_SEND_UNAVAILABLE";}
+  else if(allowed!==true||!Number.isFinite(seconds)||seconds<=0){
+   outcome="expired";reason="NO_LONGER_AUTHORIZED";
+  }else try{
+   const notice={kind:"mobility_request",title:"Nova solicitação no TAMÃO",
+    body:"Abra seus atendimentos para consultar uma nova chamada.",
+    tag:"tamao-mobility-pending",url:"/?mobility=1#mobility"};
+   const accepted=await sendPushNotification({
+    endpoint:row.endpoint_url,keys:{p256dh:row.p256dh,auth:row.auth_secret}
+   },notice,keys,{ttl:Math.min(90,seconds),timeoutMs:8000,urgency:"high"});
+   outcome=accepted?"provider_accepted":"gone";
+   if(!accepted)reason="SUBSCRIPTION_GONE";
+  }catch(error){
+   const code=error instanceof WebPushError?Number(error.statusCode):0;
+   status=Number.isInteger(code)&&code>=100&&code<=599?code:null;
+   if(status===404||status===410){outcome="gone";reason="SUBSCRIPTION_GONE";}
+   else if(status!==null&&status<500&&status!==408&&status!==429){
+    outcome="failed";reason="PROVIDER_REJECTED";
+   }else reason="TRANSIENT_ERROR";
+  }
+ }
+ const {data,error}=await admin.rpc("mobility_push_resolve_delivery",{
+  ...lease,p_outcome:outcome,p_status:status,p_error_code:reason
+ });
+ return !error&&data===true;
+}
+async function wakeDriverQueue(req:Request){
+ const nonce=req.headers.get("X-Tamao-Mobility-Wake");
+ if(req.headers.has("Origin")||req.headers.has("Authorization")||!nonce||!UUID.test(nonce))
+  return fail("UNAUTHORIZED",401,null);
+ try{
+  const body=await readJsonBody(req,{maxBytes:64});
+  if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).length)
+   return fail("INVALID_REQUEST",400,null);
+  const admin=adminClient();
+  const {data:grant,error}=await admin.rpc("mobility_push_consume_wake",{p_digest:await hash(nonce)});
+  if(error||grant?.unavailable)return fail("UNAVAILABLE",503,null);
+  if(typeof grant?.checkOnly!=="boolean")return fail("UNAUTHORIZED",401,null);
+  if(!keyValid(grant.publicKey,87,87)||!keyValid(grant.privateKey,43,43)||grant.subject!=="https://tamao.com.br")
+   return fail("UNAVAILABLE",503,null);
+  const keys={publicKey:grant.publicKey,privateKey:grant.privateKey,subject:grant.subject};
+  if(grant.checkOnly){
+   if(!await verifyRideKeys(keys))return fail("UNAVAILABLE",503,null);
+   return respond({ok:true,check:true},200,null);
+  }
+  const {data:rows,error:claimError}=await admin.rpc("mobility_push_claim_due",{p_limit:8});
+  if(claimError||!Array.isArray(rows)||rows.length>8)return fail("UNAVAILABLE",503,null);
+  const results=await Promise.allSettled(rows.map((row:RideClaim)=>sendRide(admin,row,keys)));
+  if(results.some(r=>r.status!=="fulfilled"||!r.value))return fail("UNAVAILABLE",503,null);
+  return respond({ok:true},200,null);
+ }catch{return fail("UNAVAILABLE",503,null);}
+}
+
 Deno.serve(async req=>{
  const origin=req.headers.get("Origin");
  if(!allowed(origin))return fail("ORIGIN_NOT_ALLOWED",403,null);
  if(req.method==="OPTIONS")return respond({ok:true},200,origin);
  if(req.method!=="POST")return fail("METHOD_NOT_ALLOWED",405,origin);
  if(!URL_BASE||!PUBLIC_KEY||!SERVICE_KEY)return fail("UNAVAILABLE",503,origin);
+ if(req.headers.has("X-Tamao-Mobility-Wake"))return wakeDriverQueue(req);
  const token=req.headers.get("Authorization");
  if(!token?.startsWith("Bearer ")||token.length>5000)return fail("UNAUTHORIZED",401,origin);
  try{
@@ -161,15 +245,10 @@ Deno.serve(async req=>{
   if(body.action==="config"){
    const {data:cfg,error}=await admin.rpc("merchant_push_public_config");
    if(error||!cfg)return fail("UNAVAILABLE",503,origin);
-   const {data:sender,error:senderError}=await admin.from("merchant_push_keyring")
-    .select("sender_enabled").eq("id",true).maybeSingle();
-   if(senderError)return fail("UNAVAILABLE",503,origin);
-   const {data:rollout,error:rolloutError}=await admin.from("mobility_push_rollout")
-    .select("enabled").eq("id",true).maybeSingle();
    const available=cfg.available===true&&keyValid(cfg.publicKey,87,87);
+   const senderEnabled=available&&await driverSenderEnabled(admin);
    return respond({available,publicKey:available?cfg.publicKey:null,
-    senderEnabled:!rolloutError&&rollout?.enabled===true&&sender?.sender_enabled===true,
-    testMode:cfg.testMode!==false},200,origin);
+    senderEnabled,testMode:!senderEnabled},200,origin);
   }
   if(!endpointValid(body.endpoint))return fail("INVALID_ENDPOINT",400,origin);
   const endpointHash=await hash(body.endpoint);
@@ -198,6 +277,7 @@ Deno.serve(async req=>{
   if(activeError)return fail("UNAVAILABLE",503,origin);
   if(active.length>=4&&!active.some((s:{endpoint_hash:string})=>s.endpoint_hash===endpointHash))
    return fail("DEVICE_LIMIT",429,origin);
+  const senderEnabled=await driverSenderEnabled(admin);
   const {error:writeError}=await admin.from("mobility_push_subscriptions").upsert({
    driver_id:user.id,auth_session_id:sessionId,
    endpoint_hash:endpointHash,endpoint_url:body.endpoint,
@@ -206,8 +286,7 @@ Deno.serve(async req=>{
   },{onConflict:"endpoint_hash"});
   if(writeError)return fail("UNAVAILABLE",503,origin);
   return respond({ok:true,active:true,
-   senderEnabled:false, // Do not infer delivery from enrollment.
-   testMode:cfg.testMode!==false},200,origin);
+   senderEnabled,testMode:!senderEnabled},200,origin);
  }catch(error){
   if(error instanceof DomainError)return fail(error.code,error.status,origin);
   return fail("UNAVAILABLE",503,origin);

@@ -64,6 +64,58 @@ async function open(){
  await poll(()=>registrationId&&evaluate('!!navigator.serviceWorker.controller'),'worker');
 }
 const read='(async()=>mobilityProbeExchange(await navigator.serviceWorker.ready))()';
+// Drive the actual forms and click handlers from both Home entry URLs.
+// This client lives only in the loopback page. Its RPCs cannot reach Supabase.
+async function rideInChrome(mode){
+ history.replaceState(null,'','/?modalidade='+mode+'#mobility');
+ const root=document.querySelector('.mobility-driver-inbox');
+ const s=mobilityRuntime,city={city:'sao-gabriel',name:'São Gabriel',uf:'RS'};
+ const rider=crypto.randomUUID(),listing=crypto.randomUUID(),revision=crypto.randomUUID();
+ const id=crypto.randomUUID(),events=[];
+ let online=false,record=null;
+ const expires=()=>new Date(Date.now()+60000).toISOString();
+ const client={async rpc(name,args){
+  if(name==='mobility_my_requests')return {data:record?[record]:[]};
+  if(name==='mobility_snapshot')return {data:args.p_request_id===id?record:null};
+  if(name!=='mobility_dispatch_v1')throw Error('unexpected RPC');
+  const action=args.p_action,a=args.p_args;
+  events.push(action);
+  if(action==='state')return {data:{cities:[city],listings:[],push:true,available:online?[{...city,mode}]:[]}};
+  if(action==='preview'&&a.mode===mode&&online)return {data:{listing,revision,available:true,title:'Condutor de teste',until:expires(),speed:25,base:300,km:150}};
+  if(action==='call'&&a.listing===listing&&a.revision===revision&&a.mode===mode&&a.ticket&&a.origin==='Centro'&&a.destination==='Vila Sul'){
+   record={role:'rider',service:a.mode,id,origin:a.origin,destination:a.destination,status:'requested',expires_at:expires()};
+   return {data:{id}};
+  }
+  throw Error('invalid parameters');
+ }};
+ Object.assign(s,{client,phase:'ready',user:{id:rider},items:[],detail:null,id:'',busy:false});
+ mobilityDesk=mobilityNewDispatch();
+ globalThis.BRL=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+ globalThis.render=()=>{root.innerHTML=mobilityDispatchPanel(s.items.some(mobilityActiveRequest),null)};
+ const d=mobilityDesk;
+ await mobilityLoadDispatch();
+ const form=root.querySelector('[data-dispatch="rider"]');
+ const fields=form.querySelector('[data-dispatch-route]');
+ const initial=fields.hidden&&fields.disabled&&new FormData(form).get('mode')===mode;
+ online=true;
+ await mobilityWatchAvailability();
+ const throttled=events.length===1;
+ d.nextAvailability=0;
+ await Promise.all([mobilityWatchAvailability(),mobilityWatchAvailability()]);
+ const ready=!fields.hidden&&!fields.disabled&&form.querySelector('[data-dispatch-watch]').textContent.includes('online');
+ form.elements.origin.value='Centro';
+ form.elements.destination.value='Vila Sul';
+ form.elements.distance.value='3,5';
+ form.requestSubmit();
+ for(let i=0;i<80&&d.busy;i++)await new Promise(f=>setTimeout(f,15));
+ const choice=root.querySelector('.mobility-dispatch-choice');
+ const preview=!record&&choice?.textContent.includes('8,25')&&choice.textContent.includes('Enviar pedido de '+mode);
+ const submit=choice?.querySelector('button');
+ submit?.click();submit?.click();
+ for(let i=0;i<80&&d.busy;i++)await new Promise(f=>setTimeout(f,15));
+ const confirmed=s.detail?.id===id&&s.detail.service===mode&&d.message.includes('Solicitação localizada');
+ return {initial,throttled,ready,preview,confirmed,events};
+}
 const proof=crypto.randomUUID();
 try{
  await send('Page.enable');await send('Runtime.enable');await send('ServiceWorker.enable');
@@ -85,8 +137,23 @@ try{
  await poll(()=>evaluate("location.href==='about:blank'&&document.readyState==='complete'"),'window close');
  await sleep(500);
  await send('ServiceWorker.deliverPushMessage',{origin,registrationId,data:JSON.stringify({kind:'mobility_probe',proof})});
+ // A ride notification must be distinct from the self-test, with no
+ // private data or caller-controlled navigation in the closed-window case.
+ for(let i=0;i<2;i++){
+  await send('ServiceWorker.deliverPushMessage',{origin,registrationId,data:JSON.stringify({
+   kind:'mobility_request',request_id:proof,body:'PRIVATE',url:'https://invalid.example/',origin:'PRIVATE'
+  })});
+ }
  await sleep(1500);
  await open();
+ const rides=await evaluate(`(async()=>{
+  const reg=await navigator.serviceWorker.ready;
+  const notices=await reg.getNotifications({tag:'tamao-mobility-pending'});
+  const out=notices.map(n=>({title:n.title,body:n.body,data:n.data}));
+  for(const n of notices)n.close();
+  return out;
+ })()`);
+ assert.deepEqual(rides,[{title:'Nova solicitação no TAMÃO',body:'Abra seus atendimentos para consultar uma nova chamada.',data:{url:'./?mobility=1#mobility'}}]);
  const saved=await evaluate(read);
  assert.equal(saved?.receipt?.context,'no_window','Chrome must observe no open TAMÃO page');
  assert.equal(saved.receipt.proof,proof);
@@ -101,7 +168,12 @@ try{
  })()`);
  assert.deepEqual(details,[{title:'TAMÃO · Teste de mobilidade',url:'./?mobility=1#mobility',private:false}]);
  assert.deepEqual(await evaluate(read),{ready:true,receipt:null});
- console.log('Chrome: closed-window synthetic push, real worker notification, receipt after reopening, cleanup and 4 layouts passed.');
+ for(const mode of ['moto','carro']){
+  const journey=await evaluate('('+rideInChrome.toString()+')('+JSON.stringify(mode)+')');
+  assert.deepEqual(journey,{initial:true,throttled:true,ready:true,preview:true,confirmed:true,events:['state','state','preview','call']},mode+': '+JSON.stringify(journey));
+ }
+ console.log('Chrome: moto and car form submissions from an empty city through preview and verified single call.');
+ console.log('Chrome: closed-window synthetic push, deduplicated ride and independent probe notifications, receipt after reopening, cleanup and 4 layouts passed.');
 }finally{
  await send('Browser.resetPermissions').catch(()=>{});
  ws.close();await fetch(debug+'/json/close/'+tab.id).catch(()=>{});

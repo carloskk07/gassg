@@ -208,7 +208,7 @@ self.addEventListener('push',event=>{
       body:isTest?'Você solicitou este aviso no Portal das Revendas TAMÃO.':isMobility?'Abra seus atendimentos para consultar uma nova chamada.':isDriver?'Confira a entrega atribuída no painel.':'Um pedido precisa da sua atenção no painel.',
       icon:'./icons/icon.svg',
       badge:'./icons/icon.svg',
-      tag:'tamao-merchant-push-'+kind,
+      tag:isMobility?'tamao-mobility-pending':'tamao-merchant-push-'+kind,
       // A user-triggered test should not repeatedly buzz like a campaign.\n      renotify:!isTest,
       data:{url:isMobility?'./?mobility=1#mobility':'./?merchant=1#merchant'}
     }
