@@ -293,6 +293,9 @@ jobs:
       - name: Mobility shifts, nearest eligible driver, retry, privacy and two completed rides (rollback)
         run: |
           PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc --set=ON_ERROR_STOP=1 --file=tests/sql/mobility-dispatch.sql
+      - name: Alternative driver after rejection or expiry, privacy, fresh price and explicit confirmation (rollback)
+        run: |
+          PGPASSWORD=postgres psql --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --no-psqlrc --set=ON_ERROR_STOP=1 --file=tests/sql/mobility-alternative.sql
       - name: V1.826 confirm fare with authenticated rider and driver on isolated Postgres
         run: node tests/isolated-mobility-fare-plans-v1-826.mjs
       - name: V1.832 prove driver consent, reduced Flex fee and frozen fare terms on isolated Postgres
