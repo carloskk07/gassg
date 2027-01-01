@@ -1579,14 +1579,12 @@ jobs:
           sleep 1
           CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           test -n "$CHROME"
+          node tests/mobile-route-smoke-retry.mjs
           for route in home learn earn order club refer merchants sponsors privacy terms contact merchant admin; do
-            echo "Browser smoke: $route"
-            if timeout --kill-after=10s 90s "$CHROME" --headless=new --no-sandbox --disable-gpu --window-size=360,800 --virtual-time-budget=1200 --user-data-dir="/tmp/chrome-$route" --dump-dom "http://127.0.0.1:4173/#$route" > "/tmp/$route.html" 2> "/tmp/chrome-$route.log"; then
+            if bash scripts/mobile-route-smoke.sh "$CHROME" "$route" /tmp; then
               test -s "/tmp/$route.html"
             else
               code=$?
-              echo "::error::Browser smoke failed for route $route (exit $code)"
-              tail -n 40 "/tmp/chrome-$route.log" || true
               tail -n 20 /tmp/chama-http.log || true
               exit "$code"
             fi
