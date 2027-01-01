@@ -1051,6 +1051,7 @@ async function mobilityInit(){
   });
   s.phase='ready';
   if(mobilityReturnPending()){
+   mobilityDesk.fromNotification=true;
    const url=new URL(location.href);
    url.searchParams.delete('mobility');url.hash='mobility';
    history.replaceState(null,'',url.pathname+url.search+url.hash);
@@ -1679,6 +1680,16 @@ function mobilityDeskTick(){
  if(!mobilityRoute()||!mobilityRuntime.user||d.busy)return;
  if(d.phase==='idle'||d.phase==='ready'&&d.loaded!==mobilityDeskKey()){void mobilityLoadDispatch();return}
  mobilityRoadETA();
+ const s=mobilityRuntime,probe=s.probe;
+ if(d.fromNotification&&probe?.state==='received'&&d.info?.listings?.length&&!s.items.some(mobilityActiveRequest)){
+  const note=document.querySelector?.('[data-probe-state]');
+  if(note){d.fromNotification=false;note.focus?.();}
+ }
+ if(s.pushEnabled&&!s.pushBusy&&d.info?.listings?.length&&document.visibilityState!=='hidden'&&
+   ['waiting','sending'].includes(probe?.state)&&probe.requestedAt!==d.probePolledAt&&
+   Date.now()-Date.parse(probe.requestedAt)>30000){
+  d.probePolledAt=probe.requestedAt;void mobilityRemoteProbe('status');
+ }
  let refresh=false;
  if(d.offer&&!(Date.parse(d.offer.until)>Date.now())){
   d.offer=null;d.message='A consulta venceu. Verifique os motoristas online novamente.';refresh=true;
@@ -2347,13 +2358,21 @@ async function mobilityRemoteProbe(action){
   if(!active())return false;
   const sub=await reg.pushManager?.getSubscription();
   if(!active())return false;
-  if(!sub?.endpoint)throw Error('DEVICE_NOT_ELIGIBLE');
+  if(!sub?.endpoint){
+   s.pushEnabled=false;s.probe=null;s.probeMessage='';
+   d.alertStatus='O navegador não tem mais a inscrição. Cadastre novamente este aparelho.';
+   return false;
+  }
   if(action==='schedule-test'&&!(await mobilityProbeExchange(reg)))throw Error('WORKER');
   if(!active())return false;
   const result=action==='status'?await mobilityDeviceStatus(reg,sub,epoch,user):
    await mobilityPushApi(action,{endpoint:sub.endpoint,...(action==='schedule-test'?{confirm:true}:{})},epoch,user);
   if(!same())return false;
-  if(action==='status'&&result.active!==true)throw Error('DEVICE_NOT_ELIGIBLE');
+  if(action==='status'&&result.active!==true){
+   s.pushEnabled=false;s.probe=null;s.probeMessage='';
+   d.alertStatus='Este cadastro expirou. Cadastre novamente o aparelho para testar.';
+   return false;
+  }
   if(action!=='status'&&(!result.ok||!result.probe))throw Error('INVALID_TEST');
   s.probe=result.probe||null;
   s.probeMessage=s.probe?'':'Nenhum teste recente nesta sessão.';
@@ -2388,7 +2407,7 @@ function mobilityRemoteProbePanel(){
      `<button type="button" class="primary" onclick="mobilityRemoteProbe('schedule-test')"${disabled}>Receber teste em 20 segundos</button>`}
     <button type="button" class="secondary" onclick="mobilityRemoteProbe('status')"${disabled}>Conferir resultado</button>
    </div>
-   ${note?'<p role="status" data-probe-state>'+esc(note)+'</p>':''}
+   ${note?'<p role="status" tabindex="-1" data-probe-state>'+esc(note)+'</p>':''}
    <small>Um teste a cada 3 minutos. Nenhuma corrida é criada. O teste não ativa o envio automático de chamadas.</small>
   </div>`;
 }

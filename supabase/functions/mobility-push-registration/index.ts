@@ -102,13 +102,16 @@ async function probeAction(admin:Admin,device:Device,body:Record<string,unknown>
  if(body.action==="schedule-test"){
   if(body.confirm!==true||Object.keys(body).some(k=>!["action","endpoint","confirm"].includes(k)))
    return fail("INVALID_REQUEST",400,origin);
-  if(typeof EdgeRuntime==="undefined"||typeof EdgeRuntime.waitUntil!=="function")return fail("TEST_UNAVAILABLE",503,origin);
+  const background=(globalThis as typeof globalThis & {
+   EdgeRuntime?:{waitUntil(task:Promise<unknown>):void}
+  }).EdgeRuntime;
+  if(typeof background?.waitUntil!=="function")return fail("TEST_UNAVAILABLE",503,origin);
   const proof=crypto.randomUUID(),digest=await hash(proof);
   const {data,error}=await admin.rpc("mobility_push_probe",{...device,p_action:"reserve",p_proof_hash:digest});
   if(error)return fail("TEST_UNAVAILABLE",503,origin);
   if(data?.rateLimited)return fail("TEST_COOLDOWN",429,origin);
   if(data?.state!=="waiting")return fail("DEVICE_NOT_ELIGIBLE",409,origin);
-  EdgeRuntime.waitUntil(sendDeviceProbe(admin,device,proof,digest));
+  background.waitUntil(sendDeviceProbe(admin,device,proof,digest));
   return respond({ok:true,probe:publicProbe(data)},202,origin);
  }
  if(body.action==="cancel-test"){

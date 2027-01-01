@@ -26,7 +26,7 @@ assert.match(sql,/grant execute on function public.mobility_push_claim_due\(inte
 assert.match(sql,/grant execute on function public.mobility_push_resolve_delivery\(bigint,uuid,text,integer,text\)/);
 assert.match(edge,/auth\.getUser\(token.slice\(7\)\)/);
 assert.match(edge,/user.is_anonymous/);
-const probeSQL=read('supabase/migrations/20270101122614_mobility_driver_device_probe.sql');
+const probeSQL=read('supabase/migrations/20270101123430_mobility_driver_device_probe.sql');
 assert.match(edge,/admin\.rpc\("mobility_push_driver_eligible",\{p_driver:user.id\}\)/);
 assert.match(probeSQL,/l.owner_id=p_driver and l.vertical='professionals' and l.status='published'/);
 assert.match(probeSQL,/mobility_driver_category_current\(l.id,p_driver,'moto'\)/);
@@ -160,6 +160,62 @@ assert.doesNotMatch(JSON.stringify(local),/11111111|fcm|gps|endpoint/i);
 assert.match(desk.alertStatus,/não está liberado/);
 assert.match(desk.alertStatus,/não comprova/);
 assert.deepEqual(calls.slice(-2).map(c=>c.action),['status','config']);
+// Test the driver-facing controls and recover a real-format receipt from
+// the worker. No database or push service is used by this fixture.
+const realApi=ctx.mobilityPushApi,realExchange=ctx.mobilityProbeExchange;
+let remoteCalls=[],savedProof=null,availableProbe=null,cleared=false;
+const proof='44444444-4444-4444-8444-444444444444';
+ctx.mobilityProbeExchange=async(reg,clear)=>{
+ assert.equal(reg,registration);
+ if(clear===proof){savedProof=null;cleared=true;}
+ return {ready:true,receipt:savedProof};
+};
+ctx.mobilityPushApi=async(action,payload)=>{
+ remoteCalls.push({action,payload});
+ assert.equal(payload.endpoint,endpoint);
+ if(action==='schedule-test'){
+  assert.deepEqual(Object.keys(payload).sort(),['confirm','endpoint']);
+  assert.equal(payload.confirm,true);
+  availableProbe={state:'waiting',requestedAt:new Date().toISOString()};
+  return {ok:true,probe:availableProbe};
+ }
+ if(action==='cancel-test')return {ok:true,probe:{state:'cancelled'}};
+ assert.equal(action,'status');
+ if(payload.proof===proof){
+  assert.equal(payload.context,'no_window');
+  return {active:true,received:true,probe:{state:'received',context:'no_window',requestedAt:new Date().toISOString()}};
+ }
+ return {active:true,probe:availableProbe};
+};
+assert.equal(await ctx.mobilityRemoteProbe('call'),false);
+doc.visibilityState='hidden';
+assert.equal(await ctx.mobilityRemoteProbe('schedule-test'),false);
+doc.visibilityState='visible';
+Notification.permission='denied';
+assert.equal(await ctx.mobilityRemoteProbe('schedule-test'),false);
+assert.equal(remoteCalls.length,0);
+Notification.permission='granted';
+const first=ctx.mobilityRemoteProbe('schedule-test');
+assert.equal(await ctx.mobilityRemoteProbe('schedule-test'),false);
+assert.equal(await first,true);
+assert.equal(remoteCalls.length,1);
+assert.match(ctx.mobilityAlertDiagnostic(),/Cancelar teste/);
+assert.equal(await ctx.mobilityRemoteProbe('cancel-test'),true);
+assert.match(ctx.mobilityAlertDiagnostic(),/cancelado antes do envio/);
+availableProbe={state:'accepted'};
+assert.equal(await ctx.mobilityRemoteProbe('status'),true);
+assert.match(ctx.mobilityAlertDiagnostic(),/Ainda não há confirmação/);
+assert.doesNotMatch(ctx.mobilityAlertDiagnostic(),/sem janela/);
+savedProof={proof,context:'no_window'};
+assert.equal(await ctx.mobilityRestoreRemoteAlerts(),true);
+assert.ok(cleared);
+assert.match(ctx.mobilityAlertDiagnostic(),/sem janela do TAMÃO aberta/);
+assert.ok(!ctx.mobilityAlertDiagnostic().includes(proof));
+assert.equal(remoteCalls.filter(c=>c.action==='schedule-test').length,1);
+assert.match(ctx.mobilityProbeText({state:'received',context:'visible'}),/visível/);
+assert.match(ctx.mobilityProbeText({state:'received',context:'hidden'}),/segundo plano/);
+assert.match(ctx.mobilityProbeText({state:'expired'}),/prazo terminou/);
+ctx.mobilityPushApi=realApi;ctx.mobilityProbeExchange=realExchange;
 remoteEnabled=false;
 assert.equal(await ctx.mobilityTestDriverAlerts(),false);
 assert.equal(s.pushEnabled,false);
