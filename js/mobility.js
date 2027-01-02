@@ -56,6 +56,16 @@ function mobilityIntent(){
   return mobilityId.test(id)&&['moto','carro'].includes(mode)?{id,mode}:null;
  }catch{return null;}
 }
+// "atender" is only a view hint. The private state RPC provides all listings,
+// their service and the active shift. Passenger links always keep their intent.
+function mobilityDriverEntry(){
+ try{
+  const p=new URLSearchParams(location.search),keys=p.getAll('atender');
+  if(keys.length!==1||['pedir','modalidade','corrida'].some(key=>p.has(key)))return '';
+  const key=keys[0].toLowerCase();
+  return key==='1'||mobilityId.test(key)?key:'';
+ }catch{return '';}
+}
 function mobilityLabel(row){
  return esc(String(row?.listing_title||'Profissional TAMÃO').slice(0,120));
 }
@@ -428,9 +438,8 @@ function mobilityResumeRequest(items){
  const s=mobilityRuntime;
  if(s.id||!Array.isArray(items))return false;
  const active=items.filter(mobilityActiveRequest);
- const selected=active.find(x=>x.role==='rider')||
-  active.find(x=>x.role==='driver'&&x.status!=='requested')||
-  active.find(x=>x.role==='driver');
+ const driver=active.find(x=>x.role==='driver'&&x.status!=='requested')||active.find(x=>x.role==='driver');
+ const selected=(mobilityDriverEntry()&&driver)||active.find(x=>x.role==='rider')||driver;
  if(!selected)return false;
  s.id=selected.id;s.detail=null;s.mapConsent=false;s.mapKey='';s.mapFrameAt=0;
  s.selectedPortraitId='';s.selectedPortraitKey='';s.selectedPortraitCheckedAt=0;
@@ -731,9 +740,26 @@ function mobilityFeeLedgerPanel(){
   '<button type="button" class="secondary" onclick="mobilityLoadProgram()">Atualizar extrato</button>'+
   mobilityPrepaidPlansPanel()+mobilityFeePixPanel()+'</section>';
 }
+function mobilityDriverHeader(){
+ return `<header class="mobility-driver-heading">
+  <div><span>TAMÃO · MOTO E CARRO</span><h1>Área do motorista</h1></div>
+  <nav aria-label="Atalhos do motorista">
+   <a href="/?anunciar=meus-anuncios#advertise">Meus anúncios</a>
+   <a href="/#mobility">Sou passageiro ↗</a>
+  </nav></header>`;
+}
+function mobilityDriverJoin(){
+ return `<aside class="mobility-driver-panel"><span class="section-kicker">PRIMEIRO ACESSO</span>
+  <h2>Quer atender na sua cidade?</h2>
+  <p>Cadastre seu serviço, escolha o município e envie uma foto de rosto. Depois da aprovação, volte aqui para ficar online.</p>
+  <div class="mobility-driver-links">
+   <a href="/?anunciar=moto#advertise">Anunciar como mototaxista →</a>
+   <a href="/?anunciar=carro#advertise">Anunciar como motorista de carro →</a>
+  </div></aside>`;
+}
 function mobilityPage(){
  if(!mobilityRoute())return shell('<section class="section"><h1>Não encontrado</h1></section>');
- const s=mobilityRuntime,intent=mobilityIntent();
+ const s=mobilityRuntime,intent=mobilityIntent(),driver=mobilityDriverEntry();
  // V1.1144 — service-first discovery: the choice is on the FIRST screen.
  // No synthetic cars, drivers, photo landscapes, provider counts, ratings or availability.
  const discover=intent?'<div class="mobility-select-panel mobility-select-intent"><span class="mobility-select-eyebrow">CONTINUAR</span><h2>Seu atendimento, no seu tempo.</h2><p>Entre com seu e-mail para acompanhar ou confirmar a solicitação com o profissional escolhido.</p><span class="mobility-select-intent-foot">ACESSO IDENTIFICADO <span aria-hidden="true">↗</span></span></div>':`
@@ -766,7 +792,7 @@ function mobilityPage(){
     <li><span aria-hidden="true">03</span><span><strong>Você tem o controle</strong><small>Compartilhar localização é opcional.</small></span></li>
    </ul>
   </section>`;
- const top=`
+ const top=driver?mobilityDriverHeader():`
   <header class="mobility-hero mobility-v1144 ${intent?'mobility-hero-intent':''} ${s.user?'mobility-hero-account':''}">
    <div class="mobility-hero-top">
     <div class="mobility-hero-copy">
@@ -788,6 +814,17 @@ function mobilityPage(){
  if(s.phase==='idle'||s.phase==='loading')return shell('<section class="section mobility-page">'+top+'<p role="status">Preparando sua área segura…</p></section>');
  if(s.phase==='failed')return shell('<section class="section mobility-page">'+top+error+
   '<button onclick="mobilityRetry()">Tentar novamente</button></section>');
+ const login=s.user?'':'<form class="mobility-form" onsubmit="return mobilityLogin(event)">'+
+  '<label>E-mail<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="voce@exemplo.com"></label>'+
+  '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Receber link de acesso</button></form>';
+ if(driver&&!s.user)return shell(`<section class="section mobility-page mobility-driver-view">${top}
+  <div class="mobility-access-layout">
+   <section class="mobility-access-panel"><div><span class="section-kicker">JÁ TENHO ANÚNCIO</span>
+    <h2>Entrar para atender</h2>
+    <p>Use o e-mail do seu anúncio para conferir os pedidos. Você escolhe quando ficar online e se quer usar o GPS.</p></div>
+    ${note}${error}${login}</section>
+   ${mobilityDriverJoin()}
+  </div></section>`);
  if(!s.user)return shell('<section class="section mobility-page">'+top+
   (intent?mobilityPortraitHtml(s.intentPortraitId===intent.id&&s.intentPortraitMode===intent.mode?s.intentPortraitKey:''):'')+
   mobilityGuestEntry()+
@@ -796,18 +833,17 @@ function mobilityPage(){
   '<section class="mobility-access-panel" aria-label="Acesso ao atendimento"><div><span class="section-kicker">'+
   (intent?'CONTINUAR ATENDIMENTO':'JÁ TEM UMA SOLICITAÇÃO?')+'</span><h2>'+
   (intent?'Entre para continuar':'Acompanhe seu atendimento')+'</h2><p>Acesse suas solicitações com um link enviado ao seu e-mail. Você decide quando compartilhar a localização.</p></div>'+
-  note+error+'<form class="mobility-form" onsubmit="return mobilityLogin(event)">'+
-  '<label>E-mail<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="voce@exemplo.com"></label>'+
-  '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Receber link de acesso</button></form></section>'+
+  note+error+login+'</section>'+
   '<aside class="mobility-driver-panel"><span class="section-kicker">PARA QUEM TRABALHA COM MOBILIDADE</span><h2>Seu próximo cliente pode encontrar você aqui.</h2><p>Apresente seu serviço com um anúncio próprio, receba contatos interessados e decida quais atendimentos aceitar.</p>'+
-  '<div class="mobility-driver-links"><a href="/?anunciar=moto'+mobilityRegionSuffix()+'#advertise">Sou mototaxista e quero anunciar →</a>'+
+  '<div class="mobility-driver-links"><a href="/?atender=1#mobility">Já anuncio · Área do motorista →</a>'+
+  '<a href="/?anunciar=moto'+mobilityRegionSuffix()+'#advertise">Sou mototaxista e quero anunciar →</a>'+
   '<a href="/?anunciar=carro'+mobilityRegionSuffix()+'#advertise">Sou motorista e quero anunciar →</a></div></aside></div>'+
   '<p class="mobility-support"><a href="/#contact">Precisa de ajuda? Fale com o suporte TAMÃO</a></p></section>');
  const hasOngoingRider=s.items.some(x=>x.role==='rider'&&mobilityActiveRequest(x))||
   (s.detail?.role==='rider'&&['requested','accepted','en_route','arrived'].includes(s.detail.status))||
   (Boolean(s.id)&&!s.detail);
  const draft=mobilityDirectDraft(intent);
- const alternative=mobilityAlternativePanel(s.detail);
+ const alternative=driver?'':mobilityAlternativePanel(s.detail);
  const picking=Boolean(alternative&&mobilityDesk.alternative?.offer);
  const form=picking||mobilityDesk.pendingCall?'':intent&&hasOngoingRider?
   '<p class="mobility-gps-note" role="status">Você já tem uma solicitação em andamento. Acompanhe o status abaixo ou cancele antes de fazer outro pedido.</p>':
@@ -820,12 +856,18 @@ function mobilityPage(){
   mobilityRouteQuickChoices('destination')+
   '<label>Destino aproximado<input name="destination" minlength="3" maxlength="120" required value="'+esc(draft.destination||'')+'" placeholder="Bairro ou região"></label>'+
   '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Enviar solicitação ao anunciante</button></form></section>':'';
- return shell('<section class="section mobility-page">'+top+note+error+stale+
+ const pending=driver&&mobilityDriverPending(s.items).find(x=>x.id!==s.id);
+ const detailFirst=driver&&s.detail?.role==='driver'&&mobilityActiveRequest(s.detail);
+ return shell('<section class="section mobility-page'+(driver?' mobility-driver-view':'')+'">'+top+note+error+stale+
   '<p class="mobility-account">Conta: '+esc(String(s.user.email||'verificada').slice(0,254))+
-  ' <button type="button" onclick="mobilityRefresh()">Atualizar atendimentos</button>'+
+  (!driver&&mobilityDesk.info?.listings?.length?' <a href="/?atender=1#mobility">Área do motorista</a>':'')+
+  ' <button type="button" onclick="'+(driver?'mobilityDriverRefresh()':'mobilityRefresh()')+'">Atualizar atendimentos</button>'+
   ' <button type="button" onclick="mobilityLogout()">Sair e parar localização</button></p>'+
+  (pending?`<div class="mobility-incoming" role="status"><strong>Há um pedido de ${mobilityService(pending.service)} aguardando resposta.</strong>
+   <button type="button" class="primary" onclick="mobilityFocus('${pending.id}')">Conferir pedido</button></div>`:'')+
+  (detailFirst?mobilityDetailPanel(s.detail):'')+
   alternative+mobilityDispatchPanel(picking||hasOngoingRider||s.items.some(x=>x.role==='driver'&&mobilityActiveRequest(x)),intent)+
-  '<section class="mobility-driver-inbox" aria-label="Avisos de solicitações recebidas">'+
+  (driver&&!s.pushEnabled&&!mobilityDesk.info?.listings?.length?'':'<section class="mobility-driver-inbox" aria-label="Avisos de solicitações recebidas">'+
   '<strong>Pedidos para motoristas: '+mobilityDriverPending(s.items).length+' aguardando resposta</strong>'+
   '<p class="tiny muted">Chamadas com aplicativo fechado dependem de inscrição e permissão neste aparelho. Você pode testar sem pedir uma corrida.</p>'+
   (mobilityDesk.info?.push===true&&mobilityDesk.info?.listings?.length?
@@ -836,14 +878,15 @@ function mobilityPage(){
     (mobilityDesk.info?.push===false?'Preparar este aparelho para avisos':'Ativar avisos com o aplicativo fechado')+'</button>')+
   mobilityAlertDiagnostic()+
   (!s.noticeOptIn?'<button type="button" onclick="mobilityEnableAlerts()">Ativar avisos do navegador nesta página</button>':
-    '<p role="status">Avisos opcionais ativados nesta sessão.</p>')+'</section>'+
+    '<p role="status">Avisos opcionais ativados nesta sessão.</p>')+'</section>')+
   (intent&&!hasOngoingRider&&!picking&&!mobilityDesk.pendingCall?mobilityPortraitHtml(
     s.intentPortraitId===intent.id&&s.intentPortraitMode===intent.mode?s.intentPortraitKey:''):'')+
-  form+mobilityDetailPanel(s.detail)+
+  form+(detailFirst?'':mobilityDetailPanel(s.detail))+
   mobilityProgramPanel()+mobilityFeeLedgerPanel()+
   '<p class="tiny muted">Problema ao receber pedido, aceitar atendimento ou acompanhar o mapa? Use “Relatar problema” na solicitação. Não envie coordenadas de GPS ao suporte.</p>'+
   '<section aria-label="Minhas solicitações"><h2>Minhas solicitações e atendimentos</h2>'+
   (s.items.length?'<div class="mobility-list">'+s.items.map(mobilityListCard).join('')+'</div>':
+  driver?'<p>Nenhuma solicitação recebida ou enviada até agora.</p>':
   '<p>Nenhuma solicitação. Motoristas recebem aqui os pedidos enviados aos seus anúncios publicados.'+
   ' <a href="/?anunciar=moto'+mobilityRegionSuffix()+'#advertise">Anunciar como mototaxista</a> ou '+
   '<a href="/?anunciar=carro'+mobilityRegionSuffix()+'#advertise">anunciar como motorista</a>.</p>')+
@@ -1046,7 +1089,7 @@ async function mobilityInit(){
     mobilityClearSession();
     s.user=next;
     void mobilityLoadProgram();
-    void mobilityClaimWelcomeOnAuth();
+    if(!mobilityDriverEntry())void mobilityClaimWelcomeOnAuth();
     if(mobilityRoute()){
      void mobilityRefresh();
      void mobilityRestoreRemoteAlerts();
@@ -1063,7 +1106,7 @@ async function mobilityInit(){
   if(mobilityIntent())await mobilityLoadIntentPortrait(mobilityIntent());
   else if(!s.user)await mobilityPublicAvailability();
   if(s.user){
-   void mobilityClaimWelcomeOnAuth();
+   if(!mobilityDriverEntry())void mobilityClaimWelcomeOnAuth();
    await mobilityRefresh();
    void mobilityLoadProgram();
    // The currently authenticated session is rechecked server-side. A
@@ -1165,6 +1208,8 @@ async function mobilityLogin(event){
  s.busy=true;s.error='';
  const intent=mobilityIntent(),url=new URL(location.origin+location.pathname);
  url.searchParams.set('mobility','1');
+ const driver=mobilityDriverEntry();
+ if(driver)url.searchParams.set('atender',driver);
  if(!intent&&mobilityEntryService()){
   url.searchParams.set('pedir',mobilityDesk.rider.mode);
   if(mobilityRegionSuffix()){
@@ -2002,18 +2047,37 @@ async function mobilityDispatchRpc(action,args){
  if(result.error||!result.data||typeof result.data!=='object')throw result.error||Error('dispatch response');
  return result.data;
 }
+async function mobilityDriverRefresh(){
+ const current=mobilityDeskScope(),d=mobilityDesk,read=d.read;
+ if(!current()||!mobilityDriverEntry()||!mobilityRoute()||d.busy||mobilityRuntime.busy)return;
+ await mobilityRefresh();
+ // Refresh eligibility after approval or suspension even when no trip changed.
+ if(current()&&mobilityRoute()&&!d.busy&&d.read===read&&d.phase!=='loading')await mobilityLoadDispatch();
+}
+function mobilityShiftCurrent(info){
+ const live=info?.shift;
+ return !!live&&Date.parse(live.until)>Date.now()&&Date.parse(live.seenUntil)>Date.now()&&
+  info.listings.some(x=>x.id===live.listing&&x.mode===live.mode);
+}
 async function mobilityLoadDispatch(){
  const d=mobilityDesk,current=mobilityDeskScope(),key=mobilityDeskKey(),seq=++d.read;
  if(!current())return;
  d.guestTrip=null;d.phase='loading';
  try{
-  if(!mobilityIntent()&&d.region.uf){
+  const driver=mobilityDriverEntry();
+  if(!driver&&!mobilityIntent()&&d.region.uf){
    await mobilityFetchRegion(d);
    if(!current()||seq!==d.read)return;
   }
-  const info=await mobilityDispatchRpc('state',{request:mobilityRuntime.detail?.id||null,area:d.rider.city||''});
+  const info=await mobilityDispatchRpc('state',{request:mobilityRuntime.detail?.id||null,area:driver?'':d.rider.city||''});
   if(!current()||seq!==d.read)return;
   if(!Array.isArray(info.listings)||!Array.isArray(info.cities))throw Error('dispatch state');
+  if(driver&&(info.listings.some(row=>!mobilityId.test(row?.id)||!['moto','carro'].includes(row.mode)||
+    !mobilityStatesBR.includes(row.uf)||!row.city||!row.title)||info.shift===undefined))throw Error('driver state');
+  if(info.shift!=null&&!mobilityShiftCurrent(info))throw Error('shift state');
+  if(d.driver.listing&&(!info.listings.some(x=>x.id===d.driver.listing)||
+     info.shift&&info.shift.listing!==d.driver.listing))d.driver={listing:''};
+  if(driver&&!info.shift&&!d.info?.listings?.length&&info.listings.length)d.onlineOpen=true;
   d.info=info;d.otherUntil=Date.now()+45000;d.loaded=key;d.phase='ready';d.nextAvailability=Date.now()+30000;
   if(!info.national&&!d.rider.city&&info.cities.length===1)d.rider.city=info.cities[0].uf+'/'+info.cities[0].city;
   if(d.arrival&&(!mobilityActiveRequest(mobilityRuntime.detail)||d.arrival.id!==mobilityRuntime.detail.id))d.arrival=null;
@@ -2158,6 +2222,14 @@ async function mobilityWatchAvailability(){
 function mobilityDeskEdit(form,field){
  const d=mobilityDesk,role=form.dataset.dispatch;
  if(d.busy||!['rider','driver'].includes(role))return;
+ if(role==='driver'&&field?.name==='listing'){
+  // Prices and consent belong to the chosen profile, even in a single account.
+  const inputs=form.elements;
+  inputs.base.value='';inputs.km.value='';inputs.speed.value='25';inputs.locate.checked=false;
+  const row=d.info?.listings.find(x=>x.id===field.value);
+  const summary=form.closest('.mobility-shift')?.querySelector('[data-driver-profile]');
+  if(summary)summary.textContent=mobilityDriverLabel(row);
+ }
  const values=Object.fromEntries(new FormData(form));
  const oldMode=d.rider.mode,oldCity=d.rider.city;
  d[role]=role==='rider'?{...d.rider,...values}:values;
@@ -2485,6 +2557,8 @@ async function mobilityHandleCallFailure(e,args,returnedId,alternative=false){
 async function mobilityDispatchAction(action,form){
  const s=mobilityRuntime,d=mobilityDesk,current=mobilityDeskScope();
  if(!current()||s.busy||d.busy||!mobilityRoute()||d.phase!=='ready')return;
+ if(action==='online'&&(!form||form.isConnected===false))return;
+ if(mobilityDriverEntry()&&['preview','call'].includes(action))return;
  if((d.pendingCall||d.alternative?.offer)&&['preview','call'].includes(action))return;
  if(form?.dataset?.dispatch)mobilityDeskEdit(form);
  const r=d.rider,t=d.driver,offer=d.offer,trip=s.detail;
@@ -2498,7 +2572,8 @@ async function mobilityDispatchAction(action,form){
    const args={};
    if(action==='online'){
     const item=d.info.listings.find(x=>x.id===t.listing);
-    if(!item)throw Error('LISTING');
+    if(!item||!mobilityId.test(item.id)||!['moto','carro'].includes(item.mode)||
+       d.info.shift&&d.info.shift.listing!==item.id)throw Error('LISTING');
     const base=mobilityDispatchMoney(t.base),km=mobilityDispatchMoney(t.km);
     if((base===null)!==(km===null)||base===0&&km===0)throw Error('PRICE');
     Object.assign(args,{listing:item.id,mode:item.mode,base,km,speed:Number(t.speed)});
@@ -2512,8 +2587,12 @@ async function mobilityDispatchAction(action,form){
    if(!current())return;
    if(answer.online!==(action==='online'))throw Error('STATE');
    d.driver={};d.onlineOpen=false;d.offer=null;d.lastPulse=Date.now();
-   d.message=answer.online?'Você está online para novas chamadas.':'Você está offline para novas chamadas.';
    await mobilityLoadDispatch();
+   if(!current()||d.phase!=='ready')return;
+   const confirmed=answer.online?mobilityShiftCurrent(d.info)&&d.info.shift.listing===args.listing&&
+    d.info.shift.mode===args.mode:d.info.shift===null;
+   if(!confirmed)d.message='A disponibilidade mudou. Confira o anúncio e o estado atual antes de continuar.';
+   else if(!mobilityDriverEntry())d.message=answer.online?'Você está online para novas chamadas.':'Você está offline para novas chamadas.';
   }else if(action==='preview'){
    if(!mobilityCanFindDriver()){d.message='Confira novamente quem está online antes de escolher o trajeto.';return;}
    const city=d.info.cities.find(x=>x.uf+'/'+x.city===r.city);
@@ -2558,6 +2637,7 @@ async function mobilityDispatchAction(action,form){
  }catch(e){
   if(!current())return;
   const errors={PRICE:'Informe a saída e o preço por km ou deixe os dois em branco. Use valores de até R$ 1.000.',
+   LISTING:'Escolha um anúncio disponível nesta conta antes de ficar online.',
    CITY:'Selecione uma cidade atendida.',ROUTE:'Informe uma origem e um destino diferentes, com pelo menos três caracteres.',
    DISTANCE:'Use uma distância de até 300 km ou ative seu GPS e confira as coordenadas do destino.',
    GPS:'Não foi possível obter o GPS. Desmarque a localização para entrar sem ela.'};
@@ -2569,7 +2649,8 @@ async function mobilityDispatchAction(action,form){
    d.busy=false;
    if(mobilityRoute()){
     render();
-    const focus=d.offer?'.mobility-dispatch-choice':action==='call'&&s.id&&!d.pendingCall?'.mobility-active':'.mobility-dispatch-note';
+    const focus=d.offer?'.mobility-dispatch-choice':action==='call'&&s.id&&!d.pendingCall?'.mobility-active':
+     !d.message&&['online','offline'].includes(action)?'.mobility-shift h2':'.mobility-dispatch-note';
     document.querySelector?.(focus)?.scrollIntoView?.({block:'nearest'});
    }
   }
@@ -2601,23 +2682,45 @@ function mobilityTripExtras(row){
  }
  return content;
 }
+function mobilityDriverLabel(row){
+ return row?(row.mode==='moto'?'Moto':'Carro')+' · '+row.city+' / '+row.uf+' · '+row.title:
+  'Escolha o anúncio com que deseja atender.';
+}
 function mobilityShiftPanel(){
  const d=mobilityDesk,live=d.info.shift,items=d.info.listings;
- if(!live&&!items.length)return '';
- const field=d.driver,chosen=field.listing||live?.listing||items[0]?.id;
+ const driver=mobilityDriverEntry(),target=driver!=='1'?driver:'';
+ if(!live&&!items.length)return driver?`<div class="mobility-access-layout">
+  <section class="mobility-dispatch-search"><span class="section-kicker">DISPONIBILIDADE</span>
+   <h2>Nenhum anúncio apto para chamadas nesta conta</h2>
+   <p>Confira se o anúncio está publicado, se a cidade está habilitada e se você entrou com o mesmo e-mail do cadastro.</p>
+   <a class="mobility-dispatch-link" href="/?anunciar=meus-anuncios#advertise">Conferir meus anúncios ↗</a>
+   <button type="button" class="secondary" onclick="mobilityDriverRefresh()">Verificar aprovação</button>
+  </section>${mobilityDriverJoin()}</div>`:'';
+ const field=d.driver,requested=items.find(x=>x.id===target);
+ const preferred=target?requested?.id:items.length===1?items[0].id:'';
+ const chosen=live?.listing||(field.listing??preferred);
+ const profile=items.find(x=>x.id===chosen);
+ const options=live?items.filter(x=>x.id===live.listing):items;
+ const guidance=live&&items.length>1?'Para atender com outro anúncio, fique offline primeiro.':
+  target&&!requested?'O anúncio do link não está disponível nesta conta. Confira seus anúncios.':'';
  const money=n=>Number.isInteger(n)?(n/100).toFixed(2).replace('.',','):'';
  const disabled=d.busy?'disabled':'';
  const note=live?'Online até '+mobilityFormatDate(live.until)+' · '+(live.mode==='moto'?'Moto':'Carro'):'Offline para a busca automática';
  return `<section class="mobility-shift" aria-label="Disponibilidade para chamadas">
-   <span class="section-kicker">ÁREA DO MOTORISTA</span>
+   <span class="section-kicker">${driver?'DISPONIBILIDADE':'ÁREA DO MOTORISTA'}</span>
    <h2 class="${live?'is-online':''}">${esc(note)}</h2>
+   <strong data-driver-profile aria-live="polite">${esc(mobilityDriverLabel(profile))}</strong>
+   ${guidance?' <small>'+guidance+'</small>':''}
    ${live?'<button type="button" class="secondary" onclick="mobilityDispatchAction(\'offline\')" '+disabled+'>Ficar offline</button>':''}
    <p class="mobility-dispatch-warning">${!d.info.push?'Os avisos com a página fechada estão desligados. ':''}Mantenha esta tela visível para continuar na busca automática. Após 90 segundos sem conexão com a página, você sai da busca. Os avisos não prolongam esse prazo.</p>
    <details ${d.onlineOpen?'open':''} ontoggle="mobilityDesk.onlineOpen=this.open">
     <summary>${live?'Renovar ou ajustar disponibilidade':'Ficar online por 15 minutos'}</summary>
-    <form data-dispatch="driver" oninput="mobilityDeskEdit(this)" onsubmit="mobilityDispatchAction('online',this);return false">
+    <form data-dispatch="driver" oninput="mobilityDeskEdit(this,event.target)" onsubmit="mobilityDispatchAction('online',this);return false">
      <fieldset ${disabled}>
-      <label>Anúncio ativo<select required name="listing">${items.map(x=>'<option value="'+esc(x.id)+'"'+(chosen===x.id?' selected':'')+'>'+esc(x.title+' · '+x.city+' / '+x.uf+' · '+x.mode)+'</option>').join('')}</select></label>
+      <label>Anúncio para atender<select required name="listing">
+       ${profile?'':'<option value="" selected disabled>Escolha um anúncio</option>'}
+       ${options.map(x=>'<option value="'+esc(x.id)+'"'+(chosen===x.id?' selected':'')+'>'+esc(mobilityDriverLabel(x))+'</option>').join('')}
+      </select></label>
       <div class="mobility-dispatch-pair">
        <label>Saída (R$)<input inputmode="decimal" maxlength="7" name="base" value="${esc(field.base??money(live?.base))}" placeholder="Opcional"></label>
        <label>Por km (R$)<input inputmode="decimal" maxlength="7" name="km" value="${esc(field.km??money(live?.km))}" placeholder="Opcional"></label>
@@ -2654,6 +2757,13 @@ function mobilityDispatchOffer(){
 function mobilityDispatchPanel(active,intent){
  const d=mobilityDesk,r=d.rider,info=d.info;
  if(d.pendingCall)return mobilityPendingPanel(d.pendingCall);
+ if(mobilityDriverEntry()){
+  if(d.phase==='error')return '<div class="mobility-dispatch"><p role="alert">Não foi possível confirmar se você está online. Confira sua conexão.</p><button type="button" class="secondary" onclick="mobilityLoadDispatch()">Atualizar disponibilidade</button></div>';
+  if(!info||d.phase==='loading')return '<p role="status">Conferindo seus anúncios e sua disponibilidade…</p>';
+  return `<div class="mobility-dispatch">
+   ${d.message?'<p class="mobility-dispatch-note" role="status">'+esc(d.message)+'</p>':''}
+   ${mobilityShiftPanel()}</div>`;
+ }
  if(d.phase==='error')return '<div class="mobility-dispatch"><p role="alert">Não foi possível atualizar os motoristas online. Os anúncios continuam disponíveis.</p><button type="button" class="secondary" onclick="mobilityLoadDispatch()">Atualizar disponibilidade</button></div>';
  if(!info)return '';
  const mode=r.mode==='carro'?'carro':'moto',planner=mobilityTripPanel();
