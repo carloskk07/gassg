@@ -740,11 +740,6 @@ function mobilityFeeLedgerPanel(){
   '<button type="button" class="secondary" onclick="mobilityLoadProgram()">Atualizar extrato</button>'+
   mobilityPrepaidPlansPanel()+mobilityFeePixPanel()+'</section>';
 }
-function mobilityAccessForm(){
- return '<form class="mobility-form" onsubmit="return mobilityLogin(event)">'+
-  '<label>E-mail<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="voce@exemplo.com"></label>'+
-  '<button class="primary" type="submit"'+(mobilityRuntime.busy?' disabled':'')+'>Receber link de acesso</button></form>';
-}
 function mobilityDriverHeader(){
  return `<header class="mobility-driver-heading">
   <div><span>TAMÃO · MOTO E CARRO</span><h1>Área do motorista</h1></div>
@@ -819,12 +814,15 @@ function mobilityPage(){
  if(s.phase==='idle'||s.phase==='loading')return shell('<section class="section mobility-page">'+top+'<p role="status">Preparando sua área segura…</p></section>');
  if(s.phase==='failed')return shell('<section class="section mobility-page">'+top+error+
   '<button onclick="mobilityRetry()">Tentar novamente</button></section>');
+ const login=s.user?'':'<form class="mobility-form" onsubmit="return mobilityLogin(event)">'+
+  '<label>E-mail<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="voce@exemplo.com"></label>'+
+  '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Receber link de acesso</button></form>';
  if(driver&&!s.user)return shell(`<section class="section mobility-page mobility-driver-view">${top}
   <div class="mobility-access-layout">
    <section class="mobility-access-panel"><div><span class="section-kicker">JÁ TENHO ANÚNCIO</span>
     <h2>Entrar para atender</h2>
     <p>Use o e-mail do seu anúncio para conferir os pedidos. Você escolhe quando ficar online e se quer usar o GPS.</p></div>
-    ${note}${error}${mobilityAccessForm()}</section>
+    ${note}${error}${login}</section>
    ${mobilityDriverJoin()}
   </div></section>`);
  if(!s.user)return shell('<section class="section mobility-page">'+top+
@@ -835,7 +833,7 @@ function mobilityPage(){
   '<section class="mobility-access-panel" aria-label="Acesso ao atendimento"><div><span class="section-kicker">'+
   (intent?'CONTINUAR ATENDIMENTO':'JÁ TEM UMA SOLICITAÇÃO?')+'</span><h2>'+
   (intent?'Entre para continuar':'Acompanhe seu atendimento')+'</h2><p>Acesse suas solicitações com um link enviado ao seu e-mail. Você decide quando compartilhar a localização.</p></div>'+
-  note+error+mobilityAccessForm()+'</section>'+
+  note+error+login+'</section>'+
   '<aside class="mobility-driver-panel"><span class="section-kicker">PARA QUEM TRABALHA COM MOBILIDADE</span><h2>Seu próximo cliente pode encontrar você aqui.</h2><p>Apresente seu serviço com um anúncio próprio, receba contatos interessados e decida quais atendimentos aceitar.</p>'+
   '<div class="mobility-driver-links"><a href="/?atender=1#mobility">Já anuncio · Área do motorista →</a>'+
   '<a href="/?anunciar=moto'+mobilityRegionSuffix()+'#advertise">Sou mototaxista e quero anunciar →</a>'+
