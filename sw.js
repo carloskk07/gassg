@@ -21,6 +21,7 @@ self.addEventListener('activate',event=>{
 });
 self.addEventListener('message',event=>{
  if(event.data==='SKIP_WAITING')self.skipWaiting();
+ else if(event.data?.kind==='mobility_handset')mobilityHandsetMessage(event);
  else mobilityProbeMessage(event);
 });
 
@@ -134,7 +135,7 @@ self.addEventListener('fetch',event=>{
 // A single, expiring, non-login receipt. No user, endpoint, URL or trip data.
 // Only a matching signed-in device can redeem it, and only once.
 const mobilityProbeNonce=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-function mobilityProbeRecord(write=null,clearProof=''){
+function mobilityReceiptStore(operation){
  return new Promise((resolve,reject)=>{
   const open=indexedDB.open('tamao-mobility-probe',1);
   open.onupgradeneeded=()=>open.result.createObjectStore('latest');
@@ -144,20 +145,23 @@ function mobilityProbeRecord(write=null,clearProof=''){
    try{
     const tx=db.transaction('latest','readwrite'),store=tx.objectStore('latest');
     let value=null;
-    if(write)store.put(write,1);
-    else{
-     const read=store.get(1);
-     read.onsuccess=()=>{
-      const row=read.result;
-      if(!row)return;
-      const age=Date.now()-row.at;
-      if(!Number.isFinite(age)||age<0||age>=600000||!mobilityProbeNonce.test(row.proof)||clearProof===row.proof)store.delete(1);
-      else value=row;
-     };
-    }
+    operation(store,result=>{value=result;});
     tx.oncomplete=()=>{db.close();resolve(value);};
     tx.onabort=()=>{db.close();reject(Error('STORAGE'));};
    }catch(err){db.close();reject(err);}
+  };
+ });
+}
+function mobilityProbeRecord(write=null,clearProof=''){
+ return mobilityReceiptStore((store,done)=>{
+  if(write){store.put(write,1);return;}
+  const read=store.get(1);
+  read.onsuccess=()=>{
+   const row=read.result;
+   if(!row)return;
+   const age=Date.now()-row.at;
+   if(!Number.isFinite(age)||age<0||age>=600000||!mobilityProbeNonce.test(row.proof)||clearProof===row.proof)store.delete(1);
+   else done(row);
   };
  });
 }
@@ -197,7 +201,8 @@ function mobilityDriverWindow(client){
   return page.origin===base.origin&&[base.pathname,base.pathname+'index.html'].includes(page.pathname)&&
    page.hash==='#mobility'&&keys.length===1&&
    (keys[0]==='1'||/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(keys[0]))&&
-   [...page.searchParams.keys()].every(k=>['atender','mobility','aviso'].includes(k));
+   [...page.searchParams.keys()].every(k=>['atender','mobility','aviso'].includes(k)||
+    k==='teste'&&page.searchParams.get(k)==='aviso');
  }catch{return false;}
 }
 async function mobilityNotifyWindows(){
@@ -209,20 +214,79 @@ async function mobilityNotifyWindows(){
   }
  }catch{/* A closed tab does not affect OS delivery. */}
 }
-async function mobilityOpenDriver(pending){
- const target=new URL(pending?'./?mobility=1&atender=1&aviso=1#mobility':'./?mobility=1&atender=1#mobility',
+const mobilityHandsetUrl='./?atender=1&teste=aviso#mobility';
+async function mobilityOpenDriver(pending,handset=false){
+ const target=new URL(handset?mobilityHandsetUrl:pending?'./?mobility=1&atender=1&aviso=1#mobility':'./?mobility=1&atender=1#mobility',
   self.registration.scope).href;
  try{
   for(const client of await self.clients.matchAll({type:'window'})){
    if(!mobilityDriverWindow(client))continue;
    try{
     await client.focus();
-    client.postMessage({kind:pending?'mobility_open_inbox':'mobility_probe_ready'});
+    client.postMessage({kind:handset?'mobility_handset_open':pending?'mobility_open_inbox':'mobility_probe_ready'});
     return;
    }catch{/* The window may have closed during focus. */}
   }
  }catch{}
  if(self.clients.openWindow)await self.clients.openWindow(target);
+}
+
+// Key 2 is a device-only check, independent of the remote receipt (key 1).
+// A single transaction serializes scheduling and cancellation across tabs.
+function mobilityHandsetRecord(action,at,context){
+ return mobilityReceiptStore((store,done)=>{
+  const read=store.get(2);
+  read.onsuccess=()=>{
+   let row=read.result||null,changed=false;
+   const now=Date.now(),age=now-row?.at;
+   if(row&&(!Number.isSafeInteger(row.at)||age<0||age>=600000)){store.delete(2);row=null;}
+   if(row&&age>=30000&&['waiting','posting'].includes(row.state)){
+    row.state='failed';store.put(row,2);
+   }
+   if(action==='start'&&(!row||age>=15000&&!['waiting','posting'].includes(row.state)||row.state==='cancelled')){
+    row={at:now,state:'waiting'};changed=true;
+   }else if(row&&row.at===at){
+    const transitions={waiting:['cancelled','posting'],posting:['posted','opened','failed'],posted:['opened']};
+    if(transitions[row.state]?.includes(action)){
+     row.state=action;changed=true;
+     if(action==='posting')row.context=context;
+    }
+   }
+   if(changed)store.put(row,2);
+   done({row,changed});
+  };
+ });
+}
+async function mobilityHandsetAlarm(at){
+ await new Promise(resolve=>setTimeout(resolve,12000));
+ let windows=[],context='unknown';
+ try{
+  windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  context=!windows.length?'closed':windows.some(c=>c.visibilityState==='visible')?'visible':'hidden';
+ }catch{}
+ if(!(await mobilityHandsetRecord('posting',at,context)).changed)return;
+ try{
+  await self.registration.showNotification('TAMÃO · Teste neste aparelho',{
+   body:'Toque para conferir o teste. Nenhuma corrida foi criada.',
+   icon:'./icons/icon.svg',badge:'./icons/icon.svg',tag:'tamao-mobility-handset',
+   renotify:false,data:{url:mobilityHandsetUrl,at}
+  });
+  await mobilityHandsetRecord('posted',at);
+ }catch{await mobilityHandsetRecord('failed',at);}
+ for(const client of windows){
+  if(mobilityDriverWindow(client))try{client.postMessage({kind:'mobility_handset_update'});}catch{}
+ }
+}
+function mobilityHandsetMessage(event){
+ const port=event.ports?.[0],{action,at}=event.data;
+ if(!port||event.origin!==self.location.origin||event.source?.type!=='window'||
+    !mobilityDriverWindow(event.source)||!['status','start','cancel'].includes(action)||
+    action==='start'&&event.source.visibilityState!=='visible')return;
+ event.waitUntil((async()=>{
+  const {row,changed}=await mobilityHandsetRecord(action==='cancel'?'cancelled':action,at);
+  port.postMessage({ok:true,row,changed});
+  if(changed&&action==='start')await mobilityHandsetAlarm(row.at);
+ })().catch(()=>{try{port.postMessage({ok:false});}catch{}}));
 }
 
 // V1.286: accepts only generic merchant events. No address, phone, PIN,
@@ -259,6 +323,11 @@ self.addEventListener('notificationclick',event=>{
   // by an arbitrary push payload. Existing merchant alerts retain their route.
   const mobility=event.notification?.data?.url==='./?mobility=1#mobility';
   const tag=event.notification?.tag;
+  if(tag==='tamao-mobility-handset'){
+    event.waitUntil(mobilityHandsetRecord('opened',event.notification.data?.at)
+     .catch(()=>null).then(()=>mobilityOpenDriver(false,true)));
+    return;
+  }
   if(mobility&&['tamao-mobility-pending','tamao-mobility-probe','tamao-mobility-local-check'].includes(tag)){
     event.waitUntil(mobilityOpenDriver(tag==='tamao-mobility-pending'));
     return;

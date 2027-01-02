@@ -825,7 +825,7 @@ function mobilityPage(){
     <li><span aria-hidden="true">03</span><span><strong>Você tem o controle</strong><small>Compartilhar localização é opcional.</small></span></li>
    </ul>
   </section>`;
- const top=driver?mobilityDriverHeader():`
+ const top=driver?mobilityDriverHeader()+mobilityHandsetPanel():`
   <header class="mobility-hero mobility-v1144 ${intent?'mobility-hero-intent':''} ${s.user?'mobility-hero-account':''}">
    <div class="mobility-hero-top">
     <div class="mobility-hero-copy">
@@ -1664,6 +1664,7 @@ async function mobilityStopTracking(){
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState!=='hidden'){
+  if(mobilityHandset.open&&mobilityDriverEntry()&&mobilityRoute())void mobilityHandsetCheck('status');
   if(mobilityRoute()&&!mobilityRuntime.user&&mobilityDesk.region.coverage&&!mobilityCoverageFresh(mobilityDesk.region))
    void mobilityCoverageReload();
   if(mobilityRoute()&&mobilityRuntime.user){
@@ -3131,6 +3132,119 @@ function mobilityRoadETA(){
  }).catch(()=>{}).finally(()=>{d.etaLoading=false;});
 }
 
+// Local-only, including before registration. Repaint only this panel so a
+// notification update cannot erase login, shift or fare inputs.
+const mobilityHandset={open:null,busy:false,row:null,message:'',timer:null};
+function mobilityHandsetText(row){
+ if(!row||Date.now()-row.at>=600000)return 'O resultado fica disponível neste navegador por 10 minutos.';
+ const when=new Date(row.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+ const context={visible:'com o TAMÃO visível',hidden:'com o TAMÃO em segundo plano',closed:'sem janela do TAMÃO aberta'};
+ const where=Object.hasOwn(context,row.context)?' '+context[row.context]:'';
+ switch(row.state){
+  case 'waiting':return 'Teste iniciado às '+when+'. Bloqueie a tela agora. Toque no aviso quando ele aparecer.';
+  case 'posting':return 'O navegador está preparando o aviso.';
+  case 'posted':return 'O navegador aceitou o aviso'+where+'. Ainda falta tocar nele. Se não aparecer, confira as notificações do navegador e da tela de bloqueio.';
+  case 'opened':return 'Toque confirmado no teste das '+when+'. O navegador registrou o aviso'+where+'.';
+  case 'cancelled':return 'Teste cancelado antes do aviso.';
+  default:return 'O teste foi interrompido. Confira a permissão de notificações e tente novamente.';
+ }
+}
+function mobilityHandsetBody(){
+ const h=mobilityHandset,row=h.row,waiting=row?.state==='waiting',posting=row?.state==='posting';
+ const status=h.message||mobilityHandsetText(row);
+ return `<p data-handset-state role="status" tabindex="-1" class="${!h.message&&row?.state==='opened'?'is-confirmed':''}">${esc(status)}</p>
+  <div class="mobility-probe-actions">
+   <button data-handset-action type="button" class="${waiting?'secondary':'primary'}" ${h.busy||posting?'disabled':''}
+    onclick="mobilityHandsetCheck('${waiting?'cancel':'start'}',this)">${waiting?'Cancelar teste':'Testar aviso em 12 segundos'}</button>
+   <button type="button" class="secondary" onclick="mobilityHandsetCheck('status',this)" ${h.busy?'disabled':''}>Conferir resultado</button>
+  </div>`;
+}
+function mobilityHandsetPanel(){
+ const h=mobilityHandset;
+ if(h.open===null)h.open=new URLSearchParams(location.search).get('teste')==='aviso';
+ return `<details class="mobility-handset" data-handset ${h.open?'open':''} ontoggle="mobilityHandsetToggle(this)">
+  <summary>Testar aviso com a tela bloqueada</summary>
+  <p>Sem cadastro ou corrida. Permita a notificação, bloqueie a tela e toque no aviso do TAMÃO. Deixe esta aba aberta durante o teste.</p>
+  <div data-handset-result>${mobilityHandsetBody()}</div>
+  <small>É um teste local. O envio remoto de chamadas exige um anúncio aprovado e a ativação dos avisos neste aparelho.</small>
+ </details>`;
+}
+function mobilityHandsetPaint(focus=false){
+ const panel=document.querySelector?.('[data-handset]');
+ if(!panel)return;
+ const box=panel.querySelector('[data-handset-result]');
+ if(!box)return;
+ box.innerHTML=mobilityHandsetBody();
+ if(focus){panel.open=true;box.querySelector('[data-handset-state]')?.focus();}
+}
+function mobilityHandsetToggle(panel){
+ if(!panel.isConnected)return;
+ const h=mobilityHandset;
+ const reopened=h.open===false&&panel.open;
+ h.open=panel.open;
+ if(h.open&&(!h.checked||reopened))void mobilityHandsetCheck('status');
+}
+function mobilityHandsetExchange(worker,action,at){
+ return new Promise((resolve,reject)=>{
+  const pipe=new MessageChannel();
+  const done=data=>{clearTimeout(timer);pipe.port1.close();data?.ok?resolve(data):reject(Error('WORKER'));};
+  const timer=setTimeout(()=>done(null),4000);
+  pipe.port1.onmessage=event=>done(event.data);
+  try{worker.postMessage({kind:'mobility_handset',action,at},[pipe.port2]);}
+  catch{done(null);}
+ });
+}
+async function mobilityHandsetCheck(action,button,focus=false){
+ const h=mobilityHandset;
+ if(!mobilityDriverEntry()||!mobilityRoute()||button?.isConnected===false||!['start','cancel','status'].includes(action))return;
+ if(focus)h.focus=true;
+ if(document.visibilityState==='hidden'||h.busy)return;
+ if(action==='start'&&(!button||globalThis.navigator?.userActivation?.isActive===false))return;
+ h.busy=true;h.message='';h.checked=true;
+ const active=()=>mobilityDriverEntry()&&mobilityRoute()&&document.visibilityState!=='hidden';
+ try{
+  if(!globalThis.isSecureContext||!globalThis.Notification||!globalThis.navigator?.serviceWorker||
+     typeof MessageChannel!=='function'||typeof Notification.requestPermission!=='function')throw Error('UNSUPPORTED');
+  if(action==='start'&&Notification.permission==='default')await Notification.requestPermission();
+  if(!active())return;
+  if(Notification.permission==='denied')throw Error('DENIED');
+  if(Notification.permission!=='granted'){
+   if(action==='start')throw Error('CLOSED');
+   return;
+  }
+  const reg=await mobilityReadyPushWorker();
+  if(!reg?.active||!active())throw Error('WORKER');
+  const result=await mobilityHandsetExchange(reg.active,action,h.row?.at);
+  h.row=result.row;
+  if(action==='start'&&!result.changed&&!['waiting','posting'].includes(h.row?.state))
+   h.message='Aguarde 15 segundos desde o último teste para repetir.';
+  clearTimeout(h.timer);
+  if(['waiting','posting'].includes(h.row?.state)){
+   const age=Date.now()-h.row.at;
+   h.timer=setTimeout(()=>{if(h.open&&active())void mobilityHandsetCheck('status');},Math.max(1000,(age<13000?13000:31000)-age));
+  }else if(h.row){
+   h.timer=setTimeout(()=>{
+    h.row=null;h.message='';
+    if(active())mobilityHandsetPaint();
+   },Math.max(0,h.row.at+600000-Date.now()));
+  }
+ }catch(e){
+  h.message=({UNSUPPORTED:'Este navegador não oferece o teste. Use um navegador com suporte a notificações.',
+   DENIED:'Notificações bloqueadas. Libere os avisos deste site no navegador e nas configurações do aparelho.',
+   CLOSED:'A permissão ficou pendente. Toque em testar quando quiser autorizar o aviso.'})[e?.message]||
+   'Não foi possível verificar o teste. Atualize a página e confira se as notificações estão liberadas.';
+ }finally{
+  h.busy=false;
+  if(active()){
+   const reread=h.focus&&!focus&&h.row?.state!=='opened';
+   const highlight=!!(h.focus||button);
+   h.focus=false;
+   if(reread)void mobilityHandsetCheck('status',null,true);
+   else mobilityHandsetPaint(highlight);
+  }
+ }
+}
+
 // User-initiated device check. It never subscribes, sends a push or creates a ride.
 function mobilityAlertDiagnostic(){
  const d=mobilityDesk,s=mobilityRuntime;
@@ -3295,8 +3409,15 @@ function mobilityRemoteProbePanel(){
   </div>`;
 }
 globalThis.navigator?.serviceWorker?.addEventListener?.('message',event=>{
- if(!event.source||event.source!==navigator.serviceWorker.controller||!mobilityRuntime.user||!mobilityRoute())return;
+ if(!event.source||event.source!==navigator.serviceWorker.controller||!mobilityRoute())return;
  const kind=event.data?.kind;
+ if(mobilityDriverEntry()&&['mobility_handset_update','mobility_handset_open'].includes(kind)){
+  const open=kind==='mobility_handset_open';
+  if(open)mobilityHandset.open=true;
+  if(mobilityHandset.open)void mobilityHandsetCheck('status',null,open);
+  return;
+ }
+ if(!mobilityRuntime.user)return;
  if(mobilityDriverEntry()&&(kind==='mobility_open_inbox'||kind==='mobility_inbox_changed')){
   if(kind==='mobility_open_inbox')mobilityDesk.inboxFocus=true;
   void mobilityDriverRefresh('push');

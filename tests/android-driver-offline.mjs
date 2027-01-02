@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {createOfflineFixtureServer,ORDER} from './driver-offline-fixture.mjs';
+import {checkAndroidMobility} from './android-mobility-alert.mjs';
 
 // Runs only inside a disposable Android Emulator on GitHub Actions.
 // Exercises real Android Chrome IndexedDB, AES-GCM and the repository's SW.
@@ -202,6 +203,7 @@ try{
  assert.equal(await evaluate('events.filter(x=>x.type==="send"&&x.pinMatched).length'),1);
  await screenshot('02-android-chrome-conciliado');
  console.log('PASS: Android emulator Chrome app force-stop and offline restart preserve encrypted receipt without Auth; explicit synthetic reauth completes ACK, then deletes ciphertext. No external Supabase or physical device.');
+ await checkAndroidMobility({runAdb,ws,send,evaluate,wait,sleep});
 }finally{
  try{ws?.close()}catch{}
  for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('Android CDP closed'))}

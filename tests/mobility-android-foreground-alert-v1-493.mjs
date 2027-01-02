@@ -201,6 +201,98 @@ row=pending(two);hold=true;receive('mobility_open_inbox');await flush();
 ctx.mobilityClearSession();release({data:row});await flush();
 assert.equal(s.detail,null);assert.equal(s.user,null);assert.equal(focusCount,2);
 assert.ok(reads.every(name=>['mobility_my_requests','mobility_snapshot','state'].includes(name)));
+// A guest can opt into one local test. Neither a driver listing nor a remote
+// subscription is involved. The result never substitutes for a remote receipt.
+{
+ const page=vm.createContext({...ctx,document:{...doc,querySelector:()=>null},
+  location:{search:'?atender=1&teste=aviso',hash:'#mobility'},navigator:{serviceWorker:{},userActivation:{isActive:true}},
+  Notification:{permission:'default',async requestPermission(){prompts++;this.permission='denied';return 'denied'}},
+  isSecureContext:true,URLSearchParams,MessageChannel,setTimeout,clearTimeout,addEventListener(){}});
+ page.globalThis=page;
+ vm.runInContext(read('js/mobility.js')+';this.h=mobilityHandset;this.s=mobilityRuntime;',page);
+ let prompts=0;
+ const button={isConnected:true},calls=[];
+ page.s.phase='ready';
+ page.mobilityReadyPushWorker=async()=>({active:{}});
+ page.mobilityHandsetExchange=async(_worker,action,at)=>{
+  calls.push([action,at]);return {ok:true,changed:true,row:{at:at||Date.now(),state:action==='cancel'?'cancelled':'waiting'}};
+ };
+ assert.match(page.mobilityPage(),/Testar aviso em 12 segundos/);
+ await page.mobilityHandsetCheck('status');await page.mobilityHandsetCheck('start');
+ assert.equal(prompts,0);
+ await page.mobilityHandsetCheck('start',button);
+ assert.equal(prompts,1);assert.match(page.mobilityPage(),/Notificações bloqueadas/);assert.equal(calls.length,0);
+ page.Notification.permission='granted';
+ page.document.visibilityState='hidden';await page.mobilityHandsetCheck('start',button);
+ page.document.visibilityState='visible';await page.mobilityHandsetCheck('start',{isConnected:false});
+ page.navigator.userActivation.isActive=false;await page.mobilityHandsetCheck('start',button);
+ page.navigator.userActivation.isActive=true;
+ page.location.search='?pedir=carro';await page.mobilityHandsetCheck('start',button);
+ assert.doesNotMatch(page.mobilityPage(),/Testar aviso em 12 segundos/);assert.equal(calls.length,0);
+ page.location.search='?atender=1';
+ await Promise.all([page.mobilityHandsetCheck('start',button),page.mobilityHandsetCheck('start',button)]);
+ const at=page.h.row.at;
+ assert.equal(calls.length,1);assert.match(page.mobilityPage(),/Cancelar teste/);
+ await page.mobilityHandsetCheck('cancel',button);
+ assert.deepEqual(calls.at(-1),['cancel',at]);assert.match(page.mobilityPage(),/Teste cancelado/);
+ clearTimeout(page.h.timer);
+ assert.equal(page.s.pushEnabled,false);assert.equal(page.s.user,null);assert.equal(page.s.probe,null);
+ assert.doesNotMatch(page.mobilityHandsetText({state:'posted',at}),/Toque confirmado/);
+ assert.match(page.mobilityHandsetText({state:'opened',at,context:'hidden'}),/Toque confirmado.*segundo plano/);
+ assert.doesNotMatch(page.mobilityHandsetText({state:'opened',at:Date.now()-600001}),/Toque confirmado/);
+}
+// Exercise the production worker's state machine with an in-memory object
+// store, controlled clock and delayed event lifetime. Chrome covers real IDB.
+{
+ let now=1900000000000;
+ const records=new Map([[1,{proof:'independent'}]]),timers=[],logs=[],handlers={},posts=[];
+ const handset=windowFor('https://tamao.com.br/?atender=1&teste=aviso#mobility');handset.type='window';
+ const self={...sw,location:{origin:'https://tamao.com.br'},registration:{scope:'https://tamao.com.br/',
+  showNotification:async(title,opts)=>{logs.push({title,opts})}},
+  clients:{matchAll:async()=>[handset],openWindow:async url=>posts.push(url)},
+  addEventListener:(name,fn)=>{handlers[name]=fn}};
+ const context=vm.createContext({self,URL,Date:{now:()=>now},setTimeout:(fn,ms)=>timers.push({fn,ms})});
+ vm.runInContext(read('sw.js'),context);
+ context.mobilityReceiptStore=async operation=>{
+  const store={
+   get(k){const read={result:structuredClone(records.get(k))};return Object.defineProperty(read,'onsuccess',{set(fn){fn()}})},
+   put(v,k){records.set(k,structuredClone(v))},delete:k=>records.delete(k)
+  };
+  let result;operation(store,v=>{result=v});return result;
+ };
+ const request=(action,at,source=handset,origin=self.location.origin)=>{
+  const step={};
+  handlers.message({source,origin,ports:[{postMessage:x=>{step.result=x}}],
+   data:{kind:'mobility_handset',action,at},waitUntil(task){step.task=task}});
+  return step;
+ };
+ for(const test of [request('start',0,handset,'https://other.invalid'),request('start',0,{...handset,visibilityState:'hidden'}),
+  request('start',0,{...handset,url:'https://tamao.com.br/?pedir=moto#mobility'}),request('opened',now)])
+  assert.equal(test.task,undefined);
+ const a=request('start'),duplicate=request('start');
+ await flush();assert.equal(a.result.row.state,'waiting');assert.equal(duplicate.result.changed,false);
+ assert.deepEqual(timers.map(t=>t.ms),[12000]);
+ const cancelled=request('cancel',now);await cancelled.task;assert.equal(cancelled.result.row.state,'cancelled');
+ now+=12000;timers.shift().fn();await a.task;assert.equal(logs.length,0);
+ const b=request('start');await flush();const id=now;
+ handset.visibilityState='hidden';now+=12000;timers.shift().fn();await b.task;
+ assert.equal(logs.length,1);assert.equal(logs[0].opts.tag,'tamao-mobility-handset');
+ assert.deepEqual(records.get(2),{at:id,state:'posted',context:'hidden'});
+ assert.deepEqual(Object.keys(logs[0].opts.data).sort(),['at','url']);
+ assert.deepEqual(records.get(1),{proof:'independent'});
+ const touch=async at=>{
+  let task;handlers.notificationclick({notification:{tag:logs[0].opts.tag,
+   data:{at,url:'https://other.invalid/'},close(){}},waitUntil:p=>{task=p}});await task;
+ };
+ await touch(id-1000);assert.equal(records.get(2).state,'posted','stale notice cannot confirm another test');
+ self.clients.matchAll=async()=>[];await touch(id);assert.equal(records.get(2).state,'opened');
+ assert.deepEqual(posts,['https://tamao.com.br/?atender=1&teste=aviso#mobility']);
+ now+=600000;await request('status').task;assert.equal(records.has(2),false);
+ handset.visibilityState='visible';
+ const interrupted=request('start');await flush();now+=31000;timers.shift().fn();await interrupted.task;
+ assert.equal(logs.length,1);assert.equal(records.get(2).state,'failed','late timers cannot notify');
+ assert.deepEqual(records.get(1),{proof:'independent'});
+}
 const audit=read('.github/workflows/audit.yml');
 assert.match(audit,/node tests\/mobility-android-foreground-alert-v1-493\.mjs/);
 console.log('PASS: driver-only worker routing, draft protection, offline and hidden recovery, expiry, stale reply and session guards');
