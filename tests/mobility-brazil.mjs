@@ -205,6 +205,13 @@ for(const distance of ['9m','0','-5','300,01km','4 km 5 km','5 min','23 min (4)'
  assert.equal(ctx.mobilityOtherMode(),'');
  d.info.available.push(local);
  assert.equal(ctx.mobilityOtherMode(),'carro');
+ const ttl=d.otherUntil;
+ d.otherUntil=Date.now()-1;
+ assert.equal(ctx.mobilityOtherMode(),'','a stale shift must not be offered');
+ d.otherUntil=ttl;s.syncUnavailable=true;
+ assert.equal(ctx.mobilityOtherMode(),'','a disconnected rider cannot be offered a switch');
+ s.syncUnavailable=false;
+ assert.match(ctx.mobilityTripSummary('5 km',{speed:20}),/15 min a 20 km/);
  const enabled=d.info.cities;d.info.cities=[];
  assert.equal(ctx.mobilityOtherMode(),'','a paused city cannot offer a switch');
  d.info.cities=enabled;d.info.available.push({...local,mode:'moto'});

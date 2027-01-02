@@ -288,6 +288,7 @@ async function planningInChrome(mode){
   if(name==='mobility_listed_v1')return {data:false};
   const action=args.p_action;
   events.push(action);
+  if(action==='state'&&online==='error')throw Error('temporary interruption');
   if(action==='state')return {data:{national:true,listings:[],cities:[city],
     available:online?[{...city,mode:online}]:[{...city,uf:'RS',mode:other}]}};
   if(action==='preview'&&Object.keys(args.p_args).sort().join(',')==='city,mode,uf'&&
@@ -336,6 +337,11 @@ async function planningInChrome(mode){
   online='';d.nextAvailability=0;await mobilityWatchAvailability();
   const expired=!one('[data-other-mode]')&&one('[data-dispatch-route]').disabled;
   online=other;d.nextAvailability=0;await mobilityWatchAvailability();
+  const stale=one('[data-other-mode]');
+  online='error';d.nextAvailability=0;await mobilityWatchAvailability();
+  stale.click();
+  const failedSafe=!one('[data-other-mode]')&&d.rider.mode===mode&&one('[name=distance]').value==='600 m';
+  online=other;d.nextAvailability=0;await mobilityWatchAvailability();
   const btn=one('[data-other-mode]');
   btn.click();btn.click();
   const switched=fits()&&d.rider.mode===other&&!one('[data-dispatch-route]').disabled&&!one('[data-other-mode]')&&
@@ -349,7 +355,7 @@ async function planningInChrome(mode){
   const quote=fits()&&price.includes('13,40')&&price.includes('12 min informados')&&price.includes('Enviar pedido de '+other);
   edit('destination','Estação Sul');
   const cleared=!one('[name=distance]').value&&!one('.mobility-dispatch-choice')&&!d.offer;
-  return {blocked,guest,isolated,waiting,expired,switched,quote,cleared,opened,events};
+  return {blocked,guest,isolated,waiting,expired,failedSafe,switched,quote,cleared,opened,events};
  }finally{HTMLAnchorElement.prototype.click=original;}
 }
 const proof=crypto.randomUUID();
@@ -420,9 +426,9 @@ try{
    assert.deepEqual(local,{blank:true,guest:true,empty:true,reset:true,live:true,cleared:true,
     events:['BA/sao-gabriel','','RS/sao-gabriel','','BA/sao-gabriel'],reads:9},mode+' '+width+' '+JSON.stringify(local));
    const plan=await evaluate('('+planningInChrome.toString()+')('+JSON.stringify(mode)+')');
-   assert.deepEqual(plan,{blocked:true,guest:true,isolated:true,waiting:true,expired:true,switched:true,quote:true,cleared:true,
+   assert.deepEqual(plan,{blocked:true,guest:true,isolated:true,waiting:true,expired:true,failedSafe:true,switched:true,quote:true,cleared:true,
     opened:[{ok:true,vehicle:mode==='moto'?'two-wheeler':'driving'},{ok:true,vehicle:mode==='moto'?'driving':'two-wheeler'}],
-    events:['state','state','state','state','preview']},mode+' '+width+' '+JSON.stringify(plan));
+    events:['state','state','state','state','state','state','preview']},mode+' '+width+' '+JSON.stringify(plan));
    const result=await evaluate('('+alternativeInChrome.toString()+')('+JSON.stringify(mode)+','+(width===390||width===1440)+')');
    assert.deepEqual(result,{initial:true,empty:true,first:true,stale:true,updated:true,dismissed:true,sent:true,
     events:['next_preview','next_preview','next_call','next_preview','next_preview','next_call']},mode+' '+width+' '+JSON.stringify(result));

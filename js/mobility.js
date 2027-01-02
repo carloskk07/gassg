@@ -1255,7 +1255,7 @@ async function mobilityRefresh(silent=false){
  }catch(_){
   if(!latest())return false;
   const firstFailure=!s.syncUnavailable;
-  s.syncUnavailable=true;
+  s.syncUnavailable=true;mobilityDesk.otherUntil=0;
   const hadPrivateData=Boolean(s.detail?.position||s.detail?.driver_whatsapp||s.selectedPortraitKey);
   if(hadPrivateData){
    // Participant reads failed. Stale contact, portrait and GPS are erased.
@@ -1605,7 +1605,7 @@ globalThis.addEventListener?.('offline',()=>{
   mobilityUpdateMap(s.detail);
  }
  const firstFailure=Boolean(s.user)&&!s.syncUnavailable;
- if(s.user)s.syncUnavailable=true;
+ if(s.user){s.syncUnavailable=true;mobilityDesk.otherUntil=0;}
  if((firstFailure||hadPrivateData)&&mobilityRoute())render();
 });
 
@@ -1758,12 +1758,13 @@ function mobilityTripReading(value){
  const minutes=Number(time.match(/(\d+) *h/)?.[1]||0)*60+Number(time.match(/(\d+) *min/)?.[1]||0);
  return minutes>0&&minutes<=1440?{km,line:false,minutes}:null;
 }
-function mobilityTripSummary(value){
+function mobilityTripSummary(value,offer){
  if(!String(value||'').trim())return '';
  const trip=mobilityTripReading(value);
  if(!trip)return 'Confira a distância. Use de 10 m a 300 km, por exemplo 4,2 km ou 12 min (4,2 km).';
+ const speed=Number.isInteger(offer?.speed)&&offer.speed>=5&&offer.speed<=100?offer.speed:25;
  return trip.km.toLocaleString('pt-BR',{maximumFractionDigits:3})+' km · '+
-  (trip.minutes?trip.minutes+' min informados':'cerca de '+Math.max(1,Math.round(trip.km*60/25))+' min a 25 km/h, sem trânsito ao vivo');
+  (trip.minutes?trip.minutes+' min informados':'cerca de '+Math.max(1,Math.round(trip.km*60/speed))+' min a '+speed+' km/h, sem trânsito ao vivo');
 }
 function mobilityTripURL(origin,destination){
  const area=mobilityTripArea(),mode=mobilityDesk.rider.mode;
@@ -1827,7 +1828,7 @@ function mobilityTripPanel(guest=false){
    </div>
    <label>Distância do trajeto (opcional)<input name="distance" autocomplete="off" maxlength="48" inputmode="decimal" value="${esc(r.distance||'')}" placeholder="Ex. 4,2 km"></label>
    <small>O mapa não preenche este campo. Digite os km ou cole um resumo como 12 min (4,2 km).</small>
-   <strong role="status" data-trip-summary>${esc(mobilityTripSummary(r.distance))}</strong>
+   <strong role="status" data-trip-summary>${esc(mobilityTripSummary(r.distance,guest?null:d.offer))}</strong>
    <small>${guest?'O rascunho fica nesta tela e é apagado ao entrar.':'Com alguém online, consulte o preço de referência antes de pedir.'}</small>
   </div>`;
  return guest?`<details class="mobility-streets mobility-trip-guest" ${d.guestTrip?'open':''}>
@@ -1876,7 +1877,7 @@ async function mobilityLoadDispatch(){
   const info=await mobilityDispatchRpc('state',{request:mobilityRuntime.detail?.id||null,area:d.rider.city||''});
   if(!current()||seq!==d.read)return;
   if(!Array.isArray(info.listings)||!Array.isArray(info.cities))throw Error('dispatch state');
-  d.info=info;d.loaded=key;d.phase='ready';d.nextAvailability=Date.now()+30000;
+  d.info=info;d.otherUntil=Date.now()+45000;d.loaded=key;d.phase='ready';d.nextAvailability=Date.now()+30000;
   if(!info.national&&!d.rider.city&&info.cities.length===1)d.rider.city=info.cities[0].uf+'/'+info.cities[0].city;
   if(d.arrival&&(!mobilityActiveRequest(mobilityRuntime.detail)||d.arrival.id!==mobilityRuntime.detail.id))d.arrival=null;
  }catch{
@@ -1913,6 +1914,11 @@ function mobilityDeskTick(){
  if(d.pendingCall&&d.pendingCall.checks<3&&Date.now()>=d.pendingCall.next)void mobilityCheckCall();
  if(d.phase==='idle'||d.phase==='ready'&&d.loaded!==mobilityDeskKey()){void mobilityLoadDispatch();return}
  mobilityRoadETA();
+ if(d.otherUntil&&d.otherUntil<=Date.now()){
+  d.otherUntil=0;
+  const form=document.querySelector?.('form[data-dispatch="rider"]');
+  if(form)mobilityOtherRefresh(form);
+ }
  void mobilityWatchAvailability();
  const s=mobilityRuntime,probe=s.probe;
  if(d.fromNotification&&probe?.state==='received'&&d.info?.listings?.length&&!s.items.some(mobilityActiveRequest)){
@@ -1946,7 +1952,10 @@ function mobilityCanFindDriver(){
 // to an eligible service, never a quote or a dispatch in the background.
 function mobilityOtherMode(){
  const d=mobilityDesk,{city,mode}=d.rider;
- if(!mobilityRuntime.user||!city||!d.info?.national||!Array.isArray(d.info.available)||
+ // Allow one 30-second refresh plus scheduling jitter. A closed tab or
+ // failed read cannot extend a positive observation.
+ if(!mobilityRuntime.user||mobilityRuntime.syncUnavailable||!(d.otherUntil>Date.now())||
+    !city||!d.info?.national||!Array.isArray(d.info.available)||
     !['moto','carro'].includes(mode)||mobilityCanFindDriver()||d.offer||d.pendingCall||
     !d.info.cities.some(c=>c.uf+'/'+c.city===city))return '';
  const other=mode==='moto'?'carro':'moto';
@@ -1963,9 +1972,10 @@ function mobilityOtherRefresh(form){
 }
 function mobilityOtherSelect(button){
  const d=mobilityDesk,s=mobilityRuntime,mode=mobilityOtherMode();
- if(!mode||mode!==button.dataset.otherMode||!button.isConnected||!mobilityRoute()||mobilityIntent()||
+ if(!button.isConnected||!mobilityRoute()||mobilityIntent()||
     s.busy||d.busy||d.phase!=='ready'||document.visibilityState==='hidden'||s.items.some(mobilityActiveRequest)||mobilityActiveRequest(s.detail))return;
  const form=button.form;
+ if(!mode||mode!==button.dataset.otherMode){mobilityOtherRefresh(form);return;}
  const radio=form.querySelector('input[name=mode][value="'+mode+'"]');
  if(!radio||radio.checked||radio.disabled)return;
  radio.click();
@@ -1989,9 +1999,10 @@ async function mobilityWatchAvailability(){
  d.watching=true;d.nextAvailability=Date.now()+30000;
  try{
   const info=await mobilityDispatchRpc('state',{area:city});
-  if(!waiting()||!form.isConnected||!Array.isArray(info.available))return;
-  if(d.info.national&&Array.isArray(info.cities))d.info.cities=info.cities;
-  d.info.available=info.available;
+  if(!waiting()||!form.isConnected)return;
+  if(!Array.isArray(info.available)||(d.info.national&&(!info.national||!Array.isArray(info.cities))))throw Error('STATE');
+  if(d.info.national)d.info.cities=info.cities;
+  d.info.available=info.available;d.otherUntil=Date.now()+45000;
   mobilityOtherRefresh(form);
   if(!mobilityCanFindDriver())return;
   const fields=form.querySelector('[data-dispatch-route]'),empty=form.querySelector('[data-dispatch-empty]');
@@ -2002,7 +2013,9 @@ async function mobilityWatchAvailability(){
   if(d.road?.journey)mobilityRoadRefresh();
   const status=form.querySelector('[data-dispatch-watch]');
   if(status)status.textContent=mode==='moto'?'Há mototaxista online. Confira o trajeto antes de pedir.':'Há motorista de carro online. Confira o trajeto antes de pedir.';
- }catch{/* Preserve the last confirmed state and the manual refresh option. */}
+ }catch{
+  if(waiting()&&form.isConnected){d.otherUntil=0;mobilityOtherRefresh(form);}
+ }
  finally{d.watching=false;}
 }
 function mobilityDeskEdit(form,field){
@@ -2014,7 +2027,13 @@ function mobilityDeskEdit(form,field){
  if(role==='rider'){
   d.offer=null;
   if(field){
-   mobilityTripEdit(form.querySelector?.('[data-br-trip]'),field,d.rider);
+   const planner=form.querySelector?.('[data-br-trip]');
+   if(planner)mobilityTripEdit(planner,field,d.rider);
+   else if(['mode','origin','destination'].includes(field.name)&&d.rider.distance){
+    d.rider.distance='';
+    const distance=form.querySelector?.('[name=distance]');
+    if(distance)distance.value='';
+   }
    if(field.name==='destination'&&d.rider.pin){
     d.rider.pin='';
     const pin=form.querySelector?.('[name=pin]');
