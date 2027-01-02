@@ -188,6 +188,43 @@ async function mobilityProbeNotify(proof){
  }
 }
 
+// Only reuse controlled driver windows. A passenger can have a route in
+// progress in another tab at the same origin and with the same hash.
+function mobilityDriverWindow(client){
+ try{
+  const base=new URL('./',self.registration.scope),page=new URL(client.url);
+  const keys=page.searchParams.getAll('atender');
+  return page.origin===base.origin&&[base.pathname,base.pathname+'index.html'].includes(page.pathname)&&
+   page.hash==='#mobility'&&keys.length===1&&
+   (keys[0]==='1'||/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(keys[0]))&&
+   [...page.searchParams.keys()].every(k=>['atender','mobility','aviso'].includes(k));
+ }catch{return false;}
+}
+async function mobilityNotifyWindows(){
+ try{
+  for(const client of await self.clients.matchAll({type:'window'})){
+   if(client.visibilityState==='visible'&&mobilityDriverWindow(client)){
+    try{client.postMessage({kind:'mobility_inbox_changed'});}catch{}
+   }
+  }
+ }catch{/* A closed tab does not affect OS delivery. */}
+}
+async function mobilityOpenDriver(pending){
+ const target=new URL(pending?'./?mobility=1&atender=1&aviso=1#mobility':'./?mobility=1&atender=1#mobility',
+  self.registration.scope).href;
+ try{
+  for(const client of await self.clients.matchAll({type:'window'})){
+   if(!mobilityDriverWindow(client))continue;
+   try{
+    await client.focus();
+    client.postMessage({kind:pending?'mobility_open_inbox':'mobility_probe_ready'});
+    return;
+   }catch{/* The window may have closed during focus. */}
+  }
+ }catch{}
+ if(self.clients.openWindow)await self.clients.openWindow(target);
+}
+
 // V1.286: accepts only generic merchant events. No address, phone, PIN,
 // customer name, order ID or financial amount is shown on a lock screen.
 self.addEventListener('push',event=>{
@@ -203,7 +240,7 @@ self.addEventListener('push',event=>{
   const isDriver=kind==='assigned_delivery';
   const isTest=kind==='test';
   const isMobility=kind==='mobility_request';
-  event.waitUntil(self.registration.showNotification(
+  const shown=self.registration.showNotification(
     isTest?'Teste de notificação TAMÃO':isMobility?'Nova solicitação no TAMÃO':isDriver?'Nova entrega no TAMÃO':'Novo pedido no TAMÃO',{
       body:isTest?'Você solicitou este aviso no Portal das Revendas TAMÃO.':isMobility?'Abra seus atendimentos para consultar uma nova chamada.':isDriver?'Confira a entrega atribuída no painel.':'Um pedido precisa da sua atenção no painel.',
       icon:'./icons/icon.svg',
@@ -212,7 +249,8 @@ self.addEventListener('push',event=>{
       // A user-triggered test should not repeatedly buzz like a campaign.\n      renotify:!isTest,
       data:{url:isMobility?'./?mobility=1#mobility':'./?merchant=1#merchant'}
     }
-  ));
+  );
+  event.waitUntil(isMobility?Promise.resolve(shown).then(mobilityNotifyWindows):shown);
 });
 
 self.addEventListener('notificationclick',event=>{
@@ -220,6 +258,11 @@ self.addEventListener('notificationclick',event=>{
   // Only these two fixed routes are permitted; never follow a URL supplied
   // by an arbitrary push payload. Existing merchant alerts retain their route.
   const mobility=event.notification?.data?.url==='./?mobility=1#mobility';
+  const tag=event.notification?.tag;
+  if(mobility&&['tamao-mobility-pending','tamao-mobility-probe','tamao-mobility-local-check'].includes(tag)){
+    event.waitUntil(mobilityOpenDriver(tag==='tamao-mobility-pending'));
+    return;
+  }
   const target=new URL(mobility?'./?mobility=1#mobility':'./?merchant=1#merchant',
     self.registration.scope).href;
   event.waitUntil(

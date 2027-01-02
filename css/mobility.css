@@ -865,6 +865,16 @@
  color:#164b39;background:white;line-height:1.5}
 .mobility-incoming{background:#fff4d7;border-color:#e3c588;color:#513407}
 .mobility-incoming button{background:#115641;color:white;border:0}
+.mobility-sync-note{padding:12px 16px;border:1px solid #dfc78e;border-radius:12px;background:#fff7e3;
+ color:#533807;line-height:1.5;overflow-wrap:anywhere}
+.mobility-driver-view :is(.mobility-incoming,.mobility-active,[data-inbox-empty]){
+ scroll-margin-top:clamp(80px,13vh,130px);min-width:0;overflow-wrap:anywhere}
+.mobility-driver-view :is(.mobility-incoming,.mobility-active,[data-inbox-empty]):focus{
+ outline:3px solid #197653;outline-offset:3px}
+.mobility-driver-view .mobility-actions [data-request]{min-height:48px;padding:10px 16px;
+ border-radius:12px;cursor:pointer;font-size:16px;font-weight:750;white-space:normal}
+.mobility-driver-view .mobility-actions .primary{background:#115641;color:white;border:1px solid #115641}
+.mobility-driver-view .mobility-actions .secondary{background:white;color:#164b39;border:1px solid #98beab}
 .mobility-driver-view .mobility-driver-inbox{display:flex;flex-wrap:wrap;gap:10px}
 .mobility-driver-view .mobility-driver-inbox>:is(strong,p){flex-basis:100%;min-width:0;margin:0}
 .mobility-shift [data-driver-profile]{line-height:1.45;color:#15523e;font-size:16px;overflow-wrap:anywhere}
