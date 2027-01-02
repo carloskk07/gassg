@@ -12,9 +12,18 @@ begin
     has_function_privilege('anon','mobility_dispatch.city_admin(text,jsonb)','execute') or
     has_table_privilege('authenticated','public.discovery_vertical_cities','update')
  then raise exception 'unsafe grants';end if;
+ if has_function_privilege('service_role','public.mobility_public_coverage_v1(text)','execute') or
+    not has_function_privilege('authenticated','public.mobility_public_coverage_v1(text)','execute') or
+    (select prosecdef from pg_proc where oid='public.mobility_public_coverage_v1(text)'::regprocedure)
+ then raise exception 'coverage grants';end if;
  set local role anon;
+ if public.mobility_public_coverage_v1(null) is distinct from '{"uf":null,"rows":[],"ads":{}}'::jsonb or
+    public.mobility_public_coverage_v1('XX') is distinct from '{"uf":null,"rows":[],"ads":{}}'::jsonb
+ then raise exception 'invalid coverage region';end if;
  foreach uf in array string_to_array('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO',' ') loop
    if jsonb_array_length(public.mobility_brazil_v1(uf))<1 then raise exception 'empty state %',uf;end if;
+   if public.mobility_public_coverage_v1(uf)->'rows' is distinct from public.mobility_brazil_v1(uf)
+     or public.mobility_public_coverage_v1(uf)->>'uf' is distinct from uf then raise exception 'coverage catalog %',uf;end if;
    total:=total+jsonb_array_length(public.mobility_brazil_v1(uf));
  end loop;
  if total<>5571 or public.mobility_brazil_v1('XX')<>'[]' or public.mobility_brazil_v1(null)<>'[]' then raise exception 'IBGE catalog';end if;
@@ -29,7 +38,7 @@ end $check$;
 do $journey$
 declare adm uuid:=gen_random_uuid();rider uuid:=gen_random_uuid();driver uuid;listing uuid;
  other_driver uuid:=gen_random_uuid();other_listing uuid:=gen_random_uuid();other_job uuid:=gen_random_uuid();
- photo text;market_count int;kind text;job text;state jsonb;candidate jsonb;ride uuid;
+ photo text;market_count int;coverage jsonb;kind text;job text;state jsonb;candidate jsonb;ride uuid;
 begin
  select count(*) into market_count from public.market_cities;
  insert into auth.users(id,instance_id,aud,role,is_sso_user,is_anonymous,email_confirmed_at)
@@ -67,6 +76,8 @@ begin
   perform set_config('request.jwt.claim.sub',adm::text,true);
   if not exists(select from jsonb_array_elements(public.mobility_city_admin_v1('view')->'review') q where q->>'id'=listing::text and (q->>'allowed')::boolean)
     then raise exception 'approval unavailable';end if;
+  if coalesce((public.mobility_public_coverage_v1('BA')#>>array['ads','sao-gabriel',kind])::boolean,false)
+    then raise exception 'unapproved local driver exposed';end if;
   if kind='moto' then
    if exists(select from public.discovery_admin_city_matrix() c where c.state_code='BA' and c.city_key='sao-gabriel')
     then raise exception 'opened without approval';end if;
@@ -83,6 +94,7 @@ begin
     perform public.mobility_city_admin_v1('approve',jsonb_build_object('listing',listing,'reason','Uma revisão não pode desfazer suspensão'));
     raise exception 'reactivated a suspended city';
    exception when invalid_parameter_value then null;end;
+   if public.mobility_public_coverage_v1('BA')->'ads' ? 'sao-gabriel' then raise exception 'paused coverage';end if;
    if public.mobility_listed_v1('BA','sao-gabriel','moto') then raise exception 'stale listing after pause';end if;
    perform public.mobility_city_admin_v1('set',jsonb_build_object('scope','mobility','uf','BA','city','sao-gabriel','enabled',true,'reason','Reativação controlada'));
   end if;
@@ -105,6 +117,12 @@ begin
   end if;
   set local role anon;
   perform set_config('request.jwt.claim.sub','',true);
+  coverage:=public.mobility_public_coverage_v1('BA');
+  if coverage is distinct from jsonb_build_object('uf','BA','rows',public.mobility_brazil_v1('BA'),
+       'ads',jsonb_build_object('sao-gabriel',jsonb_build_object('moto',true,'carro',kind='carro'))) or
+     public.mobility_public_coverage_v1('RS')#>'{ads,sao-gabriel}' is distinct from '{"moto":true,"carro":false}'::jsonb or
+     public.mobility_public_coverage_v1('SP')->'ads' ? 'sao-gabriel'
+  then raise exception 'advertisements crossed UF or exposed private data'; end if;
   if not public.mobility_listed_v1('BA','sao-gabriel',kind) or public.mobility_listed_v1('SP','sao-gabriel',kind)
    or public.mobility_listed_v1('BA','sao-gabriel','entregas')
    then raise exception 'public area mismatch';end if;
@@ -124,6 +142,8 @@ begin
   state:=public.mobility_dispatch_v1('state','{"area":"BA/sao-gabriel"}');
   if state->'available' is distinct from jsonb_build_array(jsonb_build_object('mode',kind,'uf','BA','city','sao-gabriel'))
     then raise exception 'wrong state supply';end if;
+  if public.mobility_public_coverage_v1('BA') is distinct from coverage
+   then raise exception 'driver presence changed a public response';end if;
   candidate:=public.mobility_dispatch_v1('preview',jsonb_build_object('mode',kind,'uf','BA','city','sao-gabriel'));
   if candidate->>'listing' is distinct from listing::text then raise exception 'preview crossed UF';end if;
   candidate:=jsonb_build_object('ticket',gen_random_uuid(),'listing',listing,'mode',kind,'city','sao-gabriel',

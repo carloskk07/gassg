@@ -1166,7 +1166,7 @@ async function mobilityLogin(event){
  const intent=mobilityIntent(),url=new URL(location.origin+location.pathname);
  url.searchParams.set('mobility','1');
  if(!intent&&mobilityEntryService()){
-  url.searchParams.set('pedir',mobilityDispatchMode());
+  url.searchParams.set('pedir',mobilityDesk.rider.mode);
   if(mobilityRegionSuffix()){
    url.searchParams.set('uf',mobilityDesk.region.uf);url.searchParams.set('municipio',mobilityDesk.region.key);
   }
@@ -1571,6 +1571,8 @@ async function mobilityStopTracking(){
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState!=='hidden'){
+  if(mobilityRoute()&&!mobilityRuntime.user&&mobilityDesk.region.coverage&&!mobilityCoverageFresh(mobilityDesk.region))
+   void mobilityCoverageReload();
   if(mobilityRoute()&&mobilityRuntime.user){
    mobilityDeskTick();mobilityRefresh(true).catch(()=>{});
    if(mobilityRuntime.pushEnabled&&['waiting','sending','accepted'].includes(mobilityRuntime.probe?.state))
@@ -1631,6 +1633,8 @@ function mobilityInitialRegion(){
   const params=new URLSearchParams(location.search);
   const uf=params.get('uf'),key=params.get('municipio');
   if(mobilityStatesBR.includes(uf)&&/^[a-z0-9]+(-[a-z0-9]+)*$/.test(key||''))return {...empty,uf,key};
+  if(mobilityEntryService()&&(params.has('uf')||params.has('municipio')))
+   return {...empty,uf:mobilityStatesBR.includes(uf)?uf:''};
   const h=globalThis.homeMarketRegion?.();
   if(['chosen','confirmed'].includes(h?.origin)&&mobilityStatesBR.includes(h.state)&&h.city)
    return {...empty,uf:h.state,key:mobilityCitySlug(h.city)};
@@ -1651,27 +1655,71 @@ function mobilityRegionFields(){
    </select></label>
    <label>Município<select name="city" required onchange="mobilityPickRegion(this)" ${g.phase!=='ready'?'disabled':''}>
     <option value="">${pending?'Carregando…':g.uf?'Escolha a cidade':'Escolha a UF'}</option>
-    ${g.rows.map(([code,name,key])=>'<option value="'+g.uf+'/'+key+'"'+(key===g.key?' selected':'')+'>'+esc(name)+'</option>').join('')}
+    ${mobilityCityOptions(g)}
    </select></label>
-   ${failed?`<p role="alert">Não foi possível carregar os municípios.</p><button type="button" class="secondary" onclick="mobilityPickRegion(this)">Tentar de novo</button>`:''}
+   ${failed?`<p role="alert">Não foi possível carregar os municípios.</p><button type="button" class="secondary" onclick="${mobilityRuntime.user?'mobilityPickRegion(this)':'mobilityCoverageReload(this)'}">Tentar de novo</button>`:''}
   </div>`;
 }
+// The city chooser is also used by the signed-in dispatch form. Only a
+// guest visiting a passenger entry needs the public advertising snapshot.
+function mobilityCoverageFresh(g){
+ const age=Date.now()-g.coverage?.at;
+ return g.coverage?.uf===g.uf&&age>=0&&age<120000;
+}
+function mobilityCoverageMap(data,uf,rows){
+ if(data?.uf!==uf||!data.ads||typeof data.ads!=='object'||Array.isArray(data.ads))throw Error('COVERAGE');
+ const valid=new Set(rows.map(row=>row[2])),ads=new Map();
+ for(const [key,modes] of Object.entries(data.ads)){
+  if(!valid.has(key)||typeof modes?.moto!=='boolean'||typeof modes?.carro!=='boolean'||
+     !modes.moto&&!modes.carro||Object.keys(modes).length!==2)throw Error('COVERAGE');
+  ads.set(key,{moto:modes.moto,carro:modes.carro});
+ }
+ return {uf,ads,at:Date.now()};
+}
+function mobilityCityOptions(g){
+ const ads=!mobilityRuntime.user&&mobilityCoverageFresh(g)?g.coverage.ads:null;
+ const published=[],others=[];
+ for(const [,name,key] of g.rows){
+  const ad=ads?.get(key);
+  const label=ad?' · '+(ad.moto&&ad.carro?'Moto e carro':ad.moto?'Moto':'Carro'):'';
+  const option='<option value="'+g.uf+'/'+key+'"'+(key===g.key?' selected':'')+'>'+esc(name+label)+'</option>';
+  (ad?published:others).push(option);
+ }
+ if(!published.length)return others.join('');
+ return '<optgroup label="Com anúncios em '+g.uf+'">'+published.join('')+'</optgroup>'+
+  (others.length?'<optgroup label="Demais municípios">'+others.join('')+'</optgroup>':'');
+}
 async function mobilityFetchRegion(d){
- const g=d.region,client=mobilityRuntime.client;
- if(!g.uf||g.phase==='ready'||g.phase==='error')return;
+ const g=d.region,s=mobilityRuntime,client=s.client;
+ const guest=!s.user&&!!mobilityEntryService();
+ if(!g.uf||g.phase==='error'||(g.phase==='ready'&&(!guest||!g.coverage||mobilityCoverageFresh(g))))return;
  if(g.loading)return g.loading;
- g.phase='loading';
+ const current=()=>d===mobilityDesk&&g===d.region&&client===s.client;
+ g.phase='loading';g.coverage=null;
  g.loading=(async()=>{
   try{
-   const {data,error}=await client.rpc('mobility_brazil_v1',{p_uf:g.uf});
-   if(d!==mobilityDesk||g!==d.region||client!==mobilityRuntime.client)return;
+   let packet=null;
+   if(guest){
+    const response=await client.rpc('mobility_public_coverage_v1',{p_uf:g.uf});
+    if(!current()||s.user)return;
+    // A client ahead of the PostgREST schema cache can still look up
+    // the selected mode. Transport errors must never become empty supply.
+    if(!response.error){
+     if(!response.data)throw Error('COVERAGE');
+     packet=response.data;
+    }else if(!['PGRST202','42883'].includes(response.error.code))throw response.error;
+   }
+   const {data,error}=packet?{data:packet.rows}:await client.rpc('mobility_brazil_v1',{p_uf:g.uf});
+   if(!current())return;
    if(error||!Array.isArray(data)||!data.length||data.length>1000||
      !data.every(row=>Array.isArray(row)&&row.length===3&&/^\d{7}$/.test(row[0])&&
-      typeof row[1]==='string'&&/^[a-z0-9]+(-[a-z0-9]+)*$/.test(row[2])&&mobilityCitySlug(row[1])===row[2]))throw Error('CITY');
+      typeof row[1]==='string'&&/^[a-z0-9]+(-[a-z0-9]+)*$/.test(row[2])&&mobilityCitySlug(row[1])===row[2])||
+      new Set(data.map(x=>x[2])).size!==data.length)throw Error('CITY');
+   if(packet)g.coverage=mobilityCoverageMap(packet,g.uf,data);
    g.rows=data;g.phase='ready';
    if(!data.some(x=>x[2]===g.key))g.key='';
    d.rider.city=g.key?g.uf+'/'+g.key:'';
-  }catch{g.phase='error';}
+  }catch{if(current())g.phase='error';}
   finally{g.loading=null;}
  })();
  return g.loading;
@@ -1690,6 +1738,22 @@ function mobilityRegionPaint(){
   if(active)next.focus?.({preventScroll:true});
  }
 }
+// A reload after selecting a municipality must not reopen an earlier one.
+// Only the explicit vehicle and regional keys are set by the picker.
+function mobilityGuestRoute(){
+ if(mobilityRuntime.user||!mobilityEntryService())return;
+ const {region:g,rider:{mode}}=mobilityDesk;
+ try{
+  const url=new URL(location.href);
+  url.searchParams.set(url.searchParams.has('pedir')?'pedir':'modalidade',mode);
+  if(url.searchParams.has('modalidade'))url.searchParams.set('modalidade',mode);
+  url.searchParams.set('uf',g.uf);
+  if(g.key)url.searchParams.set('municipio',g.key);
+  else url.searchParams.delete('municipio');
+  url.searchParams.delete('cidade');
+  history.replaceState(history.state,'',url.pathname+url.search+url.hash);
+ }catch{/* The per-tab choice also drives the email return link. */}
+}
 async function mobilityPickRegion(field){
  const d=mobilityDesk,s=mobilityRuntime,g=d.region;
  if(!mobilityRoute()||d.busy||s.busy||d.pendingCall||d.alternative?.offer||field.isConnected===false)return;
@@ -1706,7 +1770,7 @@ async function mobilityPickRegion(field){
  d.offer=null;d.road=null;d.plan=null;d.pickup=null;d.guestTrip=null;d.message='';d.read++;
  if(d.info){d.info.available=[];d.info.cities=[];}
  if(s.user)d.phase='loading';
- else d.publicStatus='loading';
+ else{d.publicStatus='loading';mobilityGuestRoute();}
  const loading=mobilityFetchRegion(d);
  mobilityRegionPaint();await loading;
  if(d!==mobilityDesk||region!==d.region||!mobilityRoute())return;
@@ -1714,20 +1778,49 @@ async function mobilityPickRegion(field){
  else{d.publicStatus='';await mobilityPublicAvailability();}
 }
 async function mobilityPublicAvailability(){
- const s=mobilityRuntime,d=mobilityDesk,mode=mobilityEntryService(),g=d.region;
- if(!mode||s.user||!s.client||d.publicStatus)return;
- const current=()=>d===mobilityDesk&&g===d.region&&!s.user&&mobilityRoute()&&mode===mobilityEntryService();
+ const s=mobilityRuntime,d=mobilityDesk,mode=d.rider.mode,g=d.region;
+ if(!mobilityEntryService()||s.user||!s.client||d.publicStatus)return;
+ const current=()=>d===mobilityDesk&&g===d.region&&!s.user&&mobilityRoute()&&!!mobilityEntryService()&&mode===d.rider.mode;
  d.publicStatus='loading';
  await mobilityFetchRegion(d);
  if(!current())return;
+ if(g.phase==='error'){d.publicStatus='error';mobilityRegionPaint();return;}
  if(!d.rider.city){d.publicStatus='choose';mobilityRegionPaint();return;}
  try{
-  const {data,error}=await s.client.rpc('mobility_listed_v1',{p_uf:g.uf,p_city:g.key,p_mode:mode});
-  if(!current())return;
-  if(error||typeof data!=='boolean')throw Error('availability');
-  d.publicStatus=data?'published':'empty';
+  if(mobilityCoverageFresh(g)){
+   d.publicStatus=g.coverage.ads.get(g.key)?.[mode]?'published':'empty';
+  }else{
+   const {data,error}=await s.client.rpc('mobility_listed_v1',{p_uf:g.uf,p_city:g.key,p_mode:mode});
+   if(!current())return;
+   if(error||typeof data!=='boolean')throw Error('availability');
+   d.publicStatus=data?'published':'empty';
+  }
  }catch{if(current())d.publicStatus='error';}
  if(current())mobilityRegionPaint();
+}
+async function mobilityCoverageReload(button){
+ const d=mobilityDesk,s=mobilityRuntime,g=d.region;
+ if(!mobilityRoute()||!mobilityEntryService()||s.busy||s.user||!s.client||!g.uf||g.loading||
+    d.publicStatus==='loading'||button?.isConnected===false)return;
+ // Retain the chosen city and draft on a retry. An old response cannot
+ // override a new choice of UF, municipality, vehicle or signed-in user.
+ d.region={...g,phase:'idle',coverage:null};
+ d.publicStatus='';
+ const loading=mobilityPublicAvailability();
+ mobilityRegionPaint();await loading;
+}
+async function mobilityGuestSwitch(mode,button){
+ const s=mobilityRuntime,d=mobilityDesk,g=d.region;
+ if(!mobilityRoute()||!mobilityEntryService()||s.user||s.busy||d.busy||!s.client||!d.rider.city||
+    !['moto','carro'].includes(mode)||g.phase!=='ready'||d.publicStatus==='loading'||button?.isConnected===false)return;
+ if(d.rider.mode===mode)return;
+ d.rider.mode=mode;d.publicStatus='';
+ if(d.guestTrip)d.guestTrip.distance='';
+ mobilityRoadRecalculate();
+ mobilityGuestRoute();
+ await mobilityPublicAvailability();
+ if(d===mobilityDesk&&g===d.region&&!s.user&&mobilityRoute()&&d.rider.mode===mode)
+  document.querySelector?.(d.road?.open?'[data-road] [aria-pressed="true"]':'[data-guest-mode][aria-pressed="true"]')?.focus?.({preventScroll:true});
 }
 // The national planner uses the selected IBGE row. Neither the showcase
 // city, GPS, free-form URL parameters nor a driver's location fill the map.
@@ -1834,18 +1927,62 @@ function mobilityTripPanel(guest=false){
  return guest?`<details class="mobility-streets mobility-trip-guest" ${d.guestTrip?'open':''}>
    <summary>Planejar meu trajeto</summary>${body}</details>`:`<div class="mobility-streets">${body}</div>`;
 }
+function mobilityInviteURL(mode){
+ const d=mobilityDesk,g=d.region;
+ if(!['moto','carro'].includes(mode)||mode!==d.rider.mode||g.phase!=='ready'||!mobilityRegionSuffix())return '';
+ // Public signup only. Never copy location.href, trip references or identity.
+ return 'https://tamao.com.br/?anunciar='+mode+'&uf='+g.uf+'&municipio='+g.key+'#advertise';
+}
+async function mobilityCopyInvite(button){
+ const box=button.closest('[data-invite]'),field=box?.querySelector('input'),note=box?.querySelector('[role=status]');
+ const url=mobilityInviteURL(mobilityDesk.rider.mode);
+ if(!box?.isConnected||!field||!note||!url||url!==field.value||button.disabled||!mobilityRoute()||
+    mobilityRuntime.user||mobilityDesk.publicStatus!=='empty'||document.visibilityState==='hidden')return;
+ button.disabled=true;
+ try{
+  await navigator.clipboard.writeText(url);
+  if(box.isConnected)note.textContent='Link copiado. Você escolhe com quem compartilhar.';
+ }catch{
+  if(box.isConnected){field.focus();field.select();note.textContent='Copie o link selecionado acima.';}
+ }finally{button.disabled=false;}
+}
 function mobilityGuestEntry(){
- const mode=mobilityEntryService(),status=mobilityDesk.publicStatus;
- if(!mode)return '';
+ const d=mobilityDesk,g=d.region,mode=d.rider.mode,status=d.publicStatus;
+ if(!mobilityEntryService()||mobilityRuntime.user)return '';
  const job=mode==='moto'?'mototaxista':'motorista de carro';
+ const cityLabel=g.rows.find(row=>row[2]===g.key)?.[1];
+ const ready=!!d.rider.city&&!!cityLabel&&g.phase==='ready',other=mode==='moto'?'carro':'moto';
+ const ads=mobilityCoverageFresh(g)?g.coverage.ads:null;
+ const alternative=ready&&status==='empty'&&ads?.get(g.key)?.[other];
  const note=status==='empty'?'Nenhum '+job+' anunciado nesta cidade por enquanto. Nenhuma corrida foi solicitada.':
-  status==='published'?'Há anúncio nesta cidade. Entre para conferir quem está online antes de pedir '+(mode==='moto'?'uma moto.':'um carro.'):
+  status==='published'?'Há anúncio de '+job+' nesta cidade. Entre para conferir quem está online antes de pedir.':
   status==='error'?'Não foi possível verificar os anúncios desta cidade.':
-  status==='loading'?'Verificando a região…':'Escolha a UF e a cidade de embarque. A consulta não envia pedidos.';
- return '<section class="mobility-dispatch mobility-dispatch-search" aria-label="Atendimento por cidade">'+
-  '<span class="section-kicker">'+mode.toUpperCase()+' · BRASIL</span><h2>Onde você vai embarcar?</h2>'+
-  mobilityRegionFields()+'<p role="status">'+esc(note)+'</p>'+
-  (status==='empty'?' <a class="mobility-dispatch-link" href="/?anunciar='+mode+mobilityRegionSuffix()+'#advertise">Sou '+job+' e quero anunciar</a>':'')+mobilityTripPanel(true)+'</section>';
+  status==='loading'?'Verificando a região…':ads?.size?'As cidades com anúncios aparecem primeiro na lista. Selecione onde vai embarcar.':
+  'Escolha a UF e a cidade de embarque. A consulta não envia pedidos.';
+ const invite=status==='empty'&&mobilityInviteURL(mode);
+ const options=ready?`<div class="mobility-guest-modes" role="group" aria-label="Veículo de embarque">
+   ${['moto','carro'].map(key=>`<button type="button" data-guest-mode="${key}" class="${key===mode?'primary':'secondary'}"
+     aria-pressed="${key===mode}" ${status==='loading'?'disabled':''} onclick="mobilityGuestSwitch('${key}',this)">
+     ${key==='moto'?'Moto':'Carro'}${ads?.get(g.key)?.[key]?'<span>Com anúncio</span>':''}</button>`).join('')}
+  </div>`:'';
+ const inspect=key=>`<a class="mobility-guest-listings" href="/?servico=${key}${mobilityRegionSuffix()}#professionals">Ver anúncios de ${key} em ${esc(cityLabel)} ↗</a>`;
+ return `<section class="mobility-dispatch mobility-dispatch-search" aria-label="Atendimento por cidade">
+  <span class="section-kicker">${mode.toUpperCase()} · BRASIL</span><h2>Onde você vai embarcar?</h2>
+  ${mobilityRegionFields()}${options}
+  ${g.phase==='error'?'':`<p role="status">${esc(note)}</p>`}
+  ${ready&&status==='published'?inspect(mode):alternative?`<div class="mobility-guest-alternative">
+   <strong>Há anúncio de ${other} nesta cidade</strong>
+   <small>Entre para verificar quem está online. Você decide se quer trocar de veículo.</small>
+   ${inspect(other)}</div>`:''}
+  ${invite?`<a class="mobility-dispatch-link" href="/?anunciar=${mode}${mobilityRegionSuffix()}#advertise">Sou ${job} e quero anunciar</a>
+   <details class="mobility-invite" data-invite><summary>Convidar um ${job}</summary>
+    <label>Link de cadastro em ${esc(cityLabel)} / ${g.uf}
+     <input type="text" readonly autocomplete="off" value="${esc(invite)}"></label>
+    <small>O link leva a cidade e a modalidade. O anúncio passa por aprovação.</small>
+    <button class="secondary" type="button" onclick="mobilityCopyInvite(this)">Copiar link de cadastro</button>
+    <small role="status"></small></details>`:''}
+  ${g.phase==='ready'&&status!=='loading'?'<button type="button" class="secondary" data-update-ads onclick="mobilityCoverageReload(this)">Atualizar anúncios</button>':''}
+  ${mobilityTripPanel(true)}</section>`;
 }
 function mobilityNewDispatch(){
  return {region:mobilityInitialRegion(),phase:'idle',busy:false,read:0,loaded:'',info:null,message:'',offer:null,alternative:null,pendingCall:null,pickup:null,arrival:null,
@@ -2701,6 +2838,7 @@ function mobilityRoadRecalculate(){
 }
 function mobilityRoadService(mode){
  if(mobilityRuntime.user||!['moto','carro'].includes(mode))return;
+ if(mobilityEntryService()&&mobilityDesk.rider.city)return mobilityGuestSwitch(mode);
  mobilityDesk.rider.mode=mode;mobilityRoadRecalculate();mobilityRoadRefresh('[aria-pressed="true"]');
 }
 function mobilityRoadMatches(form){

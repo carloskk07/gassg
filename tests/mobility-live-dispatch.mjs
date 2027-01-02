@@ -27,6 +27,7 @@ const city={city:'sao-gabriel',uf:'RS',name:'São Gabriel'};
 const info={cities:[city],listings:[{id:listing,title:'Teste <seguro>',mode:'carro',city:'São Gabriel',uf:'RS'}],shift:null,push:false};
 const offer={listing,revision,title:'<img onerror=fail>',speed:25,base:300,km:150,until:new Date(Date.now()+60000).toISOString(),available:true};
 const client={rpc:async(name,args)=>{
+ if(name==='mobility_public_coverage_v1')return {error:{code:'PGRST202'}};
  if(name==='mobility_brazil_v1'){assert.equal(args.p_uf,'RS');return {data:[['4318309','São Gabriel','sao-gabriel']]}}
  if(name==='mobility_listed_v1'){assert.equal(args.p_mode,'carro');assert.equal(args.p_uf,'RS');assert.equal(args.p_city,'sao-gabriel');return {data:false}}
  assert.equal(name,'mobility_dispatch_v1');

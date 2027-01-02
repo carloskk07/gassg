@@ -1321,7 +1321,7 @@ function discoveryPage(){
       discoveryRidesHero()+'<div class="rides-search-panel" id="rides-search">'+discoveryRidesSearch(s)+'</div>'+discoveryRidesResultsHeading(s))+
     (pros&&!s.sharedId&&s.status==='ready'&&['moto','carro'].includes(s.service)&&
      displayItems.some(x=>discoveryProfessionalTransportKind(x.occupation)===s.service)?
-      '<div class="pros-tools"><a class="pros-advertise" href="/?pedir='+s.service+'#mobility">Consultar quem está online ↗</a></div>':'')+
+      '<div class="pros-tools"><a class="pros-advertise" href="/?pedir='+s.service+discoveryTransportSuffix(s.service)+'#mobility">Consultar quem está online ↗</a></div>':'')+
     '<div class="'+(pros?'pros':'rides')+'-tools">'+count+
     (tools?'<details id="'+(pros?'pros':'rides')+'-tools-menu"><summary>Ordenar e ver salvos</summary>':'')+
     (tools?'<div class="discovery-tools" aria-label="Ferramentas para anúncios publicados">'+
