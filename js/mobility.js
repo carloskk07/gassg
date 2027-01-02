@@ -744,12 +744,12 @@ function mobilityPage(){
     <p>Explore os anúncios da sua região.</p>
    </div>
    <nav class="mobility-provider-links mobility-choices" aria-label="Escolher moto ou carro" id="mobility-choices">
-    <a class="mobility-provider-card mobility-choice-moto" href="/?servico=moto#professionals" aria-label="Encontrar mototaxista — consultar anúncios de moto">
+    <a class="mobility-provider-card mobility-choice-moto" href="/?servico=moto${mobilityRegionSuffix()}#professionals" aria-label="Encontrar mototaxista — consultar anúncios de moto">
      <span class="mobility-choice-number" aria-hidden="true">01</span>
      <span class="mobility-choice-copy"><strong>Mototáxi</strong><small>Conhecer mototaxistas anunciados</small></span>
      <span class="mobility-choice-cta" aria-hidden="true">↗</span>
     </a>
-    <a class="mobility-provider-card mobility-choice-carro" href="/?servico=carro#professionals" aria-label="Encontrar motorista — consultar anúncios de carro">
+    <a class="mobility-provider-card mobility-choice-carro" href="/?servico=carro${mobilityRegionSuffix()}#professionals" aria-label="Encontrar motorista — consultar anúncios de carro">
      <span class="mobility-choice-number" aria-hidden="true">02</span>
      <span class="mobility-choice-copy"><strong>Carro</strong><small>Conhecer motoristas anunciados</small></span>
      <span class="mobility-choice-cta" aria-hidden="true">↗</span>
@@ -800,8 +800,8 @@ function mobilityPage(){
   '<label>E-mail<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="voce@exemplo.com"></label>'+
   '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Receber link de acesso</button></form></section>'+
   '<aside class="mobility-driver-panel"><span class="section-kicker">PARA QUEM TRABALHA COM MOBILIDADE</span><h2>Seu próximo cliente pode encontrar você aqui.</h2><p>Apresente seu serviço com um anúncio próprio, receba contatos interessados e decida quais atendimentos aceitar.</p>'+
-  '<div class="mobility-driver-links"><a href="/?anunciar=moto#advertise">Sou mototaxista e quero anunciar →</a>'+
-  '<a href="/?anunciar=carro#advertise">Sou motorista e quero anunciar →</a></div></aside></div>'+
+  '<div class="mobility-driver-links"><a href="/?anunciar=moto'+mobilityRegionSuffix()+'#advertise">Sou mototaxista e quero anunciar →</a>'+
+  '<a href="/?anunciar=carro'+mobilityRegionSuffix()+'#advertise">Sou motorista e quero anunciar →</a></div></aside></div>'+
   '<p class="mobility-support"><a href="/#contact">Precisa de ajuda? Fale com o suporte TAMÃO</a></p></section>');
  const hasOngoingRider=s.items.some(x=>x.role==='rider'&&mobilityActiveRequest(x))||
   (s.detail?.role==='rider'&&['requested','accepted','en_route','arrived'].includes(s.detail.status))||
@@ -845,8 +845,8 @@ function mobilityPage(){
   '<section aria-label="Minhas solicitações"><h2>Minhas solicitações e atendimentos</h2>'+
   (s.items.length?'<div class="mobility-list">'+s.items.map(mobilityListCard).join('')+'</div>':
   '<p>Nenhuma solicitação. Motoristas recebem aqui os pedidos enviados aos seus anúncios publicados.'+
-  ' <a href="/?anunciar=moto#advertise">Anunciar como mototaxista</a> ou '+
-  '<a href="/?anunciar=carro#advertise">anunciar como motorista</a>.</p>')+
+  ' <a href="/?anunciar=moto'+mobilityRegionSuffix()+'#advertise">Anunciar como mototaxista</a> ou '+
+  '<a href="/?anunciar=carro'+mobilityRegionSuffix()+'#advertise">anunciar como motorista</a>.</p>')+
   '</section></section>');
 }
 // Same owner-funded R$1 campaign used by product checkout. The SERVER alone
@@ -1165,7 +1165,12 @@ async function mobilityLogin(event){
  s.busy=true;s.error='';
  const intent=mobilityIntent(),url=new URL(location.origin+location.pathname);
  url.searchParams.set('mobility','1');
- if(!intent&&mobilityEntryService())url.searchParams.set('pedir',mobilityDispatchMode());
+ if(!intent&&mobilityEntryService()){
+  url.searchParams.set('pedir',mobilityDispatchMode());
+  if(mobilityRegionSuffix()){
+   url.searchParams.set('uf',mobilityDesk.region.uf);url.searchParams.set('municipio',mobilityDesk.region.key);
+  }
+ }
  if(intent){url.searchParams.set('corrida',intent.id);url.searchParams.set('modalidade',intent.mode)}
  try{
   const {error}=await s.client.auth.signInWithOtp({email,options:{emailRedirectTo:url.toString()}});
@@ -1613,30 +1618,132 @@ function mobilityEntryService(){
  }catch{return '';}
 }
 function mobilityDispatchMode(){return mobilityEntryService()||'moto'}
-async function mobilityPublicAvailability(){
- const s=mobilityRuntime,d=mobilityDesk,mode=mobilityEntryService();
- if(!mode||s.user||!s.client||d.publicStatus)return;
- d.publicStatus='loading';
+// A municipality is a search filter, not a promise of supply. Keep the
+// official IBGE list in memory for the selected UF only, without GPS or CEP.
+const mobilityStatesBR='AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+function mobilityCitySlug(name){
+ return String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .toLowerCase().replace(/[^a-z0-9 -]/g,'').trim().replace(/\s+/g,'-').slice(0,110);
+}
+function mobilityInitialRegion(){
+ const empty={uf:'',key:'',rows:[],phase:'idle'};
  try{
-  const {data,error}=await s.client.rpc('discovery_public_search',{p_vertical:'professionals',
-   p_occupation_query:mode==='moto'?'Mototáxi':'Motorista',p_limit:1,p_offset:0});
-  if(error||!Array.isArray(data))throw Error('availability');
-  d.publicStatus=data.length?'published':'empty';
- }catch{d.publicStatus='error';}
- if(d===mobilityDesk&&!s.user&&mobilityRoute()&&mode===mobilityEntryService())render();
+  const params=new URLSearchParams(location.search);
+  const uf=params.get('uf'),key=params.get('municipio');
+  if(mobilityStatesBR.includes(uf)&&/^[a-z0-9]+(-[a-z0-9]+)*$/.test(key||''))return {...empty,uf,key};
+  const h=globalThis.homeMarketRegion?.();
+  if(['chosen','confirmed'].includes(h?.origin)&&mobilityStatesBR.includes(h.state)&&h.city)
+   return {...empty,uf:h.state,key:mobilityCitySlug(h.city)};
+ }catch{/* No trusted locality. Ask rather than infer one from a single listing. */}
+ return empty;
+}
+function mobilityRegionSuffix(){
+ const d=mobilityDesk,c=d.rider.city;
+ const chosen=d.region.rows.find(row=>row[2]===d.region.key);
+ return chosen&&c===d.region.uf+'/'+d.region.key?'&uf='+d.region.uf+'&municipio='+d.region.key+'&cidade='+encodeURIComponent(chosen[1]):'';
+}
+function mobilityRegionFields(){
+ const d=mobilityDesk,g=d.region;
+ const pending=g.phase==='loading',failed=g.phase==='error';
+ return `<div class="mobility-region" data-br-region>
+   <label>UF<select name="uf" required onchange="mobilityPickRegion(this)">
+    <option value="">UF</option>${mobilityStatesBR.map(uf=>'<option '+(uf===g.uf?'selected':'')+'>'+uf+'</option>').join('')}
+   </select></label>
+   <label>Município<select name="city" required onchange="mobilityPickRegion(this)" ${g.phase!=='ready'?'disabled':''}>
+    <option value="">${pending?'Carregando…':g.uf?'Escolha a cidade':'Escolha a UF'}</option>
+    ${g.rows.map(([code,name,key])=>'<option value="'+g.uf+'/'+key+'"'+(key===g.key?' selected':'')+'>'+esc(name)+'</option>').join('')}
+   </select></label>
+   ${failed?`<p role="alert">Não foi possível carregar os municípios.</p><button type="button" class="secondary" onclick="mobilityPickRegion(this)">Tentar de novo</button>`:''}
+  </div>`;
+}
+async function mobilityFetchRegion(d){
+ const g=d.region,client=mobilityRuntime.client;
+ if(!g.uf||g.phase==='ready'||g.phase==='error')return;
+ if(g.loading)return g.loading;
+ g.phase='loading';
+ g.loading=(async()=>{
+  try{
+   const {data,error}=await client.rpc('mobility_brazil_v1',{p_uf:g.uf});
+   if(d!==mobilityDesk||g!==d.region||client!==mobilityRuntime.client)return;
+   if(error||!Array.isArray(data)||!data.length||data.length>1000||
+     !data.every(row=>Array.isArray(row)&&row.length===3&&/^\d{7}$/.test(row[0])&&
+      typeof row[1]==='string'&&/^[a-z0-9]+(-[a-z0-9]+)*$/.test(row[2])&&mobilityCitySlug(row[1])===row[2]))throw Error('CITY');
+   g.rows=data;g.phase='ready';
+   if(!data.some(x=>x[2]===g.key))g.key='';
+   d.rider.city=g.key?g.uf+'/'+g.key:'';
+  }catch{g.phase='error';}
+  finally{g.loading=null;}
+ })();
+ return g.loading;
+}
+// Updating an anonymous city lookup must not erase a partially typed email.
+// Keep it only across this synchronous paint, never in a URL or storage.
+function mobilityRegionPaint(){
+ const target='.mobility-access-panel input[name="email"]';
+ const input=!mobilityRuntime.user&&document.querySelector?.(target);
+ const value=input?.value,active=input&&input===document.activeElement;
+ render();
+ if(!value||mobilityRuntime.user)return;
+ const next=document.querySelector?.(target);
+ if(next&&!next.value){
+  next.value=value;
+  if(active)next.focus?.({preventScroll:true});
+ }
+}
+async function mobilityPickRegion(field){
+ const d=mobilityDesk,s=mobilityRuntime,g=d.region;
+ if(!mobilityRoute()||d.busy||s.busy||d.pendingCall||d.alternative?.offer||field.isConnected===false)return;
+ if(field.name==='city'){
+  const found=g.rows.find(row=>g.uf+'/'+row[2]===field.value);
+  d.region={...g,key:found?.[2]||''};
+ }else{
+  const uf=field.name==='uf'?field.value:g.uf;
+  d.region={uf:mobilityStatesBR.includes(uf)?uf:'',key:'',rows:[],phase:'idle'};
+ }
+ const region=d.region;
+ // Never carry a previous city's address, coordinates or quote into the next one.
+ d.rider={mode:d.rider.mode,city:region.key?region.uf+'/'+region.key:''};
+ d.offer=null;d.road=null;d.plan=null;d.pickup=null;d.message='';d.read++;
+ if(d.info){d.info.available=[];d.info.cities=[];}
+ if(s.user)d.phase='loading';
+ else d.publicStatus='loading';
+ const loading=mobilityFetchRegion(d);
+ mobilityRegionPaint();await loading;
+ if(d!==mobilityDesk||region!==d.region||!mobilityRoute())return;
+ if(s.user)await mobilityLoadDispatch();
+ else{d.publicStatus='';await mobilityPublicAvailability();}
+}
+async function mobilityPublicAvailability(){
+ const s=mobilityRuntime,d=mobilityDesk,mode=mobilityEntryService(),g=d.region;
+ if(!mode||s.user||!s.client||d.publicStatus)return;
+ const current=()=>d===mobilityDesk&&g===d.region&&!s.user&&mobilityRoute()&&mode===mobilityEntryService();
+ d.publicStatus='loading';
+ await mobilityFetchRegion(d);
+ if(!current())return;
+ if(!d.rider.city){d.publicStatus='choose';mobilityRegionPaint();return;}
+ try{
+  const {data,error}=await s.client.rpc('mobility_listed_v1',{p_uf:g.uf,p_city:g.key,p_mode:mode});
+  if(!current())return;
+  if(error||typeof data!=='boolean')throw Error('availability');
+  d.publicStatus=data?'published':'empty';
+ }catch{if(current())d.publicStatus='error';}
+ if(current())mobilityRegionPaint();
 }
 function mobilityGuestEntry(){
  const mode=mobilityEntryService(),status=mobilityDesk.publicStatus;
  if(!mode)return '';
  const job=mode==='moto'?'mototaxista':'motorista de carro';
- const note=status==='empty'?'Nenhum '+job+' anunciado nesta busca por enquanto. Nenhuma corrida foi solicitada.':
-  status==='published'?'Entre para consultar quem está online para '+mode+'. Você só envia o pedido depois de conferir o profissional.':
-  status==='error'?'Não foi possível verificar os anúncios de '+mode+' agora.':'Conferindo anúncios de '+mode+'…';
- return '<div class="mobility-dispatch-note" role="status">'+esc(note)+
-  (status==='empty'?' <a class="mobility-dispatch-link" href="/?anunciar='+mode+'#advertise">Sou '+job+' e quero anunciar</a>':'')+'</div>';
+ const note=status==='empty'?'Nenhum '+job+' anunciado nesta cidade por enquanto. Nenhuma corrida foi solicitada.':
+  status==='published'?'Há anúncio nesta cidade. Entre para conferir quem está online antes de pedir '+(mode==='moto'?'uma moto.':'um carro.'):
+  status==='error'?'Não foi possível verificar os anúncios desta cidade.':
+  status==='loading'?'Verificando a região…':'Escolha a UF e a cidade de embarque. A consulta não envia pedidos.';
+ return '<section class="mobility-dispatch mobility-dispatch-search" aria-label="Atendimento por cidade">'+
+  '<span class="section-kicker">'+mode.toUpperCase()+' · BRASIL</span><h2>Onde você vai embarcar?</h2>'+
+  mobilityRegionFields()+'<p role="status">'+esc(note)+'</p>'+
+  (status==='empty'?' <a class="mobility-dispatch-link" href="/?anunciar='+mode+mobilityRegionSuffix()+'#advertise">Sou '+job+' e quero anunciar</a>':'')+'</section>';
 }
 function mobilityNewDispatch(){
- return {phase:'idle',busy:false,read:0,loaded:'',info:null,message:'',offer:null,alternative:null,pendingCall:null,pickup:null,arrival:null,
+ return {region:mobilityInitialRegion(),phase:'idle',busy:false,read:0,loaded:'',info:null,message:'',offer:null,alternative:null,pendingCall:null,pickup:null,arrival:null,
   direct:null,road:null,plan:null,alertStatus:'',rider:{mode:mobilityDispatchMode()},driver:{},onlineOpen:false};
 }
 let mobilityDesk=mobilityNewDispatch();
@@ -1658,11 +1765,15 @@ async function mobilityLoadDispatch(){
  if(!current())return;
  d.phase='loading';
  try{
-  const info=await mobilityDispatchRpc('state',{request:mobilityRuntime.detail?.id||null});
+  if(!mobilityIntent()&&d.region.uf){
+   await mobilityFetchRegion(d);
+   if(!current()||seq!==d.read)return;
+  }
+  const info=await mobilityDispatchRpc('state',{request:mobilityRuntime.detail?.id||null,area:d.rider.city||''});
   if(!current()||seq!==d.read)return;
   if(!Array.isArray(info.listings)||!Array.isArray(info.cities))throw Error('dispatch state');
   d.info=info;d.loaded=key;d.phase='ready';d.nextAvailability=Date.now()+30000;
-  if(!d.rider.city&&info.cities.length===1)d.rider.city=info.cities[0].uf+'/'+info.cities[0].city;
+  if(!info.national&&!d.rider.city&&info.cities.length===1)d.rider.city=info.cities[0].uf+'/'+info.cities[0].city;
   if(d.arrival&&(!mobilityActiveRequest(mobilityRuntime.detail)||d.arrival.id!==mobilityRuntime.detail.id))d.arrival=null;
  }catch{
   if(!current()||seq!==d.read)return;
@@ -1724,6 +1835,7 @@ function mobilityDeskTick(){
 }
 function mobilityCanFindDriver(){
  const {rider:r,info}=mobilityDesk;
+ if(info?.national&&(!r.city||!info.cities.some(c=>c.uf+'/'+c.city===r.city)||!Array.isArray(info.available)))return false;
  return !r.city||!Array.isArray(info?.available)||info.available.some(x=>x.mode===r.mode&&x.uf+'/'+x.city===r.city);
 }
 // Reuse the visible-page clock. A waiting passenger can see a driver come
@@ -1740,8 +1852,9 @@ async function mobilityWatchAvailability(){
  if(!form)return;
  d.watching=true;d.nextAvailability=Date.now()+30000;
  try{
-  const info=await mobilityDispatchRpc('state',{});
+  const info=await mobilityDispatchRpc('state',{area:city});
   if(!waiting()||!form.isConnected||!Array.isArray(info.available))return;
+  if(d.info.national&&Array.isArray(info.cities))d.info.cities=info.cities;
   d.info.available=info.available;
   if(!mobilityCanFindDriver())return;
   const fields=form.querySelector('[data-dispatch-route]'),empty=form.querySelector('[data-dispatch-empty]');
@@ -1773,11 +1886,11 @@ function mobilityDeskEdit(form){
    const status=form.querySelector?.('[data-dispatch-watch]');
    if(status)status.textContent='';
    const box=form.querySelector?.('[data-road]');
-   if(box)box.hidden=!!d.rider.city&&d.rider.city!==mobilityRoadCity;
+   if(box)box.hidden=(d.info?.national||!!d.rider.city)&&d.rider.city!==mobilityRoadCity;
    mobilityRoadRecalculate();mobilityRoadRefresh();
   }
   const link=form.parentElement.querySelector('.mobility-dispatch-link');
-  if(link)link.href='/?servico='+(d.rider.mode==='carro'?'carro':'moto')+'#professionals';
+  if(link)link.href='/?servico='+(d.rider.mode==='carro'?'carro':'moto')+mobilityRegionSuffix()+'#professionals';
   const box=form.parentElement.querySelector('[data-dispatch-offer]');
   if(box)box.textContent='';
   const fields=form.querySelector?.('[data-dispatch-route]'),empty=form.querySelector?.('[data-dispatch-empty]');
@@ -2220,10 +2333,12 @@ function mobilityDispatchOffer(){
  const d=mobilityDesk,o=d.offer;
  if(!o||!(Date.parse(o.until)>Date.now()))return '';
  const score=mobilityScoreText(o.score);
+ const region=d.info?.cities?.find(x=>x.city===o.args.city&&x.uf===o.args.uf);
  return `<section class="mobility-dispatch-choice" aria-label="Profissional sugerido">
    ${o.replacement?'<p class="mobility-dispatch-warning" role="status">A opção anterior ficou indisponível. Nenhum pedido foi enviado. Confira o profissional e a estimativa atualizados antes de confirmar.</p>':''}
    <span class="section-kicker">${o.near?'POR PROXIMIDADE':'POR TEMPO DE ESPERA'}</span>
    <h3>${esc(o.title)}</h3>${score?'<span>'+esc(score)+'</span>':''}
+   ${region?'<small>'+esc(region.name+' / '+region.uf)+'</small>':''}
    <p>${esc(o.args.origin)} → ${esc(o.args.destination)}</p>
    <strong>${esc(mobilityReference(o.journey,o))}</strong>
    ${o.journey?.road?mobilityRoadCredit():''}
@@ -2245,14 +2360,15 @@ function mobilityDispatchPanel(active,intent){
     <span class="section-kicker">CHAMADA LOCAL</span>
     <h2>Quem pode me buscar?</h2>
     <p>Confira quem pode atender. O pedido vai para uma pessoa por vez.</p>
-    ${info.cities.length?`<form data-dispatch="rider" autocomplete="off" oninput="if(!event.target.closest('[data-road]'))mobilityDeskEdit(this)" onsubmit="mobilityDispatchAction('preview',this);return false">
+    ${(info.national||info.cities.length)?`<form data-dispatch="rider" autocomplete="off" oninput="if(!event.target.closest('[data-road],[data-br-region]'))mobilityDeskEdit(this)" onsubmit="mobilityDispatchAction('preview',this);return false">
      <fieldset ${d.busy?'disabled':''}>
       <div class="mobility-mode">${['moto','carro'].map(key=>'<label><input type="radio" name="mode" value="'+key+'" '+(mode===key?'checked':'')+'><span>'+(key==='carro'?'Carro':'Moto')+'</span></label>').join('')}</div>
-      <label>Cidade<select name="city" required><option value="">Escolha a cidade</option>${info.cities.map(c=>'<option value="'+esc(c.uf+'/'+c.city)+'"'+(r.city===c.uf+'/'+c.city?' selected':'')+'>'+esc(c.name+' / '+c.uf)+'</option>').join('')}</select></label>
+      ${info.national?mobilityRegionFields():`<label>Cidade<select name="city" required><option value="">Escolha a cidade</option>${info.cities.map(c=>'<option value="'+esc(c.uf+'/'+c.city)+'"'+(r.city===c.uf+'/'+c.city?' selected':'')+'>'+esc(c.name+' / '+c.uf)+'</option>').join('')}</select></label>`}
       <div data-dispatch-watch role="status"></div>
       <div data-dispatch-empty ${mobilityCanFindDriver()?'hidden':''} role="status">
-       <p>Ninguém online nessa modalidade e cidade na última consulta. Com a página visível, verificamos novamente a cada 30 segundos. Nenhum pedido é enviado automaticamente.</p>
-       <button type="button" class="secondary" onclick="mobilityDesk.message='';mobilityLoadDispatch()">Atualizar disponibilidade</button>
+       <p>${info.national&&!r.city?'Selecione a UF e a cidade de embarque para conferir quem está online.':
+        'Ninguém online nessa modalidade e cidade na última consulta. Com a página visível, verificamos novamente a cada 30 segundos. Nenhum pedido é enviado automaticamente.'}</p>
+       <button type="button" class="secondary" ${info.national&&!r.city?'hidden':''} onclick="mobilityDesk.message='';mobilityLoadDispatch()">Atualizar disponibilidade</button>
       </div>
       ${mobilityRoadPanel()}
       <fieldset data-dispatch-route ${mobilityCanFindDriver()?'':'disabled hidden'}>
@@ -2267,13 +2383,13 @@ function mobilityDispatchPanel(active,intent){
       <details ${r.distance||r.pin?'open':''}><summary>Estimar distância, tempo e preço</summary>
        <label>Distância pelas ruas (km)<input name="distance" inputmode="decimal" maxlength="6" value="${esc(r.distance||'')}" placeholder="Se souber, informe os km"></label>
        <label>Ou coordenadas do destino<input name="pin" maxlength="54" placeholder="Latitude, longitude" value="${esc(r.pin||'')}"></label>
-       <small>Com GPS e coordenadas, estimamos pelas ruas de São Gabriel quando houver cobertura. Fora dela, mostramos a linha reta. Os km informados têm prioridade.</small>
+       <small>${r.city===mobilityRoadCity?'Com GPS e coordenadas, estimamos pelas ruas de São Gabriel quando houver cobertura. Fora dela, mostramos a linha reta.':'Com GPS e coordenadas, a estimativa em linha reta pode ser menor que o trajeto pelas ruas.'} Os km informados têm prioridade.</small>
       </details>
       <button type="submit" class="primary">${d.busy?'Aguarde…':'Consultar motoristas online'}</button>
       </fieldset>
      </fieldset>
     </form><div data-dispatch-offer aria-live="polite">${mobilityDispatchOffer()}</div>`:'<p>Nenhuma cidade com atendimento habilitado.</p>'}
-    <a class="mobility-dispatch-link" href="/?servico=${mode}#professionals">Escolher um anúncio diretamente</a>
+    ${info.national&&!r.city?'':'<a class="mobility-dispatch-link" href="/?servico='+mode+mobilityRegionSuffix()+'#professionals">Escolher um anúncio diretamente</a>'}
    </section>`:''}
    ${mobilityShiftPanel()}
   </div>`;
@@ -2484,7 +2600,7 @@ function mobilityRoadPanel(){
  const intent=mobilityIntent(),city=intent?'':mobilityDesk.rider.city;
  const z=mobilityDesk.road;
  if(z&&(z.listing!==(intent?.id||'')||z.service!==(intent?.mode||'')))mobilityDesk.road=null;
- return `<div id="mobility-streets" data-road class="mobility-streets" ${city&&city!==mobilityRoadCity?'hidden':''}>${mobilityRoadContent()}</div>`;
+ return `<div id="mobility-streets" data-road class="mobility-streets" ${!intent&&(city||mobilityDesk.info?.national||mobilityEntryService())&&city!==mobilityRoadCity?'hidden':''}>${mobilityRoadContent()}</div>`;
 }
 function mobilityRoadETA(){
  const d=mobilityDesk,row=mobilityRuntime.detail;

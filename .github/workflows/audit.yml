@@ -398,6 +398,7 @@ jobs:
           node tests/mobility-live-dispatch.mjs
           node tests/mobility-call-recovery.mjs
           node tests/mobility-alternative.mjs
+          node tests/mobility-brazil.mjs
           node tests/mobility-roads.mjs
           node tests/mobility-report-support.mjs
           node tests/mobility-driver-portrait-v1-493.mjs

@@ -34,14 +34,21 @@ function discoveryTradeFromUrl(){
   return discoveryTrade(new URLSearchParams(String(globalThis.location?.search||'').slice(0,1500)).get('servico'));
  }catch{return;}
 }
+function discoveryTransportSuffix(service){
+ if(!['moto','carro'].includes(service))return '';
+ const s=discoveryState('professionals'),city=String(s.city||'');
+ if(!DISCOVERY_UFS.includes(s.state)||!(/^[\p{L}\p{M} .'-]{2,80}$/u).test(city))return '';
+ const key=discoveryCityKey(city);
+ return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(key)?'&uf='+s.state+'&municipio='+key+'&cidade='+encodeURIComponent(city):'';
+}
 function discoveryOwnerSignupLink(service){
  return Object.hasOwn(discoveryServiceShortcuts,service)||discoveryTrade(service)
-  ?'/?anunciar='+service+'#advertise':'/#advertise';
+  ?'/?anunciar='+service+discoveryTransportSuffix(service)+'#advertise':'/#advertise';
 }
 function discoveryServiceLinks(active){
  return '<nav class="discovery-service-links" aria-label="Moto, carro e entregas">'+
   Object.entries(discoveryServiceShortcuts).map(([key,item])=>
-   '<a href="/?servico='+key+'#professionals"'+
+   '<a href="/?servico='+key+discoveryTransportSuffix(key)+'#professionals"'+
    (active===key?' aria-current="page"':'')+'>'+item.title+'</a>').join('')+
   '<a href="/#rides">Encontrar carona</a></nav>';
 }
@@ -801,6 +808,15 @@ function discoveryCard(item,kind){
 // Local professional search. The occupation and the registered city are filters,
 // never an assurance that a listing, price or appointment is available.
 const DISCOVERY_UFS='AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+function discoveryMobilityRegion(){
+ if(!['moto','carro'].includes(discoveryServiceFromUrl()))return null;
+ try{
+  const p=new URLSearchParams(location.search),state=p.get('uf'),city=p.get('cidade')||'';
+  if(DISCOVERY_UFS.includes(state)&&/^[\p{L}\p{M} .'-]{2,80}$/u.test(city)&&
+    discoveryCityKey(city)===p.get('municipio'))return {city,state};
+ }catch{}
+ return null;
+}
 function discoveryHomeRegion(){
  const region=globalThis.homeMarketRegion?.();
  if(!region||!['chosen','confirmed'].includes(region.origin)||
@@ -1478,7 +1494,7 @@ function discoveryAfterRender(){
       const region=discoveryHomeRegion(),scope=JSON.stringify(region);
       if(s.status==='idle'||fromHome||s.homeScope!==scope){
         s.homeScope=scope;
-        const area=discoveryAgendaRegion()||region;
+        const area=discoveryMobilityRegion()||discoveryAgendaRegion()||region;
         s.city=area?.city||'';s.state=area?.state||'';
         s.status='idle';
       }

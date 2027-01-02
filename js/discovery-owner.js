@@ -110,6 +110,56 @@ function discoveryOwnerCitySlug(raw){
   return String(raw||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .toLowerCase().replace(/[^a-z0-9 -]/g,'').trim().replace(/\s+/g,'-').slice(0,110);
 }
+// Only a municipality is carried across the driver sign-up link. The
+// authoritative name comes from the public IBGE directory for this UF.
+function discoveryOwnerDriverArea(){
+ try{
+  const params=new URLSearchParams(location.search);
+  const uf=params.get('uf'),key=params.get('municipio')||'';
+  if(discoveryOwnerStates.includes(uf)&&/^[a-z0-9]+(-[a-z0-9]+)*$/.test(key)&&key.length<=110)return {uf,key};
+  const home=globalThis.homeMarketRegion?.();
+  if(['chosen','confirmed'].includes(home?.origin)&&discoveryOwnerStates.includes(home.state)&&home.city)
+   return {uf:home.state,key:discoveryOwnerCitySlug(home.city)};
+ }catch{}
+ return null;
+}
+const discoveryOwnerCityCache=new Map();
+async function discoveryOwnerCityRows(uf){
+ if(!discoveryOwnerStates.includes(uf))return [];
+ if(!discoveryOwnerCityCache.has(uf)){
+  const pending=Promise.resolve(discoveryOwner.client.rpc('mobility_brazil_v1',{p_uf:uf})).then(({data,error})=>{
+   if(error||!Array.isArray(data)||!data.length||data.length>1000||
+    !data.every(row=>Array.isArray(row)&&row.length===3&&/^\d{7}$/.test(row[0])&&
+     typeof row[1]==='string'&&discoveryOwnerCitySlug(row[1])===row[2]))throw Error('CITY');
+   return data;
+  }).catch(e=>{discoveryOwnerCityCache.delete(uf);throw e;});
+  discoveryOwnerCityCache.set(uf,pending);
+ }
+ return discoveryOwnerCityCache.get(uf);
+}
+async function discoveryOwnerCityHints(form,uf,driver){
+ const list=form.querySelector?.('[data-owner-cities]'),note=form.querySelector?.('[data-owner-area-note]');
+ if(!list||!note)return;
+ note.hidden=!driver;
+ if(!driver||list.dataset.uf===uf)return;
+ const first=!list.dataset.uf;
+ list.dataset.uf=uf;list.innerHTML='';
+ note.textContent=uf?'Conferindo municípios…':'Selecione a UF para localizar o município de atendimento.';
+ if(!uf)return;
+ try{
+  const rows=await discoveryOwnerCityRows(uf);
+  if(!form.isConnected||list.dataset.uf!==uf)return;
+  list.innerHTML=rows.map(row=>'<option value="'+esc(row[1])+'"></option>').join('');
+  const area=discoveryOwnerDriverArea(),city=form.elements.namedItem('city_name');
+  if(first&&area?.uf===uf&&!discoveryOwner.editor&&!form.dataset.changed&&!city.value){
+   city.value=rows.find(x=>x[2]===area.key)?.[1]||'';
+   if(city.value)discoveryOwnerPreview(form);
+  }
+  note.textContent='Escolha o município onde você vai atender. O primeiro motorista pode abrir a cidade após a aprovação do anúncio.';
+ }catch{
+  if(list.dataset.uf===uf){delete list.dataset.uf;note.textContent='Não foi possível carregar as cidades. Confira a conexão ou salve um rascunho.';}
+ }
+}
 function discoveryOwnerValue(data,name){
   return esc(data&&data[name]!==null&&data[name]!==undefined?data[name]:'');
 }
@@ -516,6 +566,7 @@ function discoveryOwnerPreview(form){
   };
   const ride=form.dataset.kind==='rides';
   const driver=discoveryOwnerIsDriver(form.dataset.kind,value('occupation'));
+  if(form.dataset.kind==='professionals')void discoveryOwnerCityHints(form,value('state_code'),driver);
   const portrait=form.querySelector('.owner-driver');
   if(portrait){
     portrait.hidden=!driver;
@@ -559,9 +610,10 @@ function discoveryOwnerSuggestOccupation(value){
  field.focus?.();
  return true;
 }
-function discoveryOwnerStateField(name,label,value){
+function discoveryOwnerStateField(name,label,value,choose=false){
   return '<label>'+label+'<select name="'+name+'" required aria-label="'+label+'">'+
-    discoveryOwnerStates.map(x=>'<option value="'+x+'"'+((value||'RS')===x?' selected':'')+'>'+x+'</option>').join('')+
+    (choose?'<option value="">UF</option>':'')+
+    discoveryOwnerStates.map(x=>'<option value="'+x+'"'+((value||(choose?'':'RS'))===x?' selected':'')+'>'+x+'</option>').join('')+
     '</select></label>';
 }
 function discoveryOwnerTypeFields(type,d){
@@ -811,6 +863,8 @@ function discoveryOwnerPage(){
   const contact=/^[1-9][0-9]{9,10}$/.test(digits)?'+55'+digits:
     /^55[1-9][0-9]{9,10}$/.test(digits)?'+'+digits:'';
   const d=s.editor||{...(kind==='professionals'&&preset?{occupation:preset.name}:{}),whatsapp_e164:contact};
+  const isTransport=kind==='professionals'&&discoveryOwnerIsDriver(kind,d.occupation);
+  const local=isTransport&&!s.editor?discoveryOwnerDriverArea():null;
   const form='<form id="discovery-owner-form" data-scope="'+discoveryOwnerScope()+'" data-kind="'+esc(kind)+'" class="discovery-owner-form" '+
     'oninput="if(event.target.name!==\'vertical\'){this.dataset.changed=1;discoveryOwnerPreview(this)}" onchange="if(event.target.type===\'file\')this.dataset.changed=1" '+
     'onsubmit="return discoveryOwnerSave(event)"'+(s.busy?' inert aria-busy="true"':'')+'>'+
@@ -834,8 +888,9 @@ function discoveryOwnerPage(){
     '<label>Descrição <span class="owner-help">Mínimo de 30 caracteres <span data-owner-preview="total"></span></span><textarea name="description" minlength="30" maxlength="3500" rows="4" required>'+
       discoveryOwnerValue(d,'description')+'</textarea></label>'+
     '<h3 class="owner-section">Local e contato público</h3><div class="owner-place">'+
-    discoveryOwnerField('city_name','Cidade do anúncio',d.city_name,'text','required minlength="2" maxlength="120"')+
-    discoveryOwnerStateField('state_code','UF',d.state_code)+'</div>'+
+    discoveryOwnerField('city_name','Cidade do anúncio',d.city_name,'text','required minlength="2" maxlength="120" id="owner-city" list="owner-city-options"')+
+    discoveryOwnerStateField('state_code','UF',d.state_code||local?.uf,isTransport)+'</div>'+
+    (kind==='professionals'?'<datalist id="owner-city-options" data-owner-cities></datalist><p class="tiny muted" data-owner-area-note role="status" hidden></p>':'')+
     discoveryOwnerField('public_area','Bairro ou área aproximada (opcional)',d.public_area,'text','maxlength="140"')+
     discoveryOwnerField('whatsapp_e164','WhatsApp com DDD',d.whatsapp_e164,'tel','id="owner-phone" autocomplete="tel" placeholder="(55) 99999-9999" maxlength="24" required')+
     discoveryOwnerTypeFields(kind,d)+
@@ -1104,8 +1159,10 @@ async function discoveryOwnerLogin(ev){
   s.busy=true;s.error='';s.notice='';render();
   try{
     const intent=discoveryOwnerSignupIntent();
+    const area=['moto','carro'].includes(intent)?discoveryOwnerDriverArea():null;
     const dest=location.origin+location.pathname+'?advertise=1'+
-      (intent?'&anunciar='+encodeURIComponent(intent):'');
+      (intent?'&anunciar='+encodeURIComponent(intent):'')+
+      (area?'&uf='+area.uf+'&municipio='+area.key:'');
     const {error}=await s.client.auth.signInWithOtp({email,options:{emailRedirectTo:dest}});
     if(epoch!==s.sessionEpoch||s.user)return false;
     if(error)throw error;
@@ -1248,6 +1305,7 @@ async function discoveryOwnerSave(ev){
       return discoveryOwnerInvalid('Para enviar à análise, a carona precisa ter pelo menos uma vaga disponível.','owner-seats');
   }
   const details=discoveryOwnerDetails(vertical,f);
+  if(vertical==='professionals'&&/^moto[ .-]?t[aá]xi(sta)?$/i.test(details.occupation))details.occupation='Mototáxi';
   const files=Array.from(document.getElementById('discovery-owner-photos')?.files||[]);
   const isPassengerDriver=discoveryOwnerIsDriver(vertical,get('occupation'));
   const portrait=isPassengerDriver?Array.from(document.getElementById('discovery-owner-driver-portrait')?.files||[]):[];
@@ -1273,12 +1331,24 @@ async function discoveryOwnerSave(ev){
   if(documents.length>4||documents.some(x=>!documentMime[x.type]||x.size<1||x.size>10485760)){
     return discoveryOwnerInvalid('Use até 4 comprovantes PDF/JPG/PNG/WebP de até 10 MB por envio.');
   }
+  let cityName=get('city_name');
+  if(sendForReview&&vertical==='professionals'&&isPassengerDriver){
+    s.busy=true;
+    let rows;
+    try{rows=await discoveryOwnerCityRows(get('state_code'));}catch{}
+    if(!same())return false;
+    s.busy=false;
+    if(!rows)return discoveryOwnerInvalid('Não foi possível validar a cidade. Confira a conexão ou salve o rascunho.','owner-city');
+    const found=rows.find(row=>row[2]===discoveryOwnerCitySlug(cityName));
+    if(!found)return discoveryOwnerInvalid('Confira se a cidade de atendimento pertence à UF escolhida.','owner-city');
+    cityName=found[1];
+  }
   s.busy=true;s.error='';s.notice='';s.visibility=null;render();
   let id=s.editor?.id||null;
   try{
     const data={
       title:get('title'),description:get('description'),state_code:get('state_code'),
-      city_name:get('city_name'),city_key:discoveryOwnerCitySlug(get('city_name')),
+      city_name:cityName,city_key:discoveryOwnerCitySlug(cityName),
       public_area:get('public_area')||null,whatsapp_e164:contact
     };
     const client=s.client;
