@@ -11,8 +11,8 @@ const file=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const html='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script>function esc(x){return String(x)} function route(){return "mobility"}</script><script src="./js/mobility.js"></script><body><section class="mobility-driver-inbox"></section></body></html>';
 const ownerHtml='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
  '<style>*{box-sizing:border-box}</style><link rel="stylesheet" href="./css/discovery.css">'+
- '<script>function esc(x){return String(x)} function route(){return "advertise"} function shell(x){return x}</script>'+
- '<script src="./js/discovery-owner.js"></script><body><main></main></body></html>';
+ '<script>function esc(x){return String(x)} function route(){return location.hash.slice(1)} function shell(x){return x}</script>'+
+ '<script src="./js/discovery-owner.js"></script><script src="./js/mobility.js"></script><body><main></main></body></html>';
 const server=http.createServer((req,res)=>{
  const path=req.url.split('?')[0].slice(1);
  if(['sw.js','js/mobility.js','css/mobility.css','css/discovery.css','js/discovery-owner.js'].includes(path)){
@@ -416,6 +416,70 @@ async function invitationInChrome(mode,uf){
   local:document.getElementById('owner-local-area').textContent.includes('São Gabriel/'+uf),
   url:link.getAttribute('href')};
 }
+// The actual owner cards and the shift form share a disposable origin.
+// There is no production account, GPS, notification, payment or rider here.
+async function driverInChrome(mode){
+ const root=document.querySelector('main'),one=selector=>root.querySelector(selector);
+ const uid=crypto.randomUUID(),id=crypto.randomUUID(),other=crypto.randomUUID();
+ const uf=mode==='moto'?'BA':'RS',second=uf==='BA'?'RS':'BA';
+ const records=[
+  {id:other,mode:mode==='moto'?'carro':'moto',city:'São Gabriel',uf:second,title:'Outro município'},
+  {id,mode,city:'São Gabriel',uf,title:'Um anúncio local com nome comprido para celulares e telas menores'}
+ ];
+ const owner=discoveryOwner,s=mobilityRuntime,events=[];
+ let shift=null,approved=false;
+ const fits=()=>document.documentElement.scrollWidth<=innerWidth+1;
+ history.replaceState(null,'','/?anunciar=meus-anuncios#advertise');
+ Object.assign(owner,{phase:'ready',kind:'professionals',serviceIntent:'meus-anuncios',user:{id:uid},
+  items:records.map(x=>({...x,status:'published',driverMode:x.mode,vertical:'professionals',city_name:x.city,state_code:x.uf}))});
+ root.innerHTML=discoveryOwnerPage();
+ const target=one('#owner-card-'+id+' a[href*="atender="]'),href=target.getAttribute('href');
+ const link=href==='/?atender='+id+'#mobility'&&target.textContent.includes(mode)&&target.getBoundingClientRect().height>=44&&fits();
+ owner.items[1].status='paused';
+ root.innerHTML=discoveryOwnerPage();
+ const paused=!one('#owner-card-'+id+' a[href*="atender="]');
+ history.replaceState(null,'',href);
+ const client={async rpc(name,{p_action:action,p_args:args}={}){
+  if(name==='mobility_my_requests')return {data:[]};
+  if(name!=='mobility_dispatch_v1')throw Error('unexpected request');
+  events.push(action);
+  if(action==='state')return {data:{cities:[],listings:approved?records:[],shift,push:true,national:true}};
+  if(action==='online'&&args.listing===id&&args.mode===mode&&args.base===null&&args.km===null&&!('lat' in args)&&!('lon' in args)){
+   shift={...args,until:new Date(Date.now()+900000).toISOString(),seenUntil:new Date(Date.now()+90000).toISOString()};
+   return {data:{online:true}};
+  }
+  if(action==='offline'){shift=null;return {data:{online:false}}}
+  throw Error('unexpected action');
+ }};
+ Object.assign(s,{client,user:null,phase:'ready',items:[],detail:null,id:'',busy:false,notice:'',error:''});
+ mobilityDesk=mobilityNewDispatch();
+ globalThis.render=()=>{root.innerHTML=mobilityPage()};
+ render();
+ const guest=fits()&&!!one('input[name=email]')&&!one('[data-dispatch]')&&!root.textContent.includes('São Gabriel')&&!events.length;
+ s.user={id:uid,email:'motorista-com-email-longo-para-teste@example.invalid'};
+ await mobilityLoadDispatch();
+ const off=fits()&&!one('[data-dispatch]')&&root.textContent.includes('Verificar aprovação');
+ approved=true;
+ one('.mobility-dispatch-search button').click();
+ for(let i=0;i<40&&!one('form[data-dispatch=driver]');i++)await new Promise(resolve=>setTimeout(resolve,10));
+ const form=one('form[data-dispatch=driver]'),select=form.elements.listing;
+ const chosen=fits()&&select.value===id&&one('[data-driver-profile]').textContent.includes('São Gabriel / '+uf)&&
+  !one('[data-dispatch=rider]')&&!one('.is-online')&&form.querySelector('button').getBoundingClientRect().height>=44;
+ const pick=value=>{select.value=value;select.dispatchEvent(new Event('input',{bubbles:true}))};
+ form.elements.base.value='9,99';form.elements.km.value='3,50';form.elements.locate.checked=true;
+ pick(other);
+ const clear=!form.elements.base.value&&!form.elements.km.value&&!form.elements.locate.checked&&
+  one('[data-driver-profile]').textContent.includes('São Gabriel / '+second);
+ pick(id);
+ const settle=async()=>{for(let i=0;i<60&&mobilityDesk.busy;i++)await new Promise(resolve=>setTimeout(resolve,10))};
+ const enter=form.querySelector('button[type=submit]');
+ enter.click();enter.click();await settle();
+ const live=fits()&&!!one('.is-online')&&one('[data-driver-profile]').textContent.includes('São Gabriel / '+uf)&&
+  one('select[name=listing]').options.length===1;
+ one('.mobility-shift button.secondary').click();await settle();
+ const ended=fits()&&!one('.is-online')&&root.textContent.includes('Offline para a busca automática');
+ return {link,paused,guest,off,chosen,clear,live,ended,events};
+}
 const proof=crypto.randomUUID();
 try{
  await send('Page.enable');await send('Runtime.enable');await send('ServiceWorker.enable');
@@ -503,6 +567,15 @@ try{
     mode+' '+uf+' '+width+' '+JSON.stringify(check));
   }
  }
+ for(const width of [320,390,768,1440]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
+  for(const mode of ['moto','carro']){
+   const check=await evaluate('('+driverInChrome.toString()+')('+JSON.stringify(mode)+')');
+   assert.deepEqual(check,{link:true,paused:true,guest:true,off:true,chosen:true,clear:true,live:true,ended:true,
+    events:['state','state','online','state','offline','state']},mode+' '+width+' '+JSON.stringify(check));
+  }
+ }
+ console.log('Chrome: 8 driver journeys from the approved ad to confirmed online and offline, including two profiles and a double click.');
  console.log('Chrome: 16 invitation screens retained email focus and the correct local search URL in RS and BA.');
  console.log('Chrome: public coverage, guest switch, isolated city signup link, email, refresh and no implicit request passed at all four widths.');
  console.log('Chrome: opt-in maps, stale shifts, vehicle switch and local km/time quotes passed for both services at four widths.');

@@ -264,3 +264,116 @@ assert.equal(desk().road,null);
 assert.equal(desk().plan,null);
 assert.equal(desk().rider.origin,undefined);
 console.log('Mobilidade online OK · entrada pela Home, GPS opcional, precisão limitada, preço, confirmação, expiração, avaliação e troca de conta');
+
+// Dedicated driver view. A public listing ID selects only an eligible row
+// owned by this account. No location, price, shift or trip is auto-submitted.
+{
+ const a={id:listing,title:'Carro RS',mode:'carro',city:'São Gabriel',uf:'RS'};
+ const b={id:revision,title:'Moto BA',mode:'moto',city:'São Gabriel',uf:'BA'};
+ const listings=[a,b],events=[];
+ const loc={origin:'https://example.invalid',pathname:'/',search:'?atender='+b.id+'&uf=RS&municipio=sao-gabriel&email=private&token=private'};
+ let reply,live=null,eligible=[],lose=false,readError=false,late;
+ const driverCtx=vm.createContext({
+  document:ctx.document,route:()=>'mobility',render(){},shell:x=>x,esc:ctx.esc,location:loc,
+  URL,URLSearchParams,FormData:class {constructor(f){this.f=f}get(k){return this.f.data[k]}[Symbol.iterator](){return Object.entries(this.f.data)[Symbol.iterator]()}},
+  homeMarketRegion:()=>({origin:'chosen',city:'São Gabriel',state:'RS'})
+ });
+ vm.runInContext(file('js/mobility.js'),driverCtx);
+ const rt=vm.runInContext('mobilityRuntime',driverCtx),get=()=>vm.runInContext('mobilityDesk',driverCtx);
+ const page=()=>driverCtx.mobilityPage();
+ const client={auth:{async signInWithOtp(payload){reply=payload.options.emailRedirectTo;return {error:null}}},
+  async rpc(name,args){
+   if(name==='mobility_my_requests')return {data:[]};
+   assert.equal(name,'mobility_dispatch_v1');
+   const action=args.p_action;
+   events.push([action,structuredClone(args.p_args)]);
+   if(action==='state'){
+    assert.equal(args.p_args.area,'');
+    if(late)return new Promise(done=>{late=done});
+    if(readError)throw Error('interrupted');
+    return {data:{national:true,cities:[],listings:eligible,shift:live,push:true}};
+   }
+   if(action==='online'){
+    if(!lose)live={...args.p_args,until:new Date(Date.now()+900000).toISOString(),seenUntil:new Date(Date.now()+90000).toISOString()};
+    return {data:{online:true}};
+   }
+   if(action==='offline'){live=null;return {data:{online:false}}}
+   throw Error('unexpected '+action);
+  }};
+ Object.assign(rt,{client,phase:'ready'});
+ assert.match(page(),/Entrar para atender/);
+ assert.doesNotMatch(page(),/Quem te leva|Quem pode me buscar|São Gabriel|data-dispatch="driver"/);
+ await driverCtx.mobilityLogin({preventDefault(){},target:{data:{email:'driver@example.invalid'}}});
+ assert.equal(reply,loc.origin+'/?mobility=1&atender='+b.id);
+ assert.deepEqual(events,[]);
+ rt.user={id:'driver'};rt.notice='';
+ await driverCtx.mobilityLoadDispatch();
+ assert.match(page(),/Nenhum anúncio apto/);
+ assert.doesNotMatch(page(),/Entrar online por|Quem pode me buscar|Ativar avisos/);
+ eligible=listings;
+ await driverCtx.mobilityDriverRefresh();
+ assert.equal(get().onlineOpen,true);
+ assert.ok(page().includes('value="'+b.id+'" selected'));
+ assert.match(page(),/Moto · São Gabriel \/ BA · Moto BA/);
+ assert.doesNotMatch(page(),/data-dispatch="rider"|GPS aproximado[^<]*checked/);
+ const driverForm=id=>({dataset:{dispatch:'driver'},data:{listing:id,base:'3,00',km:'1,90',speed:'30'}});
+ await driverCtx.mobilityDispatchAction('online',driverForm(ticket));
+ await driverCtx.mobilityDispatchAction('online',{...driverForm(b.id),isConnected:false});
+ await driverCtx.mobilityDispatchAction('preview');
+ assert.deepEqual(events.map(x=>x[0]),['state','state']);
+ await driverCtx.mobilityDispatchAction('online',driverForm(b.id));
+ assert.deepEqual(events.at(-2),['online',{listing:b.id,mode:'moto',base:300,km:190,speed:30}]);
+ assert.match(page(),/Online até/);
+ assert.ok(!page().includes('value="'+a.id+'"'));
+ loc.search='?atender='+a.id;
+ assert.match(page(),/fique offline primeiro/);
+ await driverCtx.mobilityDispatchAction('online',driverForm(a.id));
+ assert.equal(events.filter(x=>x[0]==='online').length,1);
+ await driverCtx.mobilityDispatchAction('offline');
+ assert.match(page(),/Offline para a busca/);
+ assert.ok(page().includes('value="'+a.id+'" selected'));
+ lose=true;
+ await driverCtx.mobilityDispatchAction('online',driverForm(a.id));
+ assert.match(page(),/disponibilidade mudou/);
+ assert.doesNotMatch(page(),/Online até|Você está online/);
+ readError=true;
+ await driverCtx.mobilityDispatchAction('online',driverForm(a.id));
+ assert.match(page(),/Não foi possível confirmar se você está online/);
+ assert.doesNotMatch(page(),/Online até|Você está online|Entrar online por/);
+ readError=false;lose=false;
+ eligible=[b];
+ await driverCtx.mobilityLoadDispatch();
+ assert.match(page(),/anúncio do link não está disponível/);
+ assert.match(page(),/option value="" selected disabled/);
+ assert.doesNotMatch(page(),/Carro RS/);
+ loc.search='?atender=1';
+ eligible=listings;
+ await driverCtx.mobilityLoadDispatch();
+ assert.match(page(),/option value="" selected disabled/);
+ assert.ok(!page().includes('value="'+a.id+'" selected'));
+ live={listing:b.id,mode:'carro',until:new Date(Date.now()+900000).toISOString(),seenUntil:new Date(Date.now()+90000).toISOString()};
+ await driverCtx.mobilityLoadDispatch();
+ assert.match(page(),/Não foi possível confirmar se você está online/);
+ live=null;
+ await driverCtx.mobilityLoadDispatch();
+ const incoming={id:request,role:'driver',service:'moto',status:'requested',origin:'Praça',destination:'Estação',
+  expires_at:new Date(Date.now()+60000).toISOString()};
+ rt.items=[{...incoming,id:ticket,role:'rider'},incoming];
+ assert.match(page(),/Conferir pedido/);
+ assert.ok(driverCtx.mobilityResumeRequest(rt.items));assert.equal(rt.id,request);
+ rt.detail=incoming;
+ assert.ok(page().indexOf('Aceitar atendimento')>0&&page().indexOf('Aceitar atendimento')<page().indexOf('Ficar online por'));
+ for(const query of ['?atender=1&pedir=carro','?atender=1&modalidade=moto','?atender=1&corrida='+listing,
+  '?atender=1&atender='+listing,'?atender=__proto__','?atender=moto']){
+   loc.search=query;assert.equal(driverCtx.mobilityDriverEntry(),'');
+ }
+ loc.search='?atender='+a.id;
+ late=true;
+ const pendingRead=driverCtx.mobilityLoadDispatch();
+ driverCtx.mobilityClearSession();
+ late({data:{cities:[],listings,shift:null}});await pendingRead;
+ assert.equal(get().info,null);
+ assert.doesNotMatch(page(),/Carro RS|Moto BA|Estação|Praça|Entrar online por/);
+ assert.ok(events.every(([action])=>['state','online','offline'].includes(action)));
+}
+console.log('PASS: authenticated driver entry, pending approval, same-name cities, multiple profiles, shift readback, incoming request and late logout');

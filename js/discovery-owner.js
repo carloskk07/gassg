@@ -833,6 +833,9 @@ function discoveryOwnerPage(){
     const needsCleanup=discoveryOwnerHasPendingDocuments(id);
     const review=canEdit&&!rejected&&!missingPhoto?`<button type="button" onclick="discoveryOwnerSubmit('${id}')"${needsCleanup?' disabled title="Conclua a limpeza dos comprovantes pendentes"':''}>Enviar para revisão</button>`:'';
     const pageKind=x.vertical==='professionals'&&['moto','carro'].includes(x.driverMode)?'driver':'listing';
+    // A shortcut to the owner's availability controls, never a passenger request.
+    const attend=published&&pageKind==='driver'&&discoveryOwnerPublishedLink(x)?
+      `<a href="/?atender=${id}#mobility">Atender de ${x.driverMode}</a>`:'';
     const visible=discoveryOwnerVisible(x);
     const native=visible&&typeof globalThis.tamaoNativePagePublicLink==='function'?tamaoNativePagePublicLink(pageKind,id):'';
     const publicLink=visible?(native||discoveryOwnerPublishedLink(x)):'';
@@ -883,7 +886,7 @@ function discoveryOwnerPage(){
       ${when?`<small>${stamp[0]}${esc(when)}</small>`:''}
       ${seatInfo&&discoveryOwnerStamp(seatInfo.departure_at)?`<small>Saída em ${esc(discoveryOwnerStamp(seatInfo.departure_at))}</small>`:''}
       ${info?`<p class="owner-tip" role="status">${esc(info)}</p>`:''}
-      <div class="discovery-owner-actions">${edit+review+share+design+check+pause}</div>${seats}</article>`;
+      <div class="discovery-owner-actions">${attend+edit+review+share+design+check+pause}</div>${seats}</article>`;
   }).join('');
   const kind=s.editor?.vertical||s.kind;
   // Account metadata is only an editable contact suggestion, never proof of identity.
@@ -976,7 +979,8 @@ function discoveryOwnerPage(){
       ${managing||cards||s.editor?.id?'<button type="button" class="secondary" onclick="discoveryOwnerNew()">Novo anúncio</button>':''}</section>`;
   return shell('<section class="section discovery-owner">'+header+note+error+
     '<div class="discovery-owner-top"><strong>'+esc(s.user.email||'Conta verificada')+'</strong>'+
-    (isRide||managing?'':'<a href="/#mobility">Atender chamadas de moto e carro</a>')+
+    (!isRide&&(['moto','carro'].includes(s.serviceIntent)||s.items.some(x=>x.status==='published'&&x.driverMode))
+      ?'<a href="/?atender=1#mobility">Área do motorista</a>':'')+
     '<button type="button" onclick="discoveryOwnerLogout()">Sair</button></div>'+
     designer+'<div class="discovery-owner-layout'+(managing?' owner-managing':'')+'">'+library+
       (managing?'':form)+'</div></section>');
