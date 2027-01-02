@@ -117,6 +117,7 @@ function discoveryOwnerDriverArea(){
   const params=new URLSearchParams(location.search);
   const uf=params.get('uf'),key=params.get('municipio')||'';
   if(discoveryOwnerStates.includes(uf)&&/^[a-z0-9]+(-[a-z0-9]+)*$/.test(key)&&key.length<=110)return {uf,key};
+  if(params.has('uf')||params.has('municipio'))return null;
   const home=globalThis.homeMarketRegion?.();
   if(['chosen','confirmed'].includes(home?.origin)&&discoveryOwnerStates.includes(home.state)&&home.city)
    return {uf:home.state,key:discoveryOwnerCitySlug(home.city)};
@@ -136,6 +137,31 @@ async function discoveryOwnerCityRows(uf){
   discoveryOwnerCityCache.set(uf,pending);
  }
  return discoveryOwnerCityCache.get(uf);
+}
+// Resolve the invitation from the same directory used by the editor. Update
+// only the header so an in-flight lookup cannot interrupt email entry.
+async function discoveryOwnerLocalIntro(){
+ const doc=globalThis.document,link=doc?.getElementById?.('owner-local-search');
+ const note=doc?.getElementById?.('owner-local-area');
+ if(!link||!note)return;
+ const area=discoveryOwnerDriverArea(),mode=discoveryOwner.serviceIntent;
+ if(!area||!['moto','carro'].includes(mode))return;
+ let city;
+ try{
+  const rows=await discoveryOwnerCityRows(area.uf);
+  city=rows.find(row=>row[2]===area.key)?.[1];
+ }catch{}
+ const current=discoveryOwnerDriverArea();
+ if(!link.isConnected||!note.isConnected||!discoveryOwnerRoute()||mode!==discoveryOwner.serviceIntent||
+    current?.uf!==area.uf||current.key!==area.key)return;
+ if(!city){
+  note.textContent='Não foi possível confirmar o município. Escolha a cidade no cadastro.';
+  link.textContent='Busca geral de profissionais ↗';
+  link.href='/?servico='+mode+'#professionals';
+  return;
+ }
+ note.textContent='A cidade sugerida é '+city+'/'+area.uf+'. Você pode escolher outra no cadastro.';
+ link.href='/?servico='+mode+'&uf='+area.uf+'&municipio='+area.key+'&cidade='+encodeURIComponent(city)+'#professionals';
 }
 async function discoveryOwnerCityHints(form,uf,driver){
  const list=form.querySelector?.('[data-owner-cities]'),note=form.querySelector?.('[data-owner-area-note]');
@@ -749,13 +775,16 @@ function discoveryOwnerPage(){
   const isRide=(s.editor?.vertical||s.kind)==='rides';
   const trade=!isRide&&!s.editor?.id&&discoveryOwnerTrade(s.serviceIntent);
   const preset=trade||(!isRide&&!s.editor?.id&&discoveryOwnerTransportPresets[s.serviceIntent])||null;
+  const regional=!isRide&&!s.editor&&s.phase!=='failed'&&
+    ['moto','carro'].includes(s.phase==='idle'?discoveryOwnerSignupIntent():s.serviceIntent)&&discoveryOwnerDriverArea();
   const returnUrl=isRide?'/#rides':preset?'/?servico='+encodeURIComponent(s.serviceIntent)+'#professionals':'/#professionals';
   const header='<header class="discovery-owner-intro"><div><span class="section-kicker">TAMÃO • ANÚNCIOS</span>'+
     '<h1>'+(managing?'Meus anúncios':isRide?'Ofereça uma carona.':trade?'Anuncie como '+esc(trade.name.toLowerCase())+'.':preset?'Anuncie seus serviços de '+esc(preset.label)+' no TAMÃO.':
       'Anuncie seus serviços e caronas.')+'</h1>'+
-    '<p>'+(managing?'Acompanhe a análise, corrija seus dados e confira o que aparece na busca.':isRide?'Combine a viagem diretamente com os passageiros.':'Mostre seu trabalho e onde você atende.')+'</p></div>'+
+    (regional?'<p id="owner-local-area" role="status">Conferindo o município de atendimento…':
+    '<p>'+(managing?'Acompanhe a análise, corrija seus dados e confira o que aparece na busca.':isRide?'Combine a viagem diretamente com os passageiros.':'Mostre seu trabalho e onde você atende.'))+'</p></div>'+
     (managing?'<a class="owner-return" href="/#home">Voltar ao início</a>':
-    '<a class="owner-return" href="'+returnUrl+'">'+(isRide?'Ver caronas':'Encontrar profissionais')+' <span aria-hidden="true">↗</span></a>')+'</header>';
+    '<a class="owner-return" '+(regional?'id="owner-local-search"':'href="'+returnUrl+'"')+'>'+(isRide?'Ver caronas':'Encontrar profissionais')+' <span aria-hidden="true">↗</span></a>')+'</header>';
   const note=s.notice?'<p id="owner-notice" tabindex="-1" role="status" class="discovery-owner-message">'+esc(s.notice)+'</p>':'';
   const error=s.error?'<p id="owner-error" tabindex="-1" role="alert" class="discovery-owner-error">'+esc(s.error)+'</p>':'';
   if(s.phase==='idle'||s.phase==='loading')return shell('<section class="section discovery-owner">'+header+
@@ -1047,6 +1076,7 @@ function discoveryOwnerAfterRender(){
   if(!discoveryOwnerRoute()){discoveryOwner.previousForm=null;return;}
   if(discoveryOwner.phase==='idle')discoveryOwnerInit();
   else discoveryOwnerRestore();
+  if(discoveryOwner.phase==='ready')void discoveryOwnerLocalIntro();
 }
 function discoveryOwnerRetryInit(){
   if(discoveryOwner.phase!=='failed')return;
