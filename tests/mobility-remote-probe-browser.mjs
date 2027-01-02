@@ -9,13 +9,17 @@ assert.equal(process.env.CI,'true');
 const debug='http://127.0.0.1:9230';
 const file=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const html='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script>function esc(x){return String(x)} function route(){return "mobility"}</script><script src="./js/mobility.js"></script><body><section class="mobility-driver-inbox"></section></body></html>';
+const ownerHtml='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+ '<style>*{box-sizing:border-box}</style><link rel="stylesheet" href="./css/discovery.css">'+
+ '<script>function esc(x){return String(x)} function route(){return "advertise"} function shell(x){return x}</script>'+
+ '<script src="./js/discovery-owner.js"></script><body><main></main></body></html>';
 const server=http.createServer((req,res)=>{
  const path=req.url.split('?')[0].slice(1);
- if(path==='sw.js'||path==='js/mobility.js'||path==='css/mobility.css'){
+ if(['sw.js','js/mobility.js','css/mobility.css','css/discovery.css','js/discovery-owner.js'].includes(path)){
   res.setHeader('Content-Type',path.endsWith('.css')?'text/css':'text/javascript');
   res.end(file(path));return;
  }
- res.setHeader('Content-Type','text/html');res.end(html);
+ res.setHeader('Content-Type','text/html');res.end(path==='owner.html'?ownerHtml:html);
 });
 server.listen(0,'127.0.0.1');
 await once(server,'listening');
@@ -390,6 +394,28 @@ async function planningInChrome(mode){
   return {suggested,invite,changed,reused,refreshed,blocked,guest,isolated,waiting,expired,failedSafe,switched,quote,cleared,opened,events};
  }finally{HTMLAnchorElement.prototype.click=original;}
 }
+async function invitationInChrome(mode,uf){
+ history.replaceState(null,'','/?anunciar='+mode+'&uf='+uf+'&municipio=sao-gabriel&cidade=Errada#advertise');
+ let finish;
+ discoveryOwnerCityCache.clear();
+ discoveryOwner.phase='ready';
+ discoveryOwner.serviceIntent=discoveryOwnerSignupIntent();
+ discoveryOwner.client={rpc(name,args){
+  if(name!=='mobility_brazil_v1'||args.p_uf!==uf)throw Error('unexpected request');
+  return new Promise(resolve=>{finish=resolve});
+ }};
+ document.querySelector('main').innerHTML=discoveryOwnerPage();
+ discoveryOwnerAfterRender();
+ const email=document.querySelector('#owner-login input'),link=document.getElementById('owner-local-search');
+ const pending=!link.hasAttribute('href');
+ email.focus();email.value='driver@example.invalid';
+ finish({data:[[uf==='RS'?'4318309':'2929255','São Gabriel','sao-gabriel']]});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ return {pending,focused:document.activeElement===email&&email.value==='driver@example.invalid',
+  fits:document.documentElement.scrollWidth<=innerWidth+1&&link.getBoundingClientRect().height>=44,
+  local:document.getElementById('owner-local-area').textContent.includes('São Gabriel/'+uf),
+  url:link.getAttribute('href')};
+}
 const proof=crypto.randomUUID();
 try{
  await send('Page.enable');await send('Runtime.enable');await send('ServiceWorker.enable');
@@ -466,6 +492,18 @@ try{
     events:['next_preview','next_preview','next_call','next_preview','next_preview','next_call']},mode+' '+width+' '+JSON.stringify(result));
   }
  }
+ await send('Page.navigate',{url:origin+'/owner.html#advertise'});
+ await poll(()=>evaluate("document.readyState==='complete'&&typeof discoveryOwnerPage==='function'"),'invite');
+ for(const width of [320,390,768,1440]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
+  for(const mode of ['moto','carro'])for(const uf of ['BA','RS']){
+   const check=await evaluate('('+invitationInChrome.toString()+')('+JSON.stringify(mode)+','+JSON.stringify(uf)+')');
+   assert.deepEqual(check,{pending:true,focused:true,fits:true,local:true,
+    url:'/?servico='+mode+'&uf='+uf+'&municipio=sao-gabriel&cidade=S%C3%A3o%20Gabriel#professionals'},
+    mode+' '+uf+' '+width+' '+JSON.stringify(check));
+  }
+ }
+ console.log('Chrome: 16 invitation screens retained email focus and the correct local search URL in RS and BA.');
  console.log('Chrome: public coverage, guest switch, isolated city signup link, email, refresh and no implicit request passed at all four widths.');
  console.log('Chrome: opt-in maps, stale shifts, vehicle switch and local km/time quotes passed for both services at four widths.');
  console.log('Chrome: Brazil city selection, guest sign-up links, offline, online, draft and map isolation across RS and BA passed on four widths for both services.');

@@ -146,6 +146,74 @@ console.log('PASS: 5571 unique IBGE entries, all 27 UFs, same-name cities, local
 }
 console.log('PASS: shared locality, transport listing links and advertiser autofill with UF-scoped municipality data');
 
+// Follow each public invitation to the driver's search shortcut and back.
+// The invite carries only the mode and the municipality, never the trip.
+{
+ const q=vm.createContext({URL,URLSearchParams,location:{origin:'https://tamao.com.br',pathname:'/'},
+  route:()=>'advertise',render(){},shell:x=>x,esc:String,homeMarketRegion:()=>({origin:'chosen',city:'Salvador',state:'BA'})});
+ vm.runInContext(source('js/discovery-owner.js'),q);
+ const search=vm.createContext({URLSearchParams,location:{},route:()=>'professionals'});
+ vm.runInContext(source('js/discovery.js'),search);
+ const state=vm.runInContext('discoveryOwner',q),calls=[];
+ let note,link,redirect,resolveCity,fail=false;
+ const fresh=()=>{
+  note={isConnected:true};link={isConnected:true};
+  q.document={getElementById:id=>id==='owner-local-area'?note:id==='owner-local-search'?link:null};
+ };
+ fresh();
+ state.phase='ready';
+ state.client={rpc(name,args){
+  assert.equal(name,'mobility_brazil_v1');
+  calls.push(args.p_uf);
+  if(fail)return {error:{message:'offline'}};
+  if(calls.length===1)return new Promise(resolve=>{resolveCity=resolve});
+  return {data:catalog[args.p_uf]};
+ },auth:{signInWithOtp:async x=>{redirect=x.options.emailRedirectTo;return {error:null}}}};
+ q.location.search='?anunciar=moto&uf=RS&municipio=sao-gabriel';
+ state.serviceIntent='moto';
+ const pending=q.discoveryOwnerLocalIntro();
+ q.location.search='?anunciar=moto&uf=BA&municipio=sao-gabriel';
+ await q.discoveryOwnerLocalIntro();
+ resolveCity({data:catalog.RS});await pending;
+ assert.ok(link.href.includes('uf=BA')&&note.textContent.includes('São Gabriel/BA'));
+ fail=true;
+ q.location.search='?anunciar=moto&uf=SP&municipio=sao-paulo';
+ await q.discoveryOwnerLocalIntro();
+ assert.equal(link.href,'/?servico=moto#professionals');
+ assert.match(note.textContent,/Não foi possível/);
+ fail=false;
+ q.location.search='?anunciar=moto&uf=RS&municipio=salvador&cidade=Salvador';
+ await q.discoveryOwnerLocalIntro();
+ assert.equal(link.href,'/?servico=moto#professionals');
+ assert.doesNotMatch(note.textContent,/Salvador/);
+ q.location.search='?anunciar=moto&uf=XX&municipio=sao-gabriel';
+ assert.equal(q.discoveryOwnerDriverArea(),null,'malformed links must not choose an unrelated home city');
+ for(const mode of ['moto','carro']){
+  state.serviceIntent=mode;
+  for(const [uf,rows] of Object.entries(catalog))for(const [,name,key] of rows){
+   fresh();
+   const params='anunciar='+mode+'&uf='+uf+'&municipio='+key;
+   q.location.search='?'+params+'&cidade=Errada&origin=private&email=private&token=private';
+   await q.discoveryOwnerLocalIntro();
+   assert.equal(link.href,'/?servico='+mode+'&uf='+uf+'&municipio='+key+'&cidade='+encodeURIComponent(name)+'#professionals');
+   assert.ok(note.textContent.includes(name+'/'+uf));
+   search.location.search=new URL(link.href,q.location.origin).search;
+   const area=search.discoveryMobilityRegion();
+   assert.equal(area.state,uf);assert.equal(area.city,name);
+   if(key==='sao-gabriel'){
+    assert.match(q.discoveryOwnerPage(),/id="owner-local-area"/);
+    await q.discoveryOwnerLogin({target:{elements:{email:{value:'driver@example.invalid'}}}});
+    assert.equal(redirect,'https://tamao.com.br/?advertise=1&'+params);
+   }
+  }
+ }
+ assert.equal(calls.length,28,'one directory read per UF plus a failed lookup');
+ state.serviceIntent='fretes';q.location.search='?anunciar=fretes&uf=BA&municipio=salvador';
+ assert.doesNotMatch(q.discoveryOwnerPage(),/id="owner-local-/);
+ assert.match(q.discoveryOwnerPage(),/href="\/\?servico=fretes#professionals"/);
+}
+console.log('PASS: 11,142 regional driver invitation returns, stale UF, fallback, cache and isolated OTP');
+
 // Exercise URLs in memory. No directions service or real rider is contacted.
 {
  const {ctx,s,d,events}=fixture('?modalidade=moto&cidade=Incorreta');
