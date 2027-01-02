@@ -8,6 +8,8 @@ begin
  if has_function_privilege('anon','mobility_dispatch.driver_city(text,text,text,text)','execute') or
     has_function_privilege('authenticated','mobility_dispatch.driver_city(text,text,text,text)','execute') or
     has_function_privilege('anon','public.mobility_dispatch_v1(text,jsonb)','execute') or
+    has_function_privilege('anon','public.mobility_city_admin_v1(text,jsonb)','execute') or
+    has_function_privilege('anon','mobility_dispatch.city_admin(text,jsonb)','execute') or
     has_table_privilege('authenticated','public.discovery_vertical_cities','update')
  then raise exception 'unsafe grants';end if;
  set local role anon;
@@ -25,9 +27,9 @@ begin
  then raise exception 'area validation';end if;
 end $check$;
 do $journey$
-declare adm uuid:=gen_random_uuid();rider uuid:=gen_random_uuid();driver uuid;listing uuid;second_listing uuid;
+declare adm uuid:=gen_random_uuid();rider uuid:=gen_random_uuid();driver uuid;listing uuid;
  other_driver uuid:=gen_random_uuid();other_listing uuid:=gen_random_uuid();other_job uuid:=gen_random_uuid();
- photo text;market_count int;city text;kind text;job text;area text;state jsonb;candidate jsonb;ride uuid;
+ photo text;market_count int;kind text;job text;state jsonb;candidate jsonb;ride uuid;
 begin
  select count(*) into market_count from public.market_cities;
  insert into auth.users(id,instance_id,aud,role,is_sso_user,is_anonymous,email_confirmed_at)
@@ -58,33 +60,34 @@ begin
   perform set_config('request.jwt.claim.sub',driver::text,true);
   perform public.discovery_transition_listing(listing,'review');
   begin
-   perform public.discovery_transition_listing(listing,'published','Não pode aprovar a si mesmo');
+   perform public.mobility_city_admin_v1('approve',jsonb_build_object('listing',listing,'reason','Não pode aprovar a si mesmo'));
    raise exception 'owner approved self';
   exception when insufficient_privilege then null;end;
   if public.mobility_listed_v1('BA','sao-gabriel',kind) then raise exception 'driver visible before approval';end if;
   perform set_config('request.jwt.claim.sub',adm::text,true);
-  if not exists(select from public.discovery_admin_review_queue() q where q.id=listing and q.city_vertical_enabled)
+  if not exists(select from jsonb_array_elements(public.mobility_city_admin_v1('view')->'review') q where q->>'id'=listing::text and (q->>'allowed')::boolean)
     then raise exception 'approval unavailable';end if;
   if kind='moto' then
    if exists(select from public.discovery_admin_city_matrix() c where c.state_code='BA' and c.city_key='sao-gabriel')
     then raise exception 'opened without approval';end if;
    begin
-    perform public.discovery_transition_listing(listing,'published','abc');
+    perform public.mobility_city_admin_v1('approve',jsonb_build_object('listing',listing,'reason','abc'));
     raise exception 'missing reason';
    exception when invalid_parameter_value then null;end;
+   if public.mobility_city_admin_v1('view')->'areas' ? 'BA/sao-gabriel' then raise exception 'failed approval left an open city';end if;
   else
-   perform public.discovery_set_vertical_city('mobility','BA','sao-gabriel','São Gabriel',false,'Suspensão preventiva');
-   if exists(select from public.discovery_admin_review_queue() q where q.id=listing and q.city_vertical_enabled)
+   perform public.mobility_city_admin_v1('set',jsonb_build_object('scope','mobility','uf','BA','city','sao-gabriel','enabled',false,'reason','Suspensão preventiva'));
+   if exists(select from jsonb_array_elements(public.mobility_city_admin_v1('view')->'review') q where q->>'id'=listing::text and (q->>'allowed')::boolean)
     then raise exception 'paused scope ignored';end if;
    begin
-    perform public.discovery_transition_listing(listing,'published','Uma revisão não pode desfazer suspensão');
+    perform public.mobility_city_admin_v1('approve',jsonb_build_object('listing',listing,'reason','Uma revisão não pode desfazer suspensão'));
     raise exception 'reactivated a suspended city';
    exception when invalid_parameter_value then null;end;
    if public.mobility_listed_v1('BA','sao-gabriel','moto') then raise exception 'stale listing after pause';end if;
-   perform public.discovery_set_vertical_city('mobility','BA','sao-gabriel','São Gabriel',true,'Reativação controlada');
+   perform public.mobility_city_admin_v1('set',jsonb_build_object('scope','mobility','uf','BA','city','sao-gabriel','enabled',true,'reason','Reativação controlada'));
   end if;
-  perform public.discovery_transition_listing(listing,'published','Aprovação de motorista e cidade após conferência');
-  if not exists(select from public.discovery_admin_city_matrix() c where c.vertical='mobility' and c.state_code='BA' and c.enabled and c.city_key='sao-gabriel')
+  perform public.mobility_city_admin_v1('approve',jsonb_build_object('listing',listing,'reason','Aprovação de motorista e cidade após conferência'));
+  if not (public.mobility_city_admin_v1('view')->'areas' ? 'BA/sao-gabriel')
    then raise exception 'missing scoped city';end if;
   reset role;
   if kind='moto' then
@@ -92,7 +95,7 @@ begin
     values(other_job,driver,'professionals','review','Serviço local de teste','Outra categoria não deve ser habilitada com a primeira corrida da cidade.','BA','sao-gabriel','São Gabriel','+5574999999999',array[photo]);
    insert into public.discovery_professional_details(listing_id,occupation,service_area) values(other_job,'Barbeiro','Centro');
    set local role authenticated;
-   if exists(select from public.discovery_admin_review_queue() q where q.id=other_job and q.city_vertical_enabled)
+   if exists(select from jsonb_array_elements(public.mobility_city_admin_v1('view')->'review') q where q->>'id'=other_job::text and (q->>'allowed')::boolean)
     then raise exception 'other occupation exposed';end if;
    begin
     perform public.discovery_transition_listing(other_job,'published','Sem abertura de outros profissionais');

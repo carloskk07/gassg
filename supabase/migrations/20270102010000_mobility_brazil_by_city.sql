@@ -5673,222 +5673,113 @@ begin
 end $city$;
 revoke all on function mobility_dispatch.driver_city(text,text,text,text) from public,anon,authenticated,service_role;
 
-CREATE OR REPLACE FUNCTION public.discovery_transition_listing(p_listing_id uuid, p_next_status text, p_reason text DEFAULT ''::text)
- RETURNS text
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'pg_catalog'
-AS $function$
+-- Keep the existing public review, approval and launch controls intact.
+-- A new professional category cannot be published under a transport-only
+-- activation, even through an older client or a direct moderation RPC.
+create function mobility_dispatch.enforce_city_scope() returns trigger
+language plpgsql security invoker set search_path=pg_catalog as $scope$
+declare restricted boolean;
+begin
+ select c.mobility_only into restricted from public.discovery_vertical_cities c
+  where c.vertical='professionals' and c.state_code=new.state_code and c.city_key=new.city_key
+  for share;
+ if restricted and not exists(
+  select 1 from public.discovery_professional_details d where d.listing_id=new.id
+   and mobility_dispatch.driver_city(new.state_code,new.city_key,new.city_name,d.occupation) is not null
+ ) then raise exception 'CITY_VERTICAL_DISABLED' using errcode='22023';end if;
+ return new;
+end $scope$;
+revoke all on function mobility_dispatch.enforce_city_scope() from public,anon,authenticated,service_role;
+create trigger mobility_professionals_scope before insert or update of status,vertical,state_code,city_key,city_name
+ on public.discovery_listings for each row
+ when (new.status='published' and new.vertical='professionals')
+ execute function mobility_dispatch.enforce_city_scope();
+
+create function mobility_dispatch.city_admin(p_action text,p_args jsonb) returns jsonb
+language plpgsql volatile security definer set search_path=pg_catalog as $admin$
 declare
- v_actor uuid:=(select auth.uid());
- v_listing public.discovery_listings%rowtype;
- v_admin boolean;
- v_driver_city text;
+ actor uuid:=auth.uid(); l public.discovery_listings%rowtype; label text;
+ decision text; area_uf text; area_key text; limited boolean; active boolean;
 begin
-  if v_actor is null then raise exception 'AUTH_REQUIRED' using errcode='42501';end if;
-  select * into v_listing from public.discovery_listings where id=p_listing_id for update;
-  if not found then raise exception 'LISTING_NOT_FOUND' using errcode='P0002';end if;
-  v_admin:=exists(select 1 from public.platform_admins a
-       where a.user_id=v_actor and a.active and a.admin_role='superadmin');
-  if p_next_status=v_listing.status then return v_listing.status;end if;
-  if p_next_status='draft' then
-    -- Changes to a paused/rejected advertisement require a new review.
-    -- No owner may modify a paused approved listing without withdrawing it.
-    if v_actor<>v_listing.owner_id or v_listing.status not in ('paused','rejected')
-      then raise exception 'OWNER_REOPEN_REQUIRED' using errcode='42501';end if;
-  elsif p_next_status='review' then
-    if v_actor<>v_listing.owner_id or v_listing.status not in ('draft','rejected','paused')
-       then raise exception 'OWNER_DRAFT_REQUIRED' using errcode='42501';end if;
-    -- Caronas ocasionais podem ser anunciadas sem foto. Fotos fornecidas
-    -- devem continuar válidas e pertencentes ao anunciante.
-    if not (v_listing.vertical='rides' and cardinality(v_listing.photo_urls)=0)
-       and not public.discovery_verified_photo_paths(p_listing_id) then
-      raise exception 'REAL_PHOTO_REQUIRED' using errcode='22023';
-    end if;
-    if not (
-     (v_listing.vertical='professionals' and exists(
-      select 1 from public.discovery_professional_details where listing_id=p_listing_id)) or
-     (v_listing.vertical='rides' and exists(
-      select 1 from public.discovery_ride_details where listing_id=p_listing_id
-        and departure_at>clock_timestamp() and seats_available>0)) or
-     (v_listing.vertical='stays' and exists(
-      select 1 from public.discovery_stay_details where listing_id=p_listing_id))
-    ) then raise exception 'LISTING_DETAILS_REQUIRED' using errcode='22023';end if;
-  elsif p_next_status in ('published','rejected','paused') then
-    if not v_admin and not (
-      p_next_status='paused' and v_actor=v_listing.owner_id
-      and v_listing.status='published'
-    ) then raise exception 'ADMIN_REQUIRED' using errcode='42501';end if;
-    if v_admin and length(btrim(coalesce(p_reason,'')))<8 then
-      raise exception 'REASON_REQUIRED' using errcode='22023';end if;
-    if p_next_status='published' then
-      -- Caronas ocasionais podem ser anunciadas sem foto. Fotos fornecidas
-    -- devem continuar válidas e pertencentes ao anunciante.
-    if not (v_listing.vertical='rides' and cardinality(v_listing.photo_urls)=0)
-       and not public.discovery_verified_photo_paths(p_listing_id) then
-      raise exception 'REAL_PHOTO_REQUIRED' using errcode='22023';
-    end if;
-      if v_listing.vertical='rides' and not exists(
-        select 1 from public.discovery_ride_details r
-        where r.listing_id=p_listing_id and r.departure_at>clock_timestamp()
-          and r.seats_available>0
-      ) then raise exception 'EXPIRED_OR_FULL_RIDE' using errcode='22023';end if;
-      if v_listing.status not in ('review','paused') then
-        raise exception 'LISTING_REVIEW_REQUIRED' using errcode='22023';end if;
-      if v_listing.status='paused' and exists(
-        select 1 from public.discovery_listing_reports r
-        where r.listing_id=p_listing_id and r.status='open'
-      ) then
-        raise exception 'UNRESOLVED_REPORT_BLOCKS_REACTIVATION' using errcode='22023';
-      end if;
-      -- This point is reachable only after superadmin, photo, status,
-      -- justification and report guards. Any later failure rolls back both actions.
-      if v_listing.vertical='professionals' then
-        select mobility_dispatch.driver_city(v_listing.state_code,v_listing.city_key,
-          v_listing.city_name,d.occupation) into v_driver_city
-        from public.discovery_professional_details d where d.listing_id=p_listing_id;
-        if v_driver_city is not null and v_listing.status='review' and not exists(
-          select 1 from public.discovery_listings l where l.vertical='professionals'
-          and l.state_code=v_listing.state_code and l.city_key=v_listing.city_key and l.status='published'
-        ) then
-          insert into public.discovery_vertical_cities
-           (vertical,state_code,city_key,city_name,enabled,changed_by,change_reason,changed_at,mobility_only)
-          values ('professionals',v_listing.state_code,v_listing.city_key,v_driver_city,true,v_actor,
-            'Moto e Carro autorizados com a aprovação do primeiro motorista · '||p_listing_id,clock_timestamp(),true)
-          on conflict(vertical,state_code,city_key) do nothing;
-        end if;
-      end if;
-      perform 1 from public.discovery_vertical_cities c where c.vertical=v_listing.vertical
-        and c.state_code=v_listing.state_code and c.city_key=v_listing.city_key and c.enabled
-        and (not c.mobility_only or v_driver_city is not null) for share;
-      if not found then raise exception 'CITY_VERTICAL_DISABLED' using errcode='22023';end if;
-    end if;
-  else
-    raise exception 'INVALID_TRANSITION' using errcode='22023';
-  end if;
-  update public.discovery_listings set status=p_next_status,updated_at=clock_timestamp(),
-    submitted_at=case when p_next_status='draft' then null when p_next_status='review' then clock_timestamp() else submitted_at end,
-    published_at=case when p_next_status='draft' then null when p_next_status='published' then clock_timestamp() else published_at end,
-    paused_at=case when p_next_status='paused' then clock_timestamp() else paused_at end,
-    reviewed_by=case when p_next_status='draft' then null when v_admin then v_actor else reviewed_by end,
-    reviewed_at=case when p_next_status='draft' then null when v_admin then clock_timestamp() else reviewed_at end
-  where id=p_listing_id;
-  insert into public.discovery_moderation_log(listing_id,from_status,to_status,actor_id,reason)
-  values(p_listing_id,v_listing.status,p_next_status,v_actor,nullif(btrim(p_reason),''));
-  return p_next_status;
-end $function$;
-
-CREATE OR REPLACE FUNCTION public.discovery_admin_review_queue(p_limit integer DEFAULT 50)
- RETURNS TABLE(id uuid, vertical text, status text, title text, description text, state_code text, city_key text, city_name text, public_area text, whatsapp_e164 text, photo_urls text[], submitted_at timestamp with time zone, occupation text, departure_city text, destination_city text, departure_at timestamp with time zone, seats_available integer, property_type text, guests integer, price_from_brl_cents integer, city_vertical_enabled boolean)
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'pg_catalog'
-AS $function$
-begin
- if (select auth.uid()) is null or not exists(
-   select 1 from public.platform_admins a
-   where a.user_id=(select auth.uid()) and a.active and a.admin_role='superadmin'
- ) then raise exception 'ADMIN_REQUIRED' using errcode='42501';end if;
- return query
- select l.id,l.vertical,l.status,l.title,l.description,l.state_code,
-  l.city_key,l.city_name,l.public_area,l.whatsapp_e164,l.photo_urls,l.submitted_at,
-  pro.occupation,r.departure_city,r.destination_city,r.departure_at,
-  r.seats_available,st.property_type,st.guests,st.price_from_brl_cents,
-  case when c.vertical is not null and not c.enabled then false
-       when c.enabled and not c.mobility_only then true
-       when l.vertical='professionals' and mobility_dispatch.driver_city(
-        l.state_code,l.city_key,l.city_name,pro.occupation) is not null
-       then c.mobility_only is true or not exists(select 1 from public.discovery_listings other
-        where other.vertical=l.vertical and other.state_code=l.state_code
-          and other.city_key=l.city_key and other.status='published')
-       else false end
- from public.discovery_listings l
- left join public.discovery_vertical_cities c
-  on c.vertical=l.vertical and c.state_code=l.state_code and c.city_key=l.city_key
- left join public.discovery_professional_details pro
-   on pro.listing_id=l.id and l.vertical='professionals'
- left join public.discovery_ride_details r
-   on r.listing_id=l.id and l.vertical='rides'
- left join public.discovery_stay_details st
-   on st.listing_id=l.id and l.vertical='stays'
- where l.status='review'
- order by l.submitted_at,l.id
- limit greatest(1,least(coalesce(p_limit,50),100));
-end $function$;
-
-CREATE OR REPLACE FUNCTION public.discovery_admin_listing_overview(p_limit integer DEFAULT 100)
- RETURNS TABLE(id uuid, vertical text, title text, status text, city_name text, state_code text, published_at timestamp with time zone, city_vertical_enabled boolean)
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'pg_catalog'
-AS $function$
-begin
- if not public.discovery_is_superadmin() then
-   raise exception 'ADMIN_REQUIRED' using errcode='42501';end if;
- return query
- select l.id,l.vertical,l.title,l.status,l.city_name,l.state_code,
-        l.published_at,exists(
-         select 1 from public.discovery_vertical_cities c
-         where c.vertical=l.vertical and c.state_code=l.state_code
-           and c.city_key=l.city_key and c.enabled and (not c.mobility_only or exists(
-            select 1 from public.discovery_professional_details d where d.listing_id=l.id and
-              mobility_dispatch.driver_city(l.state_code,l.city_key,l.city_name,d.occupation) is not null))
-        )
- from public.discovery_listings l
- where l.status in ('published','paused')
- order by l.updated_at desc,l.id desc
- limit greatest(1,least(coalesce(p_limit,100),100));
-end $function$;
-
-CREATE OR REPLACE FUNCTION public.discovery_admin_city_matrix(p_limit integer DEFAULT 100)
- RETURNS TABLE(vertical text, state_code text, city_key text, city_name text, enabled boolean, changed_at timestamp with time zone)
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'pg_catalog'
-AS $function$
-begin
- if (select auth.uid()) is null or not public.discovery_is_superadmin() then
-   raise exception 'ADMIN_REQUIRED' using errcode='42501';
+ if actor is null or not public.discovery_is_superadmin() then
+  raise exception 'ADMIN_REQUIRED' using errcode='42501';
  end if;
- return query
- select case when c.mobility_only then 'mobility'::text else c.vertical end,c.state_code,c.city_key,c.city_name,c.enabled,c.changed_at
- from public.discovery_vertical_cities c
- order by c.changed_at desc,c.vertical,c.state_code,c.city_key
- limit greatest(1,least(coalesce(p_limit,100),100));
-end $function$;
-
-CREATE OR REPLACE FUNCTION public.discovery_set_vertical_city(p_vertical text, p_state text, p_city_key text, p_city_name text, p_enabled boolean, p_reason text)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'pg_catalog'
-AS $function$
-declare v_actor uuid:=(select auth.uid());
-begin
-  if v_actor is null or not exists(
-    select 1 from public.platform_admins a
-    where a.user_id=v_actor and a.active and a.admin_role='superadmin'
-  ) then raise exception 'ADMIN_REQUIRED' using errcode='42501';end if;
-  if length(btrim(coalesce(p_reason,'')))<8 then
-    raise exception 'REASON_REQUIRED' using errcode='22023';end if;
-  if p_vertical='mobility' then
-    -- Suspension and reactivation may not broaden a mobility-only city.
-    update public.discovery_vertical_cities set enabled=p_enabled,changed_by=v_actor,
-      change_reason=p_reason,changed_at=clock_timestamp()
-    where vertical='professionals' and state_code=p_state and city_key=p_city_key and mobility_only;
-    if not found then raise exception 'MOBILITY_CITY_NOT_CONFIGURED' using errcode='22023';end if;
-    return;
+ if p_args is null or jsonb_typeof(p_args)<>'object' or octet_length(p_args::text)>2048 then
+  raise exception 'MOBILITY_INVALID_FIELDS' using errcode='22023';
+ end if;
+ if p_action='view' then
+  -- Annotate only the existing review queue, without duplicating personal data.
+  return jsonb_build_object(
+   'areas',(select coalesce(jsonb_agg(c.state_code||'/'||c.city_key),'[]'::jsonb)
+    from public.discovery_vertical_cities c where c.mobility_only),
+   'review',(select coalesce(jsonb_agg(jsonb_build_object(
+    'id',q.id,'opens',c.vertical is null,
+    'allowed',coalesce(c.enabled,true)
+     and mobility_dispatch.driver_city(q.state_code,q.city_key,q.city_name,q.occupation) is not null
+     and (c.vertical is not null or not exists(
+       select from public.discovery_listings x where x.vertical='professionals'
+        and x.state_code=q.state_code and x.city_key=q.city_key and x.status='published'
+     )))),'[]'::jsonb)
+    from public.discovery_admin_review_queue(50) q
+    left join public.discovery_vertical_cities c on c.vertical=q.vertical
+      and c.state_code=q.state_code and c.city_key=q.city_key
+    where q.vertical='professionals' and (c.vertical is null or c.mobility_only))
+  );
+ end if;
+ if p_action='approve' then
+  if p_args-array['listing','reason']<>'{}'::jsonb then raise exception 'MOBILITY_INVALID_FIELDS' using errcode='22023';end if;
+  select * into l from public.discovery_listings x where x.id=(p_args->>'listing')::uuid
+   and x.vertical='professionals' and x.status='review' for update;
+  if not found then raise exception 'LISTING_REVIEW_REQUIRED' using errcode='22023';end if;
+  select mobility_dispatch.driver_city(l.state_code,l.city_key,l.city_name,d.occupation) into label
+   from public.discovery_professional_details d where d.listing_id=l.id;
+  if label is null then raise exception 'MOBILITY_CITY_INVALID' using errcode='22023';end if;
+  if not exists(select 1 from public.discovery_listings x where x.vertical='professionals'
+    and x.state_code=l.state_code and x.city_key=l.city_key and x.status='published') then
+   insert into public.discovery_vertical_cities
+     (vertical,state_code,city_key,city_name,enabled,changed_by,change_reason,changed_at,mobility_only)
+   values('professionals',l.state_code,l.city_key,label,true,actor,
+     'Moto e Carro autorizados com a aprovação do primeiro motorista · '||l.id,clock_timestamp(),true)
+   on conflict(vertical,state_code,city_key) do nothing;
   end if;
-  insert into public.discovery_vertical_cities as current_city(
-    vertical,state_code,city_key,city_name,enabled,changed_by,change_reason,changed_at
-  ) values (
-    p_vertical,p_state,p_city_key,p_city_name,p_enabled,v_actor,p_reason,clock_timestamp()
-  ) on conflict(vertical,state_code,city_key)
-    do update set enabled=excluded.enabled,city_name=excluded.city_name,
-      mobility_only=case when excluded.enabled then false else current_city.mobility_only end,
-      changed_by=excluded.changed_by,change_reason=excluded.change_reason,
-      changed_at=excluded.changed_at;
-end $function$;
+  perform 1 from public.discovery_vertical_cities c where c.vertical='professionals'
+    and c.state_code=l.state_code and c.city_key=l.city_key and c.enabled for share;
+  if not found then raise exception 'CITY_VERTICAL_DISABLED' using errcode='22023';end if;
+  -- No exception handler: a rejected reason, missing photo, or moderation
+  -- failure rolls back the city insert in the same transaction.
+  decision:=public.discovery_transition_listing(l.id,'published',p_args->>'reason');
+  return jsonb_build_object('status',decision);
+ end if;
+ if p_action='set' then
+  if p_args-array['scope','uf','city','name','enabled','reason']<>'{}'::jsonb
+   or coalesce(p_args->>'scope','') not in ('mobility','professionals')
+   or jsonb_typeof(p_args->'enabled') is distinct from 'boolean' then
+    raise exception 'MOBILITY_INVALID_FIELDS' using errcode='22023';
+  end if;
+  area_uf:=p_args->>'uf';area_key:=p_args->>'city';active:=(p_args->>'enabled')::boolean;
+  select c.mobility_only,c.city_name into limited,label from public.discovery_vertical_cities c
+    where c.vertical='professionals' and c.state_code=area_uf and c.city_key=area_key for update;
+  if p_args->>'scope'='mobility' and limited is not true then
+   raise exception 'MOBILITY_CITY_NOT_CONFIGURED' using errcode='22023';
+  end if;
+  perform public.discovery_set_vertical_city('professionals',area_uf,area_key,
+   case when limited then label else p_args->>'name' end,active,p_args->>'reason');
+  if limited and p_args->>'scope'='professionals' and active then
+   update public.discovery_vertical_cities set mobility_only=false
+    where vertical='professionals' and state_code=area_uf and city_key=area_key;
+  end if;
+  return jsonb_build_object('enabled',active);
+ end if;
+ raise exception 'MOBILITY_INVALID_FIELDS' using errcode='22023';
+end $admin$;
+revoke all on function mobility_dispatch.city_admin(text,jsonb) from public,anon,authenticated,service_role;
+grant execute on function mobility_dispatch.city_admin(text,jsonb) to authenticated;
+create function public.mobility_city_admin_v1(p_action text,p_args jsonb default '{}'::jsonb)
+returns jsonb language sql security invoker set search_path=pg_catalog as $api$
+ select mobility_dispatch.city_admin(p_action,p_args)
+$api$;
+revoke all on function public.mobility_city_admin_v1(text,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.mobility_city_admin_v1(text,jsonb) to authenticated;
 
 -- Limit the rider's live supply lookup to the requested city. Old clients
 -- without an area remain compatible until their next app refresh.
