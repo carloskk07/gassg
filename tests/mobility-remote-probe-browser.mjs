@@ -275,6 +275,83 @@ async function brazilInChrome(mode){
  const cleared=!d.rider.origin&&root.querySelector('[data-dispatch-route]').disabled&&root.querySelector('[data-road]').hidden;
  return {blank,guest,empty,reset,live,cleared,events,reads:logs.length};
 }
+// Exercise the real guest and authenticated controls. Intercept the detached
+// anchor at the last step so no map, navigation or production request runs.
+async function planningInChrome(mode){
+ history.replaceState(null,'','/?modalidade='+mode+'&uf=BA&municipio=sao-gabriel#mobility');
+ const root=document.querySelector('.mobility-driver-inbox'),s=mobilityRuntime,events=[],opened=[];
+ const other=mode==='moto'?'carro':'moto';
+ const city={city:'sao-gabriel',name:'São Gabriel',uf:'BA'};
+ let online='';
+ const client={async rpc(name,args){
+  if(name==='mobility_brazil_v1')return {data:[['2929255','São Gabriel','sao-gabriel']]};
+  if(name==='mobility_listed_v1')return {data:false};
+  const action=args.p_action;
+  events.push(action);
+  if(action==='state')return {data:{national:true,listings:[],cities:[city],
+    available:online?[{...city,mode:online}]:[{...city,uf:'RS',mode:other}]}};
+  if(action==='preview'&&Object.keys(args.p_args).sort().join(',')==='city,mode,uf'&&
+     args.p_args.mode===other&&args.p_args.uf==='BA'&&args.p_args.city===city.city){
+   return {data:{available:true,listing:crypto.randomUUID(),revision:crypto.randomUUID(),title:'Profissional',
+    base:500,km:200,speed:20,until:new Date(Date.now()+60000).toISOString()}};
+  }
+  throw Error('bad preview or unexpected write');
+ }};
+ Object.assign(s,{client,phase:'ready',user:null,items:[],id:'',detail:null,busy:false});
+ mobilityDesk=mobilityNewDispatch();
+ const d=mobilityDesk;
+ globalThis.render=()=>{root.innerHTML=s.user?mobilityDispatchPanel(false,null):mobilityGuestEntry();};
+ const one=selector=>root.querySelector(selector);
+ const fits=()=>document.documentElement.scrollWidth<=innerWidth+1&&
+  [...root.querySelectorAll('[data-br-trip] input,[data-trip-open],[data-other-mode]')].every(el=>{
+   const rect=el.getBoundingClientRect();return rect.height>=44&&rect.right<=innerWidth+1;
+  });
+ const edit=(key,value)=>{
+  const el=one('[data-br-trip] [name='+key+']');
+  el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));
+ };
+ const original=HTMLAnchorElement.prototype.click;
+ HTMLAnchorElement.prototype.click=function(){
+  const url=new URL(this.href);
+  opened.push({ok:this.rel==='noopener noreferrer'&&this.target==='_blank'&&this.referrerPolicy==='no-referrer'&&
+    url.origin+url.pathname==='https://www.google.com/maps/dir/'&&url.searchParams.get('api')==='1'&&
+    url.searchParams.get('origin')==='Praça & Jardim, São Gabriel - BA, Brasil'&&
+    url.searchParams.get('destination')==='Rodoviária, São Gabriel - BA, Brasil'&&url.searchParams.size===4,
+   vehicle:url.searchParams.get('travelmode')});
+ };
+ try{
+  await mobilityPublicAvailability();render();
+  one('.mobility-trip-guest summary').click();
+  one('[data-trip-open]').click();
+  const blocked=one('[data-trip-note]').textContent.includes('duas referências')&&!opened.length;
+  edit('origin','Praça & Jardim');edit('destination','Rodoviária');edit('distance','12 min (4,2 km)');
+  const guest=fits()&&!opened.length&&!d.rider.origin&&one('[data-trip-summary]').textContent.includes('12 min informados');
+  one('[data-trip-open]').click();
+  s.user={id:crypto.randomUUID()};await mobilityLoadDispatch();
+  const isolated=!one('[name=origin]').value&&!one('[name=distance]').value&&!one('[data-other-mode]');
+  edit('origin','Praça & Jardim');edit('destination','Rodoviária');edit('distance','600 m');
+  online=other;d.nextAvailability=0;await mobilityWatchAvailability();
+  const waiting=fits()&&one('[data-dispatch-route]').disabled&&one('[data-other-mode]')?.dataset.otherMode===other&&
+   d.rider.mode===mode&&one('[data-trip-summary]').textContent.includes('0,6 km');
+  online='';d.nextAvailability=0;await mobilityWatchAvailability();
+  const expired=!one('[data-other-mode]')&&one('[data-dispatch-route]').disabled;
+  online=other;d.nextAvailability=0;await mobilityWatchAvailability();
+  const btn=one('[data-other-mode]');
+  btn.click();btn.click();
+  const switched=fits()&&d.rider.mode===other&&!one('[data-dispatch-route]').disabled&&!one('[data-other-mode]')&&
+    !one('[name=distance]').value&&!one('[data-trip-summary]').textContent&&one('[data-trip-mode]').textContent===other&&
+    one('[name=origin]').value==='Praça & Jardim'&&one('[name=destination]').value==='Rodoviária'&&!d.offer;
+  one('[data-trip-open]').click();
+  edit('distance','12 min (4,2 km)');
+  one('form[data-dispatch=rider]').requestSubmit();
+  for(let i=0;i<60&&d.busy;i++)await new Promise(r=>setTimeout(r,10));
+  const price=one('.mobility-dispatch-choice')?.textContent||'';
+  const quote=fits()&&price.includes('13,40')&&price.includes('12 min informados')&&price.includes('Enviar pedido de '+other);
+  edit('destination','Estação Sul');
+  const cleared=!one('[name=distance]').value&&!one('.mobility-dispatch-choice')&&!d.offer;
+  return {blocked,guest,isolated,waiting,expired,switched,quote,cleared,opened,events};
+ }finally{HTMLAnchorElement.prototype.click=original;}
+}
 const proof=crypto.randomUUID();
 try{
  await send('Page.enable');await send('Runtime.enable');await send('ServiceWorker.enable');
@@ -342,11 +419,16 @@ try{
    const local=await evaluate('('+brazilInChrome.toString()+')('+JSON.stringify(mode)+')');
    assert.deepEqual(local,{blank:true,guest:true,empty:true,reset:true,live:true,cleared:true,
     events:['BA/sao-gabriel','','RS/sao-gabriel','','BA/sao-gabriel'],reads:9},mode+' '+width+' '+JSON.stringify(local));
+   const plan=await evaluate('('+planningInChrome.toString()+')('+JSON.stringify(mode)+')');
+   assert.deepEqual(plan,{blocked:true,guest:true,isolated:true,waiting:true,expired:true,switched:true,quote:true,cleared:true,
+    opened:[{ok:true,vehicle:mode==='moto'?'two-wheeler':'driving'},{ok:true,vehicle:mode==='moto'?'driving':'two-wheeler'}],
+    events:['state','state','state','state','preview']},mode+' '+width+' '+JSON.stringify(plan));
    const result=await evaluate('('+alternativeInChrome.toString()+')('+JSON.stringify(mode)+','+(width===390||width===1440)+')');
    assert.deepEqual(result,{initial:true,empty:true,first:true,stale:true,updated:true,dismissed:true,sent:true,
     events:['next_preview','next_preview','next_call','next_preview','next_preview','next_call']},mode+' '+width+' '+JSON.stringify(result));
   }
  }
+ console.log('Chrome: opt-in maps, stale shifts, vehicle switch and local km/time quotes passed for both services at four widths.');
  console.log('Chrome: Brazil city selection, guest sign-up links, offline, online, draft and map isolation across RS and BA passed on four widths for both services.');
  console.log('Chrome: alternative ride after rejection or expiry passed for both services at 320, 390, 768 and 1440 px, including empty, price change, dismissal and double click.');
  console.log('Chrome: moto + car passed all 8 flows, single submit, lost response, explicit replacement and waiting with route preserved.');
