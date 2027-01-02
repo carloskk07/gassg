@@ -1483,7 +1483,7 @@ function mobilityUpdateMap(row){
  const eta=document.getElementById?.('mobility-arrival-text');
  if(eta)eta.textContent=mobilityArrivalText(row);
  const credit=document.getElementById?.('mobility-arrival-credit');
- if(credit)credit.innerHTML=mobilityRoadCredit();
+ if(credit)credit.innerHTML=mobilityArrivalLocal(row)?mobilityRoadCredit():'';
  const el=document.getElementById?.('mobility-position-text');
  const position=mobilityFreshPosition(row);
  if(!position){
@@ -1703,7 +1703,7 @@ async function mobilityPickRegion(field){
  const region=d.region;
  // Never carry a previous city's address, coordinates or quote into the next one.
  d.rider={mode:d.rider.mode,city:region.key?region.uf+'/'+region.key:''};
- d.offer=null;d.road=null;d.plan=null;d.pickup=null;d.message='';d.read++;
+ d.offer=null;d.road=null;d.plan=null;d.pickup=null;d.guestTrip=null;d.message='';d.read++;
  if(d.info){d.info.available=[];d.info.cities=[];}
  if(s.user)d.phase='loading';
  else d.publicStatus='loading';
@@ -1729,6 +1729,110 @@ async function mobilityPublicAvailability(){
  }catch{if(current())d.publicStatus='error';}
  if(current())mobilityRegionPaint();
 }
+// The national planner uses the selected IBGE row. Neither the showcase
+// city, GPS, free-form URL parameters nor a driver's location fill the map.
+function mobilityTripArea(){
+ const {region:g,rider:r}=mobilityDesk;
+ if(mobilityIntent()||r.city===mobilityRoadCity||g?.phase!=='ready'||!g.key||
+    !mobilityStatesBR.includes(g.uf)||r.city!==g.uf+'/'+g.key)return '';
+ const row=g.rows.find(x=>x[2]===g.key);
+ return row?row[1]+' - '+g.uf:'';
+}
+// Accept just a distance or a short distance/time pair. Never read the
+// clipboard, interpret links, or treat minutes/another route as kilometres.
+function mobilityTripReading(value){
+ const text=String(value??'').trim().toLowerCase().replace(/\s+/g,' ');
+ if(!text||text.length>48)return null;
+ const pair=text.match(/^([^()]+?) *(?:\(([^()]+)\)|[·–-] *(.+))$/);
+ let distance=text,time='';
+ if(pair){
+  const first=pair[1].trim(),second=(pair[2]||pair[3]).trim();
+  [time,distance]=/(?:min|h)$/.test(first)?[first,second]:[second,first];
+  if(!/^(?:\d{1,2} *h(?: *[0-5]?\d *min)?|\d{1,3} *min)$/.test(time))return null;
+ }
+ const part=distance.trim().match(/^(\d{1,3}(?:[.,]\d{1,2})?) *(km)?$|^(\d{1,6}) *m$/);
+ if(!part||time&&!part[2]&&!part[3])return null;
+ const km=part[3]?Number(part[3])/1000:Number(part[1].replace(',','.'));
+ if(km<0.01||km>300)return null;
+ if(!time)return {km,line:false};
+ const minutes=Number(time.match(/(\d+) *h/)?.[1]||0)*60+Number(time.match(/(\d+) *min/)?.[1]||0);
+ return minutes>0&&minutes<=1440?{km,line:false,minutes}:null;
+}
+function mobilityTripSummary(value){
+ if(!String(value||'').trim())return '';
+ const trip=mobilityTripReading(value);
+ if(!trip)return 'Confira a distância. Use de 10 m a 300 km, por exemplo 4,2 km ou 12 min (4,2 km).';
+ return trip.km.toLocaleString('pt-BR',{maximumFractionDigits:3})+' km · '+
+  (trip.minutes?trip.minutes+' min informados':'cerca de '+Math.max(1,Math.round(trip.km*60/25))+' min a 25 km/h, sem trânsito ao vivo');
+}
+function mobilityTripURL(origin,destination){
+ const area=mobilityTripArea(),mode=mobilityDesk.rider.mode;
+ const refs=[origin,destination].map(v=>String(v||'').trim().replace(/\s+/g,' '));
+ if(!area||!['moto','carro'].includes(mode)||refs[0].toLowerCase()===refs[1].toLowerCase()||
+   refs.some(v=>v.length<3||v.length>120||!/\p{L}/u.test(v)||/@|:\/\/|www\.|\d+[.,]\d+\s*[,; ]\s*-?\d+[.,]\d+/i.test(v)||
+    v.replace(/\D/g,'').length>=8))return '';
+ const suffix=', '+area+', Brasil';
+ const params=new URLSearchParams({api:'1',origin:refs[0]+suffix,destination:refs[1]+suffix,
+  travelmode:mode==='moto'?'two-wheeler':'driving'});
+ const url='https://www.google.com/maps/dir/?'+params;
+ return url.length<=2048?url:'';
+}
+function mobilityTripOpen(button){
+ const box=button.closest('[data-br-trip]'),d=mobilityDesk;
+ if(!box?.isConnected||!mobilityRoute()||d.busy||mobilityRuntime.busy||d.pendingCall||
+    box.dataset.brTrip!==d.rider.city||document.visibilityState==='hidden')return;
+ const hint=box.querySelector('[data-trip-note]');
+ const href=mobilityTripURL(box.querySelector('[name=origin]').value,box.querySelector('[name=destination]').value);
+ if(!href){hint.textContent='Informe duas referências públicas diferentes, de 3 a 120 caracteres. Evite contatos, links e coordenadas.';return;}
+ // Do not publish a link in the DOM for crawlers, analytics or prefetch.
+ const link=document.createElement('a');
+ link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';
+ link.href=href;link.click();
+ hint.textContent='Confira a cidade e o veículo no mapa. Ao voltar, informe a distância abaixo.';
+}
+function mobilityTripEdit(box,field,trip){
+ if(!box||!field)return;
+ if(['origin','destination','mode'].includes(field.name)&&trip.distance){
+  trip.distance='';box.querySelector('[name=distance]').value='';
+ }
+ box.querySelector('[data-trip-note]').textContent='';
+ box.querySelector('[data-trip-summary]').textContent=mobilityTripSummary(trip.distance);
+ box.querySelector('[data-trip-mode]').textContent=mobilityDesk.rider.mode==='moto'?'moto':'carro';
+}
+function mobilityGuestTripEdit(box,field){
+ const d=mobilityDesk;
+ if(mobilityRuntime.user||!box.isConnected||!mobilityTripArea()||box.dataset.brTrip!==d.rider.city||
+    !['origin','destination','distance'].includes(field.name))return;
+ const trip=d.guestTrip??={};
+ trip[field.name]=field.value;
+ mobilityTripEdit(box,field,trip);
+}
+function mobilityReferenceFields(r,required){
+ return `<div class="mobility-dispatch-pair">
+   <label>De onde você sai?<input name="origin" ${required?'required':''} autocomplete="off" minlength="3" maxlength="120" value="${esc(r.origin||'')}" placeholder="Bairro ou referência"></label>
+   <label>Para onde vai?<input name="destination" ${required?'required':''} autocomplete="off" minlength="3" maxlength="120" value="${esc(r.destination||'')}" placeholder="Bairro ou referência"></label>
+  </div>`;
+}
+function mobilityTripPanel(guest=false){
+ const d=mobilityDesk,area=mobilityTripArea();
+ if(!area)return '';
+ const r=guest?d.guestTrip||{}:d.rider;
+ const body=`<div class="mobility-trip-body" data-br-trip="${esc(d.rider.city)}" ${guest?'oninput="mobilityGuestTripEdit(this,event.target)"':''}>
+   <small>Use referências públicas em ${esc(area)}. Combine o ponto exato após o aceite.</small>
+   ${mobilityReferenceFields(r,!guest)}
+   <div class="mobility-trip-map">
+    <small>Só ao abrir o Google Maps, você envia as duas referências, a cidade e a modalidade ao Google. O GPS da busca fica de fora.</small>
+    <button type="button" class="secondary" data-trip-open onclick="mobilityTripOpen(this)">Ver trajeto de <span data-trip-mode>${d.rider.mode==='moto'?'moto':'carro'}</span> no Google Maps ↗</button>
+    <small data-trip-note role="status"></small>
+   </div>
+   <label>Distância do trajeto (opcional)<input name="distance" autocomplete="off" maxlength="48" inputmode="decimal" value="${esc(r.distance||'')}" placeholder="Ex. 4,2 km"></label>
+   <small>O mapa não preenche este campo. Digite os km ou cole um resumo como 12 min (4,2 km).</small>
+   <strong role="status" data-trip-summary>${esc(mobilityTripSummary(r.distance))}</strong>
+   <small>${guest?'O rascunho fica nesta tela e é apagado ao entrar.':'Com alguém online, consulte o preço de referência antes de pedir.'}</small>
+  </div>`;
+ return guest?`<details class="mobility-streets mobility-trip-guest" ${d.guestTrip?'open':''}>
+   <summary>Planejar meu trajeto</summary>${body}</details>`:`<div class="mobility-streets">${body}</div>`;
+}
 function mobilityGuestEntry(){
  const mode=mobilityEntryService(),status=mobilityDesk.publicStatus;
  if(!mode)return '';
@@ -1740,11 +1844,11 @@ function mobilityGuestEntry(){
  return '<section class="mobility-dispatch mobility-dispatch-search" aria-label="Atendimento por cidade">'+
   '<span class="section-kicker">'+mode.toUpperCase()+' · BRASIL</span><h2>Onde você vai embarcar?</h2>'+
   mobilityRegionFields()+'<p role="status">'+esc(note)+'</p>'+
-  (status==='empty'?' <a class="mobility-dispatch-link" href="/?anunciar='+mode+mobilityRegionSuffix()+'#advertise">Sou '+job+' e quero anunciar</a>':'')+'</section>';
+  (status==='empty'?' <a class="mobility-dispatch-link" href="/?anunciar='+mode+mobilityRegionSuffix()+'#advertise">Sou '+job+' e quero anunciar</a>':'')+mobilityTripPanel(true)+'</section>';
 }
 function mobilityNewDispatch(){
  return {region:mobilityInitialRegion(),phase:'idle',busy:false,read:0,loaded:'',info:null,message:'',offer:null,alternative:null,pendingCall:null,pickup:null,arrival:null,
-  direct:null,road:null,plan:null,alertStatus:'',rider:{mode:mobilityDispatchMode()},driver:{},onlineOpen:false};
+  direct:null,road:null,plan:null,guestTrip:null,alertStatus:'',rider:{mode:mobilityDispatchMode()},driver:{},onlineOpen:false};
 }
 let mobilityDesk=mobilityNewDispatch();
 function mobilityDeskKey(){
@@ -1763,7 +1867,7 @@ async function mobilityDispatchRpc(action,args){
 async function mobilityLoadDispatch(){
  const d=mobilityDesk,current=mobilityDeskScope(),key=mobilityDeskKey(),seq=++d.read;
  if(!current())return;
- d.phase='loading';
+ d.guestTrip=null;d.phase='loading';
  try{
   if(!mobilityIntent()&&d.region.uf){
    await mobilityFetchRegion(d);
@@ -1838,6 +1942,38 @@ function mobilityCanFindDriver(){
  if(info?.national&&(!r.city||!info.cities.some(c=>c.uf+'/'+c.city===r.city)||!Array.isArray(info.available)))return false;
  return !r.city||!Array.isArray(info?.available)||info.available.some(x=>x.mode===r.mode&&x.uf+'/'+x.city===r.city);
 }
+// Reuse the same city-scoped state lookup. Offer only a deliberate switch
+// to an eligible service, never a quote or a dispatch in the background.
+function mobilityOtherMode(){
+ const d=mobilityDesk,{city,mode}=d.rider;
+ if(!mobilityRuntime.user||!city||!d.info?.national||!Array.isArray(d.info.available)||
+    !['moto','carro'].includes(mode)||mobilityCanFindDriver()||d.offer||d.pendingCall||
+    !d.info.cities.some(c=>c.uf+'/'+c.city===city))return '';
+ const other=mode==='moto'?'carro':'moto';
+ return d.info.available.some(x=>x.mode===other&&x.uf+'/'+x.city===city)?other:'';
+}
+function mobilityOtherButton(){
+ const mode=mobilityOtherMode();
+ return mode?`<button type="button" class="primary" data-other-mode="${mode}" onclick="mobilityOtherSelect(this)">
+  ${mode==='moto'?'Ver moto com mototaxista online':'Ver carro com motorista online'}</button>`:'';
+}
+function mobilityOtherRefresh(form){
+ const box=form.querySelector?.('[data-other-vehicle]');
+ if(box&&(box.firstElementChild?.dataset.otherMode||'')!==mobilityOtherMode())box.innerHTML=mobilityOtherButton();
+}
+function mobilityOtherSelect(button){
+ const d=mobilityDesk,s=mobilityRuntime,mode=mobilityOtherMode();
+ if(!mode||mode!==button.dataset.otherMode||!button.isConnected||!mobilityRoute()||mobilityIntent()||
+    s.busy||d.busy||d.phase!=='ready'||document.visibilityState==='hidden'||s.items.some(mobilityActiveRequest)||mobilityActiveRequest(s.detail))return;
+ const form=button.form;
+ const radio=form.querySelector('input[name=mode][value="'+mode+'"]');
+ if(!radio||radio.checked||radio.disabled)return;
+ radio.click();
+ if(d.rider.mode===mode){
+  form.querySelector('[data-dispatch-watch]').textContent='Modalidade alterada. Confira o trajeto e consulte a disponibilidade antes de pedir.';
+  form.querySelector('[name=origin]')?.focus();
+ }
+}
 // Reuse the visible-page clock. A waiting passenger can see a driver come
 // online without losing a route or authorizing a request in the background.
 async function mobilityWatchAvailability(){
@@ -1856,6 +1992,7 @@ async function mobilityWatchAvailability(){
   if(!waiting()||!form.isConnected||!Array.isArray(info.available))return;
   if(d.info.national&&Array.isArray(info.cities))d.info.cities=info.cities;
   d.info.available=info.available;
+  mobilityOtherRefresh(form);
   if(!mobilityCanFindDriver())return;
   const fields=form.querySelector('[data-dispatch-route]'),empty=form.querySelector('[data-dispatch-empty]');
   if(!fields||!empty)return;
@@ -1868,7 +2005,7 @@ async function mobilityWatchAvailability(){
  }catch{/* Preserve the last confirmed state and the manual refresh option. */}
  finally{d.watching=false;}
 }
-function mobilityDeskEdit(form){
+function mobilityDeskEdit(form,field){
  const d=mobilityDesk,role=form.dataset.dispatch;
  if(d.busy||!['rider','driver'].includes(role))return;
  const values=Object.fromEntries(new FormData(form));
@@ -1876,12 +2013,22 @@ function mobilityDeskEdit(form){
  d[role]=role==='rider'?{...d.rider,...values}:values;
  if(role==='rider'){
   d.offer=null;
+  if(field){
+   mobilityTripEdit(form.querySelector?.('[data-br-trip]'),field,d.rider);
+   if(field.name==='destination'&&d.rider.pin){
+    d.rider.pin='';
+    const pin=form.querySelector?.('[name=pin]');
+    if(pin)pin.value='';
+   }
+  }
   if(d.plan&&!mobilityRoadMatches(d.rider)){
    d.plan=null;
    const hint=form.querySelector?.('[data-dispatch-plan]');
    if(hint)hint.textContent='';
   }
   if(oldMode!==d.rider.mode||oldCity!==d.rider.city){
+   if(d.watching&&d.phase==='ready')d.read++;
+   mobilityOtherRefresh(form);
    if(d.message===mobilityEmptyResult)d.message='';
    const status=form.querySelector?.('[data-dispatch-watch]');
    if(status)status.textContent='';
@@ -1938,8 +2085,8 @@ function mobilityDistance(a,b){
  return 12742*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
 }
 function mobilityJourneyDistance(form,point){
- const km=String(form.distance||'').trim().replace(',','.');
- if(km)return /^\d{1,3}(\.\d{1,2})?$/.test(km)&&Number(km)>0&&Number(km)<=300?{km:Number(km),line:false}:null;
+ const km=String(form.distance||'').trim();
+ if(km)return mobilityTripReading(km);
  const match=String(form.pin||'').trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
  if(!match||!point)return null;
  const end={lat:Number(match[1]),lon:Number(match[2])},distance=mobilityDistance(point,end);
@@ -1950,15 +2097,15 @@ function mobilityReference(journey,offer){
  const {km,line}=journey,speed=offer.speed;
  const value=[offer.base,offer.km].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100000)?
   Math.round(offer.base+km*offer.km):null;
- const distance=km.toLocaleString('pt-BR',{maximumFractionDigits:2});
+ const distance=km.toLocaleString('pt-BR',{maximumFractionDigits:journey.road||line?2:3});
  return distance+' km '+(journey.road?'pelas ruas':line?'em linha reta':'informados')+
-  (Number.isInteger(speed)&&speed>=5&&speed<=100?' · cerca de '+Math.max(1,Math.round(60*km/speed))+' min a '+speed+' km/h':'')+
+  (journey.minutes?' · '+journey.minutes+' min informados':Number.isInteger(speed)&&speed>=5&&speed<=100?' · cerca de '+Math.max(1,Math.round(60*km/speed))+' min a '+speed+' km/h':'')+
   (value>0?' · '+BRL.format(value/100)+' estimados':' · preço a combinar');
 }
 function mobilityArrivalText(row){
  const d=mobilityDesk,p=mobilityFreshPosition(row),origin=d.arrival;
  if(!p||row.role!=='rider'||!origin||origin.id!==row.id)return '';
- const street=mobilityRoadGraph?.route(p,origin,row.service);
+ const street=mobilityArrivalLocal(row)?mobilityRoadGraph?.route(p,origin,row.service):null;
  const distance=street?.km??mobilityDistance(p,origin),trip=d.info?.trip;
  if(distance===null)return '';
  const speed=trip?.id===row.id&&Number.isInteger(trip.speed)&&trip.speed>=5&&trip.speed<=100?trip.speed:25;
@@ -2294,7 +2441,7 @@ function mobilityTripExtras(row){
   content+=`<div class="mobility-arrival"><p id="mobility-arrival-text" aria-live="polite">${esc(mobilityArrivalText(row))}</p>
     <button type="button" class="secondary" onclick="mobilityUsePickup('${row.id}')" ${d.busy?'disabled':''}>${d.arrival?.id===row.id?'Atualizar ponto de embarque':'Estimar chegada até meu GPS'}</button>
     <small>O cálculo usa seu ponto neste aparelho e o GPS que o motorista autorizou.</small>
-    <div id="mobility-arrival-credit">${mobilityRoadCredit()}</div></div>`;
+    <div id="mobility-arrival-credit">${mobilityArrivalLocal(row)?mobilityRoadCredit():''}</div></div>`;
  }
  return content;
 }
@@ -2353,14 +2500,14 @@ function mobilityDispatchPanel(active,intent){
  if(d.pendingCall)return mobilityPendingPanel(d.pendingCall);
  if(d.phase==='error')return '<div class="mobility-dispatch"><p role="alert">Não foi possível atualizar os motoristas online. Os anúncios continuam disponíveis.</p><button type="button" class="secondary" onclick="mobilityLoadDispatch()">Atualizar disponibilidade</button></div>';
  if(!info)return '';
- const mode=r.mode==='carro'?'carro':'moto';
+ const mode=r.mode==='carro'?'carro':'moto',planner=mobilityTripPanel();
  return `<div class="mobility-dispatch">
    ${d.message&&d.message!==mobilityEmptyResult?'<p class="mobility-dispatch-note" role="status">'+esc(d.message)+'</p>':''}
    ${!intent&&!active?`<section class="mobility-dispatch-search" aria-label="Chamada local">
     <span class="section-kicker">CHAMADA LOCAL</span>
     <h2>Quem pode me buscar?</h2>
     <p>Confira quem pode atender. O pedido vai para uma pessoa por vez.</p>
-    ${(info.national||info.cities.length)?`<form data-dispatch="rider" autocomplete="off" oninput="if(!event.target.closest('[data-road],[data-br-region]'))mobilityDeskEdit(this)" onsubmit="mobilityDispatchAction('preview',this);return false">
+    ${(info.national||info.cities.length)?`<form data-dispatch="rider" autocomplete="off" oninput="if(!event.target.closest('[data-road],[data-br-region]'))mobilityDeskEdit(this,event.target)" onsubmit="mobilityDispatchAction('preview',this);return false">
      <fieldset ${d.busy?'disabled':''}>
       <div class="mobility-mode">${['moto','carro'].map(key=>'<label><input type="radio" name="mode" value="'+key+'" '+(mode===key?'checked':'')+'><span>'+(key==='carro'?'Carro':'Moto')+'</span></label>').join('')}</div>
       ${info.national?mobilityRegionFields():`<label>Cidade<select name="city" required><option value="">Escolha a cidade</option>${info.cities.map(c=>'<option value="'+esc(c.uf+'/'+c.city)+'"'+(r.city===c.uf+'/'+c.city?' selected':'')+'>'+esc(c.name+' / '+c.uf)+'</option>').join('')}</select></label>`}
@@ -2368,21 +2515,19 @@ function mobilityDispatchPanel(active,intent){
       <div data-dispatch-empty ${mobilityCanFindDriver()?'hidden':''} role="status">
        <p>${info.national&&!r.city?'Selecione a UF e a cidade de embarque para conferir quem está online.':
         'Ninguém online nessa modalidade e cidade na última consulta. Com a página visível, verificamos novamente a cada 30 segundos. Nenhum pedido é enviado automaticamente.'}</p>
+       <div data-other-vehicle>${mobilityOtherButton()}</div>
        <button type="button" class="secondary" ${info.national&&!r.city?'hidden':''} onclick="mobilityDesk.message='';mobilityLoadDispatch()">Atualizar disponibilidade</button>
       </div>
-      ${mobilityRoadPanel()}
+      ${mobilityRoadPanel()}${planner}
       <fieldset data-dispatch-route ${mobilityCanFindDriver()?'':'disabled hidden'}>
-      <div class="mobility-dispatch-pair">
-       <label>De onde você sai?<input name="origin" required minlength="3" maxlength="120" value="${esc(r.origin||'')}" placeholder="Bairro ou referência"></label>
-       <label>Para onde vai?<input name="destination" required minlength="3" maxlength="120" value="${esc(r.destination||'')}" placeholder="Bairro ou referência"></label>
-      </div>
+      ${planner?'':mobilityReferenceFields(r,true)}
       <small data-dispatch-plan>${mobilityRoadMatches(r)?'Distância pelas ruas aplicada. Alterar os pontos, o veículo ou os km substitui a estimativa.':''}</small>
-      <small>Use referências públicas. Combine o ponto exato após o aceite.</small>
+      ${planner?'':'<small>Use referências públicas. Combine o ponto exato após o aceite.</small>'}
       <button type="button" class="secondary" onclick="mobilityUsePickup()">${d.pickup?'Remover meu GPS da busca':'Priorizar por GPS aproximado'}</button>
       <small>${d.pickup?'GPS ativo por até 5 minutos.':'Opcional. Sem GPS, buscamos por tempo de espera.'} A busca usa apenas o ponto arredondado, sem mostrar a posição ao motorista.</small>
-      <details ${r.distance||r.pin?'open':''}><summary>Estimar distância, tempo e preço</summary>
-       <label>Distância pelas ruas (km)<input name="distance" inputmode="decimal" maxlength="6" value="${esc(r.distance||'')}" placeholder="Se souber, informe os km"></label>
-       <label>Ou coordenadas do destino<input name="pin" maxlength="54" placeholder="Latitude, longitude" value="${esc(r.pin||'')}"></label>
+      <details ${r.pin||(!planner&&r.distance)?'open':''}><summary>${planner?'Estimar em linha reta com GPS':'Estimar distância, tempo e preço'}</summary>
+       ${planner?'':`<label>Distância pelas ruas (km)<input name="distance" inputmode="decimal" maxlength="6" value="${esc(r.distance||'')}" placeholder="Se souber, informe os km"></label>`}
+       <label>${planner?'Coordenadas do destino':'Ou coordenadas do destino'}<input name="pin" maxlength="54" placeholder="Latitude, longitude" value="${esc(r.pin||'')}"></label>
        <small>${r.city===mobilityRoadCity?'Com GPS e coordenadas, estimamos pelas ruas de São Gabriel quando houver cobertura. Fora dela, mostramos a linha reta.':'Com GPS e coordenadas, a estimativa em linha reta pode ser menor que o trajeto pelas ruas.'} Os km informados têm prioridade.</small>
       </details>
       <button type="submit" class="primary">${d.busy?'Aguarde…':'Consultar motoristas online'}</button>
@@ -2602,9 +2747,16 @@ function mobilityRoadPanel(){
  if(z&&(z.listing!==(intent?.id||'')||z.service!==(intent?.mode||'')))mobilityDesk.road=null;
  return `<div id="mobility-streets" data-road class="mobility-streets" ${!intent&&(city||mobilityDesk.info?.national||mobilityEntryService())&&city!==mobilityRoadCity?'hidden':''}>${mobilityRoadContent()}</div>`;
 }
+// Do not load the São Gabriel graph for an approach in another region,
+// regardless of which city a rider had previously selected.
+function mobilityArrivalLocal(row){
+ const origin=mobilityDesk.arrival,p=mobilityFreshPosition(row);
+ return row?.role==='rider'&&origin?.id===row.id&&[p,origin].every(a=>Number.isFinite(a?.lat)&&Number.isFinite(a?.lon)&&
+   a.lon>=-54.416&&a.lon<=-54.246&&a.lat>=-30.416&&a.lat<=-30.264);
+}
 function mobilityRoadETA(){
  const d=mobilityDesk,row=mobilityRuntime.detail;
- if(!d.arrival||d.arrival.id!==row?.id||row.role!=='rider'||!mobilityFreshPosition(row)||mobilityRoadGraph||d.etaLoading||
+ if(!mobilityArrivalLocal(row)||mobilityRoadGraph||d.etaLoading||
   document.visibilityState==='hidden'||!mobilityRoute()||Date.now()-(d.lastETA||0)<60000)return;
  d.etaLoading=true;d.lastETA=Date.now();
  mobilityStreetLoad().then(()=>{
