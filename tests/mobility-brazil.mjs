@@ -141,3 +141,106 @@ console.log('PASS: 5571 unique IBGE entries, all 27 UFs, same-name cities, local
  assert.ok(!list.innerHTML.includes('Salvador"'));
 }
 console.log('PASS: shared locality, transport listing links and advertiser autofill with UF-scoped municipality data');
+
+// Exercise URLs in memory. No directions service or real rider is contacted.
+{
+ const {ctx,s,d,events}=fixture('?modalidade=moto&cidade=Incorreta');
+ s.user={id:crypto.randomUUID(),email:'private@example.invalid'};
+ d.pickup={lat:-20.345,lon:-34.321,time:Date.now()};
+ d.rider.pin='-1.234, -4.321';
+ let links=0;
+ assert.equal(ctx.mobilityTripURL('Praça','Estação'),'');
+ for(const [uf,rows] of Object.entries(catalog)){
+  for(const [id,label,key] of rows){
+   d.region={phase:'ready',rows,key,uf};d.rider.city=uf+'/'+key;
+   for(const mode of ['moto','carro']){
+    d.rider.mode=mode;
+    const href=ctx.mobilityTripURL('Praça & Jardim','Estação #2');
+    if(id==='4318309'){assert.equal(href,'');continue;} // Local OSM engine.
+    const url=new URL(href);
+    assert.equal(url.origin+url.pathname,'https://www.google.com/maps/dir/');
+    assert.deepEqual(Object.fromEntries(url.searchParams),{api:'1',
+     origin:'Praça & Jardim, '+label+' - '+uf+', Brasil',destination:'Estação #2, '+label+' - '+uf+', Brasil',
+     travelmode:mode==='moto'?'two-wheeler':'driving'});
+    assert.equal(url.hash,'');assert.ok(url.href.length<=2048);
+    links++;
+   }
+  }
+ }
+ assert.equal(links,11140);assert.equal(events.length,0);
+ for(const bad of ['Rua','rua  ','a','12.345, -56.789','GPS -12.45, -56.7','x@example.invalid',
+    'Celular 51 90000-0000','https://example.invalid/','a'.repeat(121),'📍'.repeat(60)]){
+  assert.equal(ctx.mobilityTripURL('Rua',bad),'',bad);
+ }
+ d.region.key='invalid';assert.equal(ctx.mobilityTripURL('Praça','Estação'),'');
+}
+for(const [distance,km,minutes] of [
+ ['850 m',.85],['1,25',1.25],['3.4 KM',3.4],['300 km',300],['10m',.01],
+ ['12 min (4,2 km)',4.2,12],['1h 12min (30 km)',30,72],['45 km · 1 h',45,60],['600 m (3 min)',.6,3]
+]){
+ const journey=country.mobilityJourneyDistance({distance},null);
+ assert.equal(journey?.km,km);assert.equal(journey?.minutes,minutes);
+}
+for(const distance of ['9m','0','-5','300,01km','4 km 5 km','5 min','23 min (4)','12 min (3 mi)','12 min (0 km)',
+ '12 km · 0 min','1 h 62 min (50 km)','45 h (2 km)','3 km (1 km)','12km - 3.5 km','https://example.invalid/34km','0.1234']){
+ assert.equal(country.mobilityTripReading(distance),null,distance);
+}
+{
+ const {ctx,s,d,pick,events,api}=fixture();
+ await ctx.mobilityPublicAvailability();
+ await pick('uf','BA');await pick('city','BA/sao-gabriel');
+ d.guestTrip={origin:'Praça',destination:'Estação',distance:'12 min (4,2 km)'};
+ const guest=ctx.mobilityGuestEntry();
+ assert.match(guest,/Planejar meu trajeto/);assert.match(guest,/12 min informados/);
+ assert.doesNotMatch(guest,/www\.google|href=.*Pra%C3|<iframe|data-other-mode/);
+ await ctx.mobilityLogin({target:{},preventDefault(){}});
+ assert.deepEqual([...new URL(api.redirect).searchParams.keys()],['mobility','pedir','uf','municipio']);
+ s.user={id:crypto.randomUUID()};
+ await ctx.mobilityLoadDispatch();
+ assert.equal(d.guestTrip,null);
+ assert.ok(!d.rider.origin);
+ const local={uf:'BA',city:'sao-gabriel',mode:'carro'};
+ assert.equal(ctx.mobilityOtherMode(),'','an RS shift cannot enable BA');
+ d.info.available=[{...local,uf:'RS'},{...local,city:'salvador'}];
+ assert.equal(ctx.mobilityOtherMode(),'');
+ d.info.available.push(local);
+ assert.equal(ctx.mobilityOtherMode(),'carro');
+ const ttl=d.otherUntil;
+ d.otherUntil=Date.now()-1;
+ assert.equal(ctx.mobilityOtherMode(),'','a stale shift must not be offered');
+ d.otherUntil=ttl;s.syncUnavailable=true;
+ assert.equal(ctx.mobilityOtherMode(),'','a disconnected rider cannot be offered a switch');
+ s.syncUnavailable=false;
+ assert.match(ctx.mobilityTripSummary('5 km',{speed:20}),/15 min a 20 km/);
+ const enabled=d.info.cities;d.info.cities=[];
+ assert.equal(ctx.mobilityOtherMode(),'','a paused city cannot offer a switch');
+ d.info.cities=enabled;d.info.available.push({...local,mode:'moto'});
+ assert.equal(ctx.mobilityOtherMode(),'','stay with the selected service');
+ assert.equal(d.rider.mode,'moto');
+ assert.ok(events.every(([n,a])=>n!=='mobility_dispatch_v1'||a.p_action==='state'));
+ // Only the price quote RPC can look up a driver. No public stop names,
+ // kilometres, pasted text or duration in that RPC or the eventual call metadata.
+ ctx.BRL=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+ const reads=[];
+ s.client.rpc=async(name,args)=>{
+  reads.push([name,structuredClone(args)]);
+  return {data:{listing:crypto.randomUUID(),revision:crypto.randomUUID(),title:'Condutor local',available:true,
+   speed:20,base:400,km:200,until:new Date(Date.now()+60000).toISOString()}};
+ };
+ Object.assign(d.rider,{origin:'Praça',destination:'Estação',distance:'12 min (4,2 km)'});
+ await ctx.mobilityDispatchAction('preview');
+ assert.deepEqual(reads,[['mobility_dispatch_v1',{p_action:'preview',p_args:{mode:'moto',city:'sao-gabriel',uf:'BA'}}]]);
+ assert.match(ctx.mobilityDispatchOffer(),/12 min informados.*12,40/);
+ assert.deepEqual(Object.keys(d.offer.args).sort(),['city','destination','listing','mode','origin','revision','ticket','uf']);
+ const id=crypto.randomUUID();
+ d.arrival={id,lat:-11.25,lon:-41.91};
+ s.detail={id,role:'rider',status:'en_route',service:'moto',expires_at:new Date(Date.now()+60000).toISOString(),
+  position:{lat:-11.26,lon:-41.92,updated_at:new Date().toISOString()}};
+ let loads=0;
+ ctx.mobilityStreetLoad=async()=>{loads++};
+ assert.match(ctx.mobilityArrivalText(s.detail),/linha reta/);
+ ctx.mobilityRoadETA();assert.equal(loads,0,'no irrelevant map download in Bahia');
+ await pick('uf','RS');
+ assert.equal(d.rider.distance,undefined);assert.equal(d.offer,null);
+}
+console.log('PASS: 11,140 scoped route URLs offline, private previews, explicit modes, distances, ETA and OTP isolation');

@@ -803,3 +803,20 @@
 .mobility-region :is(p,button){grid-column:1/-1}
 .mobility-dispatch [data-dispatch-empty] button[hidden]{display:none}
 @media(max-width:400px){.mobility-region{grid-template-columns:minmax(0,1fr)}}
+
+/* The public route and waiting rider share the same compact stop fields. */
+.mobility-trip-body,.mobility-trip-map{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.mobility-trip-body{padding:clamp(12px,2vw,18px);overflow-wrap:anywhere}
+.mobility-trip-guest>summary{min-height:52px;padding:3px 15px;list-style:none;line-height:1.35}
+.mobility-trip-guest>summary::-webkit-details-marker{display:none}
+.mobility-dispatch details.mobility-trip-guest[open]>.mobility-trip-body{margin:0;padding-top:0}
+.mobility-trip-map{border-block:1px solid #cce2d4;padding:12px 0;align-items:center}
+.mobility-trip-map button.secondary{background:#fff;color:#10533c;line-height:1.4}
+.mobility-trip-body [data-trip-summary]{color:#104332;background:#fff;border-radius:10px;padding:10px 12px;line-height:1.5;font-size:15px}
+.mobility-trip-body [data-trip-note]{color:#764607;font-weight:700}
+.mobility-trip-body :is([data-trip-summary],[data-trip-note]):empty,.mobility-dispatch [data-other-vehicle]:empty{display:none}
+.mobility-dispatch [data-other-vehicle] button{width:100%;line-height:1.4}
+@media(min-width:820px){
+ .mobility-trip-map{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
+ .mobility-trip-map [data-trip-note]{grid-column:1/-1}
+}
