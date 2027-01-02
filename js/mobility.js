@@ -807,7 +807,9 @@ function mobilityPage(){
   (s.detail?.role==='rider'&&['requested','accepted','en_route','arrived'].includes(s.detail.status))||
   (Boolean(s.id)&&!s.detail);
  const draft=mobilityDirectDraft(intent);
- const form=intent&&hasOngoingRider?
+ const alternative=mobilityAlternativePanel(s.detail);
+ const picking=Boolean(alternative&&mobilityDesk.alternative?.offer);
+ const form=picking||mobilityDesk.pendingCall?'':intent&&hasOngoingRider?
   '<p class="mobility-gps-note" role="status">Você já tem uma solicitação em andamento. Acompanhe o status abaixo ou cancele antes de fazer outro pedido.</p>':
   intent?'<section class="mobility-start"><h2>Solicitar '+(intent.mode==='moto'?'uma moto':'um carro')+'</h2>'+
   '<p>O anúncio é verificado novamente no servidor. Não informe endereço residencial ou dados sensíveis nesta etapa.</p>'+
@@ -822,7 +824,7 @@ function mobilityPage(){
   '<p class="mobility-account">Conta: '+esc(String(s.user.email||'verificada').slice(0,254))+
   ' <button type="button" onclick="mobilityRefresh()">Atualizar atendimentos</button>'+
   ' <button type="button" onclick="mobilityLogout()">Sair e parar localização</button></p>'+
-  mobilityDispatchPanel(hasOngoingRider||s.items.some(x=>x.role==='driver'&&mobilityActiveRequest(x)),intent)+
+  alternative+mobilityDispatchPanel(picking||hasOngoingRider||s.items.some(x=>x.role==='driver'&&mobilityActiveRequest(x)),intent)+
   '<section class="mobility-driver-inbox" aria-label="Avisos de solicitações recebidas">'+
   '<strong>Pedidos para motoristas: '+mobilityDriverPending(s.items).length+' aguardando resposta</strong>'+
   '<p class="tiny muted">Chamadas com aplicativo fechado dependem de inscrição e permissão neste aparelho. Você pode testar sem pedir uma corrida.</p>'+
@@ -835,7 +837,7 @@ function mobilityPage(){
   mobilityAlertDiagnostic()+
   (!s.noticeOptIn?'<button type="button" onclick="mobilityEnableAlerts()">Ativar avisos do navegador nesta página</button>':
     '<p role="status">Avisos opcionais ativados nesta sessão.</p>')+'</section>'+
-  (intent&&!hasOngoingRider?mobilityPortraitHtml(
+  (intent&&!hasOngoingRider&&!picking&&!mobilityDesk.pendingCall?mobilityPortraitHtml(
     s.intentPortraitId===intent.id&&s.intentPortraitMode===intent.mode?s.intentPortraitKey:''):'')+
   form+mobilityDetailPanel(s.detail)+
   mobilityProgramPanel()+mobilityFeeLedgerPanel()+
@@ -1216,6 +1218,10 @@ async function mobilityRefresh(silent=false){
     const prevContact=s.detail?.driver_whatsapp||null;
     const oldPosition=s.detail?.position||null;
     const prevPosition=JSON.stringify(oldPosition);
+    if(s.detail?.id===next.id&&prevStatus==='requested'&&next.role==='rider'&&['rejected','expired'].includes(next.status)){
+     if(mobilityDesk.message.startsWith('Solicitação localizada.'))mobilityDesk.message='';
+     if(s.notice.startsWith('Solicitação '))s.notice='';
+    }
     s.detail=next;
     // A driver's public contact can be revoked without a trip-status
     // change. Even a silent poll must redraw to remove the old link.
@@ -1258,8 +1264,10 @@ async function mobilityRefresh(silent=false){
  }
 }
 function mobilityFocus(id){
+ if(mobilityDesk.busy||mobilityDesk.pendingCall?.checking)return false;
  if(!mobilityId.test(String(id||''))||!mobilityRuntime.items.some(x=>x.id===id))return false;
  if(mobilityRuntime.watch!==null||mobilityRuntime.gpsPending)mobilityStopTracking();
+ mobilityDesk.alternative=null;
  mobilityRuntime.id=id;mobilityRuntime.detail=null;mobilityRuntime.mapConsent=false;
  mobilityRuntime.selectedPortraitId='';mobilityRuntime.selectedPortraitKey='';
  mobilityRuntime.selectedPortraitCheckedAt=0;
@@ -1372,7 +1380,7 @@ async function mobilityCreate(event){
  event.preventDefault();
  const s=mobilityRuntime,intent=mobilityIntent(),form=new FormData(event.target);
  const origin=String(form.get('origin')||'').trim(),destination=String(form.get('destination')||'').trim();
- if(!intent||!s.user||s.busy||mobilityDesk.pendingCall)return false;
+ if(!intent||!s.user||s.busy||mobilityDesk.busy||mobilityDesk.pendingCall||mobilityDesk.alternative?.offer)return false;
  if(origin.length<3||origin.length>120||destination.length<3||destination.length>120||origin.toLowerCase()===destination.toLowerCase()){
   s.error='Informe duas referências diferentes para o embarque e o destino.';render();return false;
  }
@@ -1628,7 +1636,7 @@ function mobilityGuestEntry(){
   (status==='empty'?' <a class="mobility-dispatch-link" href="/?anunciar='+mode+'#advertise">Sou '+job+' e quero anunciar</a>':'')+'</div>';
 }
 function mobilityNewDispatch(){
- return {phase:'idle',busy:false,read:0,loaded:'',info:null,message:'',offer:null,pendingCall:null,pickup:null,arrival:null,
+ return {phase:'idle',busy:false,read:0,loaded:'',info:null,message:'',offer:null,alternative:null,pendingCall:null,pickup:null,arrival:null,
   direct:null,road:null,plan:null,alertStatus:'',rider:{mode:mobilityDispatchMode()},driver:{},onlineOpen:false};
 }
 let mobilityDesk=mobilityNewDispatch();
@@ -1680,6 +1688,13 @@ async function mobilityDeskPulse(){
 function mobilityDeskTick(){
  const d=mobilityDesk;
  if(!mobilityRoute()||!mobilityRuntime.user||d.busy)return;
+ if(d.alternative){
+  if(d.alternative.request!==mobilityRuntime.id||!mobilityAlternativeEligible(mobilityRuntime.detail)){
+   d.alternative=null;
+  }else if(d.alternative.offer&&!(Date.parse(d.alternative.offer.until)>Date.now())){
+   d.alternative.offer=null;d.alternative.message=mobilityAlternativeExpired;render();
+  }
+ }
  if(d.pendingCall&&d.pendingCall.checks<3&&Date.now()>=d.pendingCall.next)void mobilityCheckCall();
  if(d.phase==='idle'||d.phase==='ready'&&d.loaded!==mobilityDeskKey()){void mobilityLoadDispatch();return}
  mobilityRoadETA();
@@ -1905,7 +1920,7 @@ async function mobilityCheckCall(){
   const receipt=await mobilityDispatchRpc('lookup',{ticket,listing,mode});
   if(!valid())return;
   if(receipt.found===true&&mobilityId.test(String(receipt.id||''))&&(!pending.id||pending.id===receipt.id)){
-   if(await mobilityReadCall(pending.args,receipt.id,d.pickup)&&valid())d.pendingCall=null;
+   if(await mobilityReadCall(pending.args,receipt.id,pending.alternative?null:d.pickup)&&valid())d.pendingCall=null;
   }else if(receipt.found===false&&!receipt.id&&!pending.id){
    const fresh=await mobilityRefresh(true);
    if(!valid()||!fresh)return;
@@ -1929,10 +1944,132 @@ function mobilityPendingPanel(pending){
   '<button type="button" class="secondary" onclick="mobilityCheckCall()"'+(checking?' disabled':'')+'>'+
   (checking?'Conferindo…':'Conferir meu pedido')+'</button></div></section>';
 }
+function mobilityAlternativeEligible(row){
+ const s=mobilityRuntime;
+ return Boolean(s.user?.id&&!s.syncUnavailable&&!mobilityDesk.pendingCall&&row?.id===s.id&&
+  mobilityId.test(s.id)&&row.role==='rider'&&['rejected','expired'].includes(row.status)&&
+  ['moto','carro'].includes(row.service)&&[row.origin,row.destination].every(value=>
+   typeof value==='string'&&value.trim().length>=3&&value.length<=120)&&
+  row.origin.trim().toLowerCase()!==row.destination.trim().toLowerCase()&&
+  s.items.some(x=>x.id===row.id&&x.role==='rider'&&x.status===row.status&&x.service===row.service&&
+   x.origin===row.origin&&x.destination===row.destination)&&
+  !s.items.some(mobilityActiveRequest));
+}
+const mobilityAlternativeExpired='A opção venceu. Consulte novamente para ver quem está disponível.';
+function mobilityAlternativePanel(row){
+ if(!mobilityAlternativeEligible(row))return '';
+ const d=mobilityDesk,alt=d.alternative?.request===row.id?d.alternative:null;
+ const expired=alt?.offer&&!(Date.parse(alt.offer.until)>Date.now());
+ const offer=expired?null:alt?.offer,score=mobilityScoreText(offer?.score);
+ const person=row.service==='moto'?'mototaxista':'motorista';
+ const message=expired?mobilityAlternativeExpired:alt?.message;
+ const disabled=d.busy||mobilityRuntime.busy?'disabled':'';
+ return `<section class="mobility-dispatch mobility-alternative" data-alternative aria-labelledby="mobility-alternative-title">
+   <span class="section-kicker">${row.service.toUpperCase()} · PEDIDO ${row.status==='rejected'?'RECUSADO':'EXPIRADO'}</span>
+   <h2 id="mobility-alternative-title">${offer?'Confira a nova opção':'Ainda precisa de '+(row.service==='moto'?'uma moto?':'um carro?')}</h2>
+   <dl><div><dt>Origem</dt><dd>${esc(row.origin)}</dd></div><div><dt>Destino</dt><dd>${esc(row.destination)}</dd></div></dl>
+   ${offer?`<div class="mobility-alternative-option">
+    <h3>${esc(offer.title)}</h3><small>${esc(offer.cityName+' / '+offer.uf)}${score?' · '+esc(score):''}</small>
+    <strong>${Number.isSafeInteger(offer.base)&&Number.isSafeInteger(offer.km)?
+     'Saída de '+esc(BRL.format(offer.base/100))+' + '+esc(BRL.format(offer.km/100))+' por km':'Valor a combinar'}</strong>
+    <small>Você confirma o preço final antes da saída. O valor anterior e o GPS não são reutilizados.</small>
+   </div>`:''}
+   ${message?'<p role="status">'+esc(message)+'</p>':offer?'':'<p>Consulte outro '+person+' para este trajeto, sem usar o GPS. Você decide se quer enviar um novo pedido.</p>'}
+   <div class="mobility-alternative-actions">
+    ${offer?`<button type="button" data-alternative-confirm class="primary" onclick="if(this.isConnected)mobilityAlternativeAction('confirm')" ${disabled}>Enviar pedido de ${row.service}</button>
+     <button type="button" class="secondary" data-alternative-close onclick="if(this.isConnected)mobilityAlternativeAction('close')" ${disabled}>Descartar opção</button>`:
+     `<button type="button" data-alternative-preview class="primary" onclick="if(this.isConnected)mobilityAlternativeAction('preview')" ${disabled}>${message?'Consultar novamente':'Buscar outro '+person}</button>`}
+   </div>
+  </section>`;
+}
+// The alternative is scoped to the selected participant snapshot. Only the
+// server copies its two route labels. Never submit old GPS, fare or contacts.
+async function mobilityAlternativeAction(action){
+ const s=mobilityRuntime,d=mobilityDesk,row=s.detail,current=mobilityDeskScope();
+ const visible=()=>current()&&mobilityRoute()&&document.visibilityState!=='hidden';
+ if(!visible()||s.busy||d.busy||!mobilityAlternativeEligible(row))return;
+ if(action==='close'){d.alternative=null;render();return;}
+ const offer=d.alternative?.request===row.id?d.alternative.offer:null;
+ if(action==='confirm'&&(!offer||!(Date.parse(offer.until)>Date.now()))){
+  d.alternative={request:row.id,message:mobilityAlternativeExpired};render();return;
+ }
+ if(!['preview','confirm'].includes(action)||action==='preview'&&offer)return;
+ const preview=action==='preview';
+ const alt={request:row.id,offer,message:preview?'Consultando disponibilidade…':'Enviando seu pedido…'};
+ d.busy=true;d.alternative=alt;d.offer=null;d.message='';d.pickup=null;
+ render();
+ let match=null,returnedId='';
+ try{
+  if(preview){
+   const result=await mobilityDispatchRpc('next_preview',{request:row.id});
+   if(!visible()||d.alternative!==alt||s.id!==row.id||!mobilityAlternativeEligible(s.detail)){
+    if(current()&&d.alternative===alt)d.alternative=null;
+    return;
+   }
+   if(result.available===false){
+    alt.message='Nenhum outro '+(row.service==='moto'?'mototaxista':'motorista')+' online agora. Nenhum pedido foi enviado.';
+    return;
+   }
+   if(result.available!==true||!mobilityId.test(result.listing)||!mobilityId.test(result.revision)||
+      result.mode!==row.service||!(/^[A-Z]{2}$/).test(result.uf)||!(Date.parse(result.until)>Date.now())||
+      ![result.title,result.city,result.cityName].every(x=>typeof x==='string'&&x.trim())||
+      !(result.base===null&&result.km===null||[result.base,result.km].every(n=>Number.isSafeInteger(n)&&n>=0)))throw Error('STATE');
+   alt.offer={...result,ticket:crypto.randomUUID()};alt.message='';
+   return;
+  }
+  const {listing,revision,ticket,mode,city,uf}=offer;
+  const args={listing,revision,ticket,mode,city,uf};
+  match={...args,origin:row.origin,destination:row.destination};
+  const result=await mobilityDispatchRpc('next_call',{request:row.id,...args});
+  if(!current())return;
+  if(result.available===false&&!result.id){
+   alt.offer=null;alt.message='A disponibilidade ou o preço mudou. Nenhum pedido foi enviado. Consulte outra opção.';
+   return;
+  }
+  d.alternative=null;
+  if(!mobilityId.test(String(result.id||'')))throw Error('STATE');
+  returnedId=result.id;
+  if(!await mobilityReadCall(match,returnedId,null))throw Error('STATE');
+ }catch(e){
+  if(!current())return;
+  if(e?.message==='MOBILITY_ALTERNATIVE_UNAVAILABLE'){
+   alt.offer=null;alt.message='Este pedido não está mais disponível para uma nova busca. Atualize seus atendimentos.';
+   await mobilityRefresh(true);
+  }else if(match||e?.message==='MOBILITY_ACTIVE_REQUEST_EXISTS'){
+   d.alternative=null;
+   await mobilityHandleCallFailure(e,match,returnedId,true);
+  }else{
+   alt.offer=null;alt.message='Não foi possível consultar a disponibilidade. Confira a conexão e tente novamente.';
+  }
+ }finally{
+  if(current()){
+   d.busy=false;
+   if(mobilityRoute()){
+    render();
+    if(!visible())return;
+    const selector=d.pendingCall?'.mobility-check-call':s.id!==row.id?'.mobility-active':'[data-alternative]';
+    document.querySelector?.(selector)?.scrollIntoView?.({block:'nearest'});
+   }
+  }
+ }
+}
+async function mobilityHandleCallFailure(e,args,returnedId,alternative=false){
+ const d=mobilityDesk;
+ d.offer=null;
+ if(e?.message==='MOBILITY_RATE_LIMIT'){
+  d.message='Você atingiu o limite de cinco pedidos em uma hora. Aguarde antes de pedir de novo.';
+ }else if(e?.message==='MOBILITY_ACTIVE_REQUEST_EXISTS'){
+  d.message='Você já tem uma solicitação em andamento. Confira seus atendimentos.';
+  await mobilityRefresh(true);
+ }else{
+  d.pendingCall={args,id:returnedId,checks:0,next:0,checking:false,alternative};
+  await mobilityCheckCall();
+ }
+}
 async function mobilityDispatchAction(action,form){
  const s=mobilityRuntime,d=mobilityDesk,current=mobilityDeskScope();
  if(!current()||s.busy||d.busy||!mobilityRoute()||d.phase!=='ready')return;
- if(d.pendingCall&&['preview','call'].includes(action))return;
+ if((d.pendingCall||d.alternative?.offer)&&['preview','call'].includes(action))return;
  if(form?.dataset?.dispatch)mobilityDeskEdit(form);
  const r=d.rider,t=d.driver,offer=d.offer,trip=s.detail;
  const fields=form?Object.fromEntries(new FormData(form)):{};
@@ -2008,18 +2145,8 @@ async function mobilityDispatchAction(action,form){
    CITY:'Selecione uma cidade atendida.',ROUTE:'Informe uma origem e um destino diferentes, com pelo menos três caracteres.',
    DISTANCE:'Use uma distância de até 300 km ou ative seu GPS e confira as coordenadas do destino.',
    GPS:'Não foi possível obter o GPS. Desmarque a localização para entrar sem ela.'};
-  if(attempted){
-   d.offer=null;
-   if(e?.message==='MOBILITY_RATE_LIMIT'){
-    d.message='Você atingiu o limite de cinco pedidos em uma hora. Aguarde antes de pedir de novo.';
-   }else if(e?.message==='MOBILITY_ACTIVE_REQUEST_EXISTS'){
-    d.message='Você já tem uma solicitação em andamento. Confira seus atendimentos.';
-    await mobilityRefresh(true);
-   }else{
-    d.pendingCall={args:offer.args,id:returnedId,checks:0,next:0,checking:false};
-    await mobilityCheckCall();
-   }
-  }else d.message=errors[e?.message]||'Não foi possível confirmar a alteração. Atualize os dados e tente novamente.';
+  if(attempted)await mobilityHandleCallFailure(e,offer.args,returnedId);
+  else d.message=errors[e?.message]||'Não foi possível confirmar a alteração. Atualize os dados e tente novamente.';
   if(['online','offline','rate'].includes(action)&&!errors[e?.message])await mobilityLoadDispatch();
  }finally{
   if(current()){

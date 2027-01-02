@@ -59,6 +59,29 @@ assert.equal(JSON.parse(sql(dispatch(driver,'offline',{}))).online,false);
 assert.equal(JSON.parse(sql(dispatch(riders[0],'preview',selected))).available,false);
 console.log('MOBILITY_DISPATCH_OK — 8 riders, 1 matching request, 1 queued notification, 4 safe retries and driver withdrawal.');
 
+// Eight confirmations of the same alternative from independent sessions
+// must reuse one request and one transactional outbox record.
+const otherListing=randomUUID(),otherDriver=riders[(winner+1)%riders.length],passenger=riders[winner];
+sql(`begin;
+insert into public.discovery_listings(id,owner_id,vertical,status,title,description,state_code,city_key,city_name,whatsapp_e164)
+select '${otherListing}','${otherDriver}',vertical,status,'Segundo mototáxi CI',description,state_code,city_key,city_name,'+5555999999998'
+ from public.discovery_listings where id='${listing}';
+insert into public.discovery_professional_details(listing_id,occupation,service_area) values('${otherListing}','Mototáxi','Centro');
+commit;`);
+assert.equal(JSON.parse(sql(dispatch(otherDriver,'online',{mode:'moto',listing:otherListing,speed:25}))).online,true);
+const alternative=JSON.parse(sql(dispatch(passenger,'next_preview',{request:rideId})));
+assert.equal(alternative.listing,otherListing);
+const resubmit=dispatch(passenger,'next_call',{...selected,request:rideId,listing:otherListing,revision:alternative.revision,ticket:randomUUID()});
+const alternatives=await Promise.all(Array.from({length:8},async()=>JSON.parse((await asyncSql(resubmit)).stdout)));
+assert.equal(alternatives.filter(x=>x.repeat===false).length,1);
+assert.equal(alternatives.filter(x=>x.repeat===true).length,7);
+const freshId=alternatives[0].id;
+assert.ok(freshId&&freshId!==rideId&&alternatives.every(x=>x.id===freshId));
+assert.equal(sql("select count(*) from public.mobility_push_outbox where request_id='"+freshId+"'"),'1');
+assert.equal(sql(auth(passenger,"select public.mobility_transition('"+freshId+"','cancel')")),'cancelled');
+assert.equal(JSON.parse(sql(dispatch(otherDriver,'offline',{}))).online,false);
+console.log('MOBILITY_ALTERNATIVE_OK — 8 concurrent confirmations, one replacement ride, one notification and seven safe replays.');
+
 const create=id=>auth(id,`select public.mobility_create_request('${listing}','moto','Centro','Vila Sul')`);
 const repeat=await Promise.allSettled(Array.from({length:8},()=>asyncSql(create(riders[0]))));
 const one=repeat.filter(x=>x.status==='fulfilled');
