@@ -18,10 +18,14 @@ function fixture(search='?modalidade=moto',home={origin:'showcase',state:'RS',ci
   location:{search,origin:'https://example.invalid',pathname:'/',hash:'#mobility'}});
  vm.runInContext(source('js/mobility.js'),ctx);
  const d=vm.runInContext('mobilityDesk',ctx),s=vm.runInContext('mobilityRuntime',ctx);
- const events=[],api={async list(uf){return catalog[uf]},listed:()=>false};
+ const events=[],api={ads:{},async list(uf){return catalog[uf]},listed:()=>false};
  const client={auth:{async signInWithOtp(x){api.redirect=x.options.emailRedirectTo;return {error:null}}},
   async rpc(name,args){
    events.push([name,structuredClone(args)]);
+   if(name==='mobility_public_coverage_v1'){
+    if(api.legacy)return {error:{code:'PGRST202'}};
+    return {data:{uf:args.p_uf,rows:await api.list(args.p_uf),ads:api.ads[args.p_uf]||{}}};
+   }
    if(name==='mobility_brazil_v1')return {data:await api.list(args.p_uf)};
    if(name==='mobility_listed_v1')return {data:await api.listed(args)};
    if(name==='mobility_dispatch_v1'&&args.p_action==='state'){
@@ -58,7 +62,7 @@ assert.ok(areas.has('MT/boa-esperanca-do-norte')&&areas.has('DF/brasilia'));
  await pick('uf','BA');await pick('city','RS/sao-gabriel');
  assert.equal(d.rider.city,'');assert.equal(events.length,1);
  await pick('city','BA/sao-gabriel');
- assert.deepEqual(events.at(-1),['mobility_listed_v1',{p_uf:'BA',p_city:'sao-gabriel',p_mode:'moto'}]);
+ assert.deepEqual(events,[['mobility_public_coverage_v1',{p_uf:'BA'}]]);
  assert.match(ctx.mobilityGuestEntry(),/anunciar=moto&uf=BA&municipio=sao-gabriel/);
  await ctx.mobilityLogin({target:{},preventDefault(){}});
  const url=new URL(api.redirect);
@@ -83,7 +87,7 @@ assert.ok(areas.has('MT/boa-esperanca-do-norte')&&areas.has('DF/brasilia'));
 {
  const {ctx,events,d,pick,api}=fixture('?modalidade=carro',{origin:'confirmed',state:'SP',city:'Sao Paulo'});
  await ctx.mobilityPublicAvailability();assert.equal(d.rider.city,'SP/sao-paulo');
- assert.deepEqual(events.at(-1)[1],{p_city:'sao-paulo',p_uf:'SP',p_mode:'carro'});
+ assert.deepEqual(events,[['mobility_public_coverage_v1',{p_uf:'SP'}]]);
  let release;
  api.list=uf=>uf==='BA'?new Promise(resolve=>{release=resolve}):catalog[uf];
  const waiting=pick('uf','BA');await pick('uf','DF');await pick('city','DF/brasilia');
@@ -244,3 +248,100 @@ for(const distance of ['9m','0','-5','300,01km','4 km 5 km','5 min','23 min (4)'
  assert.equal(d.rider.distance,undefined);assert.equal(d.offer,null);
 }
 console.log('PASS: 11,140 scoped route URLs offline, private previews, explicit modes, distances, ETA and OTP isolation');
+
+// Public supply is an advertisement, never evidence of a live shift.
+for(const mode of ['moto','carro']){
+ const other=mode==='moto'?'carro':'moto';
+ const {ctx,s,d,pick,api,events}=fixture('?pedir='+mode+'&uf=BA&municipio=sao-gabriel&unrelated=private');
+ api.ads.BA={'sao-gabriel':{[mode]:false,[other]:true},salvador:{moto:true,carro:true}};
+ await ctx.mobilityPublicAvailability();
+ assert.equal(d.publicStatus,'empty');
+ assert.match(ctx.mobilityGuestEntry(),/Com anúncios em BA/);
+ assert.match(ctx.mobilityGuestEntry(),/Salvador · Moto e carro/);
+ assert.ok(ctx.mobilityGuestEntry().includes('?servico='+other+'&uf=BA&municipio=sao-gabriel'));
+ assert.doesNotMatch(ctx.mobilityGuestEntry(),/motorista online|mototaxista online|Ver opção online/);
+ assert.equal(ctx.mobilityInviteURL(other),'');
+ d.guestTrip={origin:'Praça',destination:'Rodoviária',distance:'8,2'};
+ const url=ctx.mobilityInviteURL(mode);
+ assert.equal(url,'https://tamao.com.br/?anunciar='+mode+'&uf=BA&municipio=sao-gabriel#advertise');
+ assert.equal(ctx.mobilityInviteURL('moto&extra=1'),'');
+ const writes=[],note={},field={value:url,focus(){},select(){this.selected=true}};
+ const box={isConnected:true,querySelector:key=>key==='input'?field:note};
+ const copy={closest:()=>box};
+ ctx.navigator={clipboard:{writeText:async text=>writes.push(text)}};
+ await ctx.mobilityCopyInvite(copy);
+ assert.deepEqual(writes,[url]);assert.match(note.textContent,/copiado/);
+ ctx.navigator.clipboard.writeText=async()=>{throw Error('unavailable')};
+ await ctx.mobilityCopyInvite(copy);
+ assert.ok(field.selected);assert.match(note.textContent,/selecionado/);
+ await ctx.mobilityGuestSwitch(other);
+ assert.equal(d.rider.mode,other);assert.equal(d.guestTrip.origin,'Praça');assert.equal(d.guestTrip.distance,'');
+ assert.equal(d.publicStatus,'published');assert.doesNotMatch(ctx.mobilityGuestEntry(),/data-invite/);
+ await ctx.mobilityLogin({target:{},preventDefault(){}});
+ const after=new URL(api.redirect);
+ assert.deepEqual(Object.fromEntries(after.searchParams),{mobility:'1',pedir:other,uf:'BA',municipio:'sao-gabriel'});
+ await pick('city','BA/salvador');
+ assert.equal(d.publicStatus,'published');assert.equal(d.guestTrip,null);
+ assert.deepEqual(events,[['mobility_public_coverage_v1',{p_uf:'BA'}]],'one lookup covers both services and another city');
+ api.ads.BA={};d.region.coverage.at-=121000;
+ await pick('city','BA/sao-gabriel');assert.equal(events.length,2);
+ assert.equal(d.publicStatus,'empty');assert.doesNotMatch(ctx.mobilityGuestEntry(),/Com anúncio/);
+ api.ads.BA={'sao-gabriel':{moto:true,carro:true}};
+ await ctx.mobilityCoverageReload();assert.equal(d.publicStatus,'published');
+ await pick('uf','RS');await pick('city','RS/sao-gabriel');
+ assert.equal(d.publicStatus,'empty');assert.equal(ctx.mobilityRoadMode(),other);
+ await ctx.mobilityRoadService(mode);
+ assert.equal(d.rider.mode,mode);assert.equal(ctx.mobilityRoadMode(),mode);
+ assert.equal(ctx.mobilityInviteURL(mode),'https://tamao.com.br/?anunciar='+mode+'&uf=RS&municipio=sao-gabriel#advertise');
+ assert.equal(events.length,4);assert.ok(events.every(([n])=>n==='mobility_public_coverage_v1'));
+}
+{
+ const {ctx,d,events,api}=fixture('?pedir=carro&uf=BA&municipio=sao-gabriel');
+ api.legacy=true;api.listed=a=>a.p_mode==='carro';
+ await ctx.mobilityPublicAvailability();
+ assert.equal(d.publicStatus,'published');
+ assert.deepEqual(events.map(([name])=>name),['mobility_public_coverage_v1','mobility_brazil_v1','mobility_listed_v1']);
+ await ctx.mobilityGuestSwitch('moto');
+ assert.deepEqual(events.at(-1)[1],{p_uf:'BA',p_city:'sao-gabriel',p_mode:'moto'});
+ assert.equal(d.publicStatus,'empty');
+}
+{
+ const {ctx,d,api,pick,events}=fixture('?pedir=carro&uf=BA&municipio=sao-gabriel');
+ api.ads.BA={'unknown':{moto:true,carro:true}};
+ await ctx.mobilityPublicAvailability();assert.equal(d.publicStatus,'error');
+ assert.doesNotMatch(ctx.mobilityGuestEntry(),/Nenhum|data-invite/);
+ api.ads.BA={'sao-gabriel':{moto:true,carro:false,extra:'private'}};
+ await ctx.mobilityCoverageReload();assert.equal(d.publicStatus,'error');
+ api.ads.BA={};await ctx.mobilityCoverageReload();assert.equal(d.publicStatus,'empty');
+ api.list=()=>{throw Error('offline')};await ctx.mobilityCoverageReload();
+ assert.equal(d.publicStatus,'error');assert.equal(d.region.coverage,null);
+ assert.doesNotMatch(ctx.mobilityGuestEntry(),/data-invite|Nenhum/);
+ api.list=uf=>catalog[uf];await ctx.mobilityCoverageReload();
+ assert.equal(d.rider.city,'BA/sao-gabriel');
+ let release;
+ api.list=uf=>uf==='BA'?new Promise(resolve=>release=resolve):catalog[uf];
+ const pending=ctx.mobilityCoverageReload();
+ await pick('uf','RS');await pick('city','RS/sao-gabriel');
+ release(catalog.BA);await pending;
+ assert.equal(d.rider.city,'RS/sao-gabriel');assert.equal(d.region.coverage.uf,'RS');
+ assert.ok(events.every(([name])=>name==='mobility_public_coverage_v1'));
+}
+{
+ const q=vm.createContext({URL,URLSearchParams,location:{search:'?servico=moto',origin:'https://example.invalid'},
+   document:{getElementById:()=>null},route:()=>'professionals',shell:x=>x,esc:String});
+ vm.runInContext(source('js/discovery.js'),q);
+ const state=q.discoveryState('professionals');
+ for(const mode of ['moto','carro']){
+  Object.assign(state,{state:'BA',city:'São Gabriel',service:mode,status:'ready',
+   items:[{vertical:'professionals',id:crypto.randomUUID(),title:'Anúncio',state_code:'BA',city_name:'São Gabriel',
+    occupation:mode==='moto'?'Mototaxista':'Taxista'}]});
+  const page=q.discoveryPage();
+  assert.ok(page.includes('/?pedir='+mode+'&uf=BA&municipio=sao-gabriel&cidade=S%C3%A3o%20Gabriel#mobility'));
+ }
+ for(const [uf,rows] of Object.entries(catalog))for(const [,name,key] of rows){
+  Object.assign(state,{state:uf,city:name});
+  const suffix=q.discoveryTransportSuffix('carro');
+  assert.equal(suffix,'&uf='+uf+'&municipio='+key+'&cidade='+encodeURIComponent(name),name);
+ }
+}
+console.log('PASS: guest public coverage, private signup URLs, invitations, regional returns, OTP, timeout, refresh and fallback');

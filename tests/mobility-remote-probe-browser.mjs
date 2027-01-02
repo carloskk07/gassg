@@ -234,6 +234,7 @@ async function brazilInChrome(mode){
  const towns={BA:[['2929255','São Gabriel','sao-gabriel']],RS:[['4318309','São Gabriel','sao-gabriel']]};
  const client={async rpc(name,args){
   logs.push(name);
+  if(name==='mobility_public_coverage_v1')return {data:{uf:args.p_uf,rows:towns[args.p_uf],ads:{}}};
   if(name==='mobility_brazil_v1')return {data:towns[args.p_uf]};
   if(name==='mobility_listed_v1')return {data:args.p_uf==='RS'&&args.p_city==='sao-gabriel'&&args.p_mode===mode};
   if(name!=='mobility_dispatch_v1'||args.p_action!=='state')throw Error('write');
@@ -258,7 +259,8 @@ async function brazilInChrome(mode){
  await mobilityPublicAvailability();render();
  const blank=fits()&&logs.length===0&&root.querySelector('[name=uf]').options.length===28;
  await pick('uf','BA');await pick('city','BA/sao-gabriel');
- const guest=fits()&&root.querySelector('a')?.href.includes('uf=BA&municipio=sao-gabriel')&&
+ const guest=fits()&&new URL(location.href).searchParams.get('municipio')==='sao-gabriel'&&
+  new URL(location.href).searchParams.get('uf')==='BA'&&root.querySelector('a')?.href.includes('uf=BA&municipio=sao-gabriel')&&
   root.textContent.includes('Nenhum');
  s.user={id:crypto.randomUUID()};await mobilityLoadDispatch();
  const empty=fits()&&root.querySelector('[data-dispatch-route]').disabled&&root.querySelector('[data-road]').hidden;
@@ -282,8 +284,13 @@ async function planningInChrome(mode){
  const root=document.querySelector('.mobility-driver-inbox'),s=mobilityRuntime,events=[],opened=[];
  const other=mode==='moto'?'carro':'moto';
  const city={city:'sao-gabriel',name:'São Gabriel',uf:'BA'};
- let online='';
+ let online='',lookups=0,published=true;
  const client={async rpc(name,args){
+  if(name==='mobility_public_coverage_v1'){
+   lookups++;
+   return {data:{uf:args.p_uf,rows:[['2929255','São Gabriel','sao-gabriel'],['2927408','Salvador','salvador']],
+    ads:published?{'sao-gabriel':{[mode]:false,[other]:true}}:{}}};
+  }
   if(name==='mobility_brazil_v1')return {data:[['2929255','São Gabriel','sao-gabriel']]};
   if(name==='mobility_listed_v1')return {data:false};
   const action=args.p_action;
@@ -301,7 +308,8 @@ async function planningInChrome(mode){
  Object.assign(s,{client,phase:'ready',user:null,items:[],id:'',detail:null,busy:false});
  mobilityDesk=mobilityNewDispatch();
  const d=mobilityDesk;
- globalThis.render=()=>{root.innerHTML=s.user?mobilityDispatchPanel(false,null):mobilityGuestEntry();};
+ globalThis.render=()=>{root.innerHTML=s.user?mobilityDispatchPanel(false,null):mobilityGuestEntry()+
+  '<div class="mobility-access-panel"><input name="email" type="email" style="max-width:100%"></div>';};
  const one=selector=>root.querySelector(selector);
  const fits=()=>document.documentElement.scrollWidth<=innerWidth+1&&
   [...root.querySelectorAll('[data-br-trip] input,[data-trip-open],[data-other-mode]')].every(el=>{
@@ -328,6 +336,30 @@ async function planningInChrome(mode){
   edit('origin','Praça & Jardim');edit('destination','Rodoviária');edit('distance','12 min (4,2 km)');
   const guest=fits()&&!opened.length&&!d.rider.origin&&one('[data-trip-summary]').textContent.includes('12 min informados');
   one('[data-trip-open]').click();
+  const modal=key=>one('[data-guest-mode="'+key+'"]');
+  const waitGuest=async()=>{for(let i=0;i<60&&d.publicStatus==='loading';i++)await new Promise(r=>setTimeout(r,10));};
+  const expected=key=>'/?servico='+key+'&uf=BA&municipio=sao-gabriel&cidade=S%C3%A3o%20Gabriel#professionals';
+  const suggested=one('.mobility-guest-alternative a')?.getAttribute('href')===expected(other)&&
+   one('optgroup')?.label==='Com anúncios em BA'&&modal(mode).getAttribute('aria-pressed')==='true'&&
+   one('[name=city]').value==='BA/sao-gabriel'&&!one('[data-other-mode]');
+  one('[data-invite] summary').click();
+  const publicLink=one('[data-invite] input');
+  const invite=publicLink.readOnly&&publicLink.value==='https://tamao.com.br/?anunciar='+mode+'&uf=BA&municipio=sao-gabriel#advertise'&&
+   fits()&&one('[data-invite] button').getBoundingClientRect().height>=44&&modal(other).getBoundingClientRect().height>=44;
+  one('[name=email]').value='visitor@example.invalid';
+  modal(other).click();await waitGuest();
+  const region=new URL(location.href);
+  const changed=fits()&&one('.mobility-guest-listings').getAttribute('href')===expected(other)&&
+   !one('[data-invite]')&&d.rider.mode===other&&d.publicStatus==='published'&&
+   region.searchParams.get('modalidade')===other&&region.searchParams.get('municipio')==='sao-gabriel'&&
+   !region.searchParams.has('origin')&&!region.searchParams.has('email')&&one('[name=email]').value==='visitor@example.invalid'&&
+   one('[name=origin]').value==='Praça & Jardim'&&!one('[name=distance]').value&&one('[data-trip-mode]').textContent===other;
+  modal(mode).click();await waitGuest();
+  const reused=lookups===1&&d.publicStatus==='empty'&&one('[name=destination]').value==='Rodoviária';
+  published=false;
+  one('[data-update-ads]').click();await waitGuest();
+  const refreshed=lookups===2&&!one('.mobility-guest-alternative')&&!one('.mobility-guest-listings')&&
+    one('[name=origin]').value==='Praça & Jardim'&&!events.length;
   s.user={id:crypto.randomUUID()};await mobilityLoadDispatch();
   const isolated=!one('[name=origin]').value&&!one('[name=distance]').value&&!one('[data-other-mode]');
   edit('origin','Praça & Jardim');edit('destination','Rodoviária');edit('distance','600 m');
@@ -355,7 +387,7 @@ async function planningInChrome(mode){
   const quote=fits()&&price.includes('13,40')&&price.includes('12 min informados')&&price.includes('Enviar pedido de '+other);
   edit('destination','Estação Sul');
   const cleared=!one('[name=distance]').value&&!one('.mobility-dispatch-choice')&&!d.offer;
-  return {blocked,guest,isolated,waiting,expired,failedSafe,switched,quote,cleared,opened,events};
+  return {suggested,invite,changed,reused,refreshed,blocked,guest,isolated,waiting,expired,failedSafe,switched,quote,cleared,opened,events};
  }finally{HTMLAnchorElement.prototype.click=original;}
 }
 const proof=crypto.randomUUID();
@@ -424,9 +456,9 @@ try{
   for(const mode of ['moto','carro']){
    const local=await evaluate('('+brazilInChrome.toString()+')('+JSON.stringify(mode)+')');
    assert.deepEqual(local,{blank:true,guest:true,empty:true,reset:true,live:true,cleared:true,
-    events:['BA/sao-gabriel','','RS/sao-gabriel','','BA/sao-gabriel'],reads:9},mode+' '+width+' '+JSON.stringify(local));
+    events:['BA/sao-gabriel','','RS/sao-gabriel','','BA/sao-gabriel'],reads:8},mode+' '+width+' '+JSON.stringify(local));
    const plan=await evaluate('('+planningInChrome.toString()+')('+JSON.stringify(mode)+')');
-   assert.deepEqual(plan,{blocked:true,guest:true,isolated:true,waiting:true,expired:true,failedSafe:true,switched:true,quote:true,cleared:true,
+   assert.deepEqual(plan,{suggested:true,invite:true,changed:true,reused:true,refreshed:true,blocked:true,guest:true,isolated:true,waiting:true,expired:true,failedSafe:true,switched:true,quote:true,cleared:true,
     opened:[{ok:true,vehicle:mode==='moto'?'two-wheeler':'driving'},{ok:true,vehicle:mode==='moto'?'driving':'two-wheeler'}],
     events:['state','state','state','state','state','state','preview']},mode+' '+width+' '+JSON.stringify(plan));
    const result=await evaluate('('+alternativeInChrome.toString()+')('+JSON.stringify(mode)+','+(width===390||width===1440)+')');
@@ -434,6 +466,7 @@ try{
     events:['next_preview','next_preview','next_call','next_preview','next_preview','next_call']},mode+' '+width+' '+JSON.stringify(result));
   }
  }
+ console.log('Chrome: public coverage, guest switch, isolated city signup link, email, refresh and no implicit request passed at all four widths.');
  console.log('Chrome: opt-in maps, stale shifts, vehicle switch and local km/time quotes passed for both services at four widths.');
  console.log('Chrome: Brazil city selection, guest sign-up links, offline, online, draft and map isolation across RS and BA passed on four widths for both services.');
  console.log('Chrome: alternative ride after rejection or expiry passed for both services at 320, 390, 768 and 1440 px, including empty, price change, dismissal and double click.');

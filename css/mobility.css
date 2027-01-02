@@ -820,3 +820,21 @@
  .mobility-trip-map{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
  .mobility-trip-map [data-trip-note]{grid-column:1/-1}
 }
+
+/* A public listing is distinct from a driver's live shift. */
+.mobility-guest-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mobility-guest-modes button{display:grid;gap:3px;align-content:center;font-size:16px;line-height:1.35}
+.mobility-guest-modes button span{font-size:12px;font-weight:600}
+.mobility-guest-alternative,.mobility-invite{min-width:0;padding:14px;border-radius:14px;border:1px solid #c6dfd3;background:#f2f8f4}
+.mobility-guest-alternative{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;line-height:1.4}
+.mobility-guest-listings{display:flex;align-items:center;justify-content:center;min-height:48px;
+ background:#114f3b;color:white;font-size:15px;font-weight:750;line-height:1.45;padding:6px 14px;
+ text-align:center;text-decoration:none;border-radius:12px;overflow-wrap:anywhere}
+.mobility-guest-listings:is(:hover,:focus){color:white;background:#0a3b2b;text-decoration:underline}
+.mobility-dispatch .mobility-invite{padding-block:4px}
+.mobility-dispatch .mobility-invite[open]{padding-bottom:14px}
+.mobility-invite summary{list-style:none}
+.mobility-invite summary::-webkit-details-marker{display:none}
+.mobility-invite [role=status]:empty{display:none}
+.mobility-invite button{width:100%}
+.mobility-dispatch button[data-update-ads]{background:white;font-size:14px}
