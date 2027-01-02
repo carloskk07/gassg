@@ -34,14 +34,21 @@ function discoveryTradeFromUrl(){
   return discoveryTrade(new URLSearchParams(String(globalThis.location?.search||'').slice(0,1500)).get('servico'));
  }catch{return;}
 }
+function discoveryTransportSuffix(service){
+ if(!['moto','carro'].includes(service))return '';
+ const s=discoveryState('professionals'),city=String(s.city||'');
+ if(!DISCOVERY_UFS.includes(s.state)||!(/^[\p{L}\p{M} .'-]{2,80}$/u).test(city))return '';
+ const key=discoveryCityKey(city);
+ return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(key)?'&uf='+s.state+'&municipio='+key+'&cidade='+encodeURIComponent(city):'';
+}
 function discoveryOwnerSignupLink(service){
  return Object.hasOwn(discoveryServiceShortcuts,service)||discoveryTrade(service)
-  ?'/?anunciar='+service+'#advertise':'/#advertise';
+  ?'/?anunciar='+service+discoveryTransportSuffix(service)+'#advertise':'/#advertise';
 }
 function discoveryServiceLinks(active){
  return '<nav class="discovery-service-links" aria-label="Moto, carro e entregas">'+
   Object.entries(discoveryServiceShortcuts).map(([key,item])=>
-   '<a href="/?servico='+key+'#professionals"'+
+   '<a href="/?servico='+key+discoveryTransportSuffix(key)+'#professionals"'+
    (active===key?' aria-current="page"':'')+'>'+item.title+'</a>').join('')+
   '<a href="/#rides">Encontrar carona</a></nav>';
 }

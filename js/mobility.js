@@ -744,12 +744,12 @@ function mobilityPage(){
     <p>Explore os anúncios da sua região.</p>
    </div>
    <nav class="mobility-provider-links mobility-choices" aria-label="Escolher moto ou carro" id="mobility-choices">
-    <a class="mobility-provider-card mobility-choice-moto" href="/?servico=moto#professionals" aria-label="Encontrar mototaxista — consultar anúncios de moto">
+    <a class="mobility-provider-card mobility-choice-moto" href="/?servico=moto${mobilityRegionSuffix()}#professionals" aria-label="Encontrar mototaxista — consultar anúncios de moto">
      <span class="mobility-choice-number" aria-hidden="true">01</span>
      <span class="mobility-choice-copy"><strong>Mototáxi</strong><small>Conhecer mototaxistas anunciados</small></span>
      <span class="mobility-choice-cta" aria-hidden="true">↗</span>
     </a>
-    <a class="mobility-provider-card mobility-choice-carro" href="/?servico=carro#professionals" aria-label="Encontrar motorista — consultar anúncios de carro">
+    <a class="mobility-provider-card mobility-choice-carro" href="/?servico=carro${mobilityRegionSuffix()}#professionals" aria-label="Encontrar motorista — consultar anúncios de carro">
      <span class="mobility-choice-number" aria-hidden="true">02</span>
      <span class="mobility-choice-copy"><strong>Carro</strong><small>Conhecer motoristas anunciados</small></span>
      <span class="mobility-choice-cta" aria-hidden="true">↗</span>
@@ -800,8 +800,8 @@ function mobilityPage(){
   '<label>E-mail<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="voce@exemplo.com"></label>'+
   '<button class="primary" type="submit"'+(s.busy?' disabled':'')+'>Receber link de acesso</button></form></section>'+
   '<aside class="mobility-driver-panel"><span class="section-kicker">PARA QUEM TRABALHA COM MOBILIDADE</span><h2>Seu próximo cliente pode encontrar você aqui.</h2><p>Apresente seu serviço com um anúncio próprio, receba contatos interessados e decida quais atendimentos aceitar.</p>'+
-  '<div class="mobility-driver-links"><a href="/?anunciar=moto#advertise">Sou mototaxista e quero anunciar →</a>'+
-  '<a href="/?anunciar=carro#advertise">Sou motorista e quero anunciar →</a></div></aside></div>'+
+  '<div class="mobility-driver-links"><a href="/?anunciar=moto'+mobilityRegionSuffix()+'#advertise">Sou mototaxista e quero anunciar →</a>'+
+  '<a href="/?anunciar=carro'+mobilityRegionSuffix()+'#advertise">Sou motorista e quero anunciar →</a></div></aside></div>'+
   '<p class="mobility-support"><a href="/#contact">Precisa de ajuda? Fale com o suporte TAMÃO</a></p></section>');
  const hasOngoingRider=s.items.some(x=>x.role==='rider'&&mobilityActiveRequest(x))||
   (s.detail?.role==='rider'&&['requested','accepted','en_route','arrived'].includes(s.detail.status))||
@@ -845,8 +845,8 @@ function mobilityPage(){
   '<section aria-label="Minhas solicitações"><h2>Minhas solicitações e atendimentos</h2>'+
   (s.items.length?'<div class="mobility-list">'+s.items.map(mobilityListCard).join('')+'</div>':
   '<p>Nenhuma solicitação. Motoristas recebem aqui os pedidos enviados aos seus anúncios publicados.'+
-  ' <a href="/?anunciar=moto#advertise">Anunciar como mototaxista</a> ou '+
-  '<a href="/?anunciar=carro#advertise">anunciar como motorista</a>.</p>')+
+  ' <a href="/?anunciar=moto'+mobilityRegionSuffix()+'#advertise">Anunciar como mototaxista</a> ou '+
+  '<a href="/?anunciar=carro'+mobilityRegionSuffix()+'#advertise">anunciar como motorista</a>.</p>')+
   '</section></section>');
 }
 // Same owner-funded R$1 campaign used by product checkout. The SERVER alone
@@ -1676,6 +1676,20 @@ async function mobilityFetchRegion(d){
  })();
  return g.loading;
 }
+// Updating an anonymous city lookup must not erase a partially typed email.
+// Keep it only across this synchronous paint, never in a URL or storage.
+function mobilityRegionPaint(){
+ const target='.mobility-access-panel input[name="email"]';
+ const input=!mobilityRuntime.user&&document.querySelector?.(target);
+ const value=input?.value,active=input&&input===document.activeElement;
+ render();
+ if(!value||mobilityRuntime.user)return;
+ const next=document.querySelector?.(target);
+ if(next&&!next.value){
+  next.value=value;
+  if(active)next.focus?.({preventScroll:true});
+ }
+}
 async function mobilityPickRegion(field){
  const d=mobilityDesk,s=mobilityRuntime,g=d.region;
  if(!mobilityRoute()||d.busy||s.busy||d.pendingCall||d.alternative?.offer||field.isConnected===false)return;
@@ -1694,7 +1708,7 @@ async function mobilityPickRegion(field){
  if(s.user)d.phase='loading';
  else d.publicStatus='loading';
  const loading=mobilityFetchRegion(d);
- render();await loading;
+ mobilityRegionPaint();await loading;
  if(d!==mobilityDesk||region!==d.region||!mobilityRoute())return;
  if(s.user)await mobilityLoadDispatch();
  else{d.publicStatus='';await mobilityPublicAvailability();}
@@ -1706,14 +1720,14 @@ async function mobilityPublicAvailability(){
  d.publicStatus='loading';
  await mobilityFetchRegion(d);
  if(!current())return;
- if(!d.rider.city){d.publicStatus='choose';render();return;}
+ if(!d.rider.city){d.publicStatus='choose';mobilityRegionPaint();return;}
  try{
   const {data,error}=await s.client.rpc('mobility_listed_v1',{p_uf:g.uf,p_city:g.key,p_mode:mode});
   if(!current())return;
   if(error||typeof data!=='boolean')throw Error('availability');
   d.publicStatus=data?'published':'empty';
  }catch{if(current())d.publicStatus='error';}
- if(current())render();
+ if(current())mobilityRegionPaint();
 }
 function mobilityGuestEntry(){
  const mode=mobilityEntryService(),status=mobilityDesk.publicStatus;
@@ -2319,10 +2333,12 @@ function mobilityDispatchOffer(){
  const d=mobilityDesk,o=d.offer;
  if(!o||!(Date.parse(o.until)>Date.now()))return '';
  const score=mobilityScoreText(o.score);
+ const region=d.info?.cities?.find(x=>x.city===o.args.city&&x.uf===o.args.uf);
  return `<section class="mobility-dispatch-choice" aria-label="Profissional sugerido">
    ${o.replacement?'<p class="mobility-dispatch-warning" role="status">A opção anterior ficou indisponível. Nenhum pedido foi enviado. Confira o profissional e a estimativa atualizados antes de confirmar.</p>':''}
    <span class="section-kicker">${o.near?'POR PROXIMIDADE':'POR TEMPO DE ESPERA'}</span>
    <h3>${esc(o.title)}</h3>${score?'<span>'+esc(score)+'</span>':''}
+   ${region?'<small>'+esc(region.name+' / '+region.uf)+'</small>':''}
    <p>${esc(o.args.origin)} → ${esc(o.args.destination)}</p>
    <strong>${esc(mobilityReference(o.journey,o))}</strong>
    ${o.journey?.road?mobilityRoadCredit():''}

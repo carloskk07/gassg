@@ -99,3 +99,45 @@ assert.ok(areas.has('MT/boa-esperanca-do-norte')&&areas.has('DF/brasilia'));
  assert.equal(d.rider.city,'');assert.equal(events.length,1,'no global fallback for an invalid municipality');
 }
 console.log('PASS: 5571 unique IBGE entries, all 27 UFs, same-name cities, local visibility, OTP, stale replies and no automatic dispatch');
+{
+ // The same locality survives switching between the two services and jumping
+ // from an empty city into the advertiser workspace. No private trip fields.
+ const {ctx,pick}=fixture();
+ await ctx.mobilityPublicAvailability();
+ await pick('uf','BA');await pick('city','BA/sao-gabriel');
+ const suffix=ctx.mobilityRegionSuffix();
+ const whole=ctx.mobilityPage();
+ for(const mode of ['moto','carro']){
+  assert.ok(whole.includes('/?servico='+mode+suffix+'#professionals'));
+  assert.ok(whole.includes('/?anunciar='+mode+suffix+'#advertise'));
+ }
+ const publicCtx=vm.createContext({URLSearchParams,location:{search:'?servico=moto'+suffix},
+  route:()=>'professionals',esc:String});
+ vm.runInContext(source('js/discovery.js'),publicCtx);
+ const area=publicCtx.discoveryMobilityRegion();
+ assert.equal(area.city,'São Gabriel');assert.equal(area.state,'BA');
+ Object.assign(publicCtx.discoveryState('professionals'),area);
+ assert.equal(publicCtx.discoveryOwnerSignupLink('moto'),'/?anunciar=moto'+suffix+'#advertise');
+ assert.ok(publicCtx.discoveryServiceLinks('moto').includes('/?servico=carro'+suffix+'#professionals'));
+ publicCtx.location.search='?servico=moto&uf=RS&municipio=outra&cidade=Porto%20Alegre';
+ assert.equal(publicCtx.discoveryMobilityRegion(),null);
+}
+{
+ const s=vm.runInContext('discoveryOwner',owner),calls=[];
+ s.client={async rpc(name,args){
+  calls.push([name,args.p_uf]);return {data:catalog[args.p_uf]};
+ }};
+ const list={dataset:{}},note={},input={value:''};
+ const form={isConnected:true,dataset:{},elements:{namedItem:()=>input},
+  querySelector:selector=>selector==='[data-owner-cities]'?list:selector==='[data-owner-area-note]'?note:null};
+ owner.discoveryOwnerPreview=()=>{};
+ await owner.discoveryOwnerCityHints(form,'BA',true);
+ assert.equal(input.value,'São Gabriel');assert.equal(note.hidden,false);
+ assert.ok(list.innerHTML.includes('Salvador'));
+ await owner.discoveryOwnerCityHints(form,'BA',true);
+ assert.deepEqual(calls,[['mobility_brazil_v1','BA']]);
+ input.value='Bagé';await owner.discoveryOwnerCityHints(form,'RS',true);
+ assert.equal(input.value,'Bagé');assert.ok(list.innerHTML.includes('Bagé'));
+ assert.ok(!list.innerHTML.includes('Salvador"'));
+}
+console.log('PASS: shared locality, transport listing links and advertiser autofill with UF-scoped municipality data');
