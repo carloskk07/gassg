@@ -5663,6 +5663,9 @@ create function mobility_dispatch.driver_city(p_uf text,p_key text,p_name text,p
 language plpgsql stable security invoker set search_path=pg_catalog as $city$
 declare label text;
 begin
+ -- Do not classify a spaced accent variant as a car through the legacy taxi match.
+ if public.market_city_key(p_job) in ('MOTO TAXI','MOTO TAXISTA') and
+    p_job !~* '(motot[aá]xi|moto.?taxi)' then return null;end if;
  if coalesce(public.market_city_key(p_job),'') not in
   ('MOTOTAXI','MOTOTAXISTA','MOTO TAXI','MOTO TAXISTA','TAXI','TAXISTA',
    'MOTORISTA','MOTORISTA DE CARRO','MOTORISTA DE CARRO TAXI','MOTORISTA DE APLICATIVO')
@@ -5967,3 +5970,68 @@ begin
  end if;
  return answer;
 end $function$;
+
+-- Exact transport shortcuts within a city use the same precedence as dispatch.
+-- This remains a security invoker. Existing RLS, paging, and other searches stay intact.
+CREATE OR REPLACE FUNCTION public.discovery_public_search(p_vertical text DEFAULT NULL::text, p_state_code text DEFAULT NULL::text, p_city_key text DEFAULT NULL::text, p_departure_city text DEFAULT NULL::text, p_destination_city text DEFAULT NULL::text, p_departure_after timestamp with time zone DEFAULT NULL::timestamp with time zone, p_min_guests integer DEFAULT NULL::integer, p_limit integer DEFAULT 20, p_occupation_query text DEFAULT NULL::text, p_min_seats integer DEFAULT NULL::integer, p_property_type text DEFAULT NULL::text, p_max_price_cents integer DEFAULT NULL::integer, p_listing_id uuid DEFAULT NULL::uuid, p_offset integer DEFAULT 0)
+ RETURNS TABLE(id uuid, vertical text, title text, description text, state_code text, city_key text, city_name text, public_area text, whatsapp_e164 text, photo_urls text[], published_at timestamp with time zone, occupation text, departure_city text, destination_city text, departure_at timestamp with time zone, seats_available integer, property_type text, guests integer, bedrooms integer, price_from_brl_cents integer, price_unit text, service_area text, years_experience integer, proposed_cost_share_cents integer, amenities text[])
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+ select
+  l.id,l.vertical,l.title,l.description,l.state_code,l.city_key,l.city_name,
+  l.public_area,l.whatsapp_e164,l.photo_urls,l.published_at,
+  pro.occupation,r.departure_city,r.destination_city,r.departure_at,
+  r.seats_available,st.property_type,st.guests,st.bedrooms,
+  st.price_from_brl_cents,st.price_unit,
+  pro.service_area,pro.years_experience,r.proposed_cost_share_cents,st.amenities
+ from public.discovery_listings l
+ left join public.discovery_professional_details pro
+   on pro.listing_id=l.id and l.vertical='professionals'
+ left join public.discovery_ride_details r
+   on r.listing_id=l.id and l.vertical='rides'
+ left join public.discovery_stay_details st
+   on st.listing_id=l.id and l.vertical='stays'
+ where l.status='published'
+   and (p_listing_id is null or l.id=p_listing_id)
+   and (p_vertical is null or l.vertical=p_vertical)
+   and (p_state_code is null or l.state_code=p_state_code)
+   and (p_city_key is null or l.city_key=p_city_key)
+   and exists(select 1 from public.discovery_vertical_cities c
+      where c.vertical=l.vertical and c.state_code=l.state_code
+        and c.city_key=l.city_key and c.enabled)
+   and (l.vertical<>'rides' or
+     (r.departure_at>statement_timestamp() and r.seats_available>0))
+   and (p_departure_city is null or
+      (l.vertical='rides' and lower(r.departure_city)=lower(p_departure_city)))
+   and (p_destination_city is null or
+      (l.vertical='rides' and lower(r.destination_city)=lower(p_destination_city)))
+   and (p_departure_after is null or
+      (l.vertical='rides' and r.departure_at>=p_departure_after))
+   and (p_min_guests is null or
+      (l.vertical='stays' and st.guests>=p_min_guests))
+   and (nullif(btrim(p_occupation_query),'') is null or
+      (l.vertical='professionals' and length(p_occupation_query)<=100
+       and case
+        when p_vertical='professionals' and p_state_code is not null and p_city_key is not null
+             and p_occupation_query in ('Mototáxi','Motorista') then
+          case when pro.occupation ~* '(motot[aá]xi|moto.?taxi)' then p_occupation_query='Mototáxi'
+               when pro.occupation ~* '(motorista|t[aá]xi|taxista)' then p_occupation_query='Motorista'
+               else false end
+        else position(lower(btrim(p_occupation_query)) in lower(pro.occupation))>0 end))
+   and (p_min_seats is null or
+      (l.vertical='rides' and p_min_seats between 1 and 8
+       and r.seats_available>=p_min_seats))
+   and (p_property_type is null or
+      (l.vertical='stays' and p_property_type in
+       ('hotel','inn','holiday_house','beach_house','apartment','cabin','country_house','other')
+       and st.property_type=p_property_type))
+   and (p_max_price_cents is null or
+      (l.vertical='stays' and p_max_price_cents between 0 and 50000000
+       and st.price_from_brl_cents is not null
+       and st.price_from_brl_cents<=p_max_price_cents))
+ order by l.published_at desc,l.id desc
+ limit greatest(1,least(coalesce(p_limit,20),50))
+ offset greatest(0,least(coalesce(p_offset,0),500))
+$function$;

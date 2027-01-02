@@ -27,7 +27,8 @@ const city={city:'sao-gabriel',uf:'RS',name:'São Gabriel'};
 const info={cities:[city],listings:[{id:listing,title:'Teste <seguro>',mode:'carro',city:'São Gabriel',uf:'RS'}],shift:null,push:false};
 const offer={listing,revision,title:'<img onerror=fail>',speed:25,base:300,km:150,until:new Date(Date.now()+60000).toISOString(),available:true};
 const client={rpc:async(name,args)=>{
- if(name==='discovery_public_search'){assert.equal(args.p_occupation_query,'Motorista');return {data:[]}}
+ if(name==='mobility_brazil_v1'){assert.equal(args.p_uf,'RS');return {data:[['4318309','São Gabriel','sao-gabriel']]}}
+ if(name==='mobility_listed_v1'){assert.equal(args.p_mode,'carro');assert.equal(args.p_uf,'RS');assert.equal(args.p_city,'sao-gabriel');return {data:false}}
  assert.equal(name,'mobility_dispatch_v1');
  const action=args.p_action;
  calls.push([action,args.p_args]);
@@ -41,6 +42,9 @@ const client={rpc:async(name,args)=>{
 }};
 state.client=client;state.phase='ready';
 await ctx.mobilityPublicAvailability();
+assert.match(ctx.mobilityGuestEntry(),/Escolha a UF/);
+await ctx.mobilityPickRegion({name:'uf',value:'RS'});
+await ctx.mobilityPickRegion({name:'city',value:'RS/sao-gabriel'});
 assert.match(ctx.mobilityGuestEntry(),/Nenhum motorista de carro/);
 assert.match(ctx.mobilityGuestEntry(),/anunciar=carro/);
 state.user={id:'owner'};

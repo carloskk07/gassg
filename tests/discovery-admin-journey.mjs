@@ -10,6 +10,7 @@ const part=src.slice(begin,end);
 assert.doesNotThrow(()=>new vm.Script(part));
 const validId='11111111-1111-1111-1111-111111111111';
 let role='superadmin',requested=[],rendered=0,notes=[],reason='Documentação conferida para publicação';
+const scope={areas:[],review:[]};
 const queue=[{
  id:validId,status:'review',vertical:'professionals',
  title:'<script>alert(1)</script>',description:'Prestador no bairro',
@@ -54,6 +55,11 @@ const client={
  if(name==='discovery_admin_review_queue')return holdQueue?await holdQueue:{data:queue,error:null};
  if(name==='discovery_admin_report_queue')return {data:reports,error:null};
  if(name==='discovery_admin_listing_overview')return {data:active,error:null};
+ if(name==='mobility_city_admin_v1'){
+  if(args.p_action==='view')return {data:scope};
+  if(args.p_action==='set')return {data:{enabled:args.p_args.enabled}};
+  if(args.p_action==='approve')return {data:{status:'published'}};
+ }
  if(name==='discovery_admin_city_matrix')return failMatrix?{data:null,error:Error('unavailable')}:{data:cities,error:null};
  if(name==='discovery_admin_readiness')return {data:{
   source:'discovery_admin_readiness_v1',infrastructureReady:true,
@@ -289,3 +295,22 @@ assert.match(readinessSql,/create function public.discovery_admin_readiness/);
 assert.match(readinessSql,/canDeclareCommercialReadiness',false/);
 assert.match(readinessSql,/revoke all on function public.discovery_admin_readiness/);
 console.log('PASS: admin-only queue, safe markup, city gate, reason gate, RPC action, existing panel integration.');
+
+// Only a verified new city gets the explicit transport approval path.
+Object.assign(queue[0],{state_code:'BA',city_key:'sao-gabriel',occupation:'Mototáxi',city_vertical_enabled:false});
+scope.review=[{id:validId,opens:true,allowed:true}];
+await ctx.adminDiscoveryLoad();
+assert.match(ctx.adminDiscoveryView(),/primeiro motorista/);
+mark('admin-discovery-decision-'+validId,'published');
+inputs['admin-discovery-proof-'+validId].checked=true;
+await ctx.adminDiscoveryDecision(validId,'published');
+assert.equal(requested.filter(([n,a])=>n==='mobility_city_admin_v1'&&a.p_action==='approve').length,1);
+scope.review=[{id:validId,opens:false,allowed:false}];
+scope.areas=['BA/sao-gabriel'];
+cities.push({vertical:'professionals',state_code:'BA',city_name:'São Gabriel',city_key:'sao-gabriel',enabled:false});
+await ctx.adminDiscoveryLoad();
+assert.match(ctx.adminDiscoveryView(),/Somente Moto e Carro/);
+ctx.adminDiscoveryPrefillCity(2);
+assert.equal(inputs['admin-discovery-city-kind'].value,'mobility');
+await ctx.adminDiscoveryDecision(validId,'published');
+assert.equal(requested.filter(([n,a])=>n==='mobility_city_admin_v1'&&a.p_action==='approve').length,1);

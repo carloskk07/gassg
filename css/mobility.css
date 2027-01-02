@@ -797,3 +797,9 @@
 .mobility-alternative-actions{display:flex;flex-wrap:wrap;gap:10px}
 .mobility-alternative-actions button{flex:1 1 210px}
 @media(min-width:720px){.mobility-alternative dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.mobility-region{display:grid;grid-template-columns:minmax(74px,1fr) minmax(0,4fr);gap:12px;min-width:0}
+.mobility-region select{min-height:48px;text-overflow:ellipsis}
+.mobility-region :is(p,button){grid-column:1/-1}
+.mobility-dispatch [data-dispatch-empty] button[hidden]{display:none}
+@media(max-width:400px){.mobility-region{grid-template-columns:minmax(0,1fr)}}

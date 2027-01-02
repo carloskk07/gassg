@@ -3026,6 +3026,22 @@ async function adminDiscoveryLoad(){
       /^[A-Z]{2}$/.test(String(x.state_code||''))&&
       /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(x.city_key||''))&&
       typeof x.enabled==='boolean');
+    const regions=await adminRuntime.client.rpc('mobility_city_admin_v1',{p_action:'view',p_args:{}});
+    if(!adminDiscoveryCurrent(d))return;
+    if(regions.error||!Array.isArray(regions.data?.areas)||!Array.isArray(regions.data?.review))throw Error('MOBILITY_SCOPE');
+    const limited=new Set(regions.data.areas);
+    for(const area of d.cities){
+      if(area.vertical==='professionals'&&limited.has(area.state_code+'/'+area.city_key))area.vertical='mobility';
+    }
+    for(const item of d.items){
+      if(item.vertical!=='professionals')continue;
+      const gate=regions.data.review.find(q=>q.id===item.id);
+      if(gate){
+       item.city_vertical_enabled=gate.allowed===true;
+       item.mobilityOpening=gate.allowed===true&&gate.opens===true;
+       item.mobilityLimited=gate.opens===false;
+      }else if(limited.has(item.state_code+'/'+item.city_key))item.city_vertical_enabled=false;
+    }
     d.documents={}; // Never retain expiring signed document links across refreshes.
     d.status='ready';
   }catch(e){
@@ -3102,7 +3118,7 @@ function adminDiscoveryCitySlug(raw){
 function adminDiscoveryPrefillCity(index){
   if(!adminReady()||adminCurrentRole()!=='superadmin'||adminDiscoveryDesk.pending||adminDiscoveryDesk.status!=='ready')return;
   const city=adminDiscoveryDesk.cities[index];
-  if(!city||!['professionals','rides','stays'].includes(city.vertical))return;
+  if(!city||!['professionals','mobility','rides','stays'].includes(city.vertical))return;
   const inputs={
     'admin-discovery-city-kind':city.vertical,
     'admin-discovery-city-state':city.state_code,
@@ -3123,13 +3139,16 @@ async function adminDiscoverySetCity(enabled){
   const reason=adminDiscoverySelectedReason('admin-discovery-city-action',
     enabled?'enable':'disable','admin-discovery-city-reason');
   if(reason===null)return;
-  if(!['professionals','rides','stays'].includes(vertical)||
+  if(!['professionals','mobility','rides','stays'].includes(vertical)||
      !/^[A-Z]{2}$/.test(state)||city.length<2||city.length>120){
    toast('Escolha uma modalidade e confira UF e cidade.');return;
   }
   const d=adminDiscoveryDesk;d.pending=true;
   try{
-    const {error}=await adminRuntime.client.rpc('discovery_set_vertical_city',{
+    const {error}=['professionals','mobility'].includes(vertical)?
+      await adminRuntime.client.rpc('mobility_city_admin_v1',{p_action:'set',p_args:{
+       scope:vertical,uf:state,city:adminDiscoveryCitySlug(city),name:city,enabled,reason}}):
+      await adminRuntime.client.rpc('discovery_set_vertical_city',{
       p_vertical:vertical,p_state:state,p_city_key:adminDiscoveryCitySlug(city),
       p_city_name:city,p_enabled:enabled,p_reason:reason
     });
@@ -3170,7 +3189,9 @@ function adminDiscoveryView(){
         (driverPortraitReview?
          '<p class="tiny muted"><strong>Conferência obrigatória do motorista:</strong> a primeira foto precisa mostrar o rosto real, atual e descoberto do anunciante. Compare com os documentos e confirme as exigências aplicáveis antes de aprovar; a foto não é uma verificação automática de identidade.</p>':'')+
         '<p>'+esc(x.description)+'</p><p><strong>'+esc(hint||'')+'</strong></p>'+
-        '<p>'+ (canPublish?'Modalidade habilitada nesta cidade.':
+        '<p>'+ (x.mobilityOpening?'Ao aprovar o primeiro motorista, você habilita somente Moto e Carro nesta cidade. Confira a UF, o município e as exigências locais.':
+          x.mobilityLimited&&!canPublish?'A cidade está suspensa ou restrita a motoristas. Confira a modalidade e a cidade do anúncio.':
+          canPublish?'Modalidade habilitada nesta cidade.':
           'Modalidade ainda desabilitada nesta cidade — publicar permanece bloqueado.')+'</p>'+
         '<button class="secondary small" type="button" onclick="adminDiscoveryDocuments(\''+id+'\')"'+
         (d.documentPending===id?' disabled':'')+'>Conferir comprovantes privados</button>'+
@@ -3269,21 +3290,22 @@ function adminDiscoveryView(){
       d.cities.map((x,index)=>
         '<div class="card flat" role="listitem" style="padding:12px">'+
         '<strong>'+esc(x.city_name)+' / '+esc(x.state_code)+'</strong>'+
-        ' • '+esc(x.vertical)+' • <strong>'+(x.enabled?'Habilitada':'Suspensa')+'</strong>'+
+        ' • '+esc(x.vertical==='mobility'?'Somente Moto e Carro':x.vertical)+' • <strong>'+(x.enabled?'Habilitada':'Suspensa')+'</strong>'+
         '<button type="button" class="secondary small" style="margin-left:8px" '+
           'onclick="adminDiscoveryPrefillCity('+index+')">Selecionar</button></div>'
       ).join('')+'</div>':'<p>Nenhuma modalidade habilitada ou suspensa foi cadastrada ainda.</p>';
   const cityControls='<section class="card flat" style="margin-block:16px;padding:18px">'+
     '<h3>Disponibilidade por modalidade e cidade</h3>'+
-    '<p class="tiny muted">Ative ou suspenda somente a modalidade escolhida, sem modificar o comércio de gás e água.</p>'+
+    '<p class="tiny muted">A aprovação do primeiro motorista pode abrir somente Moto e Carro. Para suspender ou retomar, selecione a cidade e mantenha essa modalidade. Habilitar Todos os profissionais amplia o acesso a outras profissões. O comércio de gás e água permanece separado.</p>'+
     '<div class="form-stack">'+
       '<label>Cidade já cadastrada (sem digitar)<select class="input" id="admin-discovery-city-existing" '+
        'onchange="if(this.value!==\'\')adminDiscoveryPrefillCity(Number(this.value))">'+
        '<option value="">Nova cidade ou escolha a existente</option>'+
        d.cities.map((c,i)=>'<option value="'+i+'">'+esc(c.city_name)+' / '+esc(c.state_code)+
-         ' • '+esc(c.vertical)+'</option>').join('')+'</select></label>'+
+         ' • '+esc(c.vertical==='mobility'?'Moto e Carro':c.vertical)+'</option>').join('')+'</select></label>'+
       '<label>Modalidade<select class="input" id="admin-discovery-city-kind">'+
-        '<option value="professionals">Profissionais</option>'+
+        '<option value="professionals">Todos os profissionais</option>'+
+        '<option value="mobility">Somente Moto e Carro</option>'+
         '<option value="rides">Caronas</option>'+
         '<option value="stays">Hospedagens</option></select></label>'+
       '<label>UF<input class="input" id="admin-discovery-city-state" maxlength="2" value="RS"></label>'+
@@ -3406,9 +3428,11 @@ async function adminDiscoveryDecision(id,status){
     return toast('Marque a conferência de documentos e informações antes de aprovar.');
   const d=adminDiscoveryDesk;d.pending=true;
   try{
-    const {error}=await adminRuntime.client.rpc('discovery_transition_listing',{
-      p_listing_id:id,p_next_status:status,p_reason:reason
-    });
+    const open=status==='published'&&entry.mobilityOpening===true;
+    const {data,error}=open?
+      await adminRuntime.client.rpc('mobility_city_admin_v1',{p_action:'approve',p_args:{listing:id,reason}}):
+      await adminRuntime.client.rpc('discovery_transition_listing',{p_listing_id:id,p_next_status:status,p_reason:reason});
+    if(open&&!error&&data?.status!=='published')throw Error('MOBILITY_APPROVAL');
     if(!adminDiscoveryCurrent(d))return;
     if(error)throw error;
     toast(status==='published'?'Anúncio aprovado.':'Anúncio devolvido ao anunciante.');

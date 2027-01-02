@@ -226,6 +226,55 @@ async function alternativeInChrome(mode,direct){
  const sent=!!created&&s.detail?.id===created.id&&!d.pendingCall&&!d.alternative&&!root.children.length;
  return {initial,empty,first,stale,updated,dismissed,sent,events};
 }
+// In-memory city responses are deliberately identical in name, never in UF.
+async function brazilInChrome(mode){
+ history.replaceState(null,'','/?modalidade='+mode+'#mobility');
+ const root=document.querySelector('.mobility-driver-inbox'),s=mobilityRuntime;
+ const logs=[],events=[];
+ const towns={BA:[['2929255','São Gabriel','sao-gabriel']],RS:[['4318309','São Gabriel','sao-gabriel']]};
+ const client={async rpc(name,args){
+  logs.push(name);
+  if(name==='mobility_brazil_v1')return {data:towns[args.p_uf]};
+  if(name==='mobility_listed_v1')return {data:args.p_uf==='RS'&&args.p_city==='sao-gabriel'&&args.p_mode===mode};
+  if(name!=='mobility_dispatch_v1'||args.p_action!=='state')throw Error('write');
+  const area=args.p_args.area;events.push(area);
+  return {data:{national:true,listings:[],cities:area?[{uf:area.slice(0,2),city:'sao-gabriel',name:'São Gabriel'}]:[],
+   available:area.startsWith('RS/')?[{city:'sao-gabriel',uf:'RS',mode}]:[]}};
+ }};
+ Object.assign(s,{client,phase:'ready',user:null,items:[],id:'',detail:null,busy:false});
+ mobilityDesk=mobilityNewDispatch();
+ const d=mobilityDesk;
+ globalThis.render=()=>{root.innerHTML=s.user?mobilityDispatchPanel(false,null):mobilityGuestEntry();};
+ const pick=async(name,value)=>{
+  const field=root.querySelector('select[name="'+name+'"]');
+  if(!field||field.disabled)throw Error('missing '+name);
+  field.value=value;
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  field.dispatchEvent(new Event('change',{bubbles:true}));
+  for(let i=0;i<60&&(d.publicStatus==='loading'||d.phase==='loading');i++)await new Promise(r=>setTimeout(r,10));
+ };
+ const fits=()=>document.documentElement.scrollWidth<=innerWidth+1&&
+  [...root.querySelectorAll('select[name="uf"],select[name="city"]')].every(el=>el.getBoundingClientRect().height>=44);
+ await mobilityPublicAvailability();render();
+ const blank=fits()&&logs.length===0&&root.querySelector('[name=uf]').options.length===28;
+ await pick('uf','BA');await pick('city','BA/sao-gabriel');
+ const guest=fits()&&root.querySelector('a')?.href.includes('uf=BA&municipio=sao-gabriel')&&
+  root.textContent.includes('Nenhum');
+ s.user={id:crypto.randomUUID()};await mobilityLoadDispatch();
+ const empty=fits()&&root.querySelector('[data-dispatch-route]').disabled&&root.querySelector('[data-road]').hidden;
+ await pick('uf','RS');
+ const reset=!d.rider.city&&root.querySelector('[data-dispatch-route]').disabled;
+ await pick('city','RS/sao-gabriel');
+ const live=fits()&&!root.querySelector('[data-dispatch-route]').disabled&&!root.querySelector('[data-road]').hidden&&
+  root.querySelector('.mobility-dispatch-link').href.includes('uf=RS&municipio=sao-gabriel');
+ const form=root.querySelector('form[data-dispatch=rider]');
+ form.elements.origin.value='Centro';
+ form.elements.origin.dispatchEvent(new Event('input',{bubbles:true}));
+ if(d.rider.origin!=='Centro')throw Error('draft lost');
+ await pick('uf','BA');await pick('city','BA/sao-gabriel');
+ const cleared=!d.rider.origin&&root.querySelector('[data-dispatch-route]').disabled&&root.querySelector('[data-road]').hidden;
+ return {blank,guest,empty,reset,live,cleared,events,reads:logs.length};
+}
 const proof=crypto.randomUUID();
 try{
  await send('Page.enable');await send('Runtime.enable');await send('ServiceWorker.enable');
@@ -290,11 +339,15 @@ try{
  for(const width of [320,390,768,1440]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
   for(const mode of ['moto','carro']){
+   const local=await evaluate('('+brazilInChrome.toString()+')('+JSON.stringify(mode)+')');
+   assert.deepEqual(local,{blank:true,guest:true,empty:true,reset:true,live:true,cleared:true,
+    events:['BA/sao-gabriel','','RS/sao-gabriel','','BA/sao-gabriel'],reads:9},mode+' '+width+' '+JSON.stringify(local));
    const result=await evaluate('('+alternativeInChrome.toString()+')('+JSON.stringify(mode)+','+(width===390||width===1440)+')');
    assert.deepEqual(result,{initial:true,empty:true,first:true,stale:true,updated:true,dismissed:true,sent:true,
     events:['next_preview','next_preview','next_call','next_preview','next_preview','next_call']},mode+' '+width+' '+JSON.stringify(result));
   }
  }
+ console.log('Chrome: Brazil city selection, guest sign-up links, offline, online, draft and map isolation across RS and BA passed on four widths for both services.');
  console.log('Chrome: alternative ride after rejection or expiry passed for both services at 320, 390, 768 and 1440 px, including empty, price change, dismissal and double click.');
  console.log('Chrome: moto + car passed all 8 flows, single submit, lost response, explicit replacement and waiting with route preserved.');
  console.log('Chrome: closed-window synthetic push, deduplicated ride and independent probe notifications, receipt after reopening, cleanup and 4 layouts passed.');

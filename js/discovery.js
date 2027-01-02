@@ -801,6 +801,15 @@ function discoveryCard(item,kind){
 // Local professional search. The occupation and the registered city are filters,
 // never an assurance that a listing, price or appointment is available.
 const DISCOVERY_UFS='AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+function discoveryMobilityRegion(){
+ if(!['moto','carro'].includes(discoveryServiceFromUrl()))return null;
+ try{
+  const p=new URLSearchParams(location.search),state=p.get('uf'),city=p.get('cidade')||'';
+  if(DISCOVERY_UFS.includes(state)&&/^[\p{L}\p{M} .'-]{2,80}$/u.test(city)&&
+    discoveryCityKey(city)===p.get('municipio'))return {city,state};
+ }catch{}
+ return null;
+}
 function discoveryHomeRegion(){
  const region=globalThis.homeMarketRegion?.();
  if(!region||!['chosen','confirmed'].includes(region.origin)||
@@ -1478,7 +1487,7 @@ function discoveryAfterRender(){
       const region=discoveryHomeRegion(),scope=JSON.stringify(region);
       if(s.status==='idle'||fromHome||s.homeScope!==scope){
         s.homeScope=scope;
-        const area=discoveryAgendaRegion()||region;
+        const area=discoveryMobilityRegion()||discoveryAgendaRegion()||region;
         s.city=area?.city||'';s.state=area?.state||'';
         s.status='idle';
       }

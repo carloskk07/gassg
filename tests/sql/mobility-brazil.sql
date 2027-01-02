@@ -48,7 +48,7 @@ begin
  reset role;
  foreach kind in array array['moto','carro'] loop
   driver:=gen_random_uuid();listing:=gen_random_uuid();photo:=driver||'/'||gen_random_uuid()||'.jpg';
-  job:=case when kind='moto' then 'Mototáxi' else 'Motorista de carro / táxi' end;
+  job:=case when kind='moto' then 'Mototaxista' else 'Taxista' end;
   insert into auth.users(id,instance_id,aud,role,is_sso_user,is_anonymous,email_confirmed_at)
    values(driver,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',false,false,clock_timestamp());
   insert into storage.objects(bucket_id,name,owner_id,metadata)
@@ -108,6 +108,9 @@ begin
   if not public.mobility_listed_v1('BA','sao-gabriel',kind) or public.mobility_listed_v1('SP','sao-gabriel',kind)
    or public.mobility_listed_v1('BA','sao-gabriel','entregas')
    then raise exception 'public area mismatch';end if;
+  if not exists(select from public.discovery_public_search(p_vertical=>'professionals',
+     p_city_key=>'sao-gabriel',p_state_code=>'BA',p_occupation_query=>case when kind='moto' then 'Mototáxi' else 'Motorista' end
+    ) d where d.id=listing) then raise exception 'missing local driver in professional results';end if;
   reset role;
   set local role authenticated;
   perform set_config('request.jwt.claim.sub',rider::text,true);
