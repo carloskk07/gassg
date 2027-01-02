@@ -427,7 +427,7 @@ async function driverInChrome(mode){
   {id,mode,city:'São Gabriel',uf,title:'Um anúncio local com nome comprido para celulares e telas menores'}
  ];
  const owner=discoveryOwner,s=mobilityRuntime,events=[];
- let shift=null,approved=false;
+ let shift=null,approved=false,request=null;
  const fits=()=>document.documentElement.scrollWidth<=innerWidth+1;
  history.replaceState(null,'','/?anunciar=meus-anuncios#advertise');
  Object.assign(owner,{phase:'ready',kind:'professionals',serviceIntent:'meus-anuncios',user:{id:uid},
@@ -439,8 +439,15 @@ async function driverInChrome(mode){
  root.innerHTML=discoveryOwnerPage();
  const paused=!one('#owner-card-'+id+' a[href*="atender="]');
  history.replaceState(null,'',href);
- const client={async rpc(name,{p_action:action,p_args:args}={}){
-  if(name==='mobility_my_requests')return {data:[]};
+ const client={async rpc(name,{p_action:action,p_args:args,p_request_id:requestId}={}){
+  if(name==='mobility_my_requests')return {data:request?[{...request}]:[]};
+  if(name==='mobility_snapshot')return {data:request&&request.id===requestId?{...request}:null};
+  if(name==='mobility_transition'){
+   events.push(action);
+   if(!request||request.id!==requestId||request.status!=='requested'||!['accept','reject'].includes(action))throw Error('invalid response');
+   request.status=action==='accept'?'accepted':'rejected';
+   return {data:true};
+  }
   if(name!=='mobility_dispatch_v1')throw Error('unexpected request');
   events.push(action);
   if(action==='state')return {data:{cities:[],listings:approved?records:[],shift,push:true,national:true}};
@@ -476,9 +483,34 @@ async function driverInChrome(mode){
  enter.click();enter.click();await settle();
  const live=fits()&&!!one('.is-online')&&one('[data-driver-profile]').textContent.includes('São Gabriel / '+uf)&&
   one('select[name=listing]').options.length===1;
+ request={id:crypto.randomUUID(),service:mode,role:'driver',status:'requested',listing_title:records[1].title,
+  origin:'Estação',destination:'Praça',expires_at:new Date(Date.now()+60000).toISOString()};
+ mobilityDesk.inboxFocus=true;await mobilityDriverRefresh('push');
+ const answer=one('[data-request].primary');
+ const received=fits()&&answer?.dataset.request===request.id&&answer.getBoundingClientRect().height>=44&&
+  document.activeElement===one('.mobility-active');
+ window.dispatchEvent(new Event('offline'));
+ answer.click();
+ const blocked=fits()&&!one('.is-online')&&!one('[data-request]')&&root.textContent.includes('Disponibilidade a confirmar');
+ window.dispatchEvent(new Event('online'));
+ for(let i=0;i<60&&mobilityDesk.driverChecking;i++)await new Promise(resolve=>setTimeout(resolve,10));
+ answer.click();
+ const resumed=fits()&&!!one('.is-online')&&!!one('[data-request]')&&request.status==='requested';
  one('.mobility-shift button.secondary').click();await settle();
  const ended=fits()&&!one('.is-online')&&root.textContent.includes('Offline para a busca automática');
- return {link,paused,guest,off,chosen,clear,live,ended,events};
+ s.detail.expires_at=new Date(0).toISOString();
+ one('[data-request].secondary').click();
+ const expired=fits()&&!one('[data-request]')&&root.textContent.includes('prazo de resposta terminou');
+ await mobilityDriverRefresh();
+ const accept=innerWidth===320||innerWidth===768;
+ const reply=one(accept?'[data-request].primary':'[data-request].secondary');
+ reply.click();reply.click();
+ for(let i=0;i<60&&s.busy;i++)await new Promise(resolve=>setTimeout(resolve,10));
+ const confirmed=s.detail?.status===(accept?'accepted':'rejected')&&!one('[data-request]')&&
+  root.textContent.includes('Situação confirmada no servidor');
+ request=null;mobilityDesk.inboxFocus=true;await mobilityDriverRefresh('push');
+ const removed=fits()&&document.activeElement===one('[data-inbox-empty]')&&!one('[data-request]');
+ return {link,paused,guest,off,chosen,clear,live,ended,received,blocked,resumed,expired,confirmed,removed,events};
 }
 const proof=crypto.randomUUID();
 try{
@@ -572,10 +604,27 @@ try{
   for(const mode of ['moto','carro']){
    const check=await evaluate('('+driverInChrome.toString()+')('+JSON.stringify(mode)+')');
    assert.deepEqual(check,{link:true,paused:true,guest:true,off:true,chosen:true,clear:true,live:true,ended:true,
-    events:['state','state','online','state','offline','state']},mode+' '+width+' '+JSON.stringify(check));
+    received:true,blocked:true,resumed:true,expired:true,confirmed:true,removed:true,
+    events:['state','state','online','state','state','state','offline','state','state',
+     width===320||width===768?'accept':'reject','state']},mode+' '+width+' '+JSON.stringify(check));
   }
  }
- console.log('Chrome: 8 driver journeys from the approved ad to confirmed online and offline, including two profiles and a double click.');
+ await send('Page.navigate',{url:origin+'/?atender=1#mobility'});
+ await poll(()=>evaluate("location.search==='?atender=1'&&document.readyState==='complete'&&!!navigator.serviceWorker.controller"),'driver page');
+ await evaluate(`(()=>{
+  globalThis.received=[];globalThis.render=()=>{};
+  mobilityRuntime.user={id:crypto.randomUUID()};
+  mobilityRuntime.client={async rpc(name,args){
+   received.push(args?.p_action||name);
+   return {data:name==='mobility_my_requests'?[]:{cities:[],listings:[],shift:null,national:true}};
+  }};
+  return true;
+ })()`);
+ await send('ServiceWorker.deliverPushMessage',{origin,registrationId,data:JSON.stringify({kind:'mobility_request',origin:'PRIVATE'})});
+ await poll(()=>evaluate('received.length>=2'),'visible driver received push');
+ assert.deepEqual(await evaluate('received'),['mobility_my_requests','state']);
+ await evaluate("(async()=>{for(const n of await (await navigator.serviceWorker.ready).getNotifications())n.close()})()");
+ console.log('Chrome: visible worker push prompted authenticated reads only. 8 driver journeys passed with reconnect, expiry, focus, single response and removal.');
  console.log('Chrome: 16 invitation screens retained email focus and the correct local search URL in RS and BA.');
  console.log('Chrome: public coverage, guest switch, isolated city signup link, email, refresh and no implicit request passed at all four widths.');
  console.log('Chrome: opt-in maps, stale shifts, vehicle switch and local km/time quotes passed for both services at four widths.');
