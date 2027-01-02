@@ -624,6 +624,51 @@ try{
  await poll(()=>evaluate('received.length>=2'),'visible driver received push');
  assert.deepEqual(await evaluate('received'),['mobility_my_requests','state']);
  await evaluate("(async()=>{for(const n of await (await navigator.serviceWorker.ready).getNotifications())n.close()})()");
+ // A local guest check has its own tag and record. Exercise the real Android
+ // panel, worker timer, IndexedDB and remote receipt side by side in Chrome.
+ await send('Page.navigate',{url:origin+'/?atender=1&teste=aviso#mobility'});
+ await poll(()=>evaluate("location.search.includes('teste=aviso')&&document.readyState==='complete'&&!!navigator.serviceWorker.controller"),'local check page');
+ await evaluate(`(()=>{
+  globalThis.shell=x=>x;mobilityRuntime.phase='ready';document.body.style.margin='0';
+  document.body.innerHTML=mobilityPage();
+  document.querySelector('input[name=email]').value='draft@example.invalid';
+  return true;
+ })()`);
+ await poll(()=>evaluate("mobilityHandset.checked&&!mobilityHandset.busy&&!mobilityHandset.message"),'local state available');
+ for(const width of [320,390,768,1440]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
+  assert.ok(await evaluate(`(()=>{
+   const box=document.querySelector('[data-handset]');
+   return box.open&&box.scrollWidth<=box.clientWidth+1&&
+    [...box.querySelectorAll('button')].every(b=>b.getBoundingClientRect().height>=44);
+  })()`),'local notification controls at '+width);
+ }
+ const press=async()=>{
+  const result=await send('Runtime.evaluate',{userGesture:true,expression:'document.querySelector("[data-handset-action]").click()'});
+  assert.ok(!result.exceptionDetails);
+ };
+ await press();
+ await poll(()=>evaluate('mobilityHandset.row?.state==="waiting"&&!mobilityHandset.busy'),'guest local test');
+ const first=await evaluate('mobilityHandset.row.at');
+ assert.equal(await evaluate("(async()=>{const r=await mobilityHandsetExchange(navigator.serviceWorker.controller,'start');return r.changed})()"),false);
+ await press();
+ await poll(()=>evaluate('mobilityHandset.row?.state==="cancelled"&&!mobilityHandset.busy'),'cancelled before timer');
+ await press();
+ await poll(()=>evaluate('mobilityHandset.row?.state==="waiting"&&mobilityHandset.row.at>'+first),'fresh local test');
+ const repeat=await evaluate('mobilityHandset.row.at'),otherProof=crypto.randomUUID();
+ await send('ServiceWorker.deliverPushMessage',{origin,registrationId,data:JSON.stringify({kind:'mobility_probe',proof:otherProof})});
+ await sleep(13100);
+ await poll(()=>evaluate('mobilityHandset.row?.state==="posted"&&!mobilityHandset.busy'),'local notification accepted');
+ const check=await evaluate(`(async()=>{
+  const reg=await navigator.serviceWorker.ready,notices=await reg.getNotifications({tag:'tamao-mobility-handset'});
+  return {notices:notices.map(n=>n.data),subscription:!!await reg.pushManager.getSubscription(),user:!!mobilityRuntime.user,
+   email:document.querySelector('input[name=email]').value,opened:document.querySelector('[data-handset-state]').textContent.includes('Toque confirmado')};
+ })()`);
+ assert.deepEqual(check,{notices:[{url:'./?atender=1&teste=aviso#mobility',at:repeat}],subscription:false,user:false,
+  email:'draft@example.invalid',opened:false});
+ assert.equal((await evaluate(read)).receipt.proof,otherProof);
+ await evaluate("(async()=>{for(const n of await (await navigator.serviceWorker.ready).getNotifications())n.close()})()");
+ console.log('Chrome: no-account device test, cancellation, retry, permissions, local and remote receipt separation passed.');
  console.log('Chrome: visible worker push prompted authenticated reads only. 8 driver journeys passed with reconnect, expiry, focus, single response and removal.');
  console.log('Chrome: 16 invitation screens retained email focus and the correct local search URL in RS and BA.');
  console.log('Chrome: public coverage, guest switch, isolated city signup link, email, refresh and no implicit request passed at all four widths.');

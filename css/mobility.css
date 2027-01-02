@@ -856,6 +856,23 @@
 .mobility-driver-heading a{color:white;text-decoration:none;border:1px solid #ffffff66;background:#ffffff0d}
 .mobility-driver-heading a:hover{background:#ffffff20;text-decoration:underline}
 .mobility-driver-heading a:focus-visible{outline:3px solid #efd190;outline-offset:3px}
+.mobility-handset{box-sizing:border-box;margin:14px 0;padding:0 clamp(14px,3vw,22px);min-width:0;
+ background:#f6faf7;color:#164b39;border:1px solid #c3dacb;border-radius:16px;
+ line-height:1.5;overflow-wrap:anywhere}
+.mobility-handset summary{cursor:pointer;min-height:48px;box-sizing:border-box;padding:13px 0;
+ font-size:16px;font-weight:800;color:#124732}
+.mobility-handset summary::marker{color:#1d7955}
+.mobility-handset p{font-size:15px;margin:0 0 14px;max-width:72ch}
+.mobility-handset small{display:block;font-size:13px;color:#395f4f;padding:12px 0 18px}
+.mobility-handset [data-handset-state]{background:#fff;margin:0 0 14px;padding:12px 14px;
+ border-left:4px solid #b78330;max-width:none;scroll-margin-top:115px}
+.mobility-handset .is-confirmed{border-color:#167145;background:#e2f5ea;color:#105436;font-weight:700}
+.mobility-handset button{box-sizing:border-box;min-height:48px;max-width:100%;min-width:0;
+ cursor:pointer;font-size:15px;padding:12px 15px;font-weight:750;white-space:normal;border-radius:12px;
+ line-height:1.4;border:1px solid #bed6c8;background:white;color:#154934}
+.mobility-handset button.primary{color:white;background:#115641;border-color:#115641}
+.mobility-handset button:disabled{opacity:.7;cursor:wait}
+.mobility-handset :is(summary,button,[data-handset-state]):focus-visible{outline:3px solid #99680f;outline-offset:3px}
 .mobility-driver-view .mobility-account{color:#24533f;padding:4px 0;gap:8px;overflow-wrap:anywhere}
 .mobility-driver-view .mobility-account button,.mobility-driver-view .mobility-driver-inbox>button{
  border:1px solid #b6d4c4;background:#f4faf6;color:#144e3b}

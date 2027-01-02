@@ -54,6 +54,26 @@ export async function checkAndroidMobility({runAdb,ws,send,evaluate,wait,sleep})
   shell('wm','dismiss-keyguard');
   await poll(()=>!asleep()&&!locked(),'return to the unlocked test profile');
  };
+ const privateMarker='PRIVATE-'+crypto.randomUUID();
+ const tapNotice=async title=>{
+  shell('cmd','statusbar','expand-notifications');
+  const point=await poll(()=>{
+   const file='/data/local/tmp/tamao-notifications.xml';
+   try{shell('uiautomator','dump',file);}catch{return false;}
+   const xml=shell('cat',file);
+   assert.ok(!xml.includes(privateMarker));
+   const node=xml.match(/<node\b[^>]*>/g)?.find(item=>item.includes('text="'+title+'"'));
+   const bounds=node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)?.slice(1).map(Number);
+   if(!bounds)return false;
+   const [l,t,r,b]=bounds;
+   return r>l&&b>t&&[String(Math.floor((l+r)/2)),String(Math.floor((t+b)/2))];
+  },'system notification in the Android tray',6);
+  shell('input','tap',...point);
+ };
+ const lock=async()=>{
+  shell('input','keyevent','KEYCODE_SLEEP');
+  await poll(()=>asleep()&&locked(),'screen off and keyguard showing');
+ };
  const routes=[],server=fixture(routes);
  let registrationId='';
  const listener=event=>{
@@ -76,14 +96,31 @@ export async function checkAndroidMobility({runAdb,ws,send,evaluate,wait,sleep})
   await evaluate('(async()=>{await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;return true})()');
   await wait('!!navigator.serviceWorker.controller','worker controls Android Chrome');
   await poll(()=>registrationId,'registration on the isolated origin');
-  await evaluate('document.querySelector("#draft").value="PRESERVE-ME"');
-  // The disposable image has swipe unlock only. Confirm the device state
-  // before injecting anything. A hidden browser tab alone is not proof.
+  // Test the guest path through the actual page control. A tap must be
+  // distinguishable from browser acceptance and keep unsent form fields.
   shell('locksettings','set-disabled','false');
-  shell('input','keyevent','KEYCODE_SLEEP');
-  await poll(()=>asleep()&&locked(),'screen off and keyguard showing');
+  await send('Page.navigate',{url:origin+'/?atender=1&teste=aviso#mobility'});
+  await wait('mobilityRuntime.phase==="ready"&&mobilityHandset.checked&&!mobilityHandset.busy&&!!document.querySelector("[data-handset-action]")',
+   'local test available before sign-in');
+  await evaluate('document.querySelector("input[name=email]").value="draft@example.invalid";document.querySelector("[data-handset-action]").click()');
+  await wait('mobilityHandset.row?.state==="waiting"','scheduled device test');
+  await lock();
+  await poll(()=>shell('dumpsys','notification','--noredact').includes('TAMÃO · Teste neste aparelho'),
+   'local test posted while locked',54);
+  assert.ok(asleep()&&locked(),'device test must arrive before wake');
+  await wake();
+  await wait('mobilityHandset.row?.state==="posted"&&!mobilityHandset.busy','posted without confirming a tap');
+  await tapNotice('TAMÃO · Teste neste aparelho');
+  await wait('document.querySelector("[data-handset-state]")?.textContent.includes("Toque confirmado")','actual device test tap');
+  assert.equal(await evaluate('document.querySelector("input[name=email]").value'),'draft@example.invalid');
+  assert.equal(await evaluate('!mobilityRuntime.user&&!mobilityRuntime.pushEnabled&&!mobilityRuntime.items.length'),true);
+  console.log('ANDROID_HANDSET_OK: guest test posted while locked, actual tap confirmed, no login, enrollment or ride');
+  await send('Page.navigate',{url:origin+'/?pedir=moto#mobility'});
+  await wait('location.search==="?pedir=moto"&&!!document.querySelector("#draft")&&!!navigator.serviceWorker.controller',
+   'return to a fresh passenger draft');
+  await evaluate('document.querySelector("#draft").value="PRESERVE-ME"');
+  await lock();
   console.log('ANDROID_MOBILITY_LOCKED: screen asleep and keyguard visible');
-  const privateMarker='PRIVATE-'+crypto.randomUUID();
   const push=()=>send('ServiceWorker.deliverPushMessage',{origin,registrationId,
    data:JSON.stringify({kind:'mobility_request',request_id:privateMarker,origin:privateMarker,
     destination:privateMarker,url:'https://invalid.example/'+privateMarker})});
@@ -102,19 +139,7 @@ export async function checkAndroidMobility({runAdb,ws,send,evaluate,wait,sleep})
   })()`);
   assert.deepEqual(notices,[{title:'Nova solicitação no TAMÃO',body:'Abra seus atendimentos para consultar uma nova chamada.',
    data:{url:'./?mobility=1#mobility'}}]);
-  shell('cmd','statusbar','expand-notifications');
-  const point=await poll(()=>{
-   const file='/data/local/tmp/tamao-notifications.xml';
-   try{shell('uiautomator','dump',file);}catch{return false;}
-   const xml=shell('cat',file);
-   assert.ok(!xml.includes(privateMarker));
-   const node=xml.match(/<node\b[^>]*text="Nova solicita[^"]*TAM[^"]*"[^>]*>/i)?.[0];
-   const bounds=node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)?.slice(1).map(Number);
-   if(!bounds)return false;
-   const [l,t,r,b]=bounds;
-   return r>l&&b>t&&[String(Math.floor((l+r)/2)),String(Math.floor((t+b)/2))];
-  },'system notification in the Android tray',6);
-  shell('input','tap',...point);
+  await tapNotice('Nova solicitação no TAMÃO');
   await poll(()=>routes.includes('?mobility=1&atender=1&aviso=1'),'driver link after system tap');
   await poll(async()=>{
    const tabs=await (await fetch('http://127.0.0.1:9222/json/list')).json();
