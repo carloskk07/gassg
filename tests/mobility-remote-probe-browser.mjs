@@ -159,6 +159,73 @@ async function rideInChrome(mode,scenario){
  const confirmed=s.detail?.id===id&&s.detail.service===mode&&d.message.includes('Solicitação localizada');
  return {initial,throttled,ready,preview,guarded,confirmed,events};
 }
+// Exercise a direct listing and the normal rider entry. All calls stay in
+// this page, including the server readback after the confirmation click.
+async function alternativeInChrome(mode,direct){
+ history.replaceState(null,'','/?modalidade='+mode+(direct?'&corrida='+crypto.randomUUID():'')+'#mobility');
+ const root=document.querySelector('.mobility-driver-inbox');
+ const s=mobilityRuntime,events=[];
+ const expires=()=>new Date(Date.now()+60000).toISOString();
+ const original={role:'rider',service:mode,id:crypto.randomUUID(),status:mode==='moto'?'rejected':'expired',
+  origin:'Centro',destination:'Bairro '+('X'.repeat(105)),expires_at:expires()};
+ const offer={listing:crypto.randomUUID(),revision:crypto.randomUUID(),mode,title:'Outro profissional',
+  city:'sao-gabriel',cityName:'São Gabriel',uf:'RS',available:true,until:expires(),base:700,km:175};
+ let created=null,priceChanged=false,online=false,staleTicket=null;
+ const client={async rpc(name,args){
+  if(name==='mobility_my_requests')return {data:created?[created,original]:[original]};
+  if(name==='mobility_snapshot')return {data:created?.id===args.p_request_id?created:original};
+  const a=args.p_args,action=args.p_action;
+  events.push(action);
+  if(name!=='mobility_dispatch_v1'||a.request!==original.id)throw Error('invalid original');
+  if(action==='next_preview'&&Object.keys(a).join()==='request')return {data:online?offer:{available:false}};
+  if(action==='next_call'&&a.mode===mode&&a.listing===offer.listing&&a.revision===offer.revision&&a.ticket&&
+   a.city===offer.city&&a.uf===offer.uf&&Object.keys(a).sort().join()==='city,listing,mode,request,revision,ticket,uf'){
+   if(!priceChanged){
+    priceChanged=true;staleTicket=a.ticket;offer.revision=crypto.randomUUID();offer.base=850;
+    return {data:{available:false}};
+   }
+   if(a.ticket===staleTicket)throw Error('stale ticket');
+   created={...original,id:crypto.randomUUID(),status:'requested'};return {data:{id:created.id}};
+  }
+  throw Error('invalid request');
+ }};
+ Object.assign(s,{client,user:{id:crypto.randomUUID()},phase:'ready',items:[original],detail:original,id:original.id,busy:false});
+ mobilityDesk=mobilityNewDispatch();
+ const d=mobilityDesk;
+ Object.assign(d,{phase:'ready',info:{cities:[],listings:[],available:[]},loaded:mobilityDeskKey()});
+ globalThis.shell=content=>content;
+ globalThis.render=()=>{
+  const page=document.createElement('template');page.innerHTML=mobilityPage();
+  const panel=page.content.querySelector('[data-alternative]');
+  root.replaceChildren(...(panel?[panel]:[]));
+  if(panel?.querySelector('[data-alternative-confirm]')&&page.content.querySelector('[data-direct-ride],[data-dispatch="rider"]'))
+   throw Error('multiple booking forms');
+ };
+ const fits=()=>document.documentElement.scrollWidth<=innerWidth+1&&
+  [...root.querySelectorAll('button')].every(el=>el.getBoundingClientRect().height>=44);
+ const click=async key=>{
+  const el=root.querySelector('[data-alternative-'+key+']');
+  if(!el)throw Error('missing '+key+' for '+mode+': '+root.textContent.slice(-175));
+  el.click();el.click();
+  for(let i=0;i<80&&d.busy;i++)await new Promise(f=>setTimeout(f,15));
+ };
+ render();
+ const initial=fits()&&root.textContent.includes(mode==='moto'?'RECUSADO':'EXPIRADO');
+ await click('preview');
+ const empty=fits()&&!created&&root.textContent.includes('Nenhum pedido foi enviado');
+ online=true;await click('preview');
+ const first=fits()&&!created&&root.textContent.includes('7,00')&&root.textContent.includes('1,75')&&
+  root.textContent.includes('São Gabriel / RS')&&root.textContent.includes('Enviar pedido de '+mode);
+ await click('confirm');
+ const stale=fits()&&!created&&root.textContent.includes('preço mudou')&&!root.querySelector('[data-alternative-confirm]');
+ await click('preview');
+ const updated=fits()&&!created&&root.textContent.includes('8,50')&&root.textContent.includes(original.destination);
+ await click('close');
+ const dismissed=!created&&!root.querySelector('[data-alternative-confirm]');
+ await click('preview');await click('confirm');
+ const sent=!!created&&s.detail?.id===created.id&&!d.pendingCall&&!d.alternative&&!root.children.length;
+ return {initial,empty,first,stale,updated,dismissed,sent,events};
+}
 const proof=crypto.randomUUID();
 try{
  await send('Page.enable');await send('Runtime.enable');await send('ServiceWorker.enable');
@@ -220,6 +287,15 @@ try{
     events:['state','state','preview','call',...extra]},mode+' '+scenario+' '+JSON.stringify(journey));
   }
  }
+ for(const width of [320,390,768,1440]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
+  for(const mode of ['moto','carro']){
+   const result=await evaluate('('+alternativeInChrome.toString()+')('+JSON.stringify(mode)+','+(width===390||width===1440)+')');
+   assert.deepEqual(result,{initial:true,empty:true,first:true,stale:true,updated:true,dismissed:true,sent:true,
+    events:['next_preview','next_preview','next_call','next_preview','next_preview','next_call']},mode+' '+width+' '+JSON.stringify(result));
+  }
+ }
+ console.log('Chrome: alternative ride after rejection or expiry passed for both services at 320, 390, 768 and 1440 px, including empty, price change, dismissal and double click.');
  console.log('Chrome: moto + car passed all 8 flows, single submit, lost response, explicit replacement and waiting with route preserved.');
  console.log('Chrome: closed-window synthetic push, deduplicated ride and independent probe notifications, receipt after reopening, cleanup and 4 layouts passed.');
 }finally{

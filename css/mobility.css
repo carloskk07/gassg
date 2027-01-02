@@ -783,3 +783,17 @@
 .mobility-dispatch .mobility-check-call strong{font-size:17px;line-height:1.3}
 .mobility-dispatch .mobility-check-call .secondary{justify-self:start;background:white;min-height:48px}
 .mobility-dispatch-choice .mobility-dispatch-warning{margin:0;font-weight:650;line-height:1.55}
+
+.mobility-alternative{
+ padding:clamp(15px,3vw,26px);border-radius:20px;border:1px solid #bed9ca;
+ background:linear-gradient(135deg,#fffaf0,#fff 48%,#f1faf4);box-shadow:0 8px 24px #153e3010}
+.mobility-alternative .section-kicker{color:#7c4805}
+.mobility-alternative dl{display:grid;gap:10px;margin:0;min-width:0}
+.mobility-alternative dl div{padding-inline-start:12px;border-inline-start:3px solid #b58224;min-width:0}
+.mobility-alternative dl div+div{border-color:#137451}
+.mobility-alternative dt{font-size:13px;font-weight:650;color:#405f54}
+.mobility-alternative dd{margin:3px 0 0;font-weight:800;line-height:1.45}
+.mobility-alternative-option{display:grid;gap:7px;padding:14px;border-radius:14px;border:1px solid #cfe4d9;background:#fff}
+.mobility-alternative-actions{display:flex;flex-wrap:wrap;gap:10px}
+.mobility-alternative-actions button{flex:1 1 210px}
+@media(min-width:720px){.mobility-alternative dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
